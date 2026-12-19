@@ -1,4 +1,6 @@
 import type {
+  Conector,
+  ConexaoConector,
   Conversa,
   Demanda,
   DetalheFrente,
@@ -118,6 +120,19 @@ export class ApiAlice {
   recusarSugestao = (id: string, naoSugerir = false) =>
     this.t.pedir<null>("POST", `/api/frentes/sugestoes/${e(id)}/recusar`, { nao_sugerir: naoSugerir });
   adiarSugestao = (id: string) => this.t.pedir<null>("POST", `/api/frentes/sugestoes/${e(id)}/adiar`);
+  // conectores: o celular vê, muda o aviso e desconecta; conectar começa só no PC
+  conectores = () => this.t.pedir<Conector[]>("GET", "/api/conectores");
+  conector = (nome: string) => this.t.pedir<Conector>("GET", `/api/conectores/${encodeURIComponent(nome)}`);
+  conectar = (nome: string) =>
+    this.t.pedir<ConexaoConector>("POST", `/api/conectores/${encodeURIComponent(nome)}/conexao`);
+  conexaoConector = (nome: string) =>
+    this.t.pedir<ConexaoConector>("GET", `/api/conectores/${encodeURIComponent(nome)}/conexao`);
+  cancelarConexao = (nome: string) =>
+    this.t.pedir<null>("DELETE", `/api/conectores/${encodeURIComponent(nome)}/conexao`);
+  desconectar = (nome: string) =>
+    this.t.pedir<{ google_confirmou: boolean }>("DELETE", `/api/conectores/${encodeURIComponent(nome)}`);
+  preferenciasConector = (nome: string, p: { lembrete_minutos: number }) =>
+    this.t.pedir<Conector>("PUT", `/api/conectores/${encodeURIComponent(nome)}/preferencias`, p);
 }
 
 const e = encodeURIComponent;

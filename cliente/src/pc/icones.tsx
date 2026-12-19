@@ -90,3 +90,74 @@ export function Voltar() {
     </Tracado>
   );
 }
+
+export function Tomada({ tamanho = 18 }: { tamanho?: number }) {
+  return (
+    <Tracado tamanho={tamanho}>
+      <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" />
+    </Tracado>
+  );
+}
+
+export function Calendario({ tamanho = 24 }: { tamanho?: number }) {
+  return (
+    <Tracado tamanho={tamanho}>
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M4 10h16M9 3v4M15 3v4" />
+    </Tracado>
+  );
+}
+
+export function IconeGoogle() {
+  return (
+    <Tracado tamanho={18} espessura="2">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 12h7.5M16.5 6.5A7 7 0 1 0 19 13" />
+    </Tracado>
+  );
+}
+
+export function Confere() {
+  return (
+    <Tracado tamanho={22} espessura="2">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </Tracado>
+  );
+}
+
+export function Olho() {
+  return (
+    <Tracado tamanho={22} espessura="2">
+      <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </Tracado>
+  );
+}
+
+export function Pessoas() {
+  return (
+    <Tracado tamanho={22} espessura="2">
+      <circle cx="9" cy="9" r="3.2" />
+      <path d="M3.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5" />
+      <path d="M15.5 6.2a3 3 0 0 1 0 5.6M17 14.8c1.8.5 3 1.9 3.5 4.2" />
+    </Tracado>
+  );
+}
+
+export function Escudo() {
+  return (
+    <Tracado tamanho={20}>
+      <path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z" />
+      <path d="M8.8 12l2.2 2.2 4.2-4.4" />
+    </Tracado>
+  );
+}
+
+export function Info() {
+  return (
+    <Tracado tamanho={18}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11v5M12 8v.5" />
+    </Tracado>
+  );
+}

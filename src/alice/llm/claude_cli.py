@@ -20,6 +20,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from ..conectores import Conector, instrucoes
 from . import Evento, ProvedorIndisponivel
 
 # Só leitura: gravar vem do núcleo e esquecer é decisão do Felipe pela interface.
@@ -59,6 +60,7 @@ class ClaudeCLI:
         modelo: str | None = None,
         timeout: float = 180,
         memoria: bool = True,
+        conectores: list[Conector] | None = None,
     ):
         self.binario = binario or os.environ.get("ALICE_CLAUDE_BIN", "claude")
         self.pasta = Path(pasta or os.environ.get("ALICE_CLI_DIR", "~/.alice/cli")).expanduser()
@@ -66,21 +68,22 @@ class ClaudeCLI:
         self.modelo = modelo or os.environ.get("ALICE_MODELO")
         self.timeout = timeout
         self.memoria = memoria  # False: nenhum MCP, nenhuma ferramenta (síntese e avaliação)
+        self.conectores = list(conectores or []) if memoria else []  # sem memória, sem conectores também
+        self.pasta_alice = Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
 
     def _mcp_config(self) -> str:
         if not self.memoria:
             return json.dumps({"mcpServers": {}})
-        return json.dumps(
-            {
-                "mcpServers": {
-                    "alice-memoria": {
-                        "command": sys.executable,
-                        "args": ["-m", "alice.mcp_server"],
-                        "env": {"ALICE_DB": self.db},
-                    }
-                }
+        servidores: dict = {
+            "alice-memoria": {
+                "command": sys.executable,
+                "args": ["-m", "alice.mcp_server"],
+                "env": {"ALICE_DB": self.db},
             }
-        )
+        }
+        for c in self.conectores:
+            servidores[c.id] = c.servidor_mcp(self.pasta_alice)
+        return json.dumps({"mcpServers": servidores})
 
     def montar_comando(self, prompt: str, sistema: str, sessao_id: str | None) -> list[str]:
         cmd = [
@@ -100,7 +103,11 @@ class ClaudeCLI:
             self._mcp_config(),
         ]
         if self.memoria:
-            cmd += ["--allowedTools", *FERRAMENTAS_PERMITIDAS]
+            extras = [f for c in self.conectores for f in c.ferramentas_qualificadas()]
+            cmd += ["--allowedTools", *FERRAMENTAS_PERMITIDAS, *extras]
+            extra = instrucoes(self.conectores)
+            if extra:
+                sistema = f"{sistema}\n\n{extra}"
         cmd += [
             "--permission-mode",
             "dontAsk",

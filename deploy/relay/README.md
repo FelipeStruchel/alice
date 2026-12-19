@@ -33,12 +33,15 @@ docker compose up -d --build
 ./preparar.sh alice.seudominio.com.br existente    # mostra o trecho de configuração do proxy
 docker compose -f compose.so-relay.yaml up -d --build
 #   ou, se o Caddy das portas 80/443 roda em Docker (outro compose):
-./preparar.sh alice.seudominio.com.br caddy-docker
-REDE_DO_CADDY=rede_do_caddy docker compose -f compose.rede-caddy-docker.yaml up -d --build
+./preparar.sh alice.seudominio.com.br caddy-docker rede_do_caddy   # grava .env com a rede e a sub-rede
+docker compose -f compose.rede-caddy-docker.yaml up -d --build
 docker compose exec relay alice-relay convite --config /etc/alice-relay/relay.toml
 ```
 
-No modo `caddy-docker` o relay entra na rede do Caddy existente com o alias `alice-relay` e você acrescenta
+No modo `caddy-docker` o `preparar.sh` grava em `.env` (fora do git) a rede do Caddy e a sub-rede dela, por
+exemplo `REDE_DO_CADDY=caddy` e `IPS_DO_PROXY=172.22.0.0/16`. Só quem está nessa sub-rede, o Caddy, pode
+informar o IP real do cliente; o compose não sobe sem as duas, para nunca cair em "qualquer um" (`*`), que
+deixaria um cliente forjar o próprio IP. O relay entra na rede do Caddy com o alias `alice-relay` e você acrescenta
 ao Caddyfile dele o bloco que o `preparar.sh` imprime, depois `caddy validate` e `caddy reload` (graceful).
 Se esse Caddyfile é sincronizado de outro repositório (rsync --delete), leve o bloco para lá também, senão o
 próximo deploy dele apaga o domínio da Alice.

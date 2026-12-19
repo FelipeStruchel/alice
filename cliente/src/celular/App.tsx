@@ -7,6 +7,7 @@ import type { CorFrente, FrenteCurta, Conversa as TipoConversa } from "../nucleo
 import { type Aba, Abas } from "./componentes/Abas";
 import { ProvedorDeConexao, useConexao } from "./conexao";
 import { Cofre } from "./telas/Cofre";
+import { ConectorAgenda, Conectores } from "./telas/Conectores";
 import { Conversa } from "./telas/Conversa";
 import { Conversas } from "./telas/Conversas";
 import { Frente } from "./telas/Frente";
@@ -33,7 +34,9 @@ type Tela =
   | { nome: "demanda"; frente: FrenteCurta }
   | { nome: "relatorio"; id: string }
   | { nome: "sugestao"; id: string; cor: CorFrente }
-  | { nome: "novaFrente"; cor: CorFrente };
+  | { nome: "novaFrente"; cor: CorFrente }
+  | { nome: "conectores" }
+  | { nome: "conector"; conector: string };
 
 const RAIZ: Record<Aba, Tela> = { conversas: { nome: "nova" }, frentes: { nome: "frentes" }, mais: { nome: "mais" } };
 
@@ -141,10 +144,16 @@ function Navegacao() {
       );
       break;
     case "mais":
-      tela = <Mais abrirCofre={() => ir({ nome: "cofre" })} />;
+      tela = <Mais abrirCofre={() => ir({ nome: "cofre" })} abrirConectores={() => ir({ nome: "conectores" })} />;
       break;
     case "cofre":
       tela = <Cofre voltar={voltar} novo={() => ir({ nome: "novoSegredo" })} recarregar={cofreVersao} />;
+      break;
+    case "conectores":
+      tela = <Conectores voltar={voltar} abrir={(n) => ir({ nome: "conector", conector: n })} />;
+      break;
+    case "conector":
+      tela = <ConectorAgenda nome={atual.conector} voltar={voltar} />;
       break;
     case "novoSegredo":
       tela = (

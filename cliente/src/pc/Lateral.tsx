@@ -1,6 +1,6 @@
-import { type Conversa, grupo, type ResumoCelulares } from "../nucleo";
+import { type Conector, type Conversa, grupo, type ResumoCelulares } from "../nucleo";
 import { Camadas, useEstiloFrentes } from "./frentes/comum";
-import { Cadeado, Celular, Logo } from "./icones";
+import { Cadeado, Celular, Logo, Tomada } from "./icones";
 import { emFrentes, type Rota } from "./rotas";
 
 type Props = {
@@ -9,6 +9,7 @@ type Props = {
   celulares?: ResumoCelulares | null;
   /** true quando a alice-api respondeu /api/frentes: só então aparece o bloco Áreas. */
   frentes?: boolean;
+  conectores?: Conector[] | null;
 };
 
 /** `conversas` null = ainda não carregou (a lista fica vazia, como no frontend antigo). */
@@ -16,7 +17,10 @@ type Props = {
  * `celulares`: o link para Celulares e a frase do acesso pelo celular só aparecem quando este PC está ligado a um
  * servidor de passagem. Sem isso a barra fica exatamente como a aprovada na etapa 2.
  */
-export function Lateral({ conversas, rota, celulares, frentes = false }: Props) {
+/** `conectores`: o link Conectores só aparece com um plugin de conector instalado (ex.: Google Agenda). */
+export function Lateral({ conversas, rota, celulares, frentes = false, conectores }: Props) {
+  const comConectores = (conectores?.length ?? 0) > 0;
+  const emConectores = rota?.tela === "conectores" || rota?.tela === "conector";
   const comCelulares = celulares?.registrado === true;
   const emCelulares = rota?.tela === "celulares" || rota?.tela === "parear";
   return (
@@ -37,6 +41,12 @@ export function Lateral({ conversas, rota, celulares, frentes = false }: Props) 
           <Cadeado />
           Cofre de segredos
         </a>
+        {comConectores && (
+          <a href="#/conectores" id="link-conectores" aria-current={emConectores ? "page" : undefined}>
+            <Tomada />
+            Conectores
+          </a>
+        )}
         {comCelulares && (
           <a href="#/celulares" id="link-celulares" aria-current={emCelulares ? "page" : undefined}>
             <Celular />

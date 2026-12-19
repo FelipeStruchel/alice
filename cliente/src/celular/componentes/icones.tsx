@@ -150,3 +150,14 @@ export const Certo = (p: P) => (
     <Path d="M5 12.5l4.5 4.5L19 7.5" />
   </Base>
 );
+export const Tomada = (p: P) => (
+  <Base {...p}>
+    <Path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" />
+  </Base>
+);
+export const Calendario = (p: P) => (
+  <Base {...p}>
+    <Rect x="4" y="5" width="16" height="15" rx="2" />
+    <Path d="M4 10h16M9 3v4M15 3v4" />
+  </Base>
+);
