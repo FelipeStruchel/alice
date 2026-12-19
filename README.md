@@ -64,6 +64,7 @@ flowchart LR
 | `alice.cofre` | Valores cifrados com Fernet, chave mestra em arquivo 0600 fora do banco, só metadados fora do núcleo, máscara também no streaming. |
 | `alice.nucleo` | Junta memória, cofre, conversas e LLM. Busca lembranças antes de cada resposta e grava cada mensagem como episódio. |
 | `alice.grafo` | Memória em grafo (Graphiti + Neo4j) derivada do log: janelas por conversa, trava de custo, esquecer propagado, roteador de perguntas de tempo e `alice-avaliar-grafo`. Opcional (extra `grafo`). Ver [docs/grafo.md](docs/grafo.md). |
+| `alice.transcricao` | Whisper local (faster-whisper) e `alice-avaliar-transcricao`, que compara modelos em áudio em português (WER e tempo, na GPU e na CPU, em WAV e em Opus como o WhatsApp manda). Opcional (extra `transcricao`). Ver [docs/transcricao.md](docs/transcricao.md). |
 | `alice.llm` | Interface `ProvedorLLM`, adaptador `claude-cli` (com limite de tempo que encerra o grupo de processos) e um provedor falso para testes. Escolha por `ALICE_LLM`. |
 | `alice.mcp_server` | Servidor MCP `alice-memoria` com `registrar`, `recall` (híbrido, com cobertura), `ver_fonte` e `esquecer`. |
 | `alice.api` | FastAPI em `127.0.0.1:8766` (`ALICE_PORTA`): conversa por SSE, memória, cofre (sem rota que leia o valor de um segredo) e celulares (parear e revogar, só do próprio PC: o nó não repassa essas rotas aos aparelhos). Serve as telas do PC já compiladas (`cliente/dist`, ou `ALICE_WEB`), se existirem. |
@@ -195,6 +196,18 @@ Detalhes em `src/alice/voyage.py`; o resultado de 19/12/2026 e a recomendação 
 
 Compara a etapa 3 com log + grafo nas perguntas de estado atual e histórico de `avaliacao/temporal.json`.
 Configuração do Neo4j, da chave e da trava de custo em [docs/grafo.md](docs/grafo.md).
+
+### Transcrição de áudio (opcional)
+
+```bash
+.venv/bin/pip install --no-deps faster-whisper==1.2.1   # à parte: ele exige o onnxruntime, sem versão no 3.15
+.venv/bin/pip install -e '.[transcricao-gpu]'       # ou '.[transcricao]' só para CPU
+.venv/bin/alice-avaliar-transcricao baixar           # 40 frases do FLEURS pt_br, em WAV e em Opus
+.venv/bin/alice-avaliar-transcricao rodar --saida ~/.alice/transcricao/resultado.json
+```
+
+Tudo local e de graça. Passo a passo, os seus próprios áudios e como ler a tabela em
+[docs/transcricao.md](docs/transcricao.md).
 
 ### Celular
 
