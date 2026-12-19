@@ -30,6 +30,14 @@ export function TelaWhatsApp({ api, anunciar, aoMudar }: Props) {
   const [r, setR] = useState<ResumoWhatsApp | { erro: string } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [agora, setAgora] = useState(Date.now());
+  // "‹ Conectores" do design: só com a tela de Conectores existindo (algum conector instalado).
+  const [comConectores, setComConectores] = useState(false);
+  useEffect(() => {
+    api.conectores().then(
+      (l) => setComConectores(l.length > 0),
+      () => {},
+    );
+  }, [api]);
 
   const recarregar = useCallback(async () => {
     try {
@@ -107,7 +115,7 @@ export function TelaWhatsApp({ api, anunciar, aoMudar }: Props) {
   if (!r.configurado) {
     estado = (
       <Estado tom="neutro" titulo="O WhatsApp não está ligado neste PC">
-        Falta ligar o worker do WhatsApp à Alice. O passo a passo está em docs/whatsapp.md, no repositório.
+        Para ligar, ponha ativo = true na seção [whatsapp] da configuração e rode alice iniciar de novo.
       </Estado>
     );
   } else if (r.conexao === "conectado") {
@@ -124,7 +132,7 @@ export function TelaWhatsApp({ api, anunciar, aoMudar }: Props) {
                 fazer(() => api.pausarWhatsapp(!r.pausado), r.pausado ? "Leitura retomada." : "Leitura pausada.")
               }
             >
-              <Ic n="pause" t={18} e="2" />
+              <Ic n={r.pausado ? "play" : "pause"} t={18} e="2" />
               {r.pausado ? "Retomar a leitura" : "Pausar a leitura"}
             </button>
             <button type="button" className="btn texto-perigo" onClick={desvincular}>
@@ -186,7 +194,13 @@ export function TelaWhatsApp({ api, anunciar, aoMudar }: Props) {
   return (
     <div className="pagina">
       <div className="zap-miolo">
-        <h1>WhatsApp</h1>
+        {comConectores && (
+          <a className="voltar-aprov" href="#/conectores">
+            <Ic n="back" t={20} e="2" />
+            Conectores
+          </a>
+        )}
+        <h1 className={comConectores ? "depois-voltar" : undefined}>WhatsApp</h1>
         <p className="lide-larga">
           O seu número, vinculado como mais um aparelho. A Alice lê só as conversas que você liga e só envia com o seu
           sim.

@@ -585,7 +585,8 @@ class Aprovacoes:
 
 
 def resumo_pedido(p: dict[str, Any]) -> str:
+    """Uma linha para o aviso. No resumo de ações e sugestões, **nome** é negrito na tela; no aviso sai sem."""
     if p["tipo"] == "mensagem":
         return sem_marcas(p["texto"])
     d = p["dados"] or {}
-    return str(d.get("resumo") or p["texto"] or "Pedido da Alice")
+    return str(d.get("resumo") or p["texto"] or "Pedido da Alice").replace("**", "")

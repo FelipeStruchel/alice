@@ -12,6 +12,7 @@ import {
   hora,
   type ListaAprovacoes,
   metaDoPedido,
+  negritos,
   ondeAprovou,
   type Pedido,
   ROTULO_TIPO,
@@ -212,13 +213,10 @@ function Cartao({
       <Etiqueta icone={ICONE_TIPO[p.tipo]} rotulo={ROTULO_TIPO[p.tipo]} meta={metaDoPedido(p, new Date(), true)} />
       {p.aba === "pendentes" && p.tipo === "mensagem" && (
         <>
-          <T style={e.pequeno}>
-            {p.origem === "pedido"
-              ? "Você pediu numa conversa com a Alice."
-              : p.responde
-                ? "Perguntou e você ainda não respondeu."
-                : "A Alice sugeriu."}
-          </T>
+          {/* Como no design do celular: a linha só aparece quando há uma pergunta esperando resposta. */}
+          {p.origem !== "pedido" && p.responde && !p.desatualizado && (
+            <T style={e.pequeno}>Perguntou e você ainda não respondeu.</T>
+          )}
           {p.desatualizado && (
             <Linha
               tom="warn"
@@ -252,7 +250,7 @@ function Cartao({
       )}
       {p.aba === "pendentes" && p.tipo !== "mensagem" && (
         <>
-          <T style={s.paragrafo}>{resumo(p)}</T>
+          <Resumo p={p} />
           <View style={s.linhaBotoes}>
             <Btn rotulo={p.tipo === "frente" ? "Criar a frente" : "Aprovar"} style={{ flex: 1 }} onPress={aprovar} />
             <Btn
@@ -266,7 +264,7 @@ function Cartao({
       )}
       {p.aba === "aprovadas" && (
         <>
-          {p.tipo === "mensagem" ? <Comparado p={p} /> : <T style={s.paragrafo}>{resumo(p)}</T>}
+          {p.tipo === "mensagem" ? <Comparado p={p} /> : <Resumo p={p} />}
           {falhou ? (
             <>
               <Linha
@@ -300,11 +298,7 @@ function Cartao({
       )}
       {p.aba === "recusadas" && (
         <>
-          {p.tipo === "mensagem" ? (
-            <Rascunho texto={semMarcas(p.texto)} apagado />
-          ) : (
-            <T style={s.paragrafo}>{resumo(p)}</T>
-          )}
+          {p.tipo === "mensagem" ? <Rascunho texto={semMarcas(p.texto)} apagado /> : <Resumo p={p} />}
           {p.motivo && <T style={s.paragrafo}>{`Seu motivo: ${p.motivo}`}</T>}
           {p.estado === "cancelada" ? (
             <Linha
@@ -329,6 +323,20 @@ const resumo = (p: Pedido) => {
   if (p.tipo === "frente") return `Criar a frente ${typeof p.dados?.nome === "string" ? p.dados.nome : p.texto}.`;
   return p.texto;
 };
+
+/** O resumo com os nomes em negrito, como no design ("Criar o evento **Almoço de Natal**, dia 24..."). */
+function Resumo({ p }: { p: Pedido }) {
+  return (
+    <T style={s.paragrafo}>
+      {negritos(resumo(p)).map((x, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: pedaços fixos de um texto
+        <T key={i} style={x.forte ? { fontFamily: fonte.sansForte } : undefined}>
+          {x.texto}
+        </T>
+      ))}
+    </T>
+  );
+}
 
 function Comparado({ p }: { p: Pedido }) {
   if (!p.editado) return <Rascunho texto={semMarcas(p.texto)} />;
@@ -418,7 +426,7 @@ export function FolhaDigital({
         <T accessibilityRole="header" style={s.folhaTitulo}>
           {segredo ? "Liberar o segredo?" : "Enviar do seu número?"}
         </T>
-        <T style={s.folhaSub}>{segredo ? resumo(p) : `Para ${p.destino}, pelo WhatsApp`}</T>
+        <T style={s.folhaSub}>{segredo ? resumo(p).replaceAll("**", "") : `Para ${p.destino}, pelo WhatsApp`}</T>
         {!segredo && <T style={s.folhaTexto}>{semMarcas(c.texto ?? p.texto)}</T>}
         <Pressable
           accessibilityRole="button"

@@ -36,7 +36,16 @@ async function tela(nome, tamanho, passos) {
   const erros = [];
   page.on("pageerror", (e) => erros.push(String(e)));
   // o react-native-web avisa que não tem BackHandler (o botão voltar do Android): no navegador não importa
-  page.on("console", (m) => m.type() === "error" && !m.text().includes("BackHandler") && erros.push(m.text()));
+  // e o 404 de /api/frentes é como o PC descobre que a alice-api não tem frentes: os outros 404 contam
+  page.on(
+    "console",
+    (m) =>
+      m.type() === "error" &&
+      !m.text().includes("BackHandler") &&
+      !m.text().includes("status of 404") &&
+      erros.push(m.text()),
+  );
+  page.on("response", (r) => r.status() === 404 && !r.url().endsWith("/api/frentes") && erros.push(`404: ${r.url()}`));
   try {
     await passos(page);
     await page.waitForFunction(() => document.fonts.status === "loaded");

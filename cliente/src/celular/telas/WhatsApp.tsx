@@ -3,7 +3,15 @@ import * as Clipboard from "expo-clipboard";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type ConversaZap, diaMes, nomesDasFrentes, quando, type ResumoWhatsApp, segundosAte } from "../../nucleo";
+import {
+  type ConversaZap,
+  diaMes,
+  negritos,
+  nomesDasFrentes,
+  quando,
+  type ResumoWhatsApp,
+  segundosAte,
+} from "../../nucleo";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { Btn, Desenho, e, Ficha, Voltar } from "../componentes/aprov";
 import { T } from "../componentes/base";
@@ -127,7 +135,7 @@ export function WhatsApp({ voltar, abrirConversas }: { voltar: () => void; abrir
               <Btn
                 rotulo={r.pausado ? "Retomar a leitura" : "Pausar a leitura"}
                 tipo="secundario"
-                icone="pause"
+                icone={r.pausado ? "play" : "pause"}
                 onPress={() => fazer(() => api.pausarWhatsapp(!r.pausado))}
               />
               <Btn
@@ -237,7 +245,7 @@ function Vincular({
             </T>
             <T style={[s.estadoTexto, { color: "#5C3A00" }]}>
               {r.conexao === "vincular"
-                ? `O WhatsApp desconectou a Alice${r.desde ? ` ${quando(r.desde)}` : ""}.${
+                ? `O WhatsApp desconectou a Alice${r.desde ? ` ${quando(r.desde).replace(/^(hoje|ontem) /, "$1 às ")}` : ""}.${
                     esperando.length
                       ? ` ${plural(esperando.length, "envio aprovado está", "envios aprovados estão")} esperando.`
                       : ""
@@ -261,8 +269,8 @@ function Vincular({
           {v ? `Vale por ${minutos} ${minutos === 1 ? "minuto" : "minutos"}` : "Pedindo o código ao PC"}
         </T>
         <View style={{ gap: 4 }}>
-          <Passo n={1} texto="No WhatsApp, abra Aparelhos conectados e toque em Conectar um aparelho." />
-          <Passo n={2} texto="Toque em Conectar com número de telefone." />
+          <Passo n={1} texto="No WhatsApp, abra **Aparelhos conectados** e toque em **Conectar um aparelho**." />
+          <Passo n={2} texto="Toque em **Conectar com número de telefone**." />
           <Passo n={3} texto="Digite o código acima." />
         </View>
         <View style={{ marginTop: "auto", gap: 4 }}>
@@ -295,7 +303,14 @@ function Passo({ n, texto }: { n: number; texto: string }) {
   return (
     <View style={{ flexDirection: "row", gap: 8 }}>
       <T style={{ fontSize: 15, lineHeight: 25 }}>{`${n}.`}</T>
-      <T style={{ flex: 1, fontSize: 15, lineHeight: 25 }}>{texto}</T>
+      <T style={{ flex: 1, fontSize: 15, lineHeight: 25 }}>
+        {negritos(texto).map((x, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: pedaços fixos de um texto
+          <T key={i} style={x.forte ? { fontFamily: fonte.sansForte } : undefined}>
+            {x.texto}
+          </T>
+        ))}
+      </T>
     </View>
   );
 }

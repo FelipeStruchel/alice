@@ -60,7 +60,7 @@ export function Btn({
         typeof style === "function" ? style(s) : style,
       ]}
     >
-      {icone && <Desenho n={icone} t={18} c={corTexto} e={icone === "pause" ? 2 : 1.8} />}
+      {icone && <Desenho n={icone} t={18} c={corTexto} e={icone === "pause" || icone === "play" ? 2 : 1.8} />}
       <T style={[e.btnTexto, { color: corTexto }]}>{rotulo}</T>
     </Pressable>
   );

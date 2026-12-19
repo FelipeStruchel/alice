@@ -21,6 +21,22 @@ export function quando(iso: string, agora: Date = new Date()): string {
 /** O texto que sai de verdade: sem as marcas [[ ]] de memória. */
 export const semMarcas = (t: string) => t.replace(/\[\[([\s\S]+?)\]\]/g, "$1");
 
+/** O resumo de uma ação ou sugestão em pedaços: **nome** sai em negrito, como no design ("Criar o evento **X**"). */
+export function negritos(t: string): { texto: string; forte: boolean }[] {
+  return t
+    .split(/\*\*([\s\S]+?)\*\*/g)
+    .map((texto, i) => ({ texto, forte: i % 2 === 1 }))
+    .filter((x) => x.texto);
+}
+
+/** O trecho marcado ([[ ]]) do rascunho que veio desta lembrança, se houver: é o que a lista "O que ela usou" mostra. */
+export function trechoDaLembranca(rascunho: string, lembranca: string): string | null {
+  const l = lembranca.toLocaleLowerCase("pt-BR");
+  for (const m of rascunho.matchAll(/\[\[([\s\S]+?)\]\]/g))
+    if (l.includes(m[1].toLocaleLowerCase("pt-BR"))) return m[1];
+  return null;
+}
+
 export const ROTULO_TIPO: Record<Pedido["tipo"], string> = {
   mensagem: "Mensagem em seu nome",
   ferramenta: "Ação de ferramenta",
@@ -42,17 +58,19 @@ export function metaDoPedido(p: Pedido, agora: Date = new Date(), curta = false)
   const para = p.tipo === "mensagem" ? `Para ${p.destino}` : texto(p.dados, "ferramenta") || texto(p.dados, "quem");
   const partes: string[] = para ? [para] : [];
   const em = (iso: string | null) => (iso ? (curta ? hora(iso) : quando(iso, agora)) : "");
+  // Em Aprovadas, como no design: "aprovada 03:50" e "enviada 21:16" hoje, "enviada ontem 18:03" antes.
+  const emFeita = (iso: string | null) => (iso && !curta && grupo(iso, agora) === "Hoje" ? hora(iso) : em(iso));
   switch (p.estado) {
     case "pendente":
       if (p.tipo === "mensagem" && !curta) partes.push("WhatsApp");
       partes.push(em(p.criado_em));
       break;
     case "enviada":
-      partes.push(curta ? em(p.resolvido_em) : `enviada ${em(p.resolvido_em)}`);
+      partes.push(curta ? em(p.resolvido_em) : `enviada ${emFeita(p.resolvido_em)}`);
       break;
     case "aprovada":
     case "falhou":
-      if (!curta) partes.push(`aprovada ${em(p.aprovado_em)}`);
+      if (!curta) partes.push(`aprovada ${emFeita(p.aprovado_em)}`);
       break;
     case "feita":
       partes.push(`feita ${em(p.resolvido_em)}`);

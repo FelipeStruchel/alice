@@ -13,12 +13,15 @@ import {
   hora,
   type ListaAprovacoes,
   metaDoPedido,
+  negritos,
   nomesDasFrentes,
   ondeAprovou,
   origemDoPedido,
   type Pedido,
   ROTULO_TIPO,
+  SEM_FRENTE,
   semMarcas,
+  trechoDaLembranca,
 } from "../nucleo";
 import { useConfirmar } from "./dialogo";
 import { Caixa, Etiqueta, Ic, Marcado, Origem, Selo, useEstiloAprovacoes } from "./pecas";
@@ -204,6 +207,11 @@ export function TelaAprovacoes({ aba, ...props }: Props & { aba: AbaAprovacoes }
               <div className="cab-grupo">
                 <h2>{g.titulo}</h2>
                 {por !== "data" && <span>{g.conta}</span>}
+                {por === "frente" && g.chave !== SEM_FRENTE && (
+                  <a className="abrir-frente" href={`#/frentes/${encodeURIComponent(g.chave)}`}>
+                    Abrir frente
+                  </a>
+                )}
               </div>
               {g.itens.map((p) => (
                 <PedidoPc
@@ -301,7 +309,7 @@ function Paragrafo({ p }: { p: Pedido }) {
     return (
       <p className="paragrafo">
         {resumo ? (
-          resumo
+          <Negritos texto={resumo} />
         ) : (
           <>
             Criar a frente <strong>{nome}</strong>.
@@ -310,7 +318,18 @@ function Paragrafo({ p }: { p: Pedido }) {
       </p>
     );
   }
-  return <p className="paragrafo">{resumo || p.texto}</p>;
+  return (
+    <p className="paragrafo">
+      <Negritos texto={resumo || p.texto} />
+    </p>
+  );
+}
+
+function Negritos({ texto }: { texto: string }) {
+  return negritos(texto).map((x, i) =>
+    // biome-ignore lint/suspicious/noArrayIndexKey: pedaços fixos de um texto
+    x.forte ? <strong key={i}>{x.texto}</strong> : <Fragment key={i}>{x.texto}</Fragment>,
+  );
 }
 
 function Pendente({ p, api, acoes, aoEditar, semVerConversa }: PropsPedido) {
@@ -396,8 +415,9 @@ function Pendente({ p, api, acoes, aoEditar, semVerConversa }: PropsPedido) {
 
   return (
     <>
-      {origem && <Origem icone={p.origem === "pedido" ? "chat" : "info"}>{origem}</Origem>}
-      {p.trecho && p.frentes.length > 0 && (
+      {/* Como no design: com a conversa andando, o aviso amarelo é o contexto e as linhas de origem saem. */}
+      {origem && !p.desatualizado && <Origem icone={p.origem === "pedido" ? "chat" : "info"}>{origem}</Origem>}
+      {p.trecho && p.frentes.length > 0 && !p.desatualizado && (
         <Origem icone="frentes">
           {`Este trecho da conversa entrou na frente ${nomesDasFrentes(p.frentes.map((f) => f.nome))}.`}
         </Origem>
@@ -799,16 +819,20 @@ export function TelaProposta({ id, ...props }: Props & { id: string }) {
               <section>
                 <h2>O que ela usou</h2>
                 <ul>
-                  {p.lembrancas.map((l) => (
-                    <li key={l.episodio_id}>
-                      <span className="mem">{l.texto}</span>
-                      <br />
-                      <span className="de">
-                        {l.fonte ? `${l.fonte}, ` : ""}
-                        {diaMes(l.ocorreu_em)}
-                      </span>
-                    </li>
-                  ))}
+                  {p.lembrancas.map((l) => {
+                    // Como no design: o trecho marcado no rascunho, com de onde veio e quando; sem trecho
+                    // marcado, a lembrança inteira e de onde veio.
+                    const trecho = trechoDaLembranca(p.texto_alice, l.texto);
+                    return (
+                      <li key={l.episodio_id}>
+                        {trecho ? <span className="mem">{trecho}</span> : l.texto}
+                        <br />
+                        <span className="de">
+                          {trecho || !l.fonte ? `${l.fonte ? `${l.fonte}, ` : ""}${diaMes(l.ocorreu_em)}` : l.fonte}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             )}

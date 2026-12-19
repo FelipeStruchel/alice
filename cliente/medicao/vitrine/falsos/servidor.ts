@@ -1,6 +1,6 @@
 // A alice-api de mentira dos testes (com os exemplos do design), num estado do WhatsApp escolhido pela URL:
 // ?estado=conectado|pausado|parado|vincular|desvinculado|sem-whatsapp
-import type { ResumoWhatsApp } from "../../../src/nucleo";
+import type { ConversaZap, Pedido, ResumoWhatsApp } from "../../../src/nucleo";
 import { servidorComFila } from "../../../teste/servidorAprovacoes";
 
 // Um QR de enfeite (25 × 25, com os três quadrados de canto), no lugar do 3 × 3 dos testes.
@@ -20,6 +20,254 @@ function qrDeEnfeite(): string[] {
   );
 }
 
+// Os pedidos e a conversa do design aprovado (Alice: etapa 5) que os testes não usam: a Agenda e o Thor na fila,
+// a conversa inteira com a Marina e as duas lembranças do rascunho. Assim a foto compara com o design item a item.
+function comODoDesign(pedidos: Pedido[]) {
+  const marina = pedidos.find((p) => p.id === "p-marina");
+  if (!marina) return;
+  marina.lembrancas = [
+    ...(marina.lembrancas ?? []),
+    {
+      episodio_id: "ep-almoco",
+      texto: "Almoço no dia 24, na casa da Marina",
+      ocorreu_em: "2026-12-12T10:00:00-03:00",
+      fonte: "Frente Natal 2026",
+    },
+  ];
+  const agenda: Pedido = {
+    ...marina,
+    id: "p-agenda",
+    tipo: "ferramenta",
+    destino: "",
+    conversa_ext: null,
+    trecho: null,
+    responde: null,
+    lembrancas: [],
+    criado_em: "2026-12-19T19:55:00-03:00",
+    atualizado_em: "2026-12-19T19:55:00-03:00",
+    texto: "Criar o evento Almoço de Natal, dia 24, das 12h às 15h, na casa da Marina.",
+    texto_alice: "Criar o evento Almoço de Natal, dia 24, das 12h às 15h, na casa da Marina.",
+    dados: {
+      ferramenta: "Agenda",
+      resumo: "Criar o evento **Almoço de Natal**, dia 24, das 12h às 15h, na casa da Marina.",
+    },
+  };
+  const thor: Pedido = {
+    ...marina,
+    id: "p-thor",
+    origem: "pedido",
+    conversa_origem: "c-thor",
+    conversa_origem_titulo: "Consulta do Thor",
+    destino: "Clínica Vet. Dr. Paulo",
+    conversa_ext: "clinica",
+    trecho: null,
+    responde: null,
+    lembrancas: [],
+    criado_em: "2026-12-19T18:40:00-03:00",
+    atualizado_em: "2026-12-19T18:40:00-03:00",
+    texto:
+      "Boa tarde, Dr. Paulo. Gostaria de remarcar a consulta do Thor para a semana que vem, de manhã. Tem horário?",
+    texto_alice:
+      "Boa tarde, Dr. Paulo. Gostaria de remarcar a consulta do Thor para a semana que vem, de manhã. Tem horário?",
+    frentes: [{ id: "thor", nome: "Thor" }],
+  };
+  pedidos.splice(1, 0, agenda, thor);
+  // Aprovadas e Recusadas com os mesmos itens do design (cada estado aparece uma vez).
+  const feito = (o: Partial<Pedido> & { id: string }): Pedido => ({
+    ...marina,
+    responde: null,
+    lembrancas: [],
+    trecho: null,
+    frentes: [],
+    ...o,
+  });
+  pedidos.push(
+    feito({
+      id: "p-marina-ok",
+      estado: "enviada",
+      aba: "aprovadas",
+      entrega: "entregue",
+      aprovado_onde: "celular",
+      confirmado_com: "digital",
+      aparelho: "Celular",
+      resolvido_em: "2026-12-19T21:16:00-03:00",
+      atualizado_em: "2026-12-19T21:16:00-03:00",
+      frentes: [{ id: "natal", nome: "Natal 2026" }],
+    }),
+    feito({
+      id: "p-revisao",
+      tipo: "ferramenta",
+      estado: "feita",
+      aba: "aprovadas",
+      destino: "",
+      aprovado_onde: "pc",
+      resolvido_em: "2026-12-18T10:31:00-03:00",
+      atualizado_em: "2026-12-18T10:31:00-03:00",
+      dados: { ferramenta: "Agenda", resumo: "Evento **Revisão do carro** criado para sexta, 8h às 10h." },
+    }),
+    feito({
+      id: "p-marina-11h",
+      estado: "recusada",
+      aba: "recusadas",
+      texto: "Vou chegar às 11h, tudo bem?",
+      texto_alice: "Vou chegar às 11h, tudo bem?",
+      motivo: "o almoço é às 12h.",
+      resolvido_em: "2026-12-19T18:20:00-03:00",
+      atualizado_em: "2026-12-19T18:20:00-03:00",
+      frentes: [{ id: "natal", nome: "Natal 2026" }],
+    }),
+    feito({
+      id: "p-rogerio-orc",
+      estado: "descartada",
+      aba: "recusadas",
+      destino: "Oficina do Rogério",
+      texto: "Bom dia, Rogério! Pode fazer o orçamento da revisão, por favor?",
+      texto_alice: "Bom dia, Rogério! Pode fazer o orçamento da revisão, por favor?",
+      nota: "Você respondeu direto pelo WhatsApp antes de aprovar, então a Alice tirou o rascunho da fila.",
+      resolvido_em: "2026-12-19T09:12:00-03:00",
+      atualizado_em: "2026-12-19T09:12:00-03:00",
+    }),
+    feito({
+      id: "p-carla",
+      estado: "vencida",
+      aba: "recusadas",
+      destino: "Carla",
+      texto: "Oi, Carla! Obrigado pelo convite, vou sim.",
+      texto_alice: "Oi, Carla! Obrigado pelo convite, vou sim.",
+      nota: "Ficou 24 horas sem resposta e venceu. Nada foi enviado.",
+      resolvido_em: "2026-12-18T22:00:00-03:00",
+      atualizado_em: "2026-12-18T22:00:00-03:00",
+      frentes: [{ id: "rotina", nome: "Rotina" }],
+    }),
+    feito({
+      id: "p-segredo",
+      tipo: "segredo",
+      estado: "recusada",
+      aba: "recusadas",
+      destino: "",
+      resolvido_em: "2026-12-18T20:05:00-03:00",
+      atualizado_em: "2026-12-18T20:05:00-03:00",
+      dados: { quem: "Navegador", resumo: "Queria usar o segredo **conta-da-loja** para entrar no site da loja." },
+    }),
+  );
+  const carro = pedidos.find((p) => p.id === "p-carro");
+  if (carro)
+    carro.dados = {
+      nome: "Carro",
+      resumo:
+        "Criar a frente **Carro** e ligar a ela os trechos sobre revisão e orçamento da conversa com a " +
+        "**Oficina do Rogério**. Foram três vezes esta semana; o resto da conversa fica onde está.",
+    };
+}
+
+const MENSAGENS_DA_MARINA = [
+  {
+    id: "m-2",
+    autor: "Marina",
+    de_mim: false,
+    texto: "Fechamos então aqui em casa no dia 24, umas 12h",
+    em: "2026-12-19T20:52:00-03:00",
+  },
+  { id: "m-1", autor: "Você", de_mim: true, texto: "Perfeito! Levo o quê?", em: "2026-12-19T20:55:00-03:00" },
+  { id: "m0", autor: "Marina", de_mim: false, texto: "Vou fazer o peru e a farofa", em: "2026-12-19T21:08:00-03:00" },
+  {
+    id: "m1",
+    autor: "Marina",
+    de_mim: false,
+    texto: "E aí, consegue levar a sobremesa no dia 24?",
+    em: "2026-12-19T21:10:00-03:00",
+  },
+];
+
+const CONVERSAS_DO_DESIGN = [
+  {
+    id: "c-natal",
+    titulo: "Almoço de Natal e sobremesa",
+    criada_em: "2026-12-19T19:30:00-03:00",
+    atualizada_em: "2026-12-19T19:50:00-03:00",
+  },
+  {
+    id: "c-thor",
+    titulo: "Consulta do Thor",
+    criada_em: "2026-12-19T18:30:00-03:00",
+    atualizada_em: "2026-12-19T18:40:00-03:00",
+  },
+];
+
+// As conversas do design (Conversas do WhatsApp): quatro ligadas, uma nova, dois grupos e uma antiga.
+const conversa = (o: Partial<ConversaZap> & { id: string; nome: string }): ConversaZap => ({
+  grupo: false,
+  participantes: 2,
+  ultima_em: "2026-12-19T21:10:00-03:00",
+  memoria: false,
+  sugerir: true,
+  retencao_dias: 365,
+  nova: false,
+  grande: false,
+  guardadas: 0,
+  frentes: [],
+  ...o,
+});
+const CONVERSAS_ZAP_DO_DESIGN: ConversaZap[] = [
+  conversa({
+    id: "marina",
+    nome: "Marina",
+    memoria: true,
+    guardadas: 412,
+    frentes: [
+      { id: "natal", nome: "Natal 2026", trechos: 31 },
+      { id: "rotina", nome: "Rotina", trechos: 4 },
+    ],
+  }),
+  conversa({
+    id: "clinica",
+    nome: "Clínica Vet. Dr. Paulo",
+    ultima_em: "2026-12-19T18:32:00-03:00",
+    memoria: true,
+    guardadas: 38,
+    frentes: [{ id: "thor", nome: "Thor", trechos: 6 }],
+  }),
+  conversa({
+    id: "bia",
+    nome: "Bia",
+    ultima_em: "2026-12-19T20:58:00-03:00",
+    memoria: true,
+    guardadas: 57,
+    frentes: [
+      { id: "rotina", nome: "Rotina", trechos: 9 },
+      { id: "natal", nome: "Natal 2026", trechos: 2 },
+    ],
+  }),
+  conversa({
+    id: "rogerio",
+    nome: "Oficina do Rogério",
+    ultima_em: "2026-12-19T09:05:00-03:00",
+    memoria: true,
+    guardadas: 12,
+  }),
+  conversa({ id: "pedro", nome: "Pedro", ultima_em: "2026-12-19T19:40:00-03:00", nova: true }),
+  conversa({
+    id: "familia",
+    nome: "Família Souza",
+    grupo: true,
+    participantes: 9,
+    ultima_em: "2026-12-19T21:02:00-03:00",
+    sugerir: false,
+  }),
+  conversa({
+    id: "condo",
+    nome: "Condomínio Jardim",
+    grupo: true,
+    participantes: 214,
+    grande: true,
+    ultima_em: "2026-12-19T21:19:00-03:00",
+    sugerir: false,
+  }),
+  conversa({ id: "carla", nome: "Carla", ultima_em: "2026-12-18T19:00:00-03:00" }),
+];
+
+const resposta = (d: unknown) => new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json" } });
+
 export const servidorDaUrl = () => servidorPara(new URLSearchParams(location.search).get("estado") ?? "conectado");
 
 export function servidorPara(estado: string) {
@@ -27,13 +275,87 @@ export function servidorPara(estado: string) {
     estado === "pausado" || estado === "sem-whatsapp" ? "conectado" : estado
   ) as ResumoWhatsApp["conexao"];
   const s = servidorComFila({ conexao });
+  comODoDesign(s.pedidos);
   return async (url: string, init?: RequestInit): Promise<Response> => {
-    const r = await s.buscar(url, init);
     const caminho = new URL(url, "http://127.0.0.1:8766").pathname;
-    if (caminho === "/api/whatsapp/vincular") {
+    const metodo = init?.method ?? "GET";
+    // A barra lateral do design tem Frentes (a lista em si não é fotografada aqui) e as conversas do exemplo.
+    if (caminho === "/api/frentes") return resposta({ frentes: [], sugestoes: [], cores: [] });
+    if (caminho === "/api/conversas" && metodo === "GET") return resposta(CONVERSAS_DO_DESIGN);
+    // Um conector instalado (o Google Agenda da main), para o "‹ Conectores" do design aparecer.
+    if (caminho === "/api/conectores")
+      return resposta([
+        { nome: "google-agenda", titulo: "Google Agenda", situacao: "conectado", conta: "", motivo: "" },
+      ]);
+    const r = await s.buscar(url, init);
+    if (caminho === "/api/aprovacoes/p-marina" && metodo === "GET") {
+      const d = await r.json();
+      d.mensagens = MENSAGENS_DA_MARINA;
+      return resposta(d);
+    }
+    if (caminho === "/api/whatsapp/conversas" && metodo === "GET") return resposta(CONVERSAS_ZAP_DO_DESIGN);
+    if (caminho === "/api/whatsapp" && estado === "parado") {
+      // O caso do design: parou às 03:52, três tentativas, um envio aprovado segurado.
+      const d = await r.json();
+      Object.assign(d, {
+        desde: "2026-12-19T03:52:00-03:00",
+        conversas: 8,
+        ligadas: 4,
+        esperando: [
+          {
+            id: "p-rogerio",
+            destino: "Oficina do Rogério",
+            expira_em: "2026-12-19T04:22:00-03:00",
+            estado: "falhou",
+          },
+        ],
+        pecas: [
+          { nome: "Conexão com o WhatsApp", estado: "Parada", tom: "bad", detalhe: "desde 03:52, 3 tentativas" },
+          {
+            nome: "Fila de entrada",
+            estado: "Sem resposta",
+            tom: "bad",
+            detalhe: "a fila de mensagens do PC não respondeu",
+          },
+          { nome: "Fila de envio", estado: "Segurando", tom: "warn", detalhe: "1 envio esperando" },
+        ],
+        atividade: [
+          { em: "2026-12-19T03:54:00-03:00", texto: "Terceira tentativa de religar falhou. Avisei no celular." },
+          { em: "2026-12-19T03:52:00-03:00", texto: "A conexão parou: a fila de mensagens não respondeu." },
+          { em: "2026-12-19T03:50:00-03:00", texto: "Você aprovou o envio para a Oficina do Rogério." },
+        ],
+      });
+      return resposta(d);
+    }
+    if (caminho === "/api/whatsapp" && estado === "conectado") {
+      // As peças que o núcleo informa (ver alice/whatsapp.py), como no design. Áudios ainda não existe.
+      const d = await r.json();
+      Object.assign(d, { conversas: 8, ligadas: 4 });
+      d.pecas = [
+        ...d.pecas,
+        { nome: "Fila de entrada", estado: "Em dia", tom: "ok", detalhe: "0 esperando" },
+        { nome: "Fila de envio", estado: "Em dia", tom: "ok", detalhe: "0 esperando, só aceita envio assinado" },
+      ];
+      return resposta(d);
+    }
+    if (caminho === "/api/whatsapp/vincular" || (caminho === "/api/whatsapp" && estado === "vincular")) {
       const d = await r.json();
       if (d.vinculo?.qr_modulos) d.vinculo.qr_modulos = qrDeEnfeite();
-      return new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json" } });
+      // Como no design: o código vale 3 minutos e o envio para a Oficina do Rogério espera a volta.
+      if (d.vinculo) d.vinculo.expira_em = new Date(Date.now() + 180000).toISOString();
+      if (estado === "vincular")
+        Object.assign(d, {
+          desde: "2026-12-19T03:52:00-03:00",
+          esperando: [
+            {
+              id: "p-rogerio",
+              destino: "Oficina do Rogério",
+              expira_em: "2026-12-19T04:22:00-03:00",
+              estado: "falhou",
+            },
+          ],
+        });
+      return resposta(d);
     }
     if (estado !== "pausado" && estado !== "sem-whatsapp") return r;
     if (caminho !== "/api/whatsapp" && caminho !== "/api/aprovacoes/resumo") return r;

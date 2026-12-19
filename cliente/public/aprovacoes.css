@@ -29,6 +29,7 @@
 .grupo-aprov .cab-grupo{display:flex;align-items:baseline;gap:10px;border-bottom:1px solid var(--linha-forte);padding-bottom:8px}
 .grupo-aprov h2{margin:0;font-size:19px;font-weight:600}
 .grupo-aprov .cab-grupo span{font-size:14px;color:var(--nevoa)}
+.grupo-aprov .cab-grupo .abrir-frente{margin-left:auto;color:var(--ultramar);font-weight:500;text-decoration:underline;text-underline-offset:3px;font-size:14px}
 .pedido{padding:22px 0;border-bottom:1px solid var(--linha);display:flex;flex-direction:column;gap:12px}
 .etiqueta{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
 .etiqueta .tipo{display:inline-flex;align-items:center;gap:6px;background:#ECEDF6;border-radius:6px;padding:2px 10px 2px 8px;font-size:13px;font-weight:600;color:var(--tinta)}
