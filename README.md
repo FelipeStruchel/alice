@@ -4,8 +4,8 @@ Uma assistente pessoal de IA com memória de verdade: lembra do que você contou
 lembrança, esquece quando você pede e nunca vê as suas senhas. Roda no seu computador, com os seus dados
 num SQLite local, e o modelo de linguagem é uma peça trocável.
 
-> Em construção, em etapas. Hoje funcionam a memória (com busca por sentido), a conversa no navegador e o
-> cofre de segredos.
+> Em construção, em etapas. Hoje funcionam a memória (com busca por sentido), a conversa no navegador, o
+> cofre de segredos e o acesso de fora de casa por um relay, cifrado de ponta a ponta.
 
 ## O que a torna diferente
 
@@ -23,6 +23,9 @@ num SQLite local, e o modelo de linguagem é uma peça trocável.
   CLI isolado (sem configuração do usuário, sem ferramentas nativas, só a memória); outros modelos entram
   como novos adaptadores.
 - **Local e fechado por padrão.** A API escuta só em `127.0.0.1`, confere `Host` e `Origin` e envia CSP.
+- **De fora de casa sem abrir porta.** O PC abre uma conexão de saída para um relay num servidor; o celular
+  fala com o relay. Tudo vai cifrado de ponta a ponta entre o celular e o PC (libsodium), então o relay só
+  repassa pacotes fechados e nem uma invasão do servidor lê as conversas ou o cofre.
 
 ## Arquitetura
 
@@ -57,6 +60,10 @@ flowchart LR
 | `alice.llm` | Interface `ProvedorLLM`, adaptador `claude-cli` (com limite de tempo que encerra o grupo de processos) e um provedor falso para testes. Escolha por `ALICE_LLM`. |
 | `alice.mcp_server` | Servidor MCP `alice-memoria` com `registrar`, `recall` (híbrido, com cobertura), `ver_fonte` e `esquecer`. |
 | `alice.api` | FastAPI em `127.0.0.1:8766` (`ALICE_PORTA`): conversa por SSE, memória e cofre (sem rota que leia o valor de um segredo). Serve o `web/`. |
+| `alice_ponte` | Protocolo compartilhado: identidades (Ed25519 + X25519), envelope `crypto_box`, pareamento por QR ou código curto com 6 dígitos de conferência. Veja [docs/protocolo.md](docs/protocolo.md). |
+| `alice_relay` | `alice-relay`: relay multiusuário para a VPS. Contas, convites, nós, aparelhos, fila curta cifrada para quem está offline e push pela Expo com conteúdo cifrado. Um arquivo de configuração ([deploy/relay](deploy/relay)). |
+| `alice_no` | `alice-no`: roda no PC como serviço, conecta ao relay, pareia e revoga aparelhos e repassa os pedidos deles à `alice-api` local. |
+| `alice_cliente` | `alice-cliente`: faz o papel do celular na linha de comando, para testar relay e nó sem o app. |
 | `web/` | HTML, CSS e JS puros, sem build e com fontes locais: conversa com lembranças na margem, ver fonte, esquecer, tentar de novo, e o cofre. |
 
 ## Rodar
@@ -85,6 +92,28 @@ export ALICE_SERVICO_TOKEN_ARQUIVO=~/.config/alice/token  # chmod 600; liga a bu
 Os vetores ficam no mesmo SQLite, como derivação do log: são calculados aos poucos (os que faltam, a cada
 busca), somem junto com o episódio no `esquecer` e são refeitos se `ALICE_EMBED_MODELO` mudar.
 
+### Fora de casa: relay e nó
+
+```bash
+# relay local de teste (em produção ele fica na VPS: deploy/relay/README.md)
+printf 'url_publica = "http://127.0.0.1:8770"\nbanco = "/tmp/relay.db"\n' > /tmp/relay.toml
+.venv/bin/alice-relay rodar --config /tmp/relay.toml &
+TOKEN=$(.venv/bin/alice-relay convite --config /tmp/relay.toml)
+
+# no PC: registra o nó, pareia e deixa rodando (com a alice-api no ar)
+.venv/bin/alice-no registrar --relay http://127.0.0.1:8770 --convite "$TOKEN"
+.venv/bin/alice-no parear            # mostra o QR e o texto dele; --codigo usa o código curto
+.venv/bin/alice-no rodar
+
+# no lugar do celular
+.venv/bin/alice-cliente parear "alice://parear?..."   # o texto que o alice-no parear mostrou
+.venv/bin/alice-cliente conversar
+```
+
+`alice-no aparelhos` lista os pareados, `alice-no revogar ID` corta um aparelho e `alice-no servico` mostra
+como deixar o nó rodando como serviço no Linux, no Mac ou no Windows. O estado fica em `~/.alice/no` e
+`~/.alice/cliente` (arquivos 0600).
+
 ### Avaliar
 
 ```bash
@@ -99,13 +128,14 @@ Roda num banco temporário com o conjunto semente de `avaliacao/semente.json` (p
 ## Testes
 
 ```bash
-.venv/bin/pytest                                         # 139 testes, sem rede, sem GPU e sem modelo
+.venv/bin/pytest                                         # 170 testes, sem GPU e sem modelo
 ALICE_TEST_CLI=1 .venv/bin/pytest tests/test_llm.py      # inclui o claude-cli real
 ```
 
 Os testes cobrem ids, redação (com segredos plantados que não podem sobreviver), memória e esquecimento,
 busca híbrida (com um serviço falso determinístico, inclusive fora do ar), síntese, avaliação, cofre,
-núcleo, servidor MCP e API.
+núcleo, servidor MCP e API, e o relay de ponta a ponta (relay de verdade em localhost, nó ligado à API com
+um modelo falso, pareamento, conversa, PC offline, push, revogação e tentativas de intermediário).
 
 No GitHub Actions, todo pull request roda os testes em Python 3.11 e 3.13 e confere as mensagens de
 commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -116,8 +146,10 @@ commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONTRIBUTING.md).
 2. Conversa no navegador e cofre: feito.
 3. Busca por sentido: vetor, rerank, síntese curta e avaliação: feito (falta a rodada na GPU).
 4. Frentes: temas que juntam várias conversas, com estado próprio e trabalho assíncrono.
-5. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
-   app no celular e aprovações.
+5. App no celular: relay, nó, pareamento e criptografia de ponta a ponta feitos; falta o app em Expo e a
+   publicação do relay.
+6. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
+   e aprovações.
 
 ## Licença
 

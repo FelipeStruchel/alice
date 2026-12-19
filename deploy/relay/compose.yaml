@@ -1,0 +1,25 @@
+# Relay + Caddy (TLS automático pelo Let's Encrypt). Troque o domínio no Caddyfile e em relay.toml.
+#   docker compose -f deploy/relay/compose.yaml up -d --build
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: deploy/relay/Dockerfile
+    restart: unless-stopped
+    volumes:
+      - ./relay.toml:/etc/alice-relay/relay.toml:ro
+      - dados:/var/lib/alice-relay
+    environment:
+      # dentro do contêiner o relay escuta na rede do compose (a porta não é publicada: só o Caddy chega)
+      ALICE_RELAY_ENDERECO: "0.0.0.0"
+      ALICE_RELAY_IPS_DO_PROXY: "*"
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+volumes:
+  dados:
+  caddy:
