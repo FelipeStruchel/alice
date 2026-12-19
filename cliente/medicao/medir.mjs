@@ -1,0 +1,316 @@
+// Compara duas versões das telas do PC no Chromium de verdade: pixels, download e tempos.
+//
+//   node medicao/medir.mjs --antigo http://127.0.0.1:8801 --novo http://127.0.0.1:8802 --saida medicao/saida
+//
+// Cada URL é uma alice-api de medição (medicao/servidor.py) servindo uma versão. As duas têm os mesmos
+// dados e o relógio da página fica parado no mesmo instante, então qualquer pixel diferente é das telas.
+// Sai com código 1 se algum pixel for diferente.
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import pixelmatch from "pixelmatch";
+import { chromium } from "playwright";
+import { PNG } from "pngjs";
+
+const args = Object.fromEntries(
+  process.argv
+    .slice(2)
+    .join(" ")
+    .split("--")
+    .filter(Boolean)
+    .map((p) => p.trim().split(/\s+/)),
+);
+const VERSOES = { antigo: args.antigo, novo: args.novo };
+const SAIDA = args.saida ?? "medicao/saida";
+const REPETICOES = Number(args.repeticoes ?? 20);
+const AGORA = new Date("2026-12-19T14:30:00-03:00");
+
+const TAMANHOS = [
+  { nome: "1440x900", width: 1440, height: 900 },
+  { nome: "1280x800", width: 1280, height: 800 },
+  { nome: "1024x768", width: 1024, height: 768 },
+  { nome: "820x1180", width: 820, height: 1180 },
+  { nome: "390x844", width: 390, height: 844 },
+];
+
+// ---------- cenários: os mesmos passos nas duas versões ----------
+async function idDaConversa(page, base, comeco) {
+  const r = await page.request.get(`${base}/api/conversas`);
+  const c = (await r.json()).find((x) => x.titulo.startsWith(comeco));
+  return c.id;
+}
+const pronto = (page) => page.waitForFunction(() => document.fonts.status === "loaded");
+const anuncio = (page, texto) =>
+  page.waitForFunction((t) => document.getElementById("anuncio")?.textContent === t, texto);
+
+async function enviar(page, texto) {
+  await page.fill("#msg", texto);
+  await page.press("#msg", "Enter");
+}
+
+const CENARIOS = {
+  inicio: async () => {},
+  sugestao: async (page) => page.click("text=Minha irmã Marina faz aniversário em 14 de março."),
+  conversa: async (page, base) => {
+    await page.goto(`${base}/#/c/${await idDaConversa(page, base, "Quando é a vacina")}`);
+    await page.waitForSelector(".alice-texto");
+  },
+  "nota-aberta": async (page, base) => {
+    await CENARIOS.conversa(page, base);
+    await page.click("text=Ver o que você disse >> nth=0");
+  },
+  "dialogo-esquecer": async (page, base) => {
+    await CENARIOS["nota-aberta"](page, base);
+    await page.click("text=Esquecer isto");
+    await page.waitForSelector("dialog[open]");
+  },
+  esquecida: async (page, base) => {
+    await CENARIOS["dialogo-esquecer"](page, base);
+    await page.click("dialog >> text=Esquecer");
+    await anuncio(page, "Lembrança esquecida.");
+  },
+  "conversa-longa": async (page, base) => {
+    await page.goto(`${base}/#/c/${await idDaConversa(page, base, "Pergunta número 1")}`);
+    await page.waitForSelector(".fio-miolo > :nth-child(300)");
+  },
+  respondendo: async (page, base) => {
+    await enviar(page, "PAUSA quando é a vacina do Thor?");
+    await page.waitForFunction(() => document.querySelector(".alice-texto")?.textContent.includes("tem"));
+    return async () => {
+      await page.request.get(`${base}/teste/soltar`);
+    };
+  },
+  respondida: async (page) => {
+    await enviar(page, "Quando é a vacina do Thor?");
+    await anuncio(page, "Resposta pronta.");
+  },
+  erro: async (page) => {
+    await enviar(page, "isto FALHA agora");
+    await anuncio(page, "A Alice não conseguiu responder.");
+  },
+  cofre: async (page, base) => {
+    await page.goto(`${base}/#/cofre`);
+    await page.waitForSelector(".segredos .nome");
+  },
+  "cofre-trocar": async (page, base) => {
+    await CENARIOS.cofre(page, base);
+    await page.click(".segredos li >> nth=0 >> text=Trocar valor");
+    await page.waitForSelector("dialog[open]");
+  },
+  "cofre-repetido": async (page, base) => {
+    await CENARIOS.cofre(page, base);
+    await page.fill("#nome", "openai");
+    await page.fill("#valor", "x");
+    await page.click("text=Guardar no cofre");
+    await page.waitForSelector(".msg-form.ruim");
+  },
+};
+
+async function novaPagina(browser, tamanho) {
+  const ctx = await browser.newContext({
+    viewport: tamanho,
+    deviceScaleFactor: 1,
+    locale: "pt-BR",
+    timezoneId: "America/Sao_Paulo",
+  });
+  await ctx.clock.setFixedTime(AGORA);
+  return { ctx, page: await ctx.newPage() };
+}
+
+async function capturar(browser) {
+  const linhas = [];
+  for (const tamanho of TAMANHOS) {
+    for (const [cenario, passos] of Object.entries(CENARIOS)) {
+      const arquivos = {};
+      for (const [versao, base] of Object.entries(VERSOES)) {
+        const { ctx, page } = await novaPagina(browser, tamanho);
+        await page.goto(`${base}/#/`);
+        await page.waitForSelector(".vazio h1");
+        await pronto(page);
+        const depois = await passos(page, base);
+        await page.waitForTimeout(150);
+        const dir = join(SAIDA, versao, tamanho.nome);
+        mkdirSync(dir, { recursive: true });
+        arquivos[versao] = join(dir, `${cenario}.png`);
+        await page.screenshot({ path: arquivos[versao], animations: "disabled", caret: "hide" });
+        if (depois) await depois();
+        await ctx.close();
+      }
+      const a = PNG.sync.read(readFileSync(arquivos.antigo));
+      const b = PNG.sync.read(readFileSync(arquivos.novo));
+      let diferentes;
+      if (a.width !== b.width || a.height !== b.height) diferentes = Number.POSITIVE_INFINITY;
+      else {
+        const diff = new PNG({ width: a.width, height: a.height });
+        diferentes = pixelmatch(a.data, b.data, diff.data, a.width, a.height, { threshold: 0, includeAA: true });
+        if (diferentes) {
+          const dir = join(SAIDA, "diferencas", tamanho.nome);
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(join(dir, `${cenario}.png`), PNG.sync.write(diff));
+        }
+      }
+      linhas.push({ tamanho: tamanho.nome, cenario, diferentes });
+      console.log(`${tamanho.nome} ${cenario}: ${diferentes} pixels diferentes`);
+    }
+  }
+  return linhas;
+}
+
+// ---------- desempenho ----------
+const ESPIAO = () => {
+  // Marca o instante em que a primeira tela fica pronta (título do primeiro uso na tela).
+  const marcar = () => {
+    const h = document.querySelector(".vazio h1");
+    if (h?.offsetParent && window.__pronto === undefined) window.__pronto = performance.now();
+  };
+  new MutationObserver(marcar).observe(document, { childList: true, subtree: true, attributes: true });
+};
+
+async function carregar(browser, base) {
+  const { ctx, page } = await novaPagina(browser, TAMANHOS[0]);
+  await page.addInitScript(ESPIAO);
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send("Performance.enable");
+  await page.goto(`${base}/#/`, { waitUntil: "load" });
+  await page.waitForFunction(() => window.__pronto !== undefined);
+  await pronto(page);
+  const m = await page.evaluate(() => {
+    const nav = performance.getEntriesByType("navigation")[0];
+    const res = performance.getEntriesByType("resource");
+    const pintura = performance.getEntriesByName("first-contentful-paint")[0];
+    const porTipo = {};
+    for (const r of res) {
+      const tipo = r.name.endsWith(".js")
+        ? "js"
+        : r.name.endsWith(".css")
+          ? "css"
+          : r.name.endsWith(".woff2")
+            ? "fontes"
+            : "outros";
+      porTipo[tipo] = (porTipo[tipo] ?? 0) + r.encodedBodySize;
+    }
+    porTipo.html = nav.encodedBodySize;
+    return {
+      bytes: Object.values(porTipo).reduce((a, b) => a + b, 0),
+      porTipo,
+      pintura: pintura?.startTime ?? null,
+      domPronto: nav.domContentLoadedEventEnd,
+      load: nav.loadEventEnd,
+      pronto: window.__pronto,
+    };
+  });
+  const { metrics } = await cdp.send("Performance.getMetrics");
+  m.heap = metrics.find((x) => x.name === "JSHeapUsedSize").value;
+
+  // Tempo da resposta, do Enter até "Resposta pronta." (o servidor responde na hora: é o custo das telas).
+  m.resposta = await page.evaluate(
+    () =>
+      new Promise((ok) => {
+        const ta = document.getElementById("msg");
+        ta.value = "Quando é a vacina do Thor?";
+        const t0 = performance.now();
+        const a = document.getElementById("anuncio");
+        new MutationObserver(() => {
+          if (a.textContent === "Resposta pronta.") ok(performance.now() - t0);
+        }).observe(a, { childList: true, characterData: true, subtree: true });
+        ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      }),
+  );
+
+  // Abrir a conversa de 300 mensagens: da troca de endereço até a última mensagem na tela.
+  const longa = (await (await page.request.get(`${base}/api/conversas`)).json()).find((x) =>
+    x.titulo.startsWith("Pergunta número 1"),
+  ).id;
+  m.conversaLonga = await page.evaluate(
+    (id) =>
+      new Promise((ok) => {
+        const t0 = performance.now();
+        const ver = () => {
+          if (document.querySelector(".fio-miolo > :nth-child(300)")) {
+            requestAnimationFrame(() => ok(performance.now() - t0));
+            return true;
+          }
+          return false;
+        };
+        const obs = new MutationObserver(() => ver() && obs.disconnect());
+        obs.observe(document, { childList: true, subtree: true });
+        location.hash = `#/c/${id}`;
+      }),
+    longa,
+  );
+  await ctx.close();
+  return m;
+}
+
+const mediana = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)];
+};
+
+async function desempenho(browser) {
+  const amostras = { antigo: [], novo: [] };
+  for (let i = 0; i < REPETICOES; i++) {
+    // alternado, para o ruído da máquina cair igual nas duas
+    for (const [versao, base] of Object.entries(VERSOES)) amostras[versao].push(await carregar(browser, base));
+  }
+  const res = {};
+  for (const [versao, lista] of Object.entries(amostras)) {
+    res[versao] = {
+      bytes: lista[0].bytes,
+      porTipo: lista[0].porTipo,
+      heap: mediana(lista.map((x) => x.heap)),
+      pintura: mediana(lista.map((x) => x.pintura)),
+      domPronto: mediana(lista.map((x) => x.domPronto)),
+      load: mediana(lista.map((x) => x.load)),
+      pronto: mediana(lista.map((x) => x.pronto)),
+      resposta: mediana(lista.map((x) => x.resposta)),
+      conversaLonga: mediana(lista.map((x) => x.conversaLonga)),
+    };
+  }
+  return res;
+}
+
+// ---------- relatório ----------
+const kb = (b) => `${(b / 1024).toFixed(1)} KB`;
+const ms = (x) => (x == null ? "?" : `${x.toFixed(0)} ms`);
+
+function relatorio(pixels, d) {
+  const iguais = pixels.filter((p) => p.diferentes === 0).length;
+  const l = [];
+  l.push("# Comparação: PC antigo x PC no Expo", "");
+  l.push(
+    `**Telas:** ${iguais} de ${pixels.length} capturas idênticas, pixel a pixel (Chromium, ${TAMANHOS.length} tamanhos de janela).`,
+    "",
+  );
+  const dif = pixels.filter((p) => p.diferentes !== 0);
+  if (dif.length) {
+    l.push("| Tamanho | Cenário | Pixels diferentes |", "| --- | --- | --- |");
+    for (const p of dif) l.push(`| ${p.tamanho} | ${p.cenario} | ${p.diferentes} |`);
+    l.push("");
+  }
+  l.push(`**Desempenho** (mediana de ${REPETICOES} aberturas sem cache, janela 1440x900):`, "");
+  l.push("| Medida | Antigo | Expo |", "| --- | --- | --- |");
+  const a = d.antigo;
+  const n = d.novo;
+  l.push(`| Download total | ${kb(a.bytes)} | ${kb(n.bytes)} |`);
+  for (const t of ["html", "js", "css", "fontes"])
+    l.push(`| ↳ ${t} | ${kb(a.porTipo[t] ?? 0)} | ${kb(n.porTipo[t] ?? 0)} |`);
+  l.push(`| Primeira pintura | ${ms(a.pintura)} | ${ms(n.pintura)} |`);
+  l.push(`| Tela pronta (título do primeiro uso) | ${ms(a.pronto)} | ${ms(n.pronto)} |`);
+  l.push(`| Página carregada (load) | ${ms(a.load)} | ${ms(n.load)} |`);
+  l.push(`| Resposta completa na tela | ${ms(a.resposta)} | ${ms(n.resposta)} |`);
+  l.push(`| Abrir conversa de 300 mensagens | ${ms(a.conversaLonga)} | ${ms(n.conversaLonga)} |`);
+  l.push(`| Memória JS | ${kb(a.heap)} | ${kb(n.heap)} |`);
+  return l.join("\n");
+}
+
+const browser = await chromium.launch();
+mkdirSync(SAIDA, { recursive: true });
+const pixels = await capturar(browser);
+const d = await desempenho(browser);
+await browser.close();
+const md = relatorio(pixels, d);
+writeFileSync(join(SAIDA, "relatorio.md"), md);
+writeFileSync(join(SAIDA, "relatorio.json"), JSON.stringify({ pixels, desempenho: d }, null, 2));
+console.log(md);
+if (pixels.some((p) => p.diferentes !== 0)) process.exit(1);

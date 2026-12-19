@@ -1,0 +1,131 @@
+"""alice-api de medição: dados fixos e um modelo roteirizado, para comparar duas versões das telas.
+
+Uso: python servidor.py <pasta-das-telas> <porta>
+Sobe a API de verdade (alice.api.criar_app) com um núcleo num diretório temporário. Os dados e as datas são
+sempre os mesmos, então as duas versões mostram exatamente o mesmo conteúdo.
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import threading
+import time
+from collections.abc import Iterator
+from datetime import datetime
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI
+
+from alice.api import criar_app
+from alice.llm import Evento
+from alice.nucleo import Nucleo
+
+AGORA = datetime.fromisoformat("2026-12-19T14:30:00-03:00")
+soltar = threading.Event()
+
+
+class ProvedorRoteiro:
+    """FALHA: erro sem texto. PAUSA: começa a responder e espera /teste/soltar. O resto: resposta com marcas."""
+
+    def conversar(self, prompt: str, *, sistema: str, sessao_id: str | None = None) -> Iterator[Evento]:
+        pedido = prompt.rsplit("\n\n", 1)[-1]
+        if "FALHA" in pedido:
+            yield Evento("erro", "o processo do claude caiu")
+            return
+        pedacos = ["Anotado. O ", "[[Thor]] tem ", "vacina com o [[Dr. ", "Paulo]], na ", "terça de manhã."]
+        for i, p in enumerate(pedacos):
+            if "PAUSA" in pedido and i == 2:
+                soltar.wait(60)
+            yield Evento("texto", p)
+        yield Evento("fim", sessao_id="roteiro")
+
+    def completar_json(self, prompt, schema):  # noqa: ANN001
+        return {}
+
+
+def semear(n: Nucleo) -> None:
+    m = n.memoria
+    thor = m.registrar(
+        "Meu cachorro se chama Thor e o veterinário dele é o Dr. Paulo.",
+        origem="conversa",
+        escopo="pessoal",
+        ocorreu_em=datetime.fromisoformat("2026-12-12T10:00:00-03:00"),
+    ).id
+    marina = m.registrar(
+        "Minha irmã Marina faz aniversário em 14 de março.",
+        origem="conversa",
+        escopo="pessoal",
+        ocorreu_em=datetime.fromisoformat("2026-12-15T09:00:00-03:00"),
+    ).id
+    c = n.conversas
+
+    def conversa(quando: str, falas: list[tuple[str, str, list[str]]]) -> str:
+        cid = c.criar()["id"]
+        for papel, texto, lembrancas in falas:
+            mid = c.adicionar(cid, papel, texto)
+            if lembrancas:
+                c.vincular_lembrancas(mid, lembrancas)
+        c._con.execute("UPDATE conversa SET criada_em=?, atualizada_em=? WHERE id=?", (quando, quando, cid))
+        c._con.execute("UPDATE mensagem SET em=? WHERE conversa_id=?", (quando, cid))
+        return cid
+
+    conversa(
+        "2026-12-19T13:05:00-03:00",
+        [
+            ("felipe", "Quando é a vacina do meu cachorro?", []),
+            ("alice", "A vacina do [[Thor]] é com o [[Dr. Paulo]]. Quer que eu te lembre na véspera?", [thor, marina]),
+            ("felipe", "Sim, por favor.\nDe manhã cedo.", []),
+            ("alice", "Combinado, te lembro às 8h.", []),
+        ],
+    )
+    conversa(
+        "2026-12-18T20:10:00-03:00",
+        [
+            ("felipe", "O que dou para a Marina?", []),
+            ("alice", "Ela faz aniversário em [[14 de março]], ainda dá tempo de pensar.", [marina]),
+        ],
+    )
+    conversa("2026-12-15T09:02:00-03:00", [("felipe", "Reuniões da semana que vem e o que precisa ficar livre", [])])
+    longa: list[tuple[str, str, list[str]]] = []
+    for i in range(150):
+        longa.append(("felipe", f"Pergunta número {i + 1}: o que eu tinha marcado para esse dia?", []))
+        longa.append(("alice", f"No dia {i + 1} você tinha a consulta do [[Thor]] e o almoço com a Marina.", [thor]))
+    conversa("2026-11-02T09:02:00-03:00", longa)
+
+    cf = n.cofre
+    cf.cadastrar("openai", "sk-medicao-1", descricao="Chave pessoal", tipo="chave_api")
+    cf.cadastrar("github", "ghp-medicao-2", tipo="token", validade="2027-03-01T00:00:00-03:00")
+    cf.usar("openai", quem="extração", motivo="resumir conversa")
+    cf.usar("github", quem="navegador", motivo="abrir PR")
+    cf._con.execute("UPDATE segredo SET criado_em=?, rotacionado_em=?", ("2026-12-10T10:00:00-03:00",) * 2)
+    cf._con.execute(
+        "UPDATE segredo SET rotacionado_em=? WHERE nome='github'",
+        ("2026-12-17T10:00:00-03:00",),
+    )
+    cf._con.execute("UPDATE uso SET em=? WHERE nome='openai'", ("2026-12-18T21:15:00-03:00",))
+    cf._con.execute("UPDATE uso SET em=? WHERE nome='github'", ("2026-12-17T08:02:00-03:00",))
+
+
+def main() -> None:
+    telas, porta = Path(sys.argv[1]).resolve(), int(sys.argv[2])
+    casa = Path(tempfile.mkdtemp(prefix="alice-medicao-"))
+    n = Nucleo.abrir(casa, ProvedorRoteiro())
+    semear(n)
+    app: FastAPI = criar_app(n, telas)
+
+    @app.get("/teste/soltar")
+    def _soltar():
+        soltar.set()
+        time.sleep(0.05)
+        soltar.clear()
+        return {"ok": True}
+
+    # A rota de teste precisa vir antes dos arquivos estáticos montados em "/".
+    app.router.routes.insert(0, app.router.routes.pop())
+    uvicorn.run(app, host="127.0.0.1", port=porta, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()
