@@ -1,7 +1,8 @@
 # Só o relay, para quando o Caddy que já ocupa as portas 80/443 roda em Docker (outro projeto compose).
 # O relay entra na rede desse Caddy e não publica porta nenhuma; o Caddy faz o TLS e repassa para alice-relay:8770.
-#   ./preparar.sh DOMINIO caddy-docker
-#   REDE_DO_CADDY=vsbl_default docker compose -f compose.rede-caddy-docker.yaml up -d --build
+#   ./preparar.sh DOMINIO caddy-docker REDE_DO_CADDY   # grava .env com a rede e a sub-rede dela
+#   docker compose -f compose.rede-caddy-docker.yaml up -d --build
+# Sem o .env (ou as variáveis no ambiente) o compose se recusa a subir: não há padrão para nenhuma das duas.
 name: alice-relay
 services:
   relay:
@@ -14,9 +15,10 @@ services:
       - dados:/var/lib/alice-relay
     environment:
       ALICE_RELAY_ENDERECO: "0.0.0.0"
-      # Quem pode dizer o IP real do cliente (X-Forwarded-For). Padrão: qualquer um da rede do Caddy;
-      # restrinja à sub-rede dela (docker network inspect REDE) se outros contêineres dividem essa rede.
-      ALICE_RELAY_IPS_DO_PROXY: "${IPS_DO_PROXY:-*}"
+      # Quem pode dizer o IP real do cliente (X-Forwarded-For): só a sub-rede da rede do Caddy, por exemplo
+      # 172.22.0.0/16 (docker network inspect REDE -f '{{(index .IPAM.Config 0).Subnet}}'). Sem padrão de
+      # propósito: "*" deixaria qualquer cliente forjar o próprio IP.
+      ALICE_RELAY_IPS_DO_PROXY: "${IPS_DO_PROXY:?informe IPS_DO_PROXY, a sub-rede da rede docker do Caddy}"
     networks:
       caddy:
         aliases: [alice-relay]
