@@ -105,7 +105,8 @@ def texto_estimativa(est: dict[str, dict[str, int]]) -> str:
     pedidos = sum(e["pedidos"] for e in est.values())
     minutos = pedidos * Ritmo(RPM_SEM_CARTAO).intervalo() / 60
     linhas.append(
-        f"  {pedidos} pedidos: com cartão cadastrado, menos de 1 min; numa conta sem cartão "
+        f"  {pedidos} pedidos: com cartão cadastrado, uns {math.ceil(pedidos * 0.4 / 60)} min (~0,35 s cada); "
+        "numa conta sem cartão "
         f"({RPM_SEM_CARTAO} pedidos por minuto), uns {math.ceil(minutos)} min. O que já está no cache não é "
         "pedido de novo."
     )
@@ -253,6 +254,8 @@ class Linha:
     rerank: str
     resumo: dict[str, Any] = field(default_factory=dict)
     mrr_candidatos: float | None = None
+    ouro_em_1: int | None = None
+    por_categoria: dict[str, float] = field(default_factory=dict)  # MRR das positivas de cada categoria
     erro: str | None = None
     perguntas: list[dict[str, Any]] = field(default_factory=list)
 
@@ -279,6 +282,12 @@ def comparar(
     cache = cache or CacheDisco(None)
     docs = [e["texto"] for e in semente["lembrancas"]]
     perguntas = [p["pergunta"] for p in semente["perguntas"]]
+
+    categoria = {p["id"]: p.get("categoria") for p in semente["perguntas"]}
+    conversa_de = {e["texto"]: e["conversa"] for e in semente["lembrancas"] if e.get("conversa")}
+    for s in embeds.values():
+        if hasattr(s, "conversa_de") and conversa_de:
+            s.conversa_de = conversa_de  # o contextualizado recebe juntas as mensagens da mesma conversa
 
     def guardado(tipo: str, s: ServicoVetorial, modelo: str, nome: str):
         if isinstance(s, ServicoVoyage):
@@ -331,6 +340,13 @@ def comparar(
                 linha.mrr_candidatos = round(
                     sum(1 / x["rank_candidatos"] for x in pos if x.get("rank_candidatos")) / max(1, len(pos)), 3
                 )
+                linha.ouro_em_1 = sum(1 for x in pos if x.get("rank_final") == 1)
+                cats: dict[str, list[float]] = {}
+                for x in pos:
+                    if categoria.get(x["id"]):
+                        rr = 1 / x["rank_final"] if x.get("rank_final") else 0.0
+                        cats.setdefault(categoria[x["id"]], []).append(rr)
+                linha.por_categoria = {c: round(sum(v) / len(v), 3) for c, v in sorted(cats.items())}
                 if progresso:
                     progresso(_linha_tabela(linha))
     tempos = {
@@ -363,7 +379,8 @@ def _linha_tabela(x: Linha) -> str:
     if "menor_nota_ouro" in s:
         separa = "sim" if s["menor_nota_ouro"] > s["maior_nota_negativa"] else "não"
     return (
-        f"{nome:34s} ouro top-K {s['ouro_no_top_k']:>2}/{s['positivas']}  cand {s['ouro_nos_candidatos']:>2}/"
+        f"{nome:34s} ouro top-K {s['ouro_no_top_k']:>2}/{s['positivas']} (em 1º {x.ouro_em_1:>2})  "
+        f"cand {s['ouro_nos_candidatos']:>2}/"
         f"{s['positivas']}  MRR {s['mrr_final']:.3f} (cand {x.mrr_candidatos:.3f})  "
         f"neg vazias {s['negativas_sem_itens']:>2}/{s['negativas_e_vizinhas']}  ruído {s['ruido_no_top_k']}  "
         f"corte separa {separa}"
@@ -373,6 +390,15 @@ def _linha_tabela(x: Linha) -> str:
 def texto_relatorio(r: dict[str, Any]) -> str:
     linhas = ["", "recuperação (sem LLM), uma linha por embedding + rerank:"]
     linhas += ["  " + _linha_tabela(x) for x in r["linhas"]]
+    cats = sorted({c for x in r["linhas"] for c in x.por_categoria})
+    if cats:
+        linhas += ["", "MRR das positivas por categoria:", "  " + " " * 34 + "".join(f"{c:>11}" for c in cats)]
+        for x in r["linhas"]:
+            if not x.erro:
+                valores = "".join(
+                    f"{x.por_categoria[c]:>11.3f}" if c in x.por_categoria else f"{'-':>11}" for c in cats
+                )
+                linhas.append(f"  {x.embed + ' + ' + x.rerank:34s}{valores}")
     linhas += ["", "tempo (mediana das chamadas de verdade):"]
     for n, t in r["tempos"]["embed"].items():
         ms = f"{t['consulta_ms']:.0f} ms" if t["consulta_ms"] is not None else "-"

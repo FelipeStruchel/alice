@@ -8,8 +8,8 @@ Modelos (docs.voyageai.com, conferido em 2026-12-19):
   contextualizado  voyage-context-4                          -> POST /v1/contextualizedembeddings
   rerank           rerank-3, rerank-3-lite                   -> POST /v1/rerank
 A instrução de consulta é o `input_type` da própria Voyage ("query" na pergunta, "document" na lembrança),
-não o formato do Qwen3. Cada lembrança vai sozinha para o modelo contextualizado (uma lista por lembrança):
-o ganho dele vem de juntar trechos de um mesmo documento, e aqui cada lembrança já é o documento inteiro.
+não o formato do Qwen3. O modelo contextualizado recebe juntas as lembranças da mesma conversa (`conversa_de`);
+sem essa informação, cada uma vai sozinha.
 
 Chave, nesta ordem: ALICE_VOYAGE_CHAVE_ARQUIVO (arquivo só com a chave, modo 600); VOYAGE_API_KEY no ambiente;
 VOYAGE_API_KEY em ~/.alice/segredos.env (modo 600). A chave nunca vai para log nem mensagem de erro.
@@ -170,6 +170,9 @@ class ServicoVoyage:
         self.ritmo = ritmo if ritmo is not None else Ritmo()
         self.uso: dict[str, Uso] = {}
         self.ultimo_tempo: float | None = None  # duração do último pedido que deu certo, sem as esperas
+        # texto -> conversa: o modelo contextualizado recebe juntas as mensagens da mesma conversa, para que
+        # "ele cobrou 8 mil" saiba quem é "ele". Sem isso, cada texto vai sozinho.
+        self.conversa_de: Mapping[str, str] | None = None
 
     # ------------------------------------------------------------------ HTTP
 
@@ -240,30 +243,64 @@ class ServicoVoyage:
 
     # ------------------------------------------------------------------ embedding
 
+    def _corpo(self, tipo: str) -> dict:
+        corpo: dict = {"model": self.modelo_embed, "input_type": tipo}
+        if self.dimensao:
+            corpo["output_dimension"] = self.dimensao
+        return corpo
+
     def _embed(self, textos: list[str], tipo: str) -> list[list[float]]:
         if not self.modelo_embed:
             raise ErroVoyage("este serviço da Voyage não tem modelo de embedding")
+        if contextualizado(self.modelo_embed):
+            return self._embed_contexto(textos, tipo)
         saida: list[list[float]] = []
         for i in range(0, len(textos), self.lote):
             parte = textos[i : i + self.lote]
-            corpo: dict = {"model": self.modelo_embed, "input_type": tipo}
-            if self.dimensao:
-                corpo["output_dimension"] = self.dimensao
-            if contextualizado(self.modelo_embed):
-                corpo["inputs"] = [[t] for t in parte]
+            r = self._pedir(
+                "/v1/embeddings", {**self._corpo(tipo), "input": parte, "truncation": True}, self.modelo_embed
+            )
+            vetores = [d.get("embedding") for d in sorted(r.get("data") or [], key=lambda d: d.get("index", 0))]
+            saida += self._conferir(vetores, len(parte))
+        return saida
+
+    def _grupos(self, textos: list[str], tipo: str) -> list[list[int]]:
+        """Posições dos textos agrupadas por conversa (na ordem em que chegaram); sem conversa, cada um sozinho.
+        Pergunta vai sempre sozinha."""
+        if tipo != "document" or not self.conversa_de:
+            return [[i] for i in range(len(textos))]
+        grupos: dict[tuple[str, object], list[int]] = {}
+        for i, t in enumerate(textos):
+            c = self.conversa_de.get(t)
+            grupos.setdefault(("c", c) if c else ("i", i), []).append(i)
+        return list(grupos.values())
+
+    def _embed_contexto(self, textos: list[str], tipo: str) -> list[list[float]]:
+        saida: list[list[float] | None] = [None] * len(textos)
+        grupos = self._grupos(textos, tipo)
+        lote: list[list[int]] = []
+        for g in [*grupos, None]:
+            if lote and (g is None or sum(map(len, lote)) + len(g) > self.lote):
+                corpo = {**self._corpo(tipo), "inputs": [[textos[i] for i in grupo] for grupo in lote]}
                 r = self._pedir("/v1/contextualizedembeddings", corpo, self.modelo_embed)
                 itens = sorted(r.get("data") or [], key=lambda d: d.get("index", 0))
-                vetores = [(d.get("data") or [{}])[0].get("embedding") for d in itens]
-            else:
-                corpo["input"] = parte
-                corpo["truncation"] = True
-                r = self._pedir("/v1/embeddings", corpo, self.modelo_embed)
-                itens = sorted(r.get("data") or [], key=lambda d: d.get("index", 0))
-                vetores = [d.get("embedding") for d in itens]
-            if len(vetores) != len(parte) or any(not isinstance(v, list) for v in vetores):
-                raise ErroVoyage(f"a Voyage devolveu {len(vetores)} vetores para {len(parte)} textos")
-            saida += [normalizar([float(x) for x in v]) for v in vetores]
-        return saida
+                if len(itens) != len(lote):
+                    raise ErroVoyage(f"a Voyage devolveu {len(itens)} grupos para {len(lote)}")
+                for grupo, item in zip(lote, itens, strict=True):
+                    trechos = sorted(item.get("data") or [], key=lambda d: d.get("index", 0))
+                    vetores = self._conferir([d.get("embedding") for d in trechos], len(grupo))
+                    for i, v in zip(grupo, vetores, strict=True):
+                        saida[i] = v
+                lote = []
+            if g is not None:
+                lote.append(g)
+        return saida  # type: ignore[return-value]
+
+    @staticmethod
+    def _conferir(vetores: list, n: int) -> list[list[float]]:
+        if len(vetores) != n or any(not isinstance(v, list) for v in vetores):
+            raise ErroVoyage(f"a Voyage devolveu {len(vetores)} vetores para {n} textos")
+        return [normalizar([float(x) for x in v]) for v in vetores]
 
     def embed_documentos(self, textos: list[str]) -> list[list[float]]:
         return self._embed(textos, "document")

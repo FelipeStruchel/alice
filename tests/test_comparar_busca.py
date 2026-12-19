@@ -117,3 +117,22 @@ def test_voyage_um_pedido_por_pergunta_no_rerank_e_o_cache_em_disco_retoma(tmp_p
         assert r2["tempos"]["rerank_ms"] == r["tempos"]["rerank_ms"]  # os tempos medidos também ficam
     finally:
         srv.shutdown()
+
+
+def test_conjunto_dificil_carrega_e_mede_por_categoria():
+    from alice.avaliacao import SEMENTE_PADRAO
+
+    semente = carregar_semente(SEMENTE_PADRAO.with_name("semente-dificil.json"))
+    cats = {p.get("categoria") for p in semente["perguntas"] if p["tipo"] == "positiva"}
+    assert cats == {"contexto", "tempo", "distrator", "parafrase"}
+    # as perguntas de contexto apontam para mensagens de conversas, que o contextualizado recebe juntas
+    lemb = {e["id"]: e for e in semente["lembrancas"]}
+    assert all(
+        lemb[f].get("conversa") for p in semente["perguntas"] if p.get("categoria") == "contexto" for f in p["fontes"]
+    )
+    ctx = ServicoVoyage("voyage-context-4", chave="k", url="http://127.0.0.1:9", tentativas=1)  # porta fechada
+    r = comparar(semente, {"falso": ServicoFalso(), "ctx-sem-rede": ctx}, {"sem": None})
+    assert set(r["linhas"][0].por_categoria) == cats and r["linhas"][0].ouro_em_1 is not None
+    assert ctx.conversa_de and len(set(ctx.conversa_de.values())) >= 10
+    assert r["linhas"][1].erro  # sem rede: falha marcada, não medida como só palavras
+    assert "MRR das positivas por categoria" in texto_relatorio(r)

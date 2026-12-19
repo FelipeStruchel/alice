@@ -49,3 +49,27 @@ grátis de cada modelo (pago, menos de US$ 0,01 no total).
   distratores do mesmo assunto (o cachorro do vizinho e o dele), fatos que mudam com o tempo ("mudei de emprego"),
   60 ou mais perguntas parafraseadas e algumas que precisam de duas lembranças juntas, e conversas agrupadas para
   dar ao voyage-context-4 a chance de mostrar o que faz.
+
+## Conjunto difícil (`avaliacao/semente-dificil.json`)
+
+Para separar os modelos de verdade: 103 lembranças inventadas mais 12 de ruído, 61 positivas e 26 negativas e
+vizinhas. As positivas vêm em quatro categorias, e a comparação mostra o MRR de cada uma:
+
+- **contexto (20):** a resposta está numa mensagem de uma conversa longa que sozinha não diz do que fala ("Ele
+  cobrou 8 mil reais pela mão de obra", sem a palavra pedreiro). O voyage-context-4 recebe juntas as mensagens da
+  mesma conversa (campo `conversa`); os outros veem cada uma sozinha.
+- **tempo (9):** o fato mudou (emprego, endereço, carro, academia); vale a lembrança nova, e a antiga é distrator.
+- **distrator (12):** lembranças parecidas sobre outra pessoa ou coisa (dois Diegos, três médicos, três
+  prestadores de serviço).
+- **paráfrase (20):** outras palavras que as da lembrança.
+
+Só por palavras, ele dá MRR 0,587, e o top-40 de candidatos já deixa de fora algumas lembranças certas: há espaço
+para os modelos se separarem.
+
+```bash
+.venv/bin/alice-comparar-busca --semente avaliacao/semente-dificil.json            # estimativa
+.venv/bin/alice-comparar-busca --semente avaliacao/semente-dificil.json --rodar --saida dificil.json
+```
+
+Rodada do zero: 186 pedidos, uns 5 mil tokens por embedding e uns 480 mil (estimados por cima; na prática perto da
+metade) por reranker, abaixo de 0,25% do grátis de cada modelo.

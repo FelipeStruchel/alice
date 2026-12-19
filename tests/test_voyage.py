@@ -32,8 +32,9 @@ class _Voyage(BaseHTTPRequestHandler):
             data = [{"embedding": [3.0, 4.0 + i], "index": i} for i in range(len(corpo["input"]))][::-1]
             resp = {"data": data, "usage": {"total_tokens": 7 * len(corpo["input"])}}
         elif self.path == "/v1/contextualizedembeddings":
+            # cada trecho de um grupo ganha um vetor; o 2º número diz a posição dele no grupo
             data = [
-                {"index": i, "data": [{"embedding": [0.0, 2.0], "index": 0, "text": c[0]}]}
+                {"index": i, "data": [{"embedding": [1.0, float(j)], "index": j, "text": t} for j, t in enumerate(c)]}
                 for i, c in enumerate(corpo["inputs"])
             ]
             resp = {"data": data, "usage": {"total_tokens": 5}}
@@ -99,11 +100,26 @@ def test_embed_documento_e_consulta_usam_input_type_e_normalizam(url):
 def test_contextualizado_manda_uma_lista_por_lembranca(url):
     s, _ = _srv(url, embed="voyage-context-4", dimensao=512)
     v = s.embed_documentos(["x", "y", "z"])
-    assert v == [[0.0, 1.0]] * 3
+    assert v == [[1.0, 0.0]] * 3
     caminho, _, corpo = _Voyage.pedidos[0]
     assert caminho == "/v1/contextualizedembeddings"
     assert corpo["inputs"] == [["x"], ["y"], ["z"]] and corpo["output_dimension"] == 512
     assert s.modelo == "voyage-context-4@512"
+
+
+def test_contextualizado_junta_as_mensagens_da_mesma_conversa(url):
+    s, _ = _srv(url, embed="voyage-context-4")
+    s.conversa_de = {"x": "festa", "z": "festa", "w": "obra"}
+    v = s.embed_documentos(["x", "y", "z", "w"])
+    assert _Voyage.pedidos[0][2]["inputs"] == [["x", "z"], ["y"], ["w"]]
+    meio = 0.5**0.5
+    assert v[0] == [1.0, 0.0] and v[1] == [1.0, 0.0] and v[3] == [1.0, 0.0]
+    assert v[2] == pytest.approx([meio, meio])  # "z" é o 2º trecho da conversa da festa
+    s.lote = 2  # o lote não parte uma conversa ao meio
+    s.embed_documentos(["x", "y", "z", "w"])
+    assert [p[2]["inputs"] for p in _Voyage.pedidos[1:]] == [[["x", "z"]], [["y"], ["w"]]]
+    s.embed_consultas(["x", "z"])  # pergunta vai sempre sozinha
+    assert _Voyage.pedidos[-1][2]["inputs"] == [["x"], ["z"]]
 
 
 def test_rerank_devolve_na_ordem_das_passagens(url):
