@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -9,6 +10,8 @@ from pathlib import Path
 from .busca import Busca, palavras_chave  # noqa: F401 (palavras_chave: compatibilidade)
 from .cofre import Cofre
 from .conversas import Conversas
+from .frentes import Frentes, pedido_de_demanda
+from .frentes_trabalho import PesoDasFrentes, Trabalhador
 from .grafo.alice_grafo import ligado as grafo_ligado
 from .grafo.consulta import ConsultaGrafo, SintetizadorComGrafo, validade
 from .grafo.derivador import FatoGrafo
@@ -20,6 +23,7 @@ from .sintese import RespostaMemoria, Sintetizador
 from .sqlite_repo import RepositorioSQLite
 from .vetorial import ServicoVetorial, criar_servico
 
+DIAS = ("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo")
 ESCOPO = "pessoal"
 ORIGEM = "conversa"
 
@@ -49,6 +53,15 @@ Segredos: você nunca vê valores do cofre. Se o Felipe colar uma senha ou chave
 avise que ela deve ser cadastrada no cofre e não repita o valor."""
 
 
+def _fator_finalizada() -> float:
+    """Peso das lembranças de frente finalizada. 1.0 (padrão) = desligado até ser medido."""
+    try:
+        v = float(os.environ.get("ALICE_PESO_FRENTE_FINALIZADA", "1"))
+    except ValueError:
+        return 1.0
+    return v if 0 < v <= 1 else 1.0
+
+
 def _data(iso: str) -> str:
     try:
         return datetime.fromisoformat(iso).astimezone().strftime("%d/%m/%Y")  # hora local, como o "hoje"
@@ -67,11 +80,26 @@ class Nucleo:
         busca: Busca | None = None,
         llm_sintese: ProvedorLLM | None = None,
         grafo: ConsultaGrafo | None = None,
+        frentes: Frentes | None = None,
+        llm_resumo: ProvedorLLM | None = None,
     ):
         self.memoria, self.cofre, self.conversas, self.llm = memoria, cofre, conversas, llm
         self.busca = busca or Busca(memoria.repo)
         self._llm_sintese = llm_sintese
         self.grafo = grafo  # etapa 6: fatos com validade no tempo para perguntas de estado atual e histórico
+        self.frentes = frentes
+        self.trabalhador: Trabalhador | None = None
+        if frentes is not None:
+            if self.busca.reordenar is None:
+                self.busca.reordenar = PesoDasFrentes(frentes, _fator_finalizada()).reordenar
+            self.trabalhador = Trabalhador(
+                frentes,
+                memoria,
+                llm,
+                llm_resumo=llm_resumo,
+                lembrancas=lambda t: self.busca.buscar(t).itens,
+                trechos_soltos=self.trechos_soltos,
+            )
 
     @classmethod
     def abrir(
@@ -104,6 +132,7 @@ class Nucleo:
             busca=Busca(repo, servico),
             llm_sintese=llm_sintese,
             grafo=grafo,
+            frentes=Frentes(pasta / "frentes.db"),
         )
 
     def lembrancas(self, texto: str, limite: int = 6) -> list[dict]:
@@ -132,8 +161,9 @@ class Nucleo:
     def _prompt(
         self, texto: str, lembradas: list[dict], avisos: list[str] | None = None, fatos: list[FatoGrafo] | None = None
     ) -> str:
-        hoje = datetime.now().astimezone().strftime("%d/%m/%Y")
-        partes = [f"[hoje é {hoje}]"]
+        agora = datetime.now().astimezone()
+        # dia da semana e hora: "amanhã", "sexta" e "daqui a 2 horas" viram data certa na agenda
+        partes = [f"[hoje é {DIAS[agora.weekday()]}, {agora:%d/%m/%Y}, {agora:%H:%M}]"]
         if avisos:  # a resposta precisa saber que a busca veio limitada
             partes.append("[memória: " + "; ".join(avisos) + "]")
         if lembradas:
@@ -168,7 +198,14 @@ class Nucleo:
         # recall antes de gravar, para a mensagem nova não voltar como lembrança dela mesma
         if not reenviar:
             reg = self.memoria.registrar(seguro, origem=ORIGEM, escopo=ESCOPO, autor="felipe")
-            self.conversas.adicionar(conversa_id, "felipe", seguro, reg.id)
+            mid = self.conversas.adicionar(conversa_id, "felipe", seguro, reg.id)
+            pronta = self._frentes_na_conversa(conversa_id, mid, reg.id, seguro)
+            if pronta is not None:  # pedido de demanda: a Alice responde sem gastar modelo
+                aid = self.conversas.adicionar(conversa_id, "alice", pronta)
+                self.conversas.vincular_lembrancas(aid, [])
+                yield Evento("texto", pronta)
+                yield Evento("fim", sessao_id=conv["sessao_llm"])
+                return
         if lembradas:
             yield Evento(
                 "lembrancas",
@@ -202,9 +239,98 @@ class Nucleo:
                 self.conversas.vincular_lembrancas(mid, [r["episodio_id"] for r in lembradas])
                 yield ev
 
+    def _frentes_na_conversa(self, conversa_id: str, mensagem_id: int, episodio_id: str, texto: str) -> str | None:
+        """Liga o trecho às frentes que a conversa alimenta e trata "deixa uma demanda em X: ...".
+
+        Devolve a resposta pronta quando a mensagem é um pedido de demanda; None segue a conversa normal.
+        """
+        fr = self.frentes
+        if fr is None:
+            return None
+        titulo = (self.conversas.obter(conversa_id) or {}).get("titulo", "")
+        pedido = pedido_de_demanda(texto)
+        if pedido is not None:
+            nome, o_que = pedido
+            f = fr.por_nome(nome)
+            if f is None:
+                return f"Não achei uma frente chamada {nome}. Crie em Frentes ou diga o nome de uma que já existe."
+            if f["status"] != "ativa":
+                estado = "pausada" if f["status"] == "pausada" else "finalizada"
+                return f"A frente {f['nome']} está {estado} e não recebe demandas novas. Reative para deixar uma."
+            fr.ligar_trecho(f["id"], episodio_id, conversa_id=conversa_id, mensagem_id=mensagem_id, titulo_chat=titulo)
+            fr.deixar_demanda(f["id"], o_que, conversa_id=conversa_id, mensagem_id=mensagem_id)
+            if self.trabalhador:
+                self.trabalhador.acordar()
+            return (
+                f"Deixei na frente {f['nome']}. Eu trabalho nisso em segundo plano e te aviso quando o relatório "
+                "ficar pronto."
+            )
+        melhor, sugerida = fr.classificar(conversa_id, texto)
+        if melhor:
+            fr.ligar_trecho(melhor, episodio_id, conversa_id=conversa_id, mensagem_id=mensagem_id, titulo_chat=titulo)
+            if sugerida:
+                outra = fr.obter(sugerida)
+                fr.sugerir_mover(
+                    de=melhor,
+                    para=sugerida,
+                    episodio_ids=[episodio_id],
+                    conversa_id=conversa_id,
+                    mensagem_ids=[mensagem_id],
+                    motivo=f"Este trecho parece ser de {outra['nome']}, não de {fr.obter(melhor)['nome']}.",
+                )
+        return None
+
+    def trechos_soltos(self, limite: int = 40) -> list[dict]:
+        """O que ele escreveu nas conversas e ainda não está em nenhuma frente (para sugerir frente nova)."""
+        if self.frentes is None:
+            return []
+        msgs: list[dict] = []
+        for conv in self.conversas.listar()[:20]:
+            for m in self.conversas.mensagens(conv["id"]):
+                if m["papel"] == "felipe" and m["episodio_id"]:
+                    msgs.append({**m, "chat": conv["titulo"] or "Conversa", "conversa_id": conv["id"]})
+        msgs.sort(key=lambda m: m["em"], reverse=True)
+        ligados = self.frentes.frentes_do_episodio(m["episodio_id"] for m in msgs)
+        soltos = [m for m in msgs if m["episodio_id"] not in ligados][:limite]
+        return [
+            {
+                "episodio_id": m["episodio_id"],
+                "conversa_id": m["conversa_id"],
+                "mensagem_id": m["id"],
+                "chat": m["chat"],
+                "origem": "app",
+                "quem": "Você",
+                "em": m["em"],
+                "texto": m["texto"],
+            }
+            for m in reversed(soltos)
+        ]
+
+    def guardar_relatorio_na_memoria(self, relatorio_id: str) -> dict:
+        """Caixinha "Guardar o resumo na memória da frente": vira um episódio ligado à frente."""
+        fr = self.frentes
+        if fr is None:
+            raise KeyError(relatorio_id)
+        r = fr.relatorio(relatorio_id)
+        if r.get("guardado_episodio"):
+            return r
+        c = r["conteudo"]
+        texto = f"Relatório da frente {r['frente']['nome']}, {r['titulo']}: {c.get('o_que_fiz', '')}"
+        if c.get("o_que_falta"):
+            texto += f" Faltava: {c['o_que_falta']}"
+        seguro = redigir(self.cofre.mascarar(texto)).texto
+        reg = self.memoria.registrar(seguro, origem="frente", escopo=ESCOPO, autor="alice", ref_externa=relatorio_id)
+        fr.ligar_trecho(r["frente_id"], reg.id, origem="relatorio")
+        fr.marcar_guardado(relatorio_id, reg.id)
+        return fr.relatorio(relatorio_id)
+
     def fechar(self) -> None:
         if self.grafo is not None and hasattr(self.grafo, "fechar"):
             self.grafo.fechar()
+        if self.trabalhador:
+            self.trabalhador.parar()
+        if self.frentes:
+            self.frentes.fechar()
         self.cofre.fechar()
         self.conversas.fechar()
         self.memoria.repo.fechar()

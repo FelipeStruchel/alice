@@ -73,6 +73,7 @@ class ResultadoBusca:
 
 
 PesoItem = Callable[[dict[str, Any]], float]
+Reordenar = Callable[[str, list[dict[str, Any]]], list[dict[str, Any]]]
 
 
 class Busca:
@@ -87,6 +88,7 @@ class Busca:
         corte_rerank: float = 0.02,
         rrf_k: int = 60,
         peso_item: PesoItem | None = None,
+        reordenar: Reordenar | None = None,
         pausa_apos_falha: float = 60.0,
         relogio: Callable[[], float] = time.monotonic,
     ):
@@ -96,6 +98,9 @@ class Busca:
         # Gancho para o status da frente (ativa/pausada/finalizada) e o bônus leve de escopo: um
         # multiplicador sobre a nota do RRF, 1.0 = neutro. Nunca filtra, só reordena.
         self.peso_item = peso_item
+        # Ajuste das frentes finalizadas (ver alice.frentes_trabalho.PesoDasFrentes): mexe só na ordem do
+        # resultado final, nunca em quais lembranças entram nele.
+        self.reordenar = reordenar
         self.pausa_apos_falha, self._relogio = pausa_apos_falha, relogio
         self._pausado_ate = 0.0
         self._lock = threading.Lock()
@@ -237,6 +242,8 @@ class Busca:
             it["nota"] = round(nota if nota is not None else fundida[eid], 6)
             it["vias"] = [v for v, lst in (("palavras", ordem_palavras), ("vetor", ordem_vetor)) if eid in lst]
             itens.append(it)
+        if self.reordenar and itens:
+            itens = self.reordenar(consulta, itens)
 
         modo = "palavras" + ("+vetor" if usou_vetor else "") + ("+rerank" if usou_rerank else "")
         com_vetor = self.repo.assinatura_vetores(self.servico.modelo)[0] if self.servico else 0

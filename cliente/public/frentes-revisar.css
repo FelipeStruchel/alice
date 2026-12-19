@@ -1,0 +1,154 @@
+/* Frentes: revisar sugestão, nova frente, finalizar e as partes de frentes na conversa.
+   Medidas e cores do design aprovado ("Alice: frentes"); variáveis de app.css. */
+
+/* cores das frentes (fundo / tinta) */
+.rv-cor-laranja{background:#FCE6D3;color:#8A4300}
+.rv-cor-verde{background:#DDF3E6;color:#1E6B42}
+.rv-cor-indigo{background:#E6E7FB;color:#2A2EB0}
+.rv-cor-azul{background:#DCEBFA;color:#1D4F86}
+.rv-cor-rosa{background:#F9E1EA;color:#8C2350}
+
+.rv-inicial{display:inline-flex;align-items:center;justify-content:center;font-family:var(--serif);line-height:1}
+.rv-i20{flex:0 0 20px;width:20px;height:20px;border-radius:5px;font-size:11px}
+.rv-i24{flex:0 0 24px;width:24px;height:24px;border-radius:6px;font-size:13px}
+.rv-i32{flex:0 0 32px;width:32px;height:32px;border-radius:8px;font-size:16px}
+.rv-i56{flex:0 0 56px;width:56px;height:56px;border-radius:15px;font-size:28px}
+
+/* selo de status de demanda */
+.rv-selo{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;white-space:nowrap;color:var(--nevoa)}
+.rv-ponto{width:10px;height:10px;border-radius:50%;background:var(--linha-forte);box-shadow:0 0 0 2px #565B7D33}
+.rv-selo-andamento{color:var(--ultramar)}
+.rv-selo-andamento .rv-ponto{background:#8E92F5;box-shadow:0 0 0 2px #3438D133}
+.rv-selo-proposta{color:#8A5200}
+.rv-selo-proposta .rv-ponto{background:#F2B544;box-shadow:0 0 0 2px #8A520033}
+.rv-selo-concluida{color:#1E7B4B}
+.rv-selo-concluida .rv-ponto{background:#7BE0A0;box-shadow:0 0 0 2px #1E7B4B33}
+
+/* etiqueta "Sugestão da Alice" */
+.rv-etiqueta-sug{display:inline-flex;align-items:center;gap:5px;background:#E6E7FB;color:#2A2EB0;border-radius:6px;padding:2px 9px;font-size:13px;font-weight:600;white-space:nowrap}
+
+/* botões */
+.rv-btn{background:var(--ultramar);color:#fff;border:0;border-radius:10px;padding:0 18px;min-height:44px;font-size:15px;font-weight:600;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.rv-btn:disabled{opacity:.55;cursor:not-allowed}
+.rv-btn-sec{background:var(--branco);color:var(--tinta);border:1px solid var(--linha-forte)}
+.rv-btn-perigo{background:none;color:var(--apagar)}
+.rv-btn-link{background:none;color:var(--ultramar)}
+.rv-link{background:none;border:0;color:var(--ultramar);font-weight:500;text-decoration:underline;text-underline-offset:3px;font-size:14px;min-height:32px;display:inline-flex;align-items:center;padding:0 6px}
+
+/* páginas: sugestão, nova frente, finalizar */
+.rv-miolo{max-width:880px;margin:0 auto}
+.rv-caminho{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px;color:var(--nevoa)}
+.rv-caminho a{color:var(--ultramar);text-decoration:underline;text-underline-offset:3px;min-height:24px;display:inline-flex;align-items:center}
+.rv-sobre{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.rv-apoio{font-size:14px;color:var(--nevoa)}
+.rv-miolo .rv-titulo{margin:14px 0 0;font-family:var(--serif);font-weight:400;font-size:38px;line-height:1.15;letter-spacing:-.01em}
+.rv-miolo .rv-titulo-sug{margin-top:10px}
+.rv-lide{margin:12px 0 0;max-width:640px;font-size:16px;line-height:1.6;color:var(--apoio)}
+.rv-aviso{margin-top:14px}
+
+.rv-campos{margin-top:28px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.rv-campo-largo{grid-column:1 / -1}
+.rv-rotulo{display:block;font-size:15px;font-weight:600;margin-bottom:6px}
+.rv-entrada{box-sizing:border-box;width:100%;border:1px solid var(--linha-forte);border-radius:10px;padding:10px 14px;font-size:16px;line-height:1.5;color:var(--tinta);background:var(--branco)}
+.rv-area{resize:vertical}
+.rv-ajuda{font-size:13px;color:var(--nevoa)}
+.rv-cores{display:flex;gap:10px}
+.rv-cor{width:44px;height:44px;border-radius:12px;border:0;font-family:var(--serif);font-size:22px;padding:0}
+.rv-cor[aria-pressed="true"]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ultramar)}
+
+.rv-secao{margin-top:32px}
+.rv-secao-tarefa{margin-top:28px}
+.rv-cab-secao{display:flex;align-items:baseline;gap:10px;border-bottom:1px solid var(--linha-forte);padding-bottom:8px}
+.rv-cab-secao h2{margin:0;font-size:19px;font-weight:600}
+.rv-empurra{margin-left:auto}
+.rv-cartao{background:var(--branco);border:1px solid var(--linha);border-radius:16px;box-sizing:border-box}
+.rv-grupos{margin-top:14px;display:flex;flex-direction:column;gap:12px}
+.rv-grupo{padding:8px 6px 6px}
+.rv-grupo-cab{display:flex;gap:10px;align-items:center;padding:8px 14px}
+.rv-grupo-cab strong{font-size:15px;font-weight:600}
+.rv-nevoa{color:var(--nevoa)}
+.rv-meta{font-size:13px;color:var(--nevoa)}
+.rv-itens{list-style:none;margin:0;padding:0}
+.rv-item{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:10px;cursor:pointer;min-height:44px;box-sizing:border-box}
+.rv-item input{flex:0 0 20px;width:20px;height:20px;margin-top:2px;accent-color:var(--ultramar)}
+.rv-item-texto{min-width:0}
+.rv-item-corpo{display:block;font-size:15px;line-height:1.5;margin-top:2px;overflow-wrap:anywhere}
+.rv-item-nota{display:block;margin-top:4px;font-size:13px;color:#8A5200}
+.rv-rodape-secao{margin:12px 0 0;font-size:14px;line-height:1.55;color:var(--nevoa)}
+.rv-cartao-tarefa{margin-top:8px;padding:4px 6px}
+
+.rv-acoes{margin-top:32px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.rv-acoes-finalizar{margin-top:28px}
+.rv-nao-sugerir{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--apoio);min-height:44px}
+.rv-nao-sugerir input{width:20px;height:20px;accent-color:var(--ultramar)}
+
+/* finalizar */
+.rv-cab-frente{margin-top:14px;display:flex;gap:16px;align-items:center}
+.rv-miolo .rv-cab-frente .rv-titulo{margin:0}
+.rv-relatorio{margin-top:28px;padding:22px 24px}
+.rv-relatorio-cab{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.rv-relatorio-cab h2{margin:0;font-size:19px;font-weight:600}
+.rv-rf{margin:10px 0 0;font-family:var(--serif);font-size:19px;line-height:1.6;overflow-wrap:anywhere}
+.rv-relatorio-cab + .rv-rf{margin-top:12px}
+.rv-rf strong{font-weight:500}
+.rv-rf-aberto{font-family:var(--sans);font-size:15px;line-height:1.55;color:var(--apoio)}
+.rv-rf-aberto strong{font-weight:600}
+.rv-relatorio-campo{margin-top:12px}
+.rv-secao-tarefas{margin-top:20px;display:flex;flex-direction:column;gap:12px}
+.rv-nota-tarefa{display:flex;gap:10px;align-items:flex-start;background:#FDF3DC;border:1px solid #F2B544;border-radius:12px;padding:12px 14px;color:#5C3A00;font-size:15px;line-height:1.5}
+.rv-nota-tarefa strong{font-weight:600}
+.rv-nota-icone{flex:0 0 20px;margin-top:1px}
+.rv-opcoes{margin-top:6px}
+.rv-opcao{display:flex;gap:10px;align-items:center;font-size:15px;min-height:44px;cursor:pointer}
+.rv-opcao input{width:20px;height:20px;accent-color:var(--ultramar)}
+.rv-secao-ao{margin-top:28px}
+.rv-consequencias{list-style:none;margin:8px 0 0;padding:0}
+.rv-consequencias li{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.55;padding:6px 0}
+.rv-consequencias li > .rv-nevoa{flex:0 0 18px;margin-top:3px}
+.rv-consequencias strong{font-weight:600}
+
+/* conversa: etiquetas "Alimenta" no cabeçalho */
+.cab-conversa.rv-com-frentes{align-items:center;gap:12px 16px;padding-top:18px;padding-bottom:18px}
+.rv-alimenta{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center;position:relative}
+.cab-conversa .rv-chip{display:inline-flex;align-items:center;gap:8px;background:var(--branco);border:1px solid var(--linha);border-radius:18px;padding:4px 12px 4px 5px;min-height:28px;text-decoration:none;color:var(--tinta);font-size:14px;font-weight:600}
+/* app.css pinta todo span do cabeçalho de 14px cinza: as iniciais voltam ao tamanho e à cor delas */
+.cab-conversa .rv-inicial.rv-i24{font-size:13px}
+.cab-conversa .rv-inicial.rv-i20{font-size:11px}
+.cab-conversa .rv-inicial.rv-cor-laranja{color:#8A4300}
+.cab-conversa .rv-inicial.rv-cor-verde{color:#1E6B42}
+.cab-conversa .rv-inicial.rv-cor-indigo{color:#2A2EB0}
+.cab-conversa .rv-inicial.rv-cor-azul{color:#1D4F86}
+.cab-conversa .rv-inicial.rv-cor-rosa{color:#8C2350}
+.cab-conversa .rv-chip .rv-chip-n{font-weight:400;color:var(--nevoa)}
+.rv-mais{width:36px;height:36px;border-radius:18px;border:1px solid var(--linha-forte);background:var(--branco);color:var(--tinta);display:inline-flex;align-items:center;justify-content:center;padding:0}
+
+/* menu pequeno: ligar a conversa / trocar ou somar frente (fora do design: o mínimo) */
+.rv-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:5;min-width:240px;max-width:320px;background:var(--branco);border:1px solid var(--linha-forte);border-radius:12px;box-shadow:0 18px 40px -18px rgba(27,31,59,.35);padding:8px;display:flex;flex-direction:column;gap:2px;color:var(--tinta);font-size:15px;font-weight:400}
+.rv-marca .rv-menu{left:0;right:auto}
+.cab-conversa .rv-menu .rv-menu-titulo,.rv-menu-titulo{margin:4px 8px 6px;font-size:13px;color:var(--nevoa);font-weight:400}
+.rv-menu-item{display:flex;gap:10px;align-items:center;min-height:40px;padding:4px 8px;border-radius:8px;background:none;border:0;text-align:left;font-size:15px;color:var(--tinta);cursor:pointer}
+.rv-menu-item:hover{background:var(--papel)}
+.rv-menu-item input{width:18px;height:18px;margin:0;accent-color:var(--ultramar)}
+.rv-menu .rv-link{align-self:flex-end;font-size:13px}
+.rv-menu .msg-form{padding:0 8px}
+
+/* conversa: marca sob a resposta, sugestão de mover, cartão de demanda */
+.rv-coluna{flex:1 1 380px;max-width:640px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.rv-coluna .alice-texto{flex:none}
+.rv-marca{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--nevoa);position:relative}
+.rv-marca strong{font-weight:600;color:var(--tinta)}
+.rv-link-trocar{background:none;border:0;padding:0;color:var(--ultramar);font-weight:500;text-decoration:underline;text-underline-offset:3px;font-size:13px;min-height:24px;display:inline-flex;align-items:center}
+.rv-sug-mover{max-width:640px;background:var(--branco);border:1px dashed #A9ADFF;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.rv-sug-cab{display:flex;gap:8px;align-items:center}
+.rv-sug-mover p{margin:0;font-size:15px;line-height:1.55}
+.rv-sug-mover p strong{font-weight:600}
+.rv-sug-botoes{display:flex;flex-wrap:wrap;gap:8px}
+.rv-cartao-demanda{display:flex;gap:12px;align-items:center;background:var(--branco);border:1px solid var(--linha);border-radius:12px;padding:12px 14px;text-decoration:none;color:var(--tinta);max-width:520px}
+.rv-cd-texto{flex:1;min-width:0}
+.rv-cd-de{display:block;font-size:13px;color:var(--nevoa)}
+.rv-cd-titulo{display:block;font-size:15px;font-weight:600}
+
+@media (max-width:820px){
+  .rv-campos{grid-template-columns:minmax(0,1fr)}
+  .rv-nao-sugerir{margin-left:0}
+}

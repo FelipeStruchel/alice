@@ -3,16 +3,23 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, BackHandler, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import type { Conversa as TipoConversa } from "../nucleo/tipos";
+import type { CorFrente, FrenteCurta, Conversa as TipoConversa } from "../nucleo/tipos";
 import { type Aba, Abas } from "./componentes/Abas";
 import { ProvedorDeConexao, useConexao } from "./conexao";
 import { Cofre } from "./telas/Cofre";
+import { ConectorAgenda, Conectores } from "./telas/Conectores";
 import { Conversa } from "./telas/Conversa";
 import { Conversas } from "./telas/Conversas";
+import { Frente } from "./telas/Frente";
+import { Frentes } from "./telas/Frentes";
 import { Mais } from "./telas/Mais";
 import { NovaConversa } from "./telas/NovaConversa";
+import { NovaDemanda } from "./telas/NovaDemanda";
+import { NovaFrente } from "./telas/NovaFrente";
 import { NovoSegredo } from "./telas/NovoSegredo";
 import { Parear } from "./telas/Parear";
+import { Relatorio } from "./telas/Relatorio";
+import { Sugestao } from "./telas/Sugestao";
 import { ARQUIVOS_DE_FONTE, cor } from "./tema";
 
 type Tela =
@@ -21,9 +28,20 @@ type Tela =
   | { nome: "conversa"; id: string | null; titulo?: string; primeira?: string; chave: number }
   | { nome: "mais" }
   | { nome: "cofre" }
-  | { nome: "novoSegredo" };
+  | { nome: "novoSegredo" }
+  | { nome: "frentes" }
+  | { nome: "frente"; id: string }
+  | { nome: "demanda"; frente: FrenteCurta }
+  | { nome: "relatorio"; id: string }
+  | { nome: "sugestao"; id: string; cor: CorFrente }
+  | { nome: "novaFrente"; cor: CorFrente }
+  | { nome: "conectores" }
+  | { nome: "conector"; conector: string };
 
-const RAIZ: Record<Aba, Tela> = { conversas: { nome: "nova" }, mais: { nome: "mais" } };
+const RAIZ: Record<Aba, Tela> = { conversas: { nome: "nova" }, frentes: { nome: "frentes" }, mais: { nome: "mais" } };
+
+/** Telas de tela cheia, sem a barra de abas (como no design). */
+const SEM_ABAS: Tela["nome"][] = ["conversa", "novoSegredo", "demanda", "relatorio", "sugestao", "novaFrente"];
 
 export function AppCelular() {
   const [fontes] = useFonts(ARQUIVOS_DE_FONTE);
@@ -49,7 +67,11 @@ function Navegacao() {
   const conexao = useConexao();
   const [aba, setAba] = useState<Aba>("conversas");
   // Uma pilha por aba; o app abre na conversa nova (sem teclado aberto).
-  const [pilhas, setPilhas] = useState<Record<Aba, Tela[]>>({ conversas: [RAIZ.conversas], mais: [RAIZ.mais] });
+  const [pilhas, setPilhas] = useState<Record<Aba, Tela[]>>({
+    conversas: [RAIZ.conversas],
+    frentes: [RAIZ.frentes],
+    mais: [RAIZ.mais],
+  });
   const [cofreVersao, setCofreVersao] = useState(0);
 
   const pilha = pilhas[aba];
@@ -82,6 +104,15 @@ function Navegacao() {
     );
 
   const abrirConversa = (c: TipoConversa) => ir({ nome: "conversa", id: c.id, titulo: c.titulo, chave: chave++ });
+  // Da frente para um chat ligado: abre a conversa na aba Conversas (a seta de lá volta à lista de conversas).
+  const conversaDaFrente = (id: string, titulo: string) => {
+    setPilhas((p) => ({
+      ...p,
+      conversas: [RAIZ.conversas, { nome: "lista" }, { nome: "conversa", id, titulo, chave: chave++ }],
+    }));
+    setAba("conversas");
+  };
+  const irParaFrente = (id: string) => setPilhas((p) => ({ ...p, frentes: [RAIZ.frentes, { nome: "frente", id }] }));
 
   let tela: React.ReactNode;
   switch (atual.nome) {
@@ -113,10 +144,16 @@ function Navegacao() {
       );
       break;
     case "mais":
-      tela = <Mais abrirCofre={() => ir({ nome: "cofre" })} />;
+      tela = <Mais abrirCofre={() => ir({ nome: "cofre" })} abrirConectores={() => ir({ nome: "conectores" })} />;
       break;
     case "cofre":
       tela = <Cofre voltar={voltar} novo={() => ir({ nome: "novoSegredo" })} recarregar={cofreVersao} />;
+      break;
+    case "conectores":
+      tela = <Conectores voltar={voltar} abrir={(n) => ir({ nome: "conector", conector: n })} />;
+      break;
+    case "conector":
+      tela = <ConectorAgenda nome={atual.conector} voltar={voltar} />;
       break;
     case "novoSegredo":
       tela = (
@@ -129,9 +166,48 @@ function Navegacao() {
         />
       );
       break;
+    case "frentes":
+      tela = (
+        <Frentes
+          abrir={(f) => ir({ nome: "frente", id: f.id })}
+          abrirSugestao={(s, c) => ir({ nome: "sugestao", id: s.id, cor: c })}
+          nova={(c) => ir({ nome: "novaFrente", cor: c })}
+        />
+      );
+      break;
+    case "frente":
+      tela = (
+        <Frente
+          key={atual.id}
+          id={atual.id}
+          voltar={voltar}
+          deixarDemanda={(f) => ir({ nome: "demanda", frente: f })}
+          abrirRelatorio={(id) => ir({ nome: "relatorio", id })}
+          abrirConversa={(c) => conversaDaFrente(c.conversa_id, c.titulo)}
+        />
+      );
+      break;
+    case "demanda":
+      tela = (
+        <NovaDemanda
+          frente={atual.frente}
+          voltar={voltar}
+          pronto={(id) => (id === atual.frente.id ? voltar() : irParaFrente(id))}
+        />
+      );
+      break;
+    case "relatorio":
+      tela = <Relatorio key={atual.id} id={atual.id} voltar={voltar} />;
+      break;
+    case "sugestao":
+      tela = <Sugestao id={atual.id} cor={atual.cor} voltar={voltar} criada={(f) => irParaFrente(f.id)} />;
+      break;
+    case "novaFrente":
+      tela = <NovaFrente cor={atual.cor} voltar={voltar} criada={(f) => irParaFrente(f.id)} />;
+      break;
   }
 
-  const comAbas = atual.nome !== "conversa" && atual.nome !== "novoSegredo";
+  const comAbas = !SEM_ABAS.includes(atual.nome);
   return (
     <View style={{ flex: 1, backgroundColor: cor.papel }}>
       <View style={{ flex: 1 }}>{tela}</View>

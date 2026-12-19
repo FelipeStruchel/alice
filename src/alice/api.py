@@ -7,6 +7,7 @@ import os
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
@@ -17,6 +18,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from alice_no.painel import PainelCelulares, PainelIndisponivel
 
+from .api_frentes import rotas_frentes
 from .cofre import TIPOS, SegredoInexistente
 from .llm import ProvedorIndisponivel, criar_provedor
 from .nucleo import Nucleo
@@ -41,6 +43,10 @@ class EdicaoSegredo(BaseModel):
     validade: str | None = None
 
 
+class Decisao(BaseModel):
+    motivo: str = Field(default="", max_length=300)
+
+
 class Conferencia(BaseModel):
     igual: bool
 
@@ -60,8 +66,20 @@ def _sse(evento: str, dados: dict) -> str:
     return f"event: {evento}\ndata: {json.dumps(dados, ensure_ascii=False)}\n\n"
 
 
-def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None, celulares: PainelCelulares | None = None) -> FastAPI:
+def criar_app(
+    nucleo: Nucleo,
+    web_dir: str | Path | None = None,
+    celulares: PainelCelulares | None = None,
+    conectores: list[Any] | None = None,
+) -> FastAPI:
     app = FastAPI(title="Alice", docs_url=None, redoc_url=None, openapi_url=None)
+    por_nome = {c.nome: c for c in conectores or []}
+
+    def conector(nome: str) -> Any:
+        c = por_nome.get(nome)
+        if c is None:
+            raise HTTPException(404, "conector não instalado")
+        return c
 
     @app.middleware("http")
     async def so_local(request: Request, call_next):
@@ -179,6 +197,9 @@ def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None, celulares: Pain
     def esquecer(episodio_id: str, motivo: str = ""):
         return nucleo.memoria.esquecer([episodio_id], motivo)
 
+    # --- frentes (ver api_frentes) ------------------------------------------------------------
+    rotas_frentes(app, nucleo)
+
     # --- cofre: a API nunca devolve valor ------------------------------------------------
     @app.get("/api/cofre")
     def cofre_listar():
@@ -265,6 +286,67 @@ def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None, celulares: Pain
         except PainelIndisponivel as e:
             return _indisponivel(e)
 
+    # --- conectores (plugins com painel, como o Google Agenda) ---------------------------------
+    # O nó repassa ao celular só ver, mudar preferências e desconectar; conectar e decidir convites ficam no PC.
+    def _erro_conector(e: Exception) -> JSONResponse:
+        codigo = getattr(e, "codigo", "")
+        status = 409 if codigo in ("nao_configurado", "nao_conectado", "precisa_conectar_de_novo") else 502
+        return JSONResponse({"erro": str(e), "codigo": codigo}, status_code=status)
+
+    @app.get("/api/conectores")
+    def conectores_lista():
+        return [c.estado() for c in por_nome.values()]
+
+    @app.get("/api/conectores/{nome}")
+    def conector_estado(nome: str):
+        return conector(nome).estado()
+
+    @app.post("/api/conectores/{nome}/conexao", status_code=201)
+    def conector_conectar(nome: str):
+        try:
+            return conector(nome).conectar()
+        except RuntimeError as e:
+            return _erro_conector(e)
+
+    @app.get("/api/conectores/{nome}/conexao")
+    def conector_conexao(nome: str):
+        return conector(nome).conexao()
+
+    @app.delete("/api/conectores/{nome}/conexao", status_code=204)
+    def conector_cancelar(nome: str):
+        conector(nome).cancelar()
+
+    @app.delete("/api/conectores/{nome}")
+    def conector_desconectar(nome: str):
+        return conector(nome).desconectar()
+
+    @app.put("/api/conectores/{nome}/preferencias")
+    def conector_preferencias(nome: str, p: dict[str, Any]):
+        try:
+            return conector(nome).preferencias(p)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.post("/api/conectores/{nome}/pedidos/{pid}/aprovar")
+    def conector_aprovar(nome: str, pid: str):
+        try:
+            return conector(nome).aprovar(pid)
+        except KeyError as e:
+            raise HTTPException(404, "pedido não existe") from e
+        except RuntimeError as e:
+            if type(e).__name__ == "PedidoEncerrado":
+                raise HTTPException(409, str(e)) from e
+            return _erro_conector(e)
+
+    @app.post("/api/conectores/{nome}/pedidos/{pid}/recusar")
+    def conector_recusar(nome: str, pid: str, d: Decisao):
+        try:
+            return conector(nome).recusar(pid, d.motivo)
+        except KeyError as e:
+            raise HTTPException(404, "pedido não existe") from e
+        except RuntimeError as e:
+            raise HTTPException(409, str(e)) from e
+
     web = Path(web_dir) if web_dir else None
     if web and web.is_dir():
         app.mount("/", StaticFiles(directory=web, html=True), name="web")
@@ -277,10 +359,17 @@ def main() -> None:
     pasta = Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
     os.environ.setdefault("ALICE_DB", str(pasta / "memoria.db"))  # o CLI usa o mesmo banco
     nucleo = Nucleo.abrir(pasta, criar_provedor())
+    from .conectores import carregar, paineis
+    from .conexoes import Conexoes
+
+    if nucleo.trabalhador and os.environ.get("ALICE_FRENTES_TRABALHO", "1") != "0":
+        nucleo.trabalhador.iniciar()  # demandas e resumos das frentes, em segundo plano
     # O app (cliente/, Expo) é compilado com `npm run build:pc`; sem a pasta, a API sobe sem servir telas.
     web = Path(os.environ.get("ALICE_WEB", Path(__file__).resolve().parents[2] / "cliente" / "dist"))
     uvicorn.run(
-        criar_app(nucleo, web, PainelCelulares()), host="127.0.0.1", port=int(os.environ.get("ALICE_PORTA", "8766"))
+        criar_app(nucleo, web, PainelCelulares(), paineis(carregar(), Conexoes(pasta))),
+        host="127.0.0.1",
+        port=int(os.environ.get("ALICE_PORTA", "8766")),
     )
 
 

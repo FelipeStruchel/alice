@@ -1,0 +1,26 @@
+[project]
+name = "alice-google-agenda"
+version = "0.1.0"
+description = "Conector da Alice para o Google Agenda: cria e lista eventos; convites só com aprovação."
+requires-python = ">=3.11"
+license = {text = "PolyForm-Noncommercial-1.0.0"}
+# Roda dentro do ambiente da Alice (o cofre vem do pacote "alice", instalado antes). O núcleo não é listado
+# aqui de propósito: ele não está no PyPI, e o pip poderia baixar outro pacote com o mesmo nome.
+dependencies = ["httpx>=0.27", "mcp>=1.2"]
+
+[project.scripts]
+alice-agenda = "alice_google_agenda.cli:main"
+
+# Como o núcleo acha o conector instalado (ver alice.conectores).
+[project.entry-points."alice.conectores"]
+google-agenda = "alice_google_agenda:manifesto"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+alice_google_agenda = ["server.json"]
