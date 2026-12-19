@@ -8,9 +8,10 @@ from alice.mcp_server import criar_servidor
 
 def chama(srv, nome, args):
     res = asyncio.run(srv.call_tool(nome, args))
-    # versões do SDK devolvem lista de conteúdos ou (conteúdos, estruturado)
-    conteudos = res[0] if isinstance(res, tuple) else res
-    return json.loads(conteudos[0].text)
+    assert not res.is_error, res
+    sc = res.structured_content
+    # dict vem direto; lista e None vêm embrulhados em {"result": ...}
+    return sc["result"] if set(sc) == {"result"} else sc
 
 
 def test_ferramentas_expostas(tmp_path):
