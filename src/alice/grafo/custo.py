@@ -33,15 +33,24 @@ class Preco:
         return (tokens_entrada * self.entrada + tokens_saida * self.saida) / 1_000_000
 
 
-# Preços de tabela, conferidos nas páginas oficiais em 2026-12-19 (camada paga, sem desconto de cache).
-# DeepSeek: preço de pico (o fora de pico é metade). Gemini: a camada gratuita usa os dados para treinar.
+# Preços de tabela, conferidos nas páginas oficiais em 2026-12-19 (camada paga "Standard", sem desconto de
+# cache nem de lote). DeepSeek: preço de pico (o fora de pico é metade). Gemini: a saída inclui os tokens de
+# "pensamento"; a camada gratuita usa os dados para treinar.
 PRECOS_CONFERIDOS_EM = "2026-12-19"
 PRECOS_PADRAO: dict[str, Preco] = {
     "gpt-6-luna": Preco(0.10, 0.50),
+    "gemini-3.8-flash": Preco(0.75, 3.75),
+    "gemini-3.6-flash": Preco(0.75, 3.75),
+    "gemini-3.5-flash-lite": Preco(0.30, 2.50),
+    "gemini-3.1-flash-lite": Preco(0.25, 1.50),
     "gemini-2.5-flash-lite": Preco(0.10, 0.40),
-    "gemini-2.5-flash": Preco(0.30, 2.50),
     "deepseek-flash": Preco(0.30, 1.20),
     "falso": Preco(0.0, 0.0),
+}
+# Mudanças de preço já anunciadas: a partir da data, vale o preço novo (a trava nunca usa o velho depois dela).
+PRECOS_A_PARTIR: dict[str, list[tuple[str, Preco]]] = {
+    "gemini-3.8-flash": [("2027-01-01", Preco(1.50, 7.50))],
+    "gemini-3.6-flash": [("2027-01-01", Preco(1.50, 7.50))],
 }
 
 # Média medida no spike da Ariadne: o Graphiti gastou ~60 vezes os tokens do texto ingerido
@@ -68,7 +77,7 @@ def estimar_tokens(texto_ou_tamanho: str | int) -> int:
     return math.ceil(n / 3.5)
 
 
-def preco_do_modelo(modelo: str, env: Mapping[str, str] | None = None) -> Preco:
+def preco_do_modelo(modelo: str, env: Mapping[str, str] | None = None, hoje: datetime | None = None) -> Preco:
     env = os.environ if env is None else env
     bruto = (env.get("ALICE_GRAFO_PRECO") or "").strip()
     if bruto:
@@ -80,7 +89,12 @@ def preco_do_modelo(modelo: str, env: Mapping[str, str] | None = None) -> Preco:
             raise SemPreco("preço negativo em ALICE_GRAFO_PRECO")
         return Preco(entrada, saida)
     if modelo in PRECOS_PADRAO:
-        return PRECOS_PADRAO[modelo]
+        dia = (hoje or datetime.now(UTC)).date().isoformat()
+        preco = PRECOS_PADRAO[modelo]
+        for desde, novo in PRECOS_A_PARTIR.get(modelo, []):
+            if dia >= desde:
+                preco = novo
+        return preco
     raise SemPreco(
         f'não sei o preço de {modelo!r}; defina ALICE_GRAFO_PRECO="entrada,saida" (US$ por milhão de tokens). '
         "Sem preço a trava de custo não funciona, então a extração não roda."

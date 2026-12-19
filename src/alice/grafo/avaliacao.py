@@ -9,9 +9,9 @@ E da extração: chamadas, tokens, custo real (pelo que o provedor contou) e a t
 válido, que é um dos critérios para escolher o modelo definitivo.
 
 Uso no PC (Neo4j e serviço da GPU no ar; a síntese usa o claude-cli, como na etapa 3):
-    ALICE_GRAFO_PROVEDOR=openai ALICE_GRAFO_CHAVE_ARQUIVO=~/.alice/openai.key \\
+    ALICE_GRAFO_PROVEDOR=gemini ALICE_GRAFO_CHAVE_ARQUIVO=~/.alice/gemini.key \\
       alice-avaliar-grafo --modelo-sintese haiku             # só mostra a estimativa e para
-    ... alice-avaliar-grafo --modelo-sintese haiku --sim-gastar --saida grafo-openai.json
+    ... alice-avaliar-grafo --modelo-sintese haiku --sim-gastar --limite-usd 1 --saida grafo-gemini.json
 Sai com 0 se o grafo empatou ou melhorou sobre a etapa 3 e bateu as metas, 1 se não, 2 se não rodou,
 3 se faltou o --sim-gastar.
 """
@@ -38,6 +38,7 @@ from ..sintese import Sintetizador, sem_acento
 from ..sqlite_repo import RepositorioSQLite
 from ..vetorial import ErroServico, ServicoFalso, ServicoVetorial, criar_servico
 from .consulta import SintetizadorComGrafo
+from .custo import Limites
 
 SEMENTE_TEMPO = Path(__file__).resolve().parents[3] / "avaliacao" / "temporal.json"
 TIPOS = ("estado_atual", "historico", "negativa", "vizinha")
@@ -96,6 +97,7 @@ def avaliar(
     env: dict[str, str] | None = None,
     driver: Any = None,
     cliente: Any = None,
+    limites: Limites | None = None,
     progresso=None,
 ) -> dict[str, Any]:
     from .alice_grafo import GrafoAlice
@@ -230,6 +232,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sintese-falsa", action="store_true", help="síntese determinística (testa o encadeamento)")
     ap.add_argument("--servico-falso", action="store_true", help="vetores de mentira (sem GPU)")
     ap.add_argument("--sim-gastar", action="store_true", help="confirma o gasto com um provedor que cobra")
+    ap.add_argument(
+        "--limite-usd", type=float, help="trava desta avaliação, por execução e em 24 h (padrão: a de ALICE_GRAFO_*)"
+    )
     ap.add_argument("--saida", help="grava o resultado completo em JSON")
     a = ap.parse_args(argv)
 
@@ -264,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
                 provedor=a.provedor,
                 modelo=a.modelo,
                 sim_gastar=a.sim_gastar,
+                limites=Limites(usd_execucao=a.limite_usd, usd_dia=a.limite_usd) if a.limite_usd else None,
                 progresso=lambda t: print(t, flush=True),
             )
     except (ErroConfig, ErroProvedor, SemPreco, ErroServico) as e:
