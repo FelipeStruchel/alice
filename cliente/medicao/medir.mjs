@@ -167,7 +167,7 @@ async function capturarUma(browser, tamanho, passos, versao, base, nome) {
   }
 }
 
-// ---------- telas novas (Celulares, Parear e Frentes): não há versão antiga, então só foto e checagem ----------
+// ---------- telas novas (Celulares, Parear, Frentes, Aprovações e WhatsApp): não há versão antiga, só foto e checagem ----------
 async function fotografarCelulares(browser, base) {
   const ids = await (await fetch(`${base}/teste/frentes`)).json();
   const telas = [
@@ -180,6 +180,13 @@ async function fotografarCelulares(browser, base) {
     { nome: "sugestao", hash: `#/frentes/sugestoes/${ids.sugestao}`, espera: "text=Criar a frente Carro" },
     { nome: "nova-frente", hash: "#/frentes/nova", espera: "text=Nova frente" },
     { nome: "finalizar", hash: `#/frentes/${ids.internet}/finalizar`, espera: "text=Finalizar Troca da internet" },
+    // etapa 5: Aprovações e WhatsApp
+    { nome: "aprovacoes", hash: "#/aprovacoes", espera: "text=Aprovar e enviar" },
+    { nome: "aprovadas", hash: "#/aprovacoes/aprovadas", espera: "text=Tentar enviar agora" },
+    { nome: "recusadas", hash: "#/aprovacoes/recusadas", espera: "text=Reabrir como rascunho" },
+    { nome: "proposta", hash: "#/aprovacoes/p/p-marina", espera: "text=Rascunho da Alice · ainda não enviado" },
+    { nome: "whatsapp", hash: "#/whatsapp", espera: "text=Escolher conversas ligadas" },
+    { nome: "conversas-whatsapp", hash: "#/whatsapp/conversas", espera: "text=Frentes que esta conversa alimenta" },
   ];
   const tamanhos = [{ nome: "1360x1000", width: 1360, height: 1000 }, TAMANHOS[4]];
   const res = [];
@@ -213,7 +220,7 @@ async function fotografarCelulares(browser, base) {
 function relatorioCelulares(telas) {
   if (!telas.length) return "";
   const ok = telas.filter((t) => !t.erros.length).length;
-  return `\n\n**Telas novas (Celulares, Parear um celular e Frentes):** ${ok} de ${telas.length} abriram sem erro no navegador, com a CSP da alice-api. Fotos em telas-novas/.\n`;
+  return `\n\n**Telas novas (Celulares, Parear um celular, Frentes, Aprovações e WhatsApp):** ${ok} de ${telas.length} abriram sem erro no navegador, com a CSP da alice-api. Fotos em telas-novas/.\n`;
 }
 
 // Até 3 tentativas: o ruído de suavização muda de uma captura para outra; uma diferença de verdade não muda.

@@ -79,7 +79,8 @@ describe("frentes no PC", () => {
     expect(within(areas).getByRole("link")).not.toHaveAttribute("aria-current");
     expect(screen.queryByText("Aprovações")).toBeNull();
     expect(screen.queryByText("WhatsApp conectado")).toBeNull();
-    expect(document.head.querySelector('link[href="frentes.css"]')).not.toBeNull();
+    // o link do estilo entra num efeito, que pode vir um instante depois da barra
+    await waitFor(() => expect(document.head.querySelector('link[href="frentes.css"]')).not.toBeNull());
     r.unmount();
   });
 

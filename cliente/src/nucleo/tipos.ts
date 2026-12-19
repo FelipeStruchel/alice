@@ -95,6 +95,115 @@ export type PareamentoCelular = {
   motivo: string | null;
 };
 
+// --- fila de aprovação e WhatsApp (etapa 5) --------------------------------------------------
+
+export type TipoPedido = "mensagem" | "ferramenta" | "segredo" | "frente";
+export type EstadoPedido =
+  "pendente" | "aprovada" | "falhou" | "enviada" | "feita" | "recusada" | "cancelada" | "descartada" | "vencida";
+export type AbaAprovacoes = "pendentes" | "aprovadas" | "recusadas";
+
+/** A frente como a fila mostra: "Este trecho da conversa entrou na frente X." */
+export type FrenteDoPedido = { id: string; nome: string };
+export type FrenteDaFila = FrenteDoPedido & { estado: "ativa" | "pausada" | "finalizada" };
+
+/** Uma lembrança que a Alice usou no rascunho, com de onde veio ("Você contou na conversa..."). */
+export type LembrancaUsada = Lembranca & { fonte: string };
+
+export type Pedido = {
+  id: string;
+  tipo: TipoPedido;
+  estado: EstadoPedido;
+  aba: AbaAprovacoes;
+  criado_em: string;
+  atualizado_em: string;
+  resolvido_em: string | null;
+  /** alice: ela sugeriu; pedido: ele pediu numa conversa com a Alice */
+  origem: "alice" | "pedido";
+  por_que: string;
+  conversa_origem: string | null;
+  conversa_origem_titulo: string | null;
+  destino: string;
+  conversa_ext: string | null;
+  trecho: string | null;
+  responde: { nome: string; em: string; texto: string } | null;
+  base_em: string | null;
+  /** o que a Alice escreveu ([[ ]] = veio da memória) */
+  texto_alice: string;
+  /** o que vai sair (a versão dele, se editou) */
+  texto: string;
+  editado: boolean;
+  versoes: number;
+  lembrancas: LembrancaUsada[] | null;
+  dados: Record<string, unknown> | null;
+  /** a conversa andou depois do rascunho (texto null: conversa desligada, nada guardado) */
+  desatualizado: { nome: string; em: string; texto: string | null } | null;
+  aprovado_em: string | null;
+  aprovado_onde: "pc" | "celular" | null;
+  aparelho: string | null;
+  confirmado_com: "digital" | "pin" | null;
+  expira_em: string | null;
+  vence_em: string | null;
+  motivo: string | null;
+  nota: string | null;
+  falha: string | null;
+  entrega: "enviada" | "entregue" | "lida" | null;
+  frentes: FrenteDoPedido[];
+};
+
+export type ListaAprovacoes = { itens: Pedido[]; frentes: FrenteDaFila[]; pendentes: number; resolvidas_hoje: number };
+
+export type ConexaoWhatsApp = "conectado" | "vincular" | "parado" | "desvinculado";
+
+export type ResumoAprovacoes = {
+  ativo: boolean;
+  pendentes: number;
+  whatsapp: { configurado: boolean; conexao: ConexaoWhatsApp; pausado: boolean };
+};
+
+export type ConversaZap = {
+  id: string;
+  nome: string;
+  grupo: boolean;
+  participantes: number;
+  ultima_em: string | null;
+  memoria: boolean;
+  sugerir: boolean;
+  retencao_dias: number;
+  nova: boolean;
+  grande: boolean;
+  guardadas: number;
+  frentes: (FrenteDoPedido & { trechos: number })[];
+};
+
+export type MensagemZap = { id: string; autor: string; de_mim: boolean; texto: string; em: string };
+
+export type DetalhePedido = { pedido: Pedido; conversa: ConversaZap | null; mensagens: MensagemZap[] };
+
+export type PecaWhatsApp = { nome: string; estado: string; tom: "ok" | "warn" | "bad" | "neutral"; detalhe?: string };
+
+export type ResumoWhatsApp = {
+  configurado: boolean;
+  conexao: ConexaoWhatsApp;
+  pausado?: boolean;
+  desde?: string | null;
+  numero_final?: string | null;
+  aparelho?: string | null;
+  motivo?: string | null;
+  tentativas?: number;
+  pecas?: PecaWhatsApp[];
+  hoje?: { recebidas: number; guardadas: number; descartadas: number; enviadas: number };
+  esperando?: { id: string; destino: string; expira_em: string | null; estado: EstadoPedido }[];
+  atividade?: { em: string; texto: string }[];
+  conversas: number;
+  ligadas: number;
+  vinculo?: {
+    modo: "qr" | "codigo";
+    qr_modulos?: string[] | null;
+    codigo?: string | null;
+    expira_em?: string | null;
+  } | null;
+};
+
 // ---------------------------------------------------------------- frentes (rotas /api/frentes)
 
 export type CorFrente = "laranja" | "verde" | "indigo" | "azul" | "rosa";

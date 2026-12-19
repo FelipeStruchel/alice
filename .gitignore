@@ -8,4 +8,5 @@ __pycache__/
 build/
 deploy/relay/*.local.toml
 deploy/relay/Caddyfile.local
+whatsapp/node_modules/
 deploy/relay/.env

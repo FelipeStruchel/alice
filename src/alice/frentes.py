@@ -93,6 +93,13 @@ CREATE TABLE IF NOT EXISTS sugestao(
 
 CREATE TABLE IF NOT EXISTS nao_sugerir(assunto TEXT PRIMARY KEY, em TEXT NOT NULL);
 
+-- WhatsApp (etapa 5): o trecho é uma mensagem do WhatsApp; fica à parte dos chats do app até a tela das
+-- frentes mostrar conversas do WhatsApp (isso precisa de design próprio).
+CREATE TABLE IF NOT EXISTS trecho_frente(
+  trecho TEXT NOT NULL, frente_id TEXT NOT NULL REFERENCES frente(id) ON DELETE CASCADE,
+  conversa TEXT NOT NULL, criado_em TEXT NOT NULL, PRIMARY KEY(trecho, frente_id));
+CREATE INDEX IF NOT EXISTS trecho_frente_conversa ON trecho_frente(conversa);
+
 CREATE TABLE IF NOT EXISTS concessao(
   frente_id TEXT NOT NULL REFERENCES frente(id) ON DELETE CASCADE, segredo TEXT NOT NULL,
   concedida_em TEXT NOT NULL, revogada_em TEXT, PRIMARY KEY(frente_id, segredo));
@@ -1188,3 +1195,73 @@ class Frentes:
         """ "Agora não": sai do topo da lista, sem bloquear o assunto."""
         self.sugestao(sugestao_id)
         self._x("UPDATE sugestao SET status='adiada', resolvida_em=? WHERE id=?", (self._agora(), sugestao_id))
+
+    # ------------------------------------------------------------------ WhatsApp e fila de aprovação (etapa 5)
+    # Trechos de conversas do WhatsApp (uma mensagem cada), ligados a frentes. A fila mostra em que frente o
+    # trecho que um rascunho responde entrou; Conectores > WhatsApp > Conversas mostra as frentes de cada uma.
+
+    def nomes(self, ids: list[str]) -> list[str]:
+        if not ids:
+            return []
+        q = ",".join("?" * len(ids))
+        por_id = {r[0]: r[1] for r in self._q(f"SELECT id, nome FROM frente WHERE id IN ({q})", ids)}  # noqa: S608
+        return [por_id[i] for i in ids if i in por_id]
+
+    def do_trecho(self, trecho: str) -> list[str]:
+        rows = self._q(
+            "SELECT t.frente_id FROM trecho_frente t JOIN frente f ON f.id=t.frente_id WHERE t.trecho=?"
+            " ORDER BY lower(f.nome)",
+            (trecho,),
+        )
+        return [r[0] for r in rows]
+
+    def definir_trecho(self, trecho: str, conversa: str, frente_ids: list[str]) -> list[str]:
+        """Troca as frentes do trecho (lista vazia = nenhuma). Ids que não existem são recusados."""
+        ids = list(dict.fromkeys(frente_ids))
+        for fid in ids:
+            self._linha(fid)
+        with self._lock:
+            self._con.execute("BEGIN")
+            try:
+                self._con.execute("DELETE FROM trecho_frente WHERE trecho=?", (trecho,))
+                self._con.executemany(
+                    "INSERT INTO trecho_frente(trecho,frente_id,conversa,criado_em) VALUES (?,?,?,?)",
+                    [(trecho, f, conversa, self._agora()) for f in ids],
+                )
+                self._con.execute("COMMIT")
+            except Exception:
+                self._con.execute("ROLLBACK")
+                raise
+        return self.do_trecho(trecho)
+
+    def ligar_trechos(self, frente_id: str, conversa: str, trechos: list[str]) -> int:
+        self._linha(frente_id)
+        with self._lock:
+            cur = self._con.executemany(
+                "INSERT OR IGNORE INTO trecho_frente(trecho,frente_id,conversa,criado_em) VALUES (?,?,?,?)",
+                [(t, frente_id, conversa, self._agora()) for t in trechos],
+            )
+        return cur.rowcount
+
+    def da_conversa_whatsapp(self, conversa: str) -> list[dict[str, Any]]:
+        """Frentes que uma conversa do WhatsApp alimenta, com o número de trechos de cada uma."""
+        rows = self._q(
+            "SELECT f.id, f.nome, f.status, count(*) AS trechos FROM trecho_frente t"
+            " JOIN frente f ON f.id=t.frente_id WHERE t.conversa=? GROUP BY f.id ORDER BY trechos DESC,"
+            " lower(f.nome)",
+            (conversa,),
+        )
+        return [dict(r) for r in rows]
+
+    def esquecer_trechos(self, trechos: list[str]) -> None:
+        with self._lock:
+            self._con.executemany("DELETE FROM trecho_frente WHERE trecho=?", [(t,) for t in trechos])
+
+    def esquecer_conversa_whatsapp(self, conversa: str) -> None:
+        self._x("DELETE FROM trecho_frente WHERE conversa=?", (conversa,))
+
+    def criar_ou_obter(self, nome: str) -> dict[str, Any]:
+        """A frente com este nome (sem diferença de maiúsculas), ou uma nova."""
+        nome = " ".join(nome.split())[:60]
+        r = self._q("SELECT id FROM frente WHERE lower(nome)=lower(?)", (nome,))
+        return self.obter(r[0][0]) if r else self.criar(nome)

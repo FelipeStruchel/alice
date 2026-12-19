@@ -1,19 +1,26 @@
 import type {
+  AbaAprovacoes,
   Conector,
   ConexaoConector,
   Conversa,
+  ConversaZap,
   Demanda,
   DetalheFrente,
+  DetalhePedido,
   EventoResposta,
   Finalizacao,
   Frente,
   FrentesDaConversa,
   Lembranca,
+  ListaAprovacoes,
   ListaFrentes,
   Mensagem,
   PareamentoCelular,
+  Pedido,
   Relatorio,
+  ResumoAprovacoes,
   ResumoCelulares,
+  ResumoWhatsApp,
   Segredo,
   SugestaoFrente,
   Tarefa,
@@ -58,6 +65,35 @@ export class ApiAlice {
       igual,
     });
   cancelarPareamento = () => this.t.pedir<null>("DELETE", "/api/celulares/pareamento");
+
+  // fila de aprovação
+  resumoAprovacoes = () => this.t.pedir<ResumoAprovacoes>("GET", "/api/aprovacoes/resumo");
+  aprovacoes = (aba: AbaAprovacoes = "pendentes") => this.t.pedir<ListaAprovacoes>("GET", `/api/aprovacoes?aba=${aba}`);
+  pedido = (id: string) => this.t.pedir<DetalhePedido>("GET", `/api/aprovacoes/${encodeURIComponent(id)}`);
+  aprovar = (id: string, o: { texto?: string; mesmo_assim?: boolean; confirmado_com?: "digital" | "pin" } = {}) =>
+    this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/aprovar`, o);
+  recusar = (id: string, motivo = "") =>
+    this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/recusar`, { motivo });
+  reabrir = (id: string) => this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/reabrir`);
+  tentarEnvio = (id: string) => this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/tentar`);
+  cancelarEnvio = (id: string) => this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/cancelar`);
+  outraVersao = (id: string, pedido: string) =>
+    this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/outra-versao`, { pedido });
+  mudarPedido = (id: string, o: { texto?: string; nome?: string }) =>
+    this.t.pedir<Pedido>("PATCH", `/api/aprovacoes/${encodeURIComponent(id)}`, o);
+
+  // WhatsApp
+  whatsapp = () => this.t.pedir<ResumoWhatsApp>("GET", "/api/whatsapp");
+  pausarWhatsapp = (pausar: boolean) => this.t.pedir<ResumoWhatsApp>("POST", "/api/whatsapp/pausar", { pausar });
+  desvincularWhatsapp = () => this.t.pedir<ResumoWhatsApp>("POST", "/api/whatsapp/desvincular");
+  religarWhatsapp = () => this.t.pedir<ResumoWhatsApp>("POST", "/api/whatsapp/religar");
+  vincularWhatsapp = (modo: "qr" | "codigo") =>
+    this.t.pedir<ResumoWhatsApp>("POST", "/api/whatsapp/vincular", { modo });
+  conversasZap = () => this.t.pedir<ConversaZap[]>("GET", "/api/whatsapp/conversas");
+  configurarConversa = (id: string, o: { memoria?: boolean; sugerir?: boolean; retencao_dias?: number }) =>
+    this.t.pedir<ConversaZap>("PATCH", `/api/whatsapp/conversas/${encodeURIComponent(id)}`, o);
+  esquecerConversa = (id: string) =>
+    this.t.pedir<{ esquecidas: number }>("DELETE", `/api/whatsapp/conversas/${encodeURIComponent(id)}/memoria`);
 
   // frentes (o nó repassa todas aos celulares)
   frentes = () => this.t.pedir<ListaFrentes>("GET", "/api/frentes");

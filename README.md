@@ -5,7 +5,8 @@ lembrança, esquece quando você pede e nunca vê as suas senhas. Roda no seu co
 num SQLite local, e o modelo de linguagem é uma peça trocável.
 
 > Em construção, em etapas. Hoje funcionam a memória (com busca por sentido), a conversa no navegador, o
-> cofre de segredos e o acesso de fora de casa por um relay, cifrado de ponta a ponta.
+> cofre de segredos, o acesso de fora de casa por um relay, cifrado de ponta a ponta, e a fila de aprovação
+> com o WhatsApp (falta testar o worker com o seu número; veja [docs/whatsapp.md](docs/whatsapp.md)).
 
 ## O que a torna diferente
 
@@ -23,6 +24,9 @@ num SQLite local, e o modelo de linguagem é uma peça trocável.
   CLI isolado (sem configuração do usuário, sem ferramentas nativas, só a memória); outros modelos entram
   como novos adaptadores.
 - **Local e fechado por padrão.** A API escuta só em `127.0.0.1`, confere `Host` e `Origin` e envia CSP.
+- **Nada sai em seu nome sem o seu sim.** Mensagens de WhatsApp, ações de ferramenta, segredos e sugestões
+  esperam numa fila só. Cada aprovação é assinada pelo PC, vale 30 minutos e cobre o texto exato; se a conversa
+  andar antes de sair, a aprovação cai e você é avisado. Toda conversa do WhatsApp começa desligada.
 - **De fora de casa sem abrir porta.** O PC abre uma conexão de saída para um relay num servidor; o celular
   fala com o relay. Tudo vai cifrado de ponta a ponta entre o celular e o PC (libsodium), então o relay só
   repassa pacotes fechados e nem uma invasão do servidor lê as conversas ou o cofre.
@@ -62,10 +66,14 @@ flowchart LR
 | `alice.llm` | Interface `ProvedorLLM`, adaptador `claude-cli` (com limite de tempo que encerra o grupo de processos) e um provedor falso para testes. Escolha por `ALICE_LLM`. |
 | `alice.mcp_server` | Servidor MCP `alice-memoria` com `registrar`, `recall` (híbrido, com cobertura), `ver_fonte` e `esquecer`. |
 | `alice.api` | FastAPI em `127.0.0.1:8766` (`ALICE_PORTA`): conversa por SSE, memória, cofre (sem rota que leia o valor de um segredo) e celulares (parear e revogar, só do próprio PC: o nó não repassa essas rotas aos aparelhos). Serve as telas do PC já compiladas (`cliente/dist`, ou `ALICE_WEB`), se existirem. |
+| `alice.aprovacoes` / `alice.assinatura` | Fila de aprovação e o ciclo de vida de cada pedido (pendente, aprovado, enviado, falhou, recusado, cancelado, descartado, vencido); aprovação assinada com Ed25519 (chave 0600 fora do banco), validade de 30 min, vencimento de 24 h e avisos para o celular. |
+| `alice.whatsapp` / `alice.redator` | WhatsApp: contrato com o worker (HTTP local com token) e um worker falso; opt-in por conversa, espelho só das ligadas, memória com autor, rascunhos de resposta (o modelo sem ferramentas, com a conversa como dado), prazo, esquecer e a porta de envio que confere a assinatura. Veja [docs/whatsapp.md](docs/whatsapp.md). |
+| `alice.frentes` | Base mínima de frentes: vínculo por trecho, uma conversa alimentando várias frentes. |
 | `alice_ponte` | Protocolo compartilhado: identidades (Ed25519 + X25519), envelope `crypto_box`, pareamento por QR ou código curto com 6 dígitos de conferência. Veja [docs/protocolo.md](docs/protocolo.md). |
 | `alice_relay` | `alice-relay`: relay multiusuário para a VPS. Contas, convites, nós, aparelhos, fila curta cifrada para quem está offline e push pela Expo com conteúdo cifrado. Um arquivo de configuração ([deploy/relay](deploy/relay)). |
 | `alice_no` | `alice-no`: roda no PC como serviço, conecta ao relay, pareia e revoga aparelhos e repassa os pedidos deles à `alice-api` local. `painel` faz o mesmo para a tela Celulares do PC: QR e código ao mesmo tempo, com conferência dos 6 dígitos nos dois casos. |
 | `alice_cliente` | `alice-cliente`: faz o papel do celular na linha de comando, para testar relay e nó sem o app. |
+| `whatsapp/` | O worker do WhatsApp, em Node (whatsapp-web.js): o seu número como mais um aparelho vinculado, só para a Alice, em `127.0.0.1` com token. Confere de novo cada aprovação assinada antes de enviar. O `alice iniciar` sobe junto com `[whatsapp] ativo = true`. Veja [whatsapp/README.md](whatsapp/README.md). |
 | `alice.conexoes` | Login OAuth dos conectores (escolher a conta e aceitar, PKCE, retorno em 127.0.0.1), refresh token no cofre, renovação e revogação. Um cliente OAuth por provedor, uma conexão por conector. `alice-conexao` faz o mesmo pelo terminal. |
 | `alice.conectores` | Acha os conectores instalados (manifesto `server.json` do registro do MCP com o bloco `alice`), monta o servidor MCP de cada um, libera ao modelo só o que o portão deixaria passar e serve a tela Conectores. `ALICE_CONECTORES` liga e desliga. |
 | `conectores/google-agenda` | Conector do Google Agenda: o modelo cria evento só seu na hora; convite vira pedido de aprovação. Veja [docs/conectores.md](docs/conectores.md). |
@@ -209,12 +217,14 @@ e confere as mensagens de commit no padrão Conventional Commits. Veja [CONTRIBU
 2. Conversa no navegador e cofre: feito.
 3. Busca por sentido: vetor, rerank, síntese curta e avaliação: feito (falta a rodada na GPU).
 4. Frentes: temas que juntam várias conversas, com estado próprio e trabalho assíncrono.
-5. App no celular: relay, nó, pareamento e criptografia de ponta a ponta feitos; falta o app em Expo e a
-   publicação do relay.
+5. App no celular: relay, nó, pareamento, criptografia de ponta a ponta e o app em Expo: feito.
 6. Memória em grafo: derivador, trava de custo, esquecer propagado, roteamento e avaliação feitos; primeira
    rodada com o Gemini completa (18/18 janelas, US$ 0,18).
-7. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
-   e aprovações. Primeiro conector: Google Agenda ([docs/conectores.md](docs/conectores.md)).
+7. Fila de aprovação e WhatsApp: fila, ciclo de vida, assinatura, opt-in, telas no PC e no celular e o worker
+   do WhatsApp feitos; falta testar com o seu número no PC.
+8. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
+   e o cofre completo, com pedidos de segredo na fila. Primeiro conector: Google Agenda
+   ([docs/conectores.md](docs/conectores.md)).
 
 ## Privacidade e termos
 

@@ -121,6 +121,14 @@ class Conversas:
             out.setdefault(r[0], []).append(r[1])
         return out
 
+    def titulo_por_episodio(self, episodio_id: str) -> str | None:
+        with self._lock:
+            r = self._con.execute(
+                "SELECT c.titulo FROM mensagem m JOIN conversa c ON c.id=m.conversa_id WHERE m.episodio_id=? LIMIT 1",
+                (episodio_id,),
+            ).fetchone()
+        return r[0] if r and r[0] else None
+
     def definir_sessao(self, cid: str, sessao: str | None) -> None:
         with self._lock:
             self._con.execute("UPDATE conversa SET sessao_llm=? WHERE id=?", (sessao, cid))

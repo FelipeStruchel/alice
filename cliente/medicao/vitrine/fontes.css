@@ -1,0 +1,34 @@
+/* As mesmas fontes do celular (assets/fontes), com os nomes que o tema usa. */
+@font-face {
+  font-family: "InstrumentSans";
+  src: url("../../assets/fontes/InstrumentSans-Regular.ttf");
+}
+@font-face {
+  font-family: "InstrumentSans-Medium";
+  src: url("../../assets/fontes/InstrumentSans-Medium.ttf");
+}
+@font-face {
+  font-family: "InstrumentSans-SemiBold";
+  src: url("../../assets/fontes/InstrumentSans-SemiBold.ttf");
+}
+@font-face {
+  font-family: "Newsreader";
+  src: url("../../assets/fontes/Newsreader-Regular.ttf");
+}
+@font-face {
+  font-family: "Newsreader-Medium";
+  src: url("../../assets/fontes/Newsreader-Medium.ttf");
+}
+@font-face {
+  font-family: "Newsreader-Italic";
+  src: url("../../assets/fontes/Newsreader-Italic.ttf");
+}
+html,
+body,
+#raiz {
+  height: 100%;
+  margin: 0;
+}
+#raiz {
+  display: flex;
+}
