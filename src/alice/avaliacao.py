@@ -65,6 +65,7 @@ def avaliar(
     *,
     pasta: str | Path,
     k: int = 6,
+    k_minimo: int = 3,
     corte_rerank: float = 0.02,
     progresso=None,
 ) -> Resultado:
@@ -77,7 +78,8 @@ def avaliar(
             r = mem.registrar(e["texto"], origem="avaliacao", escopo="pessoal", autor="usuario",
                               ocorreu_em=datetime.fromisoformat(e["em"]))
             para_ep[e["id"]] = r.id
-        busca = Busca(repo, servico, k_final=k, corte_rerank=corte_rerank, pausa_apos_falha=0.0)
+        busca = Busca(repo, servico, k_final=k, k_minimo=k_minimo, corte_rerank=corte_rerank,
+                      pausa_apos_falha=0.0)
         if servico is not None:
             t0 = time.time()
             feitos = busca.indexar_pendentes(limite=None)
@@ -97,6 +99,10 @@ def avaliar(
                 "id": p["id"], "tipo": p["tipo"], "pergunta": p["pergunta"], "modo": b.cobertura.modo,
                 "itens_finais": len(finais), "segundos_busca": round(t_busca, 3),
             }
+            if b.notas_rerank:  # para calibrar o corte com dado real
+                linha["notas_top"] = [round(n, 4) for n in sorted(b.notas_rerank.values(), reverse=True)[:3]]
+                if ouro:
+                    linha["nota_ouro"] = round(max((b.notas_rerank.get(i, 0.0) for i in ouro), default=0.0), 4)
             if ouro:
                 linha["rank_candidatos"] = next((n for n, i in enumerate(b.candidatos, 1) if i in ouro), None)
                 linha["rank_final"] = next((n for n, i in enumerate(finais, 1) if i in ouro), None)
@@ -130,6 +136,12 @@ def resumir(linhas: list[dict[str, Any]], metas: dict[str, float], *, com_llm: b
         "negativas_sem_itens": sum(1 for x in neg if x["itens_finais"] == 0),
         "modos": sorted({x["modo"] for x in linhas}),
     }
+    notas_ouro = [x["nota_ouro"] for x in pos if "nota_ouro" in x]
+    topo_neg = [x["notas_top"][0] for x in neg if x.get("notas_top")]
+    if notas_ouro and topo_neg:
+        # Um corte só separa bem se a pior nota de lembrança certa ficar acima da melhor nota das negativas.
+        s["menor_nota_ouro"] = min(notas_ouro)
+        s["maior_nota_negativa"] = max(topo_neg)
     if com_llm:
         tp = sum(1 for x in pos if x.get("certo")) / max(1, len(pos))
         tn = sum(1 for x in neg if x.get("certo")) / max(1, len(neg))
@@ -146,7 +158,13 @@ def _linha_tabela(x: dict[str, Any]) -> str:
     certo = {True: "SIM", False: "NÃO"}.get(x.get("certo"), "-")
     rank = f"{x.get('rank_candidatos') or '-'}->{x.get('rank_final') or '-'}" if "rank_final" in x else "-"
     resp = (x.get("resposta") or "").replace("\n", " ")
-    return f"{x['id']:4s} {x['tipo']:8s} certo={certo:3s} ouro(cand->final)={rank:7s} itens={x['itens_finais']} | {resp[:90]}"
+    notas = ""
+    if "notas_top" in x:
+        notas = " rerank top=" + ",".join(f"{n:.3f}" for n in x["notas_top"])
+        if "nota_ouro" in x:
+            notas += f" ouro={x['nota_ouro']:.3f}"
+    return (f"{x['id']:4s} {x['tipo']:8s} certo={certo:3s} ouro(cand->final)={rank:7s} itens={x['itens_finais']}"
+            f"{notas} | {resp[:90]}")
 
 
 def _texto_resumo(s: dict[str, Any]) -> str:
@@ -156,6 +174,12 @@ def _texto_resumo(s: dict[str, Any]) -> str:
         f"(nos candidatos: {s['ouro_nos_candidatos']}), MRR {s['mrr_final']}; "
         f"negativas/vizinhas sem nenhum item: {s['negativas_sem_itens']}/{s['negativas_e_vizinhas']}",
     ]
+    if "menor_nota_ouro" in s:
+        separa = s["menor_nota_ouro"] > s["maior_nota_negativa"]
+        linhas.append(
+            f"notas do rerank: pior lembrança certa {s['menor_nota_ouro']:.4f}, melhor item de negativa "
+            f"{s['maior_nota_negativa']:.4f} -> " + ("um corte entre as duas separaria tudo" if separa
+                                                       else "nenhum corte fixo separa; quem decide é a síntese"))
     if "positivas_certas" in s:
         linhas.append(
             f"ponta a ponta: positivas {s['positivas_certas']:.0%} (meta {s['meta_positivas']:.0%}), "
@@ -172,7 +196,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--servico-falso", action="store_true", help="vetores de mentira (testar sem GPU)")
     ap.add_argument("--modelo", default=None, help="modelo da síntese no claude-cli, por exemplo haiku")
     ap.add_argument("-k", type=int, default=6, help="lembranças que chegam à síntese")
-    ap.add_argument("--corte", type=float, default=0.02, help="nota mínima do rerank (0 desliga)")
+    ap.add_argument("--corte", type=float, default=0.02,
+                    help="nota mínima do rerank para passar do mínimo de itens (0 desliga)")
+    ap.add_argument("--minimo", type=int, default=3, help="itens que sempre chegam à síntese, se houver candidatos")
     ap.add_argument("--saida", help="grava o resultado completo em JSON")
     a = ap.parse_args(argv)
 
@@ -198,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
             from .llm import criar_provedor_sintese
             llm = criar_provedor_sintese(modelo=a.modelo)
         with tempfile.TemporaryDirectory(prefix="alice-avaliacao-") as pasta:
-            res = avaliar(semente, servico, llm, pasta=pasta, k=a.k, corte_rerank=a.corte,
+            res = avaliar(semente, servico, llm, pasta=pasta, k=a.k, k_minimo=a.minimo, corte_rerank=a.corte,
                           progresso=lambda t: print(t, flush=True))
     except ErroServico as e:
         print(f"serviço de vetor: {e}", file=sys.stderr)

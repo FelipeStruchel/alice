@@ -5,8 +5,10 @@ Fluxo de uma busca:
   2. Palavras: FTS5 com OU entre as palavras-chave, por radical (plural acha singular).
   3. Vetor: a pergunta com a instrução de consulta, cosseno contra todos os vetores (top-N).
   4. RRF junta as duas listas; um peso opcional por item entra aqui (ver `peso_item`).
-  5. Rerank dos N candidatos na GPU, corte baixo e top-K. Sem piso fixo de similaridade no vetor:
-     no spike da Ariadne ele não generalizou.
+  5. Rerank dos N candidatos na GPU e top-K. Os `k_minimo` melhores sempre passam (quem decide se
+     respondem é a síntese, que diz "Não consta"); o corte do rerank só apara o que vem depois deles.
+     Sem piso fixo de similaridade no vetor: no spike da Ariadne ele não generalizou, e na primeira
+     rodada real um corte de 0,02 derrubou positivas com a lembrança certa em 1º lugar.
 Se o serviço cair, a busca segue só por palavras e a cobertura avisa, para a resposta dizer isso.
 """
 from __future__ import annotations
@@ -62,6 +64,7 @@ class ResultadoBusca:
     candidatos: list[str] = field(default_factory=list)  # ordem antes do rerank (diagnóstico)
     ordem_vetor: list[str] = field(default_factory=list)
     ordem_palavras: list[str] = field(default_factory=list)
+    notas_rerank: dict[str, float] = field(default_factory=dict)  # nota de cada candidato (diagnóstico)
 
 
 PesoItem = Callable[[dict[str, Any]], float]
@@ -75,6 +78,7 @@ class Busca:
         *,
         n_candidatos: int = 40,
         k_final: int = 6,
+        k_minimo: int = 3,
         corte_rerank: float = 0.02,
         rrf_k: int = 60,
         peso_item: PesoItem | None = None,
@@ -83,6 +87,7 @@ class Busca:
     ):
         self.repo, self.servico = repo, servico
         self.n_candidatos, self.k_final, self.corte_rerank, self.rrf_k = n_candidatos, k_final, corte_rerank, rrf_k
+        self.k_minimo = k_minimo
         # Gancho para o status da frente (ativa/pausada/finalizada) e o bônus leve de escopo: um
         # multiplicador sobre a nota do RRF, 1.0 = neutro. Nunca filtra, só reordena.
         self.peso_item = peso_item
@@ -202,12 +207,15 @@ class Busca:
         candidatos = sorted(eps, key=lambda i: (-fundida[i], _inverso(eps[i]["ocorreu_em"])))[:n_cand]
 
         usou_rerank = False
+        notas: dict[str, float] = {}
         final: list[tuple[str, float | None]] = [(i, None) for i in candidatos]
         if candidatos and usou_vetor and self.servico and self.servico.rerank_ligado and self._servico_disponivel():
             try:
                 notas_rr = self.servico.rerank(consulta, [eps[i]["texto"][:TAMANHO_PASSAGEM] for i in candidatos])
-                ordem = sorted(zip(candidatos, notas_rr), key=lambda x: -x[1])
-                final = [(i, n) for i, n in ordem if n >= self.corte_rerank]
+                notas = dict(zip(candidatos, (float(n) for n in notas_rr)))
+                ordem = sorted(notas.items(), key=lambda x: -x[1])
+                minimo = min(self.k_minimo, k)
+                final = ordem[:minimo] + [(i, n) for i, n in ordem[minimo:] if n >= self.corte_rerank]
                 usou_rerank = True
             except ErroServico:
                 self._falhou()
@@ -227,7 +235,7 @@ class Busca:
         if usou_vetor and cob.com_vetor < cob.episodios:
             cob.avisos.append(f"{cob.episodios - cob.com_vetor} lembranças ainda sem vetor")
         return ResultadoBusca(itens=itens, cobertura=cob, candidatos=candidatos,
-                              ordem_vetor=ordem_vetor, ordem_palavras=ordem_palavras)
+                              ordem_vetor=ordem_vetor, ordem_palavras=ordem_palavras, notas_rerank=notas)
 
 
 def _inverso(iso: str) -> str:

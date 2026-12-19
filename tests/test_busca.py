@@ -112,10 +112,18 @@ def test_rerank_fora_mantem_a_ordem_da_fusao(repo):
     assert any("sem rerank" in a for a in r.cobertura.avisos)
 
 
-def test_corte_do_rerank_tira_o_que_nao_tem_nada_a_ver(repo):
-    gravar(repo, "Thor adora bola.", "Conta de luz veio alta.")
-    r = Busca(repo, ServicoFalso(), corte_rerank=0.2).buscar("Thor bola")
+def test_corte_do_rerank_apara_o_que_vem_depois_do_minimo(repo):
+    gravar(repo, "Thor adora bola.", "Conta de luz veio alta.", "Pizza de calabresa.")
+    r = Busca(repo, ServicoFalso(), k_minimo=1, corte_rerank=0.2).buscar("Thor bola")
     assert [i["texto"] for i in r.itens] == ["Thor adora bola."]
+    assert len(r.notas_rerank) == 3
+
+
+def test_minimo_passa_mesmo_com_nota_baixa(repo):
+    # Na primeira rodada real, positivas com a lembrança certa em 1º tinham nota < 0,02 e sumiam.
+    gravar(repo, "Thor adora bola.", "Conta de luz veio alta.")
+    r = Busca(repo, ServicoFalso(), k_minimo=2, corte_rerank=0.99).buscar("Thor bola")
+    assert len(r.itens) == 2 and r.itens[0]["texto"] == "Thor adora bola."
 
 
 def test_rrf_premia_quem_aparece_nas_duas_listas(repo):

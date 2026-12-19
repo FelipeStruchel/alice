@@ -46,7 +46,7 @@ flowchart LR
 | Módulo | Papel |
 | --- | --- |
 | `alice.memoria` / `alice.sqlite_repo` | Episódios, fatos, entidades, regras e tombstones. SQLite (WAL, FTS5) é a fonte de verdade, atrás da interface `Repositorio`, trocável por Postgres. |
-| `alice.busca` | Busca híbrida: palavras (FTS5, OU entre palavras-chave, plural por radical) + vetor (cosseno), fusão por RRF, rerank com corte baixo e top-K. Disjuntor: serviço fora, busca só por palavras com aviso. |
+| `alice.busca` | Busca híbrida: palavras (FTS5, OU entre palavras-chave, plural por radical) + vetor (cosseno), fusão por RRF, rerank (os 3 melhores sempre passam; o corte baixo só apara o resto) e top-K. Disjuntor: serviço fora, busca só por palavras com aviso. |
 | `alice.vetorial` | Interface `ServicoVetorial`, cliente HTTP do serviço (token em arquivo 0600, timeout curto, uma nova tentativa) e um falso determinístico para testes. A instrução da consulta é da Alice e configurável. |
 | `alice.sintese` | Resposta curta (até 60 palavras) com fonte citada e cobertura; "Não consta" quando o que foi guardado não responde. Modelo sem ferramentas. |
 | `alice.avaliacao` | `alice-avaliar`: conjunto semente com positivas, negativas e vizinhas, num banco temporário. |

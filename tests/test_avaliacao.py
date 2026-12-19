@@ -69,3 +69,13 @@ def test_vetor_melhora_a_recuperacao_sobre_so_palavras(tmp_path):
     so_palavras = avaliar(s, None, None, pasta=tmp_path / "a").resumo
     hibrida = avaliar(s, ServicoFalso(), None, pasta=tmp_path / "b").resumo
     assert hibrida["ouro_nos_candidatos"] > so_palavras["ouro_nos_candidatos"]
+
+
+def test_saida_traz_as_notas_do_rerank_para_calibrar(tmp_path, capsys):
+    res = avaliar(carregar_semente(), ServicoFalso(), None, pasta=tmp_path)
+    p01 = next(x for x in res.perguntas if x["id"] == "P01")
+    assert len(p01["notas_top"]) == 3 and "nota_ouro" in p01
+    assert "menor_nota_ouro" in res.resumo and "maior_nota_negativa" in res.resumo
+    assert main(["--sem-llm", "--servico-falso"]) == 0
+    out = capsys.readouterr().out
+    assert "rerank top=" in out and "notas do rerank: pior lembrança certa" in out
