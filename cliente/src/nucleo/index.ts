@@ -1,3 +1,4 @@
+export * from "./aoVivo";
 export { ApiAlice } from "./api";
 export { transporteDaConfiguracao } from "./configuracao";
 export * from "./erros";

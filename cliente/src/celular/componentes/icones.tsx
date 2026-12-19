@@ -161,3 +161,14 @@ export const Calendario = (p: P) => (
     <Path d="M4 10h16M9 3v4M15 3v4" />
   </Base>
 );
+export const Agenda = (p: P) => (
+  <Base {...p}>
+    <Rect x={4} y={5} width={16} height={15} rx={2} />
+    <Path d="M4 10h16M9 3v4M15 3v4" />
+  </Base>
+);
+export const Feito = (p: P) => (
+  <Base {...p}>
+    <Path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Base>
+);

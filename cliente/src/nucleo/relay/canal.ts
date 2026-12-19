@@ -322,7 +322,10 @@ export function transporteRelay(canal: Canal): Transporte {
         if (m.tipo === "evento") {
           const ev = m.corpo.evento;
           const d = (m.corpo.dados ?? {}) as Record<string, unknown>;
-          if (ev === "lembrancas") yield { tipo: "lembrancas", itens: (d.itens ?? []) as Lembranca[] };
+          if (ev === "etapa")
+            yield { tipo: "etapa", rotulo: String(d.rotulo ?? ""), depois: d.depois ? String(d.depois) : null };
+          else if (ev === "parada") yield { tipo: "parada" };
+          else if (ev === "lembrancas") yield { tipo: "lembrancas", itens: (d.itens ?? []) as Lembranca[] };
           else if (ev === "texto") yield { tipo: "texto", texto: String(d.texto ?? "") };
           else if (ev === "erro") yield { tipo: "erro", mensagem: String(d.mensagem ?? "") };
           else if (ev === "fim") yield { tipo: "fim" };
