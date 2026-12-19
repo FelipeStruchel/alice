@@ -192,6 +192,10 @@ mensagens de commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONT
 6. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
    e aprovações. Primeiro conector: Google Agenda ([docs/conectores.md](docs/conectores.md)).
 
+## Privacidade
+
+O que a Alice faz com os dados da sua conta Google está em [PRIVACIDADE.md](PRIVACIDADE.md).
+
 ## Licença
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md). O código é aberto para ler, estudar, modificar e usar sem fins comerciais. Uso comercial, inclusive vender o projeto ou um produto feito a partir dele, não é permitido sem autorização do autor.
