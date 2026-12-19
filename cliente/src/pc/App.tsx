@@ -1,15 +1,12 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ApiAlice, Conversa, Mensagem, ResumoCelulares } from "../nucleo";
 import { ProvedorDeDialogo } from "./dialogo";
 import { Lateral } from "./Lateral";
 import { hashDaConversa, lerRota, type Rota } from "./rotas";
+import { TelaCelulares, TelaParear } from "./TelaCelulares";
 import { TelaCofre } from "./TelaCofre";
 import { TelaConversa } from "./TelaConversa";
-
-// As telas de celulares só baixam quando abrem: o resto do PC não carrega o gerador de QR.
-const TelaCelulares = lazy(() => import("./TelaCelulares").then((m) => ({ default: m.TelaCelulares })));
-const TelaParear = lazy(() => import("./TelaCelulares").then((m) => ({ default: m.TelaParear })));
 
 type Tela =
   | { tela: "conversa"; id: string | null; mensagens: Mensagem[]; visita: number }
@@ -90,14 +87,11 @@ export function AppPC({ api }: { api: ApiAlice }) {
       <Lateral conversas={conversas} rota={rota} celulares={celulares} />
       <main className="principal" id="principal" tabIndex={-1}>
         {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
-        {(tela?.tela === "celulares" || tela?.tela === "parear") && (
-          <Suspense fallback={null}>
-            {tela.tela === "celulares" ? (
-              <TelaCelulares key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
-            ) : (
-              <TelaParear key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
-            )}
-          </Suspense>
+        {tela?.tela === "celulares" && (
+          <TelaCelulares key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
+        )}
+        {tela?.tela === "parear" && (
+          <TelaParear key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
         )}
         {tela?.tela === "conversa" && (
           <TelaConversa

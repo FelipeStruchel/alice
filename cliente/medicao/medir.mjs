@@ -211,7 +211,7 @@ async function fotografarCelulares(browser, base) {
 function relatorioCelulares(telas) {
   if (!telas.length) return "";
   const ok = telas.filter((t) => !t.erros.length).length;
-  return `\n\n**Telas novas (Celulares e Parear um celular):** ${ok} de ${telas.length} abriram sem erro no navegador (CSP e carregamento sob demanda incluídos). Fotos em telas-novas/.\n`;
+  return `\n\n**Telas novas (Celulares e Parear um celular):** ${ok} de ${telas.length} abriram sem erro no navegador, com a CSP da alice-api. Fotos em telas-novas/.\n`;
 }
 
 // Até 3 tentativas: o ruído de suavização muda de uma captura para outra; uma diferença de verdade não muda.

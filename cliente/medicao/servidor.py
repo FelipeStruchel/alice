@@ -155,10 +155,13 @@ class PainelDeMedicao:
     async def iniciar(self):
         import time as _t
 
+        from alice_no.painel import modulos_do_qr
+
         self.p = {
             "id": "pa_1",
             "fase": "conferir",
             "qr": self.QR,
+            "qr_modulos": modulos_do_qr(self.QR),
             "codigo": "K7M4-QX2P",
             "expira_em": int((_t.time() + 300) * 1000),
             "aparelho": "Pixel 8",

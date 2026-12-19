@@ -47,6 +47,7 @@ function servidorComCelulares() {
         id: "pa_1",
         fase: "aguardando",
         qr: "alice://parear?r=https%3A%2F%2Frelay.exemplo.com&c=ABCDEFGH&k=x&s=y",
+        qr_modulos: ["000", "010", "000"],
         codigo: "K7M4-QX2P",
         expira_em: Date.now() + 5 * 60000,
         aparelho: null,

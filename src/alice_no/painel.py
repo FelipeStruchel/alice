@@ -26,6 +26,17 @@ from alice_ponte.pareamento import PareamentoInvalido, PareamentoNo, mostrar_cod
 
 from .estado import Estado
 
+
+def modulos_do_qr(texto: str) -> list[str]:
+    """O QR como linhas de "0" e "1" (com a margem), para a tela desenhar sem biblioteca no navegador."""
+    import qrcode
+
+    q = qrcode.QRCode(border=2, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    q.add_data(texto)
+    q.make(fit=True)
+    return ["".join("1" if m else "0" for m in linha) for linha in q.get_matrix()]
+
+
 VALIDADE_PADRAO = 5 * 60  # segundos que o QR e o código valem na tela
 ESPERA_RELAY = 8  # segundos para o relay responder a uma consulta da tela
 
@@ -57,6 +68,7 @@ class _Pareamento:
     id: str
     fase: str = "abrindo"  # abrindo | aguardando | conferir | pareado | recusado | vencido | erro
     qr: str | None = None
+    qr_modulos: list[str] | None = None
     codigo: str | None = None
     expira_em: float | None = None
     aparelho: str | None = None
@@ -71,6 +83,7 @@ class _Pareamento:
             "id": self.id,
             "fase": self.fase,
             "qr": self.qr if self.fase in ("aguardando", "conferir") else None,
+            "qr_modulos": self.qr_modulos if self.fase in ("aguardando", "conferir") else None,
             "codigo": self.codigo if self.fase in ("aguardando", "conferir") else None,
             "expira_em": int(self.expira_em * 1000) if self.expira_em else None,
             "aparelho": self.aparelho,
@@ -243,6 +256,7 @@ class PainelCelulares:
             abertos = {por_qr.codigo: por_qr, por_codigo.codigo: por_codigo}
             segundos = min(self.validade, *(int(c.get("segundos") or self.validade) for c in criados.values()))
             p.qr = por_qr.convite(e.relay).texto_qr()
+            p.qr_modulos = modulos_do_qr(p.qr)
             p.codigo = mostrar_codigo(por_codigo.codigo)
             p.expira_em = time.time() + segundos
             p.fase = "aguardando"

@@ -69,6 +69,8 @@ def test_qr_pareia_depois_que_o_pc_confere_os_numeros(relay, nucleo, tmp_path):
             p = (await api.post("/api/celulares/pareamento")).json()
             assert p["fase"] == "aguardando" and p["qr"].startswith("alice://parear?")
             assert len(normalizar_codigo(p["codigo"])) == 8 and p["expira_em"] > 0
+            m = p["qr_modulos"]
+            assert len(m) == len(m[0]) >= 25 and set("".join(m)) == {"0", "1"} and m[0] == "0" * len(m)
             visto: dict[str, str] = {}
             celular = asyncio.create_task(
                 parear(Convite.de_qr(p["qr"]), "Pixel 8", ao_conferir=lambda s: visto.setdefault("sas", s))
@@ -122,7 +124,7 @@ def test_qr_e_codigo_vencem_juntos(relay, nucleo, tmp_path):
         async with _cliente(nucleo, PainelCelulares(e.pasta, validade=1)) as api:
             await api.post("/api/celulares/pareamento")
             fim = await _esperar_fase(api, "vencido")
-            assert fim["qr"] is None and fim["codigo"] is None
+            assert fim["qr"] is None and fim["codigo"] is None and fim["qr_modulos"] is None
             # gerar outro abre códigos novos
             novo = (await api.post("/api/celulares/pareamento")).json()
             assert novo["fase"] == "aguardando"

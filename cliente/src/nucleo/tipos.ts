@@ -79,6 +79,8 @@ export type PareamentoCelular = {
   id: string;
   fase: FasePareamento;
   qr: string | null;
+  /** o QR já em módulos ("0"/"1" por linha, com margem), feito no PC: a tela só desenha */
+  qr_modulos: string[] | null;
   codigo: string | null;
   expira_em: number | null;
   aparelho: string | null;

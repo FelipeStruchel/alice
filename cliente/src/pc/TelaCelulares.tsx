@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { encode } from "uqr";
 import { type ApiAlice, type Celular as CelularT, dia, type PareamentoCelular, type ResumoCelulares } from "../nucleo";
 import { useConfirmar } from "./dialogo";
 import { Celular, Computador, IconeQr, Voltar } from "./icones";
@@ -277,7 +276,7 @@ export function TelaParear({ api, anunciar, aoAtualizar }: Props) {
           <section className="passo qr" aria-labelledby="passo-1">
             <h2 id="passo-1">Passo 1 · no celular, toque em Ler o QR</h2>
             <div className={`quadro-qr${aberto && p.fase === "aguardando" ? "" : " apagado"}`}>
-              <Qr texto={aberto ? p.qr : null} />
+              <Qr modulos={aberto ? p.qr_modulos : null} />
             </div>
             <div className="sem-camera">Sem câmera? Digite este código</div>
             <div className="codigo-curto tab">{aberto ? p.codigo : "····-····"}</div>
@@ -382,23 +381,25 @@ function Passo2({
   return <p>Esperando um celular ler o QR ou digitar o código.</p>;
 }
 
-/** QR desenhado aqui mesmo, sem serviço de fora: cada módulo escuro vira um quadradinho do caminho. */
-function Qr({ texto }: { texto: string | null }) {
+/** O QR vem pronto do PC (módulos); aqui cada módulo escuro vira um quadradinho do caminho, sem serviço de fora. */
+function Qr({ modulos }: { modulos: string[] | null }) {
   const tamanho = 232;
-  if (!texto) return <svg width={tamanho} height={tamanho} aria-hidden="true" />;
-  const { data, size } = encode(texto, { ecc: "M", border: 2 });
+  if (!modulos?.length) return <svg width={tamanho} height={tamanho} aria-hidden="true" />;
+  const n = modulos.length;
   let d = "";
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (data[y][x]) d += `M${x} ${y}h1v1h-1z`;
+  modulos.forEach((linha, y) => {
+    for (let x = 0; x < linha.length; x++) if (linha[x] === "1") d += `M${x} ${y}h1v1h-1z`;
+  });
   return (
     <svg
       width={tamanho}
       height={tamanho}
-      viewBox={`0 0 ${size} ${size}`}
+      viewBox={`0 0 ${n} ${n}`}
       role="img"
       aria-label="QR de pareamento"
       shapeRendering="crispEdges"
     >
-      <rect width={size} height={size} fill="#fff" />
+      <rect width={n} height={n} fill="#fff" />
       <path d={d} fill="#1B1F3B" />
     </svg>
   );
