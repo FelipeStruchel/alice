@@ -67,3 +67,12 @@ def test_claude_cli_real(tmp_path):
     evs = list(cli.conversar("Responda apenas: pronto", sistema="Você é a Alice. Seja breve."))
     assert evs[-1].tipo == "fim" and evs[-1].sessao_id
     assert "pronto" in "".join(e.texto for e in evs if e.tipo == "texto").lower()
+
+
+def test_cli_pendurado_vira_erro_de_tempo(tmp_path):
+    falso = tmp_path / "claude"
+    falso.write_text("#!/bin/sh\nsleep 30\n")
+    falso.chmod(0o755)
+    cli = ClaudeCLI(binario=str(falso), pasta=tmp_path, db=tmp_path / "m.db", timeout=0.5)
+    evs = list(cli.conversar("oi", sistema="x"))
+    assert evs[-1].tipo == "erro" and "limite de tempo" in evs[-1].texto

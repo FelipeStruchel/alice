@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
+import threading
 import uuid
 from pathlib import Path
 from typing import Any, Iterator
@@ -40,6 +42,13 @@ def interpretar_linha(linha: str) -> tuple[list[Evento], str | None]:
     return [], sessao
 
 
+def _matar_grupo(proc: subprocess.Popen) -> None:
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
 class ClaudeCLI:
     def __init__(
         self,
@@ -48,7 +57,7 @@ class ClaudeCLI:
         pasta: Path | None = None,
         db: str | Path | None = None,
         modelo: str | None = None,
-        timeout: float = 300,
+        timeout: float = 180,
     ):
         self.binario = binario or os.environ.get("ALICE_CLAUDE_BIN", "claude")
         self.pasta = Path(pasta or os.environ.get("ALICE_CLI_DIR", "~/.alice/cli")).expanduser()
@@ -88,13 +97,21 @@ class ClaudeCLI:
         try:
             proc = subprocess.Popen(
                 cmd, cwd=self.pasta, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                stderr=subprocess.PIPE, text=True, encoding="utf-8", start_new_session=True,
                 env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
             )
         except FileNotFoundError as e:
             raise ProvedorIndisponivel(f"claude-cli não encontrado ({self.binario})") from e
         sessao: str | None = None
         falhou = False
+        estourou = threading.Event()
+
+        def estourar() -> None:  # relógio de parede: um claude pendurado não trava a conversa
+            estourou.set()
+            _matar_grupo(proc)
+
+        relogio = threading.Timer(self.timeout, estourar)
+        relogio.start()
         try:
             assert proc.stdout is not None
             for linha in proc.stdout:
@@ -105,8 +122,11 @@ class ClaudeCLI:
                     yield ev
             codigo = proc.wait(timeout=self.timeout)
         finally:
-            if proc.poll() is None:
-                proc.kill()
+            relogio.cancel()
+            _matar_grupo(proc)  # também os filhos (servidor MCP de memória)
+        if estourou.is_set():
+            yield Evento("erro", f"o claude-cli passou de {self.timeout:.0f}s sem terminar (limite de tempo)")
+            return
         if codigo != 0 and not falhou:
             err = (proc.stderr.read() if proc.stderr else "").strip()[-300:]
             yield Evento("erro", err or f"claude-cli terminou com código {codigo}")

@@ -156,3 +156,24 @@ def test_reenviar_sem_pendencia_da_409_e_texto_vazio_422(ctx):
 def test_cabecalhos_de_seguranca(ctx):
     c, _, _ = ctx
     assert "default-src 'self'" in c.get("/api/saude").headers["content-security-policy"]
+
+
+def test_serve_o_frontend(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<!doctype html><title>Alice</title>")
+    n = Nucleo.abrir(tmp_path / "home", ProvedorFalso())
+    c = TestClient(criar_app(n, web), base_url="http://localhost:8765")
+    r = c.get("/")
+    assert r.status_code == 200 and "Alice" in r.text and "default-src 'self'" in r.headers["content-security-policy"]
+    assert c.get("/api/saude").status_code == 200  # a API continua à frente dos arquivos
+    n.fechar()
+
+
+def test_frontend_real_nao_usa_recursos_externos():
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "web"
+    for arq in ("index.html", "app.css", "app.js"):
+        texto = (web / arq).read_text()
+        assert "http://" not in texto.replace("http://www.w3.org", "") and "https://" not in texto, arq
