@@ -176,9 +176,10 @@ def test_frontend_real_nao_usa_recursos_externos():
 
     cliente = Path(__file__).resolve().parents[1] / "cliente"
     arquivos = [cliente / "public" / "index.html", cliente / "public" / "app.css"]
-    # src/nucleo/relay lida com o endereço do relay que vem do QR: ali "https://" é texto, não recurso carregado.
-    relay = cliente / "src" / "nucleo" / "relay"
-    arquivos += [a for a in sorted((cliente / "src").rglob("*.ts*")) if relay not in a.parents]
+    # O que o PC carrega: as telas do PC e o núcleo. src/nucleo/relay e as telas do celular lidam com o endereço
+    # do relay (vem do QR ou é digitado): ali "https://" é texto, não recurso carregado pela página.
+    fora = [cliente / "src" / "nucleo" / "relay", cliente / "src" / "celular"]
+    arquivos += [a for a in sorted((cliente / "src").rglob("*.ts*")) if not any(f in a.parents for f in fora)]
     arquivos += [cliente / "index.web.tsx"]
     for arq in arquivos:
         texto = arq.read_text()
