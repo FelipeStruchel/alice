@@ -214,9 +214,10 @@ e confere as mensagens de commit no padrão Conventional Commits. Veja [CONTRIBU
 7. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
    e aprovações. Primeiro conector: Google Agenda ([docs/conectores.md](docs/conectores.md)).
 
-## Privacidade
+## Privacidade e termos
 
-O que a Alice faz com os dados da sua conta Google está em [PRIVACIDADE.md](PRIVACIDADE.md).
+O que a Alice faz com os dados da sua conta Google está em [PRIVACIDADE.md](PRIVACIDADE.md). As regras de uso
+estão nos [termos de serviço](TERMOS.md).
 
 ## Licença
 
