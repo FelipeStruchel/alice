@@ -182,17 +182,28 @@ if (process.env.FOTOS_NO_LOG) {
     "cel-fila cel-editar cel-digital cel-aprovadas cel-conversas cel-zap cel-vincular " +
     "pc-sem-whatsapp pc-desvinculado pc-codigo pc-pausado cel-recusadas cel-parado cel-pausado cel-desvinculado cel-sem-whatsapp"
   ).split(" ");
+  const ALTURA = {
+    "pc-fila": 2100,
+    "pc-rascunho": 1000,
+    "pc-aprovadas": 1400,
+    "pc-recusadas": 1520,
+    "pc-conversas": 1160,
+    "pc-zap": 1180,
+    "pc-vincular": 1100,
+    "pc-parado": 1160,
+  };
   for (const id of IDS) {
     const cel_ = id.startsWith("cel");
     const ctx = await browser.newContext({
-      viewport: cel_ ? { width: 410, height: 864 } : { width: 1360, height: 1000 },
+      // PC na altura de cada prancha aprovada (Alice: etapa 5), para a foto pegar a tela inteira
+      viewport: cel_ ? { width: 410, height: 864 } : { width: 1360, height: ALTURA[id] ?? 1100 },
       locale: "pt-BR",
       timezoneId: "America/Sao_Paulo",
     });
     const page = await ctx.newPage();
     await page.goto(`${cel}/revisao.html#${id}`);
     await page.waitForTimeout(3000);
-    const img = await page.screenshot({ type: "jpeg", quality: 60, fullPage: !cel_ });
+    const img = await page.screenshot({ type: "jpeg", quality: 82, fullPage: !cel_ });
     const b64 = img.toString("base64");
     console.log(`FOTO-INICIO ${id}`);
     for (let i = 0; i < b64.length; i += 4000) console.log(`FOTO ${id} ${b64.slice(i, i + 4000)}`);
