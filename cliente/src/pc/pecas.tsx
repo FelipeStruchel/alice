@@ -1,10 +1,10 @@
 /** Peças das telas de Aprovações e WhatsApp do PC (etapa 5), no HTML do design aprovado. */
-import { createElement, useEffect } from "react";
+import { createElement, useLayoutEffect } from "react";
 import { DESENHOS, type NomeDesenho, pedacos } from "../nucleo";
 
 /** O CSS destas telas fica à parte e só carrega quando uma delas abre (o app.css aprovado não muda). */
 export function useEstiloAprovacoes(carregar = true) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!carregar || document.querySelector('link[data-estilo="aprovacoes"]')) return;
     const l = document.createElement("link");
     l.rel = "stylesheet";
