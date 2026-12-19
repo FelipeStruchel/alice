@@ -15,6 +15,7 @@ separada por vírgulas liga só esses.
 
 from __future__ import annotations
 
+import importlib
 import os
 import sys
 from collections.abc import Callable, Iterable
@@ -90,6 +91,21 @@ def carregar(
             continue
         if quero is None or p.nome in quero:
             out.append(p)
+    return out
+
+
+def paineis(plugins: Iterable[Plugin], base: str | Path) -> list[Any]:
+    """Os painéis de conexão (tela Conectores) dos plugins que declaram ``"painel": "modulo:Classe"``."""
+    out = []
+    for p in plugins:
+        alvo = p.manifesto.get("painel")
+        if not alvo:
+            continue
+        try:
+            modulo, _, classe = alvo.partition(":")
+            out.append(getattr(importlib.import_module(modulo), classe)(Path(base).expanduser()))
+        except Exception as e:  # noqa: BLE001 (o painel de um plugin com defeito não derruba a API)
+            print(f"alice: painel do plugin {p.nome} ignorado ({type(e).__name__}: {e})", file=sys.stderr)
     return out
 
 

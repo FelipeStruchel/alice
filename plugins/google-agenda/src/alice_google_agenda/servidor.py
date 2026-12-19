@@ -59,6 +59,7 @@ def criar_servidor(ctx: Contexto) -> MCPServer:
             if ev.convidados:
                 prefs = Estado.ler(ctx.pasta).preferencias
                 p = ctx.pendentes.pedir_convite(ev, prefs)
+                ctx.pendentes.anotar(f"Pediu a sua aprovação: {p['resumo']}.")
                 return {
                     "situacao": "precisa_aprovacao",
                     "pedido_id": p["id"],
@@ -66,7 +67,9 @@ def criar_servidor(ctx: Contexto) -> MCPServer:
                     "vence_em": p["vence_em"],
                     "mensagem": "O convite espera a aprovação do Felipe. Nada foi criado nem enviado ainda.",
                 }
-            return {"situacao": "criado", "evento": ctx.agenda().criar(ev)}
+            criado = ctx.agenda().criar(ev)
+            ctx.pendentes.anotar(f"Criou “{criado['titulo']}” para {criado['inicio']}.")
+            return {"situacao": "criado", "evento": criado}
         except ErroAgenda as e:
             return _erro(e)
 

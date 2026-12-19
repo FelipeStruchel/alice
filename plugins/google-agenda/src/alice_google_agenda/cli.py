@@ -43,12 +43,14 @@ def _conectar(ctx: Contexto, args: argparse.Namespace) -> int:
     if not r.ok:
         print(f"Não conectado: {r.erro}.")
         return 1
+    ctx.pendentes.anotar(f"Conectado à conta {r.conta}." if r.conta else "Conectado ao Google Agenda.")
     print(f"Google Agenda conectado{' à conta ' + r.conta if r.conta else ''}. O acesso se renova sozinho.")
     return 0
 
 
 def _desconectar(ctx: Contexto, args: argparse.Namespace) -> int:
     confirmou = revogar(ctx.guarda, ctx.pasta, ctx.http)
+    ctx.pendentes.anotar("Desconectado: o acesso saiu do cofre deste PC.")
     print("Desconectado: o acesso saiu do cofre deste PC.")
     if not confirmou:
         print("O Google não confirmou a revogação; para garantir, remova a Alice em myaccount.google.com/connections.")

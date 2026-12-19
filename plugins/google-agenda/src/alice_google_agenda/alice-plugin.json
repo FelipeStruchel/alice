@@ -10,6 +10,7 @@
       "alice_google_agenda.servidor"
     ]
   },
+  "painel": "alice_google_agenda.painel:Painel",
   "segredos": [
     "google-agenda-cliente",
     "google-agenda-token"

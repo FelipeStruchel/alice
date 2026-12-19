@@ -9,6 +9,7 @@ que o modelo não enxerga: o CLI (``alice-agenda aprovar``) hoje, a fila de apro
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import sqlite3
 import threading
@@ -27,6 +28,7 @@ CREATE TABLE IF NOT EXISTS pedido(
   id TEXT PRIMARY KEY, tipo TEXT NOT NULL, resumo TEXT NOT NULL, dados TEXT NOT NULL,
   situacao TEXT NOT NULL, criado_em TEXT NOT NULL, vence_em TEXT NOT NULL,
   decidido_em TEXT, motivo TEXT NOT NULL DEFAULT '', resultado TEXT);
+CREATE TABLE IF NOT EXISTS atividade(id INTEGER PRIMARY KEY AUTOINCREMENT, em TEXT NOT NULL, texto TEXT NOT NULL);
 """
 # situacao: pendente | aprovado | so_para_mim | recusado | vencido (se o envio falha, segue pendente com o motivo)
 
@@ -62,6 +64,20 @@ class Pendentes:
         self._con = sqlite3.connect(str(db), check_same_thread=False, isolation_level=None)
         self._con.row_factory = sqlite3.Row
         self._con.executescript(_ESQUEMA)
+        os.chmod(db, 0o600)
+
+    # --- o que a Alice fez na agenda (só para mostrar ao dono; fica neste PC) ---------------------
+    def anotar(self, texto: str, *, agora: datetime | None = None) -> None:
+        with self._lock:
+            self._con.execute("INSERT INTO atividade(em, texto) VALUES (?, ?)", (_iso(agora or _agora()), texto))
+            self._con.execute(
+                "DELETE FROM atividade WHERE id NOT IN (SELECT id FROM atividade ORDER BY id DESC LIMIT 200)"
+            )
+
+    def atividade(self, limite: int = 5) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._con.execute("SELECT em, texto FROM atividade ORDER BY id DESC LIMIT ?", (limite,)).fetchall()
+        return [dict(r) for r in rows]
 
     def pedir_convite(self, ev: NovoEvento, prefs: Preferencias, *, agora: datetime | None = None) -> dict[str, Any]:
         resumo = resumo_convite(ev, prefs)
@@ -122,13 +138,19 @@ class Pendentes:
                 self._con.execute("UPDATE pedido SET motivo=? WHERE id=?", (str(e), pid))
                 raise
             self._fechar(pid, "so_para_mim" if so_para_mim else "aprovado", agora, resultado=criado)
+            quando = criado.get("inicio") or ""
+            if so_para_mim:
+                self.anotar(f"Criou “{criado.get('titulo')}” só para você ({quando}), sem convidados.", agora=agora)
+            else:
+                self.anotar(f"Enviou o convite “{criado.get('titulo')}” ({quando}) com a sua aprovação.", agora=agora)
         return self.obter(pid)
 
     def recusar(self, pid: str, motivo: str = "", *, agora: datetime | None = None) -> dict[str, Any]:
         agora = agora or _agora()
         with self._lock:
             self._aberto(pid, agora)
-            self._fechar(pid, "recusado", agora, motivo=motivo)
+            p = self._fechar_e_obter(pid, "recusado", agora, motivo)
+            self.anotar(f"Você recusou: {p['resumo']}.", agora=agora)
         return self.obter(pid)
 
     def _fechar(self, pid: str, situacao: str, agora: datetime, *, motivo: str = "", resultado: Any = None) -> None:
@@ -136,6 +158,10 @@ class Pendentes:
             "UPDATE pedido SET situacao=?, decidido_em=?, motivo=?, resultado=? WHERE id=?",
             (situacao, _iso(agora), motivo, json.dumps(resultado) if resultado is not None else None, pid),
         )
+
+    def _fechar_e_obter(self, pid: str, situacao: str, agora: datetime, motivo: str) -> dict[str, Any]:
+        self._fechar(pid, situacao, agora, motivo=motivo)
+        return self.obter(pid)
 
     def fechar(self) -> None:
         with self._lock:
