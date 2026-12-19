@@ -108,6 +108,7 @@ class WorkerFalso:
     tentativas: int = 0
     falhar_envio: str | None = None
     publica: str | None = None  # com a chave pública da Alice, o falso confere a assinatura como o de verdade
+    relogio: Callable[[], datetime] | None = None  # nos testes, o mesmo relógio da fila (senão a validade vence)
     enviados: list[dict[str, Any]] = field(default_factory=list)
     _eventos: list[dict[str, Any]] = field(default_factory=list)
     _n: int = 0
@@ -183,7 +184,9 @@ class WorkerFalso:
             raise FalhaEnvio(motivo)
         if self.publica:
             try:
-                conferir_aprovacao(self.publica, aprovacao, para=conversa, texto=texto)
+                conferir_aprovacao(
+                    self.publica, aprovacao, para=conversa, texto=texto, agora=self.relogio() if self.relogio else None
+                )
             except AprovacaoInvalida as e:
                 raise FalhaEnvio(f"o worker recusou: {e}") from None
         eid = f"env{len(self.enviados) + 1}"

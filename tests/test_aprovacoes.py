@@ -45,7 +45,7 @@ def z(tmp_path):
     frentes = Frentes(tmp_path / "frentes.db")
     llm = ProvedorFalso("Oi, Marina! Consigo sim: levo o [[pavê de jabuticaba]]. Precisa de mais alguma coisa?")
     redator = Redator(llm, Busca(repo), fonte_da_lembranca=lambda eid: "Você contou na conversa Almoço de Natal")
-    worker = WorkerFalso(publica=assinador.publica)
+    worker = WorkerFalso(publica=assinador.publica, relogio=relogio)
     zap = WhatsApp(
         tmp_path / "whatsapp.db",
         worker,
