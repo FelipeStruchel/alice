@@ -1,0 +1,28 @@
+# Só o relay, para quando o Caddy que já ocupa as portas 80/443 roda em Docker (outro projeto compose).
+# O relay entra na rede desse Caddy e não publica porta nenhuma; o Caddy faz o TLS e repassa para alice-relay:8770.
+#   ./preparar.sh DOMINIO caddy-docker
+#   REDE_DO_CADDY=vsbl_default docker compose -f compose.rede-caddy-docker.yaml up -d --build
+name: alice-relay
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: deploy/relay/Dockerfile
+    restart: unless-stopped
+    volumes:
+      - ./relay.local.toml:/etc/alice-relay/relay.toml:ro
+      - dados:/var/lib/alice-relay
+    environment:
+      ALICE_RELAY_ENDERECO: "0.0.0.0"
+      # Quem pode dizer o IP real do cliente (X-Forwarded-For). Padrão: qualquer um da rede do Caddy;
+      # restrinja à sub-rede dela (docker network inspect REDE) se outros contêineres dividem essa rede.
+      ALICE_RELAY_IPS_DO_PROXY: "${IPS_DO_PROXY:-*}"
+    networks:
+      caddy:
+        aliases: [alice-relay]
+networks:
+  caddy:
+    external: true
+    name: ${REDE_DO_CADDY:?informe REDE_DO_CADDY, o nome da rede docker do Caddy}
+volumes:
+  dados:

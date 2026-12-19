@@ -1,0 +1,99 @@
+"""Repasse dos pedidos de um aparelho pareado para a alice-api local.
+
+Um aparelho pareado tem os mesmos poderes do frontend do PC, nem mais nem menos: só as rotas ``/api`` da
+alice-api passam, e o nó fala com ela em 127.0.0.1 (a API confere o ``Host`` e recusa qualquer outro).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import urlsplit
+
+import httpx
+
+_METODOS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
+_SEG = r"[^/?#\\]+"
+_ROTAS = re.compile(
+    rf"^/api/(saude|conversas(/{_SEG}(/mensagens)?)?|memoria(/perguntar|/{_SEG})?|cofre(/historico|/{_SEG}(/valor)?)?)$"
+)
+_CONVERSA_SSE = re.compile(rf"^/api/conversas/{_SEG}/mensagens$")
+LIMITE_CORPO = 64 * 1024
+
+
+class PedidoInvalido(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Pedido:
+    metodo: str
+    caminho: str
+    consulta: str
+    corpo: Any
+
+    @property
+    def em_fluxo(self) -> bool:
+        return self.metodo == "POST" and bool(_CONVERSA_SSE.match(self.caminho))
+
+
+def validar(corpo: dict) -> Pedido:
+    metodo, alvo, dados = corpo.get("metodo"), corpo.get("caminho"), corpo.get("corpo")
+    if metodo not in _METODOS or not isinstance(alvo, str) or len(alvo) > 2048:
+        raise PedidoInvalido("pedido inválido")
+    u = urlsplit(alvo)
+    if u.scheme or u.netloc or u.fragment:
+        raise PedidoInvalido("pedido inválido")
+    segs = u.path.split("/")
+    baixo = u.path.lower()
+    if any(s in (".", "..") for s in segs) or "%2f" in baixo or "%5c" in baixo or "%2e" in baixo:
+        raise PedidoInvalido("caminho não permitido")
+    if not _ROTAS.match(u.path):
+        raise PedidoInvalido("caminho não permitido")
+    if dados is not None and (not isinstance(dados, dict) or len(json.dumps(dados, ensure_ascii=False)) > LIMITE_CORPO):
+        raise PedidoInvalido("corpo inválido")
+    return Pedido(metodo, u.path, u.query, dados)
+
+
+def _json_ou_nada(r: httpx.Response) -> Any:
+    if not r.content:
+        return None
+    try:
+        return r.json()
+    except ValueError:
+        return None
+
+
+async def executar(api: httpx.AsyncClient, p: Pedido) -> AsyncIterator[tuple[str, dict]]:
+    """Gera ("evento", {"evento", "dados"}) para cada evento SSE e por último ("resposta", {"status", "corpo"})."""
+    alvo = p.caminho + (f"?{p.consulta}" if p.consulta else "")
+    kw: dict[str, Any] = {"json": p.corpo} if p.corpo is not None else {}
+    try:
+        if not p.em_fluxo:
+            r = await api.request(p.metodo, alvo, **kw)
+            yield "resposta", {"status": r.status_code, "corpo": _json_ou_nada(r)}
+            return
+        async with api.stream(p.metodo, alvo, **kw) as r:
+            if r.status_code != 200:
+                await r.aread()
+                yield "resposta", {"status": r.status_code, "corpo": _json_ou_nada(r)}
+                return
+            evento, dados = None, []
+            async for linha in r.aiter_lines():
+                if linha.startswith("event: "):
+                    evento = linha[7:]
+                elif linha.startswith("data: "):
+                    dados.append(linha[6:])
+                elif linha == "" and evento:
+                    try:
+                        valor = json.loads("\n".join(dados)) if dados else {}
+                    except ValueError:
+                        valor = {}
+                    yield "evento", {"evento": evento, "dados": valor}
+                    evento, dados = None, []
+            yield "resposta", {"status": 200, "corpo": None, "fim": True}
+    except httpx.HTTPError:
+        yield "resposta", {"status": 503, "corpo": {"erro": "a Alice não está rodando neste PC (alice-api)"}}

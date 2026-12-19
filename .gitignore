@@ -5,3 +5,6 @@ __pycache__/
 *.db
 *.db-wal
 *.db-shm
+build/
+deploy/relay/*.local.toml
+deploy/relay/Caddyfile.local

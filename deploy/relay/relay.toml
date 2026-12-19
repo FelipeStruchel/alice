@@ -1,0 +1,29 @@
+# Configuração do relay da Alice: este arquivo é tudo que um relay próprio precisa.
+# Campos que faltarem usam o padrão. Veja deploy/relay/README.md.
+
+# Endereço público (o que nós e aparelhos usam). Entra no que eles assinam ao entrar.
+url_publica = "https://alice.exemplo.com"
+
+# O relay escuta só localmente; o TLS fica no proxy reverso (Caddy) na frente.
+endereco = "127.0.0.1"
+porta = 8770
+banco = "/var/lib/alice-relay/relay.db"
+
+# "convite": só entra nó com convite (alice-relay convite). "aberto": qualquer nó cria conta.
+cadastro = "convite"
+
+# Quanto tempo um envelope cifrado espera o destino (PC ou celular) voltar, e quantos por destino.
+fila_segundos = 600
+fila_max_por_destino = 200
+
+# Validade do código de pareamento e códigos errados aceitos por IP nesse tempo.
+pareamento_segundos = 600
+tentativas_pareamento_por_ip = 10
+
+# Push pela Expo. O token de acesso é opcional (só se a conta Expo exigir push autenticada).
+expo_token_arquivo = ""
+push_titulo = "Alice"
+push_texto = "Nova mensagem"
+
+# IPs do proxy reverso, de quem o X-Forwarded-For é aceito.
+ips_do_proxy = ["127.0.0.1"]

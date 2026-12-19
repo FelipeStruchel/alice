@@ -1,0 +1,70 @@
+# Publicar o relay
+
+O relay é um processo Python pequeno (FastAPI) com um SQLite. Ele não roda modelo, não guarda conversa e não
+abre envelope: precisa só de um domínio com TLS e de um diretório para o banco.
+
+## O que precisa
+
+- Um domínio (ou subdomínio) apontando para a VPS, por exemplo `alice.seudominio.com`.
+- Portas 80 e 443 abertas na VPS (o Caddy usa a 80 para tirar o certificado do Let's Encrypt).
+- Editar `relay.toml`: `url_publica` com o domínio, e o mesmo domínio no `Caddyfile`.
+
+## Antes: ver o que já roda na VPS (só leitura)
+
+```bash
+ssh SUA_VPS 'bash -s' < deploy/relay/checar-vps.sh alice.seudominio.com.br
+```
+
+Mostra quem ocupa as portas 80, 443 e 8770, se já há nginx, Caddy ou Docker, os processos Node/Python (o
+que não pode cair), o IP público e se o domínio já resolve.
+
+## DNS
+
+Um registro `A` com nome `alice` (ou o subdomínio escolhido) apontando para o IP público da VPS, e `AAAA` se
+ela tiver IPv6. No Cloudflare, deixe como "DNS only" até o certificado sair.
+
+## Com Docker (recomendado)
+
+```bash
+git clone https://github.com/FelipeStruchel/alice && cd alice/deploy/relay
+./preparar.sh alice.seudominio.com.br caddy        # portas 80/443 livres: o compose traz o Caddy
+docker compose up -d --build
+#   ou, se já existe nginx ou Caddy nas portas 80/443:
+./preparar.sh alice.seudominio.com.br existente    # mostra o trecho de configuração do proxy
+docker compose -f compose.so-relay.yaml up -d --build
+#   ou, se o Caddy das portas 80/443 roda em Docker (outro compose):
+./preparar.sh alice.seudominio.com.br caddy-docker
+REDE_DO_CADDY=rede_do_caddy docker compose -f compose.rede-caddy-docker.yaml up -d --build
+docker compose exec relay alice-relay convite --config /etc/alice-relay/relay.toml
+```
+
+No modo `caddy-docker` o relay entra na rede do Caddy existente com o alias `alice-relay` e você acrescenta
+ao Caddyfile dele o bloco que o `preparar.sh` imprime, depois `caddy validate` e `caddy reload` (graceful).
+Se esse Caddyfile é sincronizado de outro repositório (rsync --delete), leve o bloco para lá também, senão o
+próximo deploy dele apaga o domínio da Alice.
+
+`preparar.sh` gera `relay.local.toml` e `Caddyfile.local` (fora do git). O relay nunca escuta na internet:
+na rede interna do compose atrás do Caddy, ou em 127.0.0.1:8770 atrás do proxy que já existe. O banco fica no
+volume `dados`.
+
+## Sem Docker (systemd)
+
+Veja os comandos no topo de `alice-relay.service`: um usuário de sistema, um venv em `/opt/alice-relay`, o
+`relay.toml` em `/etc/alice-relay/` e um Caddy (ou nginx) na frente com
+`reverse_proxy 127.0.0.1:8770`.
+
+## Depois de no ar
+
+```bash
+alice-relay convite --config /etc/alice-relay/relay.toml       # na VPS: gera o convite
+alice-no registrar --relay https://alice.seudominio.com --convite TOKEN   # no PC
+alice-no parear                                                   # QR para o celular
+alice-no servico                                                  # como deixar o nó rodando sozinho
+```
+
+## Backup e segurança
+
+- O que vale guardar é só o `relay.db` (contas, nós, aparelhos). Perder ele obriga a registrar o nó e parear
+  de novo, mas nenhuma conversa se perde: elas ficam no PC.
+- Uma invasão da VPS expõe quem está pareado com quem e quando, nunca o conteúdo: tudo chega cifrado de
+  ponta a ponta e o relay não tem as chaves.
