@@ -84,6 +84,11 @@ A configuração fica em `~/.alice/config.toml` (criada na primeira vez, com com
 o serviço de embedding, a porta da API e se o nó sobe. `alice servico` mostra a unidade do systemd de usuário
 para a Alice subir com o PC (no WSL, com systemd ligado).
 
+Depois de um `git pull`, rode `alice parar && alice iniciar`. O `alice parar` derruba também uma `alice-api`
+subida por fora (à mão ou por testes) que esteja na mesma porta, e o `alice iniciar` troca sozinho uma API de
+código antigo pela atual. O `alice status` mostra de qual commit é a API que está rodando e avisa quando as
+telas compiladas (`cliente/dist`) são mais velhas que o código do app, com o comando para compilar de novo.
+
 Peça por peça:
 
 Requer Python 3.11 ou mais novo. Para conversar com o adaptador padrão, o [Claude Code](https://claude.com/claude-code)

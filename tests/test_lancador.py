@@ -1,8 +1,12 @@
 """``alice iniciar/parar/status``: processos de verdade (alice-api e um serviço de embedding falso)."""
 
+import os
 import socket
+import subprocess
 import sys
 import textwrap
+import time
+from pathlib import Path
 
 import pytest
 
@@ -97,3 +101,107 @@ def test_servico_ja_de_pe_por_fora_nao_e_derrubado(cfg, capsys):
     assert "não fui eu que subi" in capsys.readouterr().out
     assert g.situacao(emb).de_pe
     g.arquivo_pid("embedding").with_suffix(".outro").rename(g.arquivo_pid("embedding"))
+
+
+API_ANTIGA = """
+import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200 if self.path == "/api/saude" else 404); self.end_headers()
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", int(sys.argv[3])), H).serve_forever()
+"""
+
+
+def _subir_por_fora(cfg, argv: list[str]) -> subprocess.Popen:
+    env = {**os.environ, "ALICE_PORTA": str(cfg.api.porta), "ALICE_HOME": str(cfg.base)}
+    p = subprocess.Popen(argv, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+    g = Gerente(cfg)
+    for _ in range(120):
+        if g.componente("api").saude():
+            return p
+        time.sleep(0.25)
+    p.kill()
+    raise AssertionError("o processo de fora não subiu")
+
+
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="achar processos de fora usa /proc")
+def test_parar_derruba_alice_api_subida_por_fora(cfg, capsys):
+    """Uma alice-api subida à mão (ou por testes) segurava a porta e escondia as telas novas."""
+    p = _subir_por_fora(cfg, [sys.executable, "-m", "alice.api"])
+    g = Gerente(cfg)
+    assert g.situacao(g.componente("api")).pid is None
+    parar(cfg)
+    assert p.wait(timeout=15) is not None
+    assert f"parei a que estava rodando por fora (pid {p.pid})" in capsys.readouterr().out
+    assert not g.componente("api").saude()
+
+
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="achar processos de fora usa /proc")
+def test_iniciar_troca_alice_api_antiga_pela_deste_codigo(cfg, capsys):
+    p = _subir_por_fora(cfg, [sys.executable, "-c", API_ANTIGA, "-m", "alice.api", str(cfg.api.porta)])
+    g = Gerente(cfg)
+    assert g.instancia_api() == {}
+    assert g.iniciar(g.componente("api"))
+    saida = capsys.readouterr().out
+    assert "é de uma versão antiga da Alice; trocando pela deste código" in saida
+    assert p.wait(timeout=15) is not None
+    inst = g.instancia_api()
+    assert inst and inst["pid"] == g.situacao(g.componente("api")).pid
+    assert g.api_desatualizada() is None
+
+
+def test_porta_ocupada_por_outro_programa_avisa_e_nao_sobe(cfg, capsys):
+    with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind(("127.0.0.1", cfg.api.porta))
+        s.listen()
+        g = Gerente(cfg)
+        assert not g.iniciar(g.componente("api"))
+    saida = capsys.readouterr().out
+    assert f"a porta {cfg.api.porta} está ocupada por outro programa" in saida
+    assert "subindo..." not in saida
+
+
+def test_status_avisa_quando_as_telas_ficaram_para_tras(cfg, tmp_path, capsys, monkeypatch):
+    from alice_lancador import cli
+
+    web = tmp_path / "dist"
+    monkeypatch.setitem(cfg.api.ambiente, "ALICE_WEB", str(web))
+    cli._mostrar_codigo_e_telas(Gerente(cfg))
+    saida = capsys.readouterr().out
+    assert "telas: ainda não compiladas" in saida
+    assert "npm run build:pc" in saida
+
+
+def test_telas_atrasadas_compara_com_o_codigo_do_app(tmp_path):
+    from alice.instancia import telas_atrasadas
+
+    raiz, web = tmp_path, tmp_path / "cliente" / "dist"
+    (raiz / "cliente" / "src").mkdir(parents=True)
+    web.mkdir()
+    fonte = raiz / "cliente" / "src" / "App.tsx"
+    fonte.write_text("x")
+    assert telas_atrasadas(web, raiz)  # nunca compilou
+    (web / "index.html").write_text("<html></html>")
+    os.utime(fonte, (1_000, 1_000))
+    assert not telas_atrasadas(web, raiz)
+    os.utime(fonte, None)
+    os.utime(web / "index.html", (1_000, 1_000))
+    assert telas_atrasadas(web, raiz)  # git pull trouxe código novo do app depois do último build
+
+
+@pytest.mark.parametrize(
+    ("argv", "e"),
+    [
+        (["python", "-m", "alice.api"], True),
+        (["/home/x/.venv/bin/alice-api"], True),
+        (["python", "-m", "alice_no.cli", "rodar"], False),
+        (["vim", "alice.api"], False),
+        (["/bin/alice-api-outra"], False),
+    ],
+)
+def test_reconhece_so_alice_api(argv, e):
+    from alice_lancador.processos import _e_alice_api
+
+    assert _e_alice_api(argv) is e
