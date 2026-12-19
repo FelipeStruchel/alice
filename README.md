@@ -4,8 +4,8 @@ Uma assistente pessoal de IA com memória de verdade: lembra do que você contou
 lembrança, esquece quando você pede e nunca vê as suas senhas. Roda no seu computador, com os seus dados
 num SQLite local, e o modelo de linguagem é uma peça trocável.
 
-> Em construção, em etapas. Hoje funcionam a memória (com busca por sentido), a conversa no navegador e o
-> cofre de segredos.
+> Em construção, em etapas. Hoje funcionam a memória (com busca por sentido), a conversa no navegador, o
+> cofre de segredos e o acesso de fora de casa por um relay, cifrado de ponta a ponta.
 
 ## O que a torna diferente
 
@@ -23,6 +23,9 @@ num SQLite local, e o modelo de linguagem é uma peça trocável.
   CLI isolado (sem configuração do usuário, sem ferramentas nativas, só a memória); outros modelos entram
   como novos adaptadores.
 - **Local e fechado por padrão.** A API escuta só em `127.0.0.1`, confere `Host` e `Origin` e envia CSP.
+- **De fora de casa sem abrir porta.** O PC abre uma conexão de saída para um relay num servidor; o celular
+  fala com o relay. Tudo vai cifrado de ponta a ponta entre o celular e o PC (libsodium), então o relay só
+  repassa pacotes fechados e nem uma invasão do servidor lê as conversas ou o cofre.
 
 ## Arquitetura
 
@@ -57,9 +60,27 @@ flowchart LR
 | `alice.llm` | Interface `ProvedorLLM`, adaptador `claude-cli` (com limite de tempo que encerra o grupo de processos) e um provedor falso para testes. Escolha por `ALICE_LLM`. |
 | `alice.mcp_server` | Servidor MCP `alice-memoria` com `registrar`, `recall` (híbrido, com cobertura), `ver_fonte` e `esquecer`. |
 | `alice.api` | FastAPI em `127.0.0.1:8766` (`ALICE_PORTA`): conversa por SSE, memória e cofre (sem rota que leia o valor de um segredo). Serve as telas do PC já compiladas (`cliente/dist`, ou `ALICE_WEB`), se existirem. |
-| `cliente/` | O app, em Expo e TypeScript. `src/nucleo` é o que o PC e o celular dividem: transporte (hoje HTTP local; o relay entra pela mesma interface), API, leitura do SSE, marcação das lembranças e formatos. `src/pc` são as telas do PC, em React DOM com o mesmo HTML e CSS aprovados, sem fontes externas. `src/celular` são as telas nativas. |
+| `alice_ponte` | Protocolo compartilhado: identidades (Ed25519 + X25519), envelope `crypto_box`, pareamento por QR ou código curto com 6 dígitos de conferência. Veja [docs/protocolo.md](docs/protocolo.md). |
+| `alice_relay` | `alice-relay`: relay multiusuário para a VPS. Contas, convites, nós, aparelhos, fila curta cifrada para quem está offline e push pela Expo com conteúdo cifrado. Um arquivo de configuração ([deploy/relay](deploy/relay)). |
+| `alice_no` | `alice-no`: roda no PC como serviço, conecta ao relay, pareia e revoga aparelhos e repassa os pedidos deles à `alice-api` local. |
+| `alice_cliente` | `alice-cliente`: faz o papel do celular na linha de comando, para testar relay e nó sem o app. |
+| `cliente/` | O app, em Expo e TypeScript. `src/nucleo` é o que o PC e o celular dividem: transporte (HTTP local; o relay entra pela mesma interface), API, leitura do SSE, marcação das lembranças e formatos. `src/pc` são as telas do PC, em React DOM com o mesmo HTML e CSS aprovados, sem fontes externas. `src/celular` são as telas nativas. |
 
 ## Rodar
+
+O jeito curto, depois de instalar: um comando sobe tudo na ordem (serviço de embedding, se configurado,
+`alice-api` e o nó do relay), espera cada parte responder, não duplica o que já está de pé e, se ainda não
+houver aparelho pareado, mostra o QR.
+
+```bash
+.venv/bin/alice iniciar      # alice status | alice parar | alice logs api -f
+```
+
+A configuração fica em `~/.alice/config.toml` (criada na primeira vez, com comentários): onde está e como sobe
+o serviço de embedding, a porta da API e se o nó sobe. `alice servico` mostra a unidade do systemd de usuário
+para a Alice subir com o PC (no WSL, com systemd ligado).
+
+Peça por peça:
 
 Requer Python 3.11 ou mais novo. Para conversar com o adaptador padrão, o [Claude Code](https://claude.com/claude-code)
 precisa estar instalado e logado.
@@ -86,6 +107,37 @@ export ALICE_SERVICO_TOKEN_ARQUIVO=~/.config/alice/token  # chmod 600; liga a bu
 Os vetores ficam no mesmo SQLite, como derivação do log: são calculados aos poucos (os que faltam, a cada
 busca), somem junto com o episódio no `esquecer` e são refeitos se `ALICE_EMBED_MODELO` mudar.
 
+### Fora de casa: relay e nó
+
+Com a `alice-api` no ar, um comando mostra o caminho inteiro (relay, nó, pareamento por QR e conversa)
+funcionando no próprio PC, tudo temporário:
+
+```bash
+.venv/bin/alice-demo
+```
+
+Passo a passo, como vai ser com a VPS:
+
+```bash
+# relay local de teste (em produção ele fica na VPS: deploy/relay/README.md)
+printf 'url_publica = "http://127.0.0.1:8770"\nbanco = "/tmp/relay.db"\n' > /tmp/relay.toml
+.venv/bin/alice-relay rodar --config /tmp/relay.toml &
+TOKEN=$(.venv/bin/alice-relay convite --config /tmp/relay.toml)
+
+# no PC: registra o nó, pareia e deixa rodando (com a alice-api no ar)
+.venv/bin/alice-no registrar --relay http://127.0.0.1:8770 --convite "$TOKEN"
+.venv/bin/alice-no rodar &
+.venv/bin/alice-no parear            # mostra o QR e o texto dele e fica esperando; --codigo usa o código curto
+
+# em outro terminal, no lugar do celular (o alice-no parear precisa continuar rodando)
+.venv/bin/alice-cliente parear "alice://parear?..."   # o texto que o alice-no parear mostrou
+.venv/bin/alice-cliente conversar
+```
+
+`alice-no aparelhos` lista os pareados, `alice-no revogar ID` corta um aparelho e `alice-no servico` mostra
+como deixar o nó rodando como serviço no Linux, no Mac ou no Windows. O estado fica em `~/.alice/no` e
+`~/.alice/cliente` (arquivos 0600).
+
 ### Avaliar
 
 ```bash
@@ -106,7 +158,7 @@ cd cliente && npm ci && npm run celular   # abre o Expo; leia o QR code com o Ex
 ## Testes
 
 ```bash
-.venv/bin/pytest                                         # núcleo e API, sem rede, sem GPU e sem modelo
+.venv/bin/pytest                                         # núcleo, API, relay e nó, sem GPU e sem modelo
 ALICE_TEST_CLI=1 .venv/bin/pytest tests/test_llm.py      # inclui o claude-cli real
 cd cliente && npm run lint && npm run tipos && npm run teste   # app: Biome, TypeScript e Vitest
 cd cliente && PYTHON=../.venv/bin/python npm run medir         # PC: pixels e desempenho contra o aprovado
@@ -119,7 +171,8 @@ e 13 cenários e compara pixel a pixel, além de medir download, tempo de abrir,
 
 Os testes cobrem ids, redação (com segredos plantados que não podem sobreviver), memória e esquecimento,
 busca híbrida (com um serviço falso determinístico, inclusive fora do ar), síntese, avaliação, cofre,
-núcleo, servidor MCP e API.
+núcleo, servidor MCP e API, e o relay de ponta a ponta (relay de verdade em localhost, nó ligado à API com
+um modelo falso, pareamento, conversa, PC offline, push, revogação e tentativas de intermediário).
 
 No GitHub Actions, todo pull request roda os testes em Python 3.11 e 3.13, o lint, os tipos, os testes e o
 build do app, a comparação do PC com o aprovado (com as capturas guardadas no próprio job) e confere as
@@ -131,8 +184,10 @@ mensagens de commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONT
 2. Conversa no navegador e cofre: feito.
 3. Busca por sentido: vetor, rerank, síntese curta e avaliação: feito (falta a rodada na GPU).
 4. Frentes: temas que juntam várias conversas, com estado próprio e trabalho assíncrono.
-5. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
-   app no celular e aprovações.
+5. App no celular: relay, nó, pareamento e criptografia de ponta a ponta feitos; falta o app em Expo e a
+   publicação do relay.
+6. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
+   e aprovações.
 
 ## Licença
 
