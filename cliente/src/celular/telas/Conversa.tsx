@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { RespostaAoVivo, ROTULO_INICIAL } from "../../nucleo/aoVivo";
 import { classificarErro } from "../../nucleo/erros";
 import { dia, resumir } from "../../nucleo/formatos";
 import { temMarca } from "../../nucleo/marcado";
 import type { EventoResposta, Lembranca } from "../../nucleo/tipos";
 import { lerAjustes } from "../armazenamento";
+import { EtapaViva, Trilha, useMenosMovimento } from "../componentes/AoVivo";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { Botao, T, TextoMarcado } from "../componentes/base";
 import { Compositor } from "../componentes/Compositor";
@@ -17,7 +19,17 @@ import { cor, fonte } from "../tema";
 
 type Bloco =
   | { tipo: "felipe"; chave: number; texto: string }
-  | { tipo: "alice"; chave: number; texto: string; lembrancas: Lembranca[]; cursor: boolean }
+  | {
+      tipo: "alice";
+      chave: number;
+      texto: string;
+      lembrancas: Lembranca[];
+      cursor: boolean;
+      etapa?: string | null;
+      trilha?: string[];
+      demorando?: boolean;
+      parada?: boolean;
+    }
   | { tipo: "erro"; chave: number; mensagem: string };
 
 let n = 1;
@@ -42,6 +54,7 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar 
   const rolagem = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const baixo = useSafeAreaInsets().bottom;
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
+  const menosMovimento = useMenosMovimento();
 
   // Só carrega o histórico de uma conversa que já existia ao abrir a tela. Quando a conversa nova ganha id
   // no primeiro envio, o histórico já está na tela (recarregar aqui duplicaria a mensagem).
@@ -55,7 +68,14 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar 
           ms.map((m) =>
             m.papel === "felipe"
               ? { tipo: "felipe", chave: n++, texto: m.texto }
-              : { tipo: "alice", chave: n++, texto: m.texto, lembrancas: m.lembrancas ?? [], cursor: false },
+              : {
+                  tipo: "alice",
+                  chave: n++,
+                  texto: m.texto,
+                  lembrancas: m.lembrancas ?? [],
+                  cursor: false,
+                  trilha: m.trilha ?? [],
+                },
           ),
         );
         if (!tituloInicial && ms[0]) setTitulo(ms[0].texto.slice(0, 60));
@@ -77,44 +97,69 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar 
         setBlocos((bs) => [
           ...(reenviar ? bs.slice(0, -1) : bs),
           ...(reenviar ? [] : [{ tipo: "felipe" as const, chave: n++, texto }]),
-          { tipo: "alice", chave: k, texto: "", lembrancas: [], cursor: true },
+          { tipo: "alice", chave: k, texto: "", lembrancas: [], cursor: true, etapa: ROTULO_INICIAL },
         ]);
-        let acumulado = "";
         let erro: string | null = null;
+        let parou = false;
         const muda = (f: (b: Extract<Bloco, { tipo: "alice" }>) => Partial<Bloco>) =>
           setBlocos((bs) => bs.map((b) => (b.chave === k && b.tipo === "alice" ? ({ ...b, ...f(b) } as Bloco) : b)));
+        // Linha viva, etapas e texto suave: um quadro por frame enquanto algo muda (ver nucleo/aoVivo).
+        const ao = new RespostaAoVivo(Date.now(), !menosMovimento);
+        let desenhado = "";
+        let quadro = 0;
+        const desenhar = () => {
+          const q = ao.quadro(Date.now());
+          const marca = `${q.etapa}|${q.texto.length}|${q.trilha.length}|${q.demorando}`;
+          if (marca !== desenhado) {
+            desenhado = marca;
+            muda(() => ({ texto: q.texto, etapa: q.etapa, trilha: q.trilha, demorando: q.demorando }));
+          }
+          quadro = ao.emMovimento ? requestAnimationFrame(desenhar) : 0;
+        };
+        quadro = requestAnimationFrame(desenhar);
+        AccessibilityInfo.announceForAccessibility("A Alice está pensando.");
         try {
           const fluxo: AsyncIterable<EventoResposta> = reenviar
             ? api.reenviar(cid.current)
             : api.responder(cid.current, texto);
           for await (const ev of fluxo) {
             if (ev.tipo === "lembrancas") muda(() => ({ lembrancas: ev.itens }));
-            else if (ev.tipo === "texto") {
-              acumulado += ev.texto;
-              const t = acumulado;
-              muda(() => ({ texto: t }));
-            } else if (ev.tipo === "erro") erro = ev.mensagem;
+            else if (ev.tipo === "erro") erro = ev.mensagem;
+            else if (ev.tipo === "parada") parou = true;
+            const frase = ao.evento(ev, Date.now());
+            if (frase) AccessibilityInfo.announceForAccessibility(frase);
           }
         } catch (e) {
           erro = erro || (e as Error).message;
         }
-        const final = acumulado;
+        ao.evento({ tipo: "fim" }, Date.now());
+        cancelAnimationFrame(quadro);
+        const final = ao.completo;
+        const trilha = [...ao.trilha];
         setBlocos((bs) => {
-          let r = bs.map((b) => (b.chave === k && b.tipo === "alice" ? { ...b, texto: final, cursor: false } : b));
-          if (erro !== null) {
+          let r = bs.map((b) =>
+            b.chave === k && b.tipo === "alice"
+              ? { ...b, texto: final, cursor: false, etapa: null, demorando: false, trilha, parada: parou }
+              : b,
+          );
+          if (erro !== null && !parou) {
             if (!final) r = r.filter((b) => b.chave !== k);
             r = [...r, { tipo: "erro", chave: n++, mensagem: erro }];
           }
           return r;
         });
+        AccessibilityInfo.announceForAccessibility(parou ? "Você parou a resposta." : "Resposta pronta.");
       } catch (e) {
         setBlocos((bs) => [...bs, { tipo: "erro", chave: n++, mensagem: (e as Error).message }]);
       } finally {
         setEnviando(false);
       }
     },
-    [api, aoCriar, enviando],
+    [api, aoCriar, enviando, menosMovimento],
   );
+  const parar = useCallback(() => {
+    if (cid.current) api.parar(cid.current).catch(() => {}); // já terminou: o fluxo fecha sozinho
+  }, [api]);
 
   // A primeira mensagem vem da tela de conversa nova.
   const jaMandou = useRef(false);
@@ -179,14 +224,20 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar 
               <T style={estilos.felipeTexto}>{b.texto}</T>
             </View>
           ) : b.tipo === "alice" ? (
-            <BlocoAlice key={b.chave} bloco={b} esquecidos={esquecidos} esquecer={esquecer} />
+            <BlocoAlice
+              key={b.chave}
+              bloco={b}
+              esquecidos={esquecidos}
+              esquecer={esquecer}
+              tentar={b.parada && pcLigado ? () => enviar("", true) : undefined}
+            />
           ) : (
             <BlocoErro key={b.chave} mensagem={b.mensagem} tentar={pcLigado ? () => enviar("", true) : undefined} />
           ),
         )}
       </ScrollView>
       <View style={[estilos.rodape, { paddingBottom: Math.max(baixo, 12) + 8 }]}>
-        <Compositor aoEnviar={enviar} ocupado={enviando} desligado={!pcLigado} />
+        <Compositor aoEnviar={enviar} ocupado={enviando} desligado={!pcLigado} aoParar={parar} />
       </View>
     </Tela>
   );
@@ -196,10 +247,13 @@ function BlocoAlice({
   bloco,
   esquecidos,
   esquecer,
+  tentar,
 }: {
   bloco: Extract<Bloco, { tipo: "alice" }>;
   esquecidos: ReadonlySet<string>;
   esquecer: (l: Lembranca) => void;
+  /** resposta parada: "Tentar de novo" */
+  tentar?: () => void;
 }) {
   const [aberta, setAberta] = useState(false);
   const notas = bloco.lembrancas.slice(0, 4).filter((l) => !esquecidos.has(l.episodio_id));
@@ -209,7 +263,18 @@ function BlocoAlice({
     : `${notas.length} ${notas.length === 1 ? "lembrança" : "lembranças"} desta resposta`;
   return (
     <View style={{ gap: 8 }}>
-      <TextoMarcado texto={bloco.texto} cursor={bloco.cursor} />
+      {!!bloco.trilha?.length && <Trilha itens={bloco.trilha} />}
+      {bloco.etapa && !bloco.texto ? (
+        <EtapaViva rotulo={bloco.etapa} demorando={bloco.demorando} />
+      ) : (
+        <TextoMarcado texto={bloco.texto} cursor={bloco.cursor} />
+      )}
+      {bloco.parada && (
+        <View style={estilos.parada}>
+          <T style={estilos.paradaTexto}>Você parou a resposta aqui.</T>
+          {tentar && <Botao rotulo="Tentar de novo" tipo="secundario" onPress={tentar} />}
+        </View>
+      )}
       {comNotas && (
         <Pressable
           accessibilityRole="button"
@@ -318,6 +383,8 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 14,
     minHeight: 36,
   },
+  parada: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 },
+  paradaTexto: { fontSize: 14, color: cor.nevoa },
   chipMarca: { width: 10, height: 10, borderRadius: 3, backgroundColor: cor.marca },
   chipTexto: { fontSize: 14, fontFamily: fonte.sansMedia },
   nota: { borderLeftWidth: 3, borderLeftColor: cor.marca, paddingLeft: 12, paddingVertical: 2 },

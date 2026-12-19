@@ -12,6 +12,8 @@ import {
   type Lembranca,
   type Mensagem,
   pedacos,
+  RespostaAoVivo,
+  ROTULO_INICIAL,
   resumir,
   SUGESTOES,
   type SugestaoMover,
@@ -21,12 +23,26 @@ import {
 import { useConfirmar } from "./dialogo";
 import { EtiquetasAlimenta, ExtrasDaResposta, type FrentesDoBloco, SugestaoDeMover } from "./frentes/conversa-frentes";
 import { useEstiloRevisar } from "./frentes/revisar-comum";
+import { Calendario } from "./icones";
 import { hashDaConversa } from "./rotas";
 
 type Bloco =
   /** mid: id da mensagem no núcleo (as marcas de frentes usam); as novas ganham depois da resposta */
   | { tipo: "felipe"; chave: number; texto: string; mid?: number }
-  | { tipo: "alice"; chave: number; texto: string; lembrancas: Lembranca[] | null; cursor: boolean }
+  | {
+      tipo: "alice";
+      chave: number;
+      texto: string;
+      lembrancas: Lembranca[] | null;
+      cursor: boolean;
+      /** linha viva ("Procurando na memória") antes de o texto começar */
+      etapa?: string | null;
+      /** o que ela usou, no passado ("Olhou sua agenda") */
+      trilha?: string[];
+      demorando?: boolean;
+      /** o Felipe apertou Parar: o que chegou fica, com "Tentar de novo" */
+      parada?: boolean;
+    }
   | { tipo: "erro"; chave: number; mensagem: string; tentar: boolean };
 
 type Props = {
@@ -48,6 +64,7 @@ const chave = () => proximaChave++;
 export function TelaConversa(props: Props) {
   const { api, id, mensagens, conversas, anunciar } = props;
   const confirmar = useConfirmar();
+  useEstiloResposta();
 
   // Tudo que o frontend antigo calculava uma vez ao montar a tela.
   const [saud] = useState(() => saudacao(new Date().getHours()));
@@ -61,7 +78,14 @@ export function TelaConversa(props: Props) {
     mensagens.map((m) =>
       m.papel === "felipe"
         ? { tipo: "felipe", chave: chave(), texto: m.texto, mid: m.id }
-        : { tipo: "alice", chave: chave(), texto: m.texto, lembrancas: m.lembrancas ?? null, cursor: false },
+        : {
+            tipo: "alice",
+            chave: chave(),
+            texto: m.texto,
+            lembrancas: m.lembrancas ?? null,
+            cursor: false,
+            trilha: m.trilha ?? [],
+          },
     ),
   );
   const [vazio, setVazio] = useState(!mensagens.length);
@@ -172,7 +196,7 @@ export function TelaConversa(props: Props) {
     const conversa = cid.current;
     const k = chave();
     const novos: Bloco[] = reenviar ? [] : [{ tipo: "felipe", chave: chave(), texto }];
-    novos.push({ tipo: "alice", chave: k, texto: "", lembrancas: null, cursor: true });
+    novos.push({ tipo: "alice", chave: k, texto: "", lembrancas: null, cursor: true, etapa: ROTULO_INICIAL });
     flushSync(() => {
       setVazio(false);
       setBlocos((bs) => [...bs, ...novos]);
@@ -180,35 +204,55 @@ export function TelaConversa(props: Props) {
       setEnviando(true);
     });
     noFim();
-    anunciar("A Alice está respondendo.");
+    anunciar("A Alice está pensando.");
     envio.current = true;
     props.aoEnviar(true);
-    let acumulado = "";
+    // Linha viva, etapas e texto suave: um quadro por frame enquanto algo muda (ver nucleo/aoVivo).
+    const ao = new RespostaAoVivo(performance.now(), !menosMovimento());
+    let desenhado = "";
+    let quadro = 0;
+    const desenhar = () => {
+      const q = ao.quadro(performance.now());
+      const marca = `${q.etapa}|${q.texto.length}|${q.trilha.length}|${q.demorando}`;
+      if (marca !== desenhado) {
+        desenhado = marca;
+        const colar = perto();
+        atualizarUltimaAlice(() => ({ texto: q.texto, etapa: q.etapa, trilha: q.trilha, demorando: q.demorando }), k);
+        if (colar) noFim();
+      }
+      quadro = ao.emMovimento ? requestAnimationFrame(desenhar) : 0;
+    };
+    quadro = requestAnimationFrame(desenhar);
     let erro: string | null = null;
+    let parou = false;
     try {
       const fluxo: AsyncIterable<EventoResposta> = reenviar ? api.reenviar(conversa) : api.responder(conversa, texto);
       for await (const ev of fluxo) {
         if (ev.tipo === "lembrancas") atualizarUltimaAlice(() => ({ lembrancas: ev.itens }), k);
-        else if (ev.tipo === "texto") {
-          const colar = perto();
-          acumulado += ev.texto;
-          const t = acumulado;
-          atualizarUltimaAlice(() => ({ texto: t }), k);
-          if (colar) noFim();
-        } else if (ev.tipo === "erro") erro = ev.mensagem;
+        else if (ev.tipo === "erro") erro = ev.mensagem;
+        else if (ev.tipo === "parada") parou = true;
+        const frase = ao.evento(ev, performance.now());
+        if (frase) anunciar(frase);
       }
     } catch (e) {
       erro = erro || (e as Error).message;
     }
+    ao.evento({ tipo: "fim" }, performance.now());
+    cancelAnimationFrame(quadro);
     envio.current = false;
     props.aoEnviar(false);
-    const final = acumulado;
+    const final = ao.completo;
+    const trilha = [...ao.trilha];
     const blocoErro: Bloco | null =
-      erro !== null ? { tipo: "erro", chave: chave(), mensagem: erro, tentar: true } : null;
+      erro !== null && !parou ? { tipo: "erro", chave: chave(), mensagem: erro, tentar: true } : null;
     flushSync(() => {
       setEnviando(false);
       setBlocos((bs) => {
-        let r = bs.map((b) => (b.chave === k && b.tipo === "alice" ? { ...b, texto: final, cursor: false } : b));
+        let r = bs.map((b) =>
+          b.chave === k && b.tipo === "alice"
+            ? { ...b, texto: final, cursor: false, etapa: null, demorando: false, trilha, parada: parou }
+            : b,
+        );
         if (blocoErro) {
           if (!final) r = r.filter((b) => b.chave !== k);
           r = [...r, blocoErro];
@@ -216,7 +260,9 @@ export function TelaConversa(props: Props) {
         return r;
       });
     });
-    anunciar(erro !== null ? "A Alice não conseguiu responder." : "Resposta pronta.");
+    anunciar(
+      parou ? "Você parou a resposta." : erro !== null ? "A Alice não conseguiu responder." : "Resposta pronta.",
+    );
     noFim();
     ta.current?.focus();
     props.aoResponder();
@@ -230,6 +276,9 @@ export function TelaConversa(props: Props) {
     setBlocos((bs) => bs.slice(0, -1));
     enviarRef.current("", true);
   }, []);
+  const parar = useCallback(() => {
+    if (cid.current) api.parar(cid.current).catch(() => {}); // já terminou: o fluxo fecha sozinho
+  }, [api]);
 
   const esquecer = useCallback(
     async (l: Lembranca, aoFalhar: (msg: string) => void) => {
@@ -345,6 +394,7 @@ export function TelaConversa(props: Props) {
                 esquecidos={esquecidos}
                 esquecer={esquecer}
                 abaixo={b.cursor ? undefined : abaixoDa(ultimaDele)}
+                tentar={b.parada ? tentarDeNovo : undefined}
               />
             );
             if (!sugestoes?.length || b.cursor) return alice;
@@ -387,9 +437,16 @@ export function TelaConversa(props: Props) {
               }
             }}
           />
-          <button className="btn" type="submit" disabled={enviando}>
-            Enviar
-          </button>
+          {enviando ? (
+            <button className="btn sec btn-parar" type="button" onClick={parar}>
+              <span className="quadrado" aria-hidden="true" />
+              Parar
+            </button>
+          ) : (
+            <button className="btn" type="submit">
+              Enviar
+            </button>
+          )}
         </form>
         <p className="dica">
           {ativas.length > 0
@@ -414,14 +471,17 @@ const BlocoAlice = memo(function BlocoAlice({
   esquecidos,
   esquecer,
   abaixo,
+  tentar,
 }: {
   bloco: Extract<Bloco, { tipo: "alice" }>;
   esquecidos: ReadonlySet<string>;
   esquecer: (l: Lembranca, aoFalhar: (msg: string) => void) => void;
   /** frentes: marca do trecho e cartão de demanda, sob o texto (só existe quando há frentes) */
   abaixo?: React.ReactNode;
+  /** resposta parada: "Tentar de novo" */
+  tentar?: () => void;
 }) {
-  const { texto, lembrancas, cursor } = bloco;
+  const { texto, lembrancas, cursor, etapa, trilha, demorando, parada } = bloco;
   // Como no antigo: as notas aparecem se havia lembranças e o texto tem marca.
   const comNotas = !!lembrancas?.length && temMarca(texto);
   const paragrafo = (
@@ -439,16 +499,47 @@ const BlocoAlice = memo(function BlocoAlice({
       {cursor && <span className="cursor" aria-hidden="true" />}
     </p>
   );
+  const viva = !!etapa && !texto;
+  const extras = viva || !!trilha?.length || !!parada;
+  const corpo = viva ? (
+    <div className="etapa-viva">
+      <p role="status">
+        <Onda />
+        <span>{etapa}</span>
+      </p>
+      {demorando && <p className="demora">Está demorando mais que o normal. Ela continua trabalhando.</p>}
+    </div>
+  ) : (
+    paragrafo
+  );
+  const coluna = extras ? (
+    <div className="alice-col">
+      {!!trilha?.length && <Trilha itens={trilha} />}
+      {corpo}
+      {parada && (
+        <div className="parada">
+          <span>Você parou a resposta aqui.</span>
+          {tentar && (
+            <button className="btn sec" type="button" onClick={tentar}>
+              Tentar de novo
+            </button>
+          )}
+        </div>
+      )}
+      {abaixo}
+    </div>
+  ) : null;
   return (
     <div className="alice">
-      {abaixo ? (
-        <div className="rv-coluna">
-          {paragrafo}
-          {abaixo}
-        </div>
-      ) : (
-        paragrafo
-      )}
+      {coluna ??
+        (abaixo ? (
+          <div className="rv-coluna">
+            {paragrafo}
+            {abaixo}
+          </div>
+        ) : (
+          paragrafo
+        ))}
       <div className="notas" hidden={!comNotas}>
         {lembrancas
           ?.slice(0, 4)
@@ -460,6 +551,70 @@ const BlocoAlice = memo(function BlocoAlice({
     </div>
   );
 });
+
+/** A onda da Alice (o logo), se mexendo enquanto ela pensa. Parada com menos movimento no sistema. */
+function Onda() {
+  return (
+    <svg className="onda" width="34" height="22" viewBox="0 0 34 22" aria-hidden="true">
+      <path
+        d="M2 16 C 9 2, 15 2, 17 11 S 25 20, 29 8"
+        fill="none"
+        stroke="#3438D1"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <circle cx="29" cy="7" r="4" fill="#F2C94C" />
+    </svg>
+  );
+}
+
+/** O que ela usou para responder, no passado, discreto sobre o texto. */
+function Trilha({ itens }: { itens: string[] }) {
+  return (
+    <div className="trilha">
+      {itens.map((t) => (
+        <p key={t}>
+          {/agenda/i.test(t) ? <Calendario tamanho={15} /> : <Ferramenta />}
+          <span>{t}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function Ferramenta() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+/** Carrega resposta.css uma vez (o app.css aprovado não muda). */
+function useEstiloResposta() {
+  useEffect(() => {
+    if (document.querySelector('link[data-estilo="resposta"]')) return;
+    const l = document.createElement("link");
+    l.rel = "stylesheet";
+    l.href = "resposta.css";
+    l.dataset.estilo = "resposta";
+    document.head.append(l);
+  }, []);
+}
+
+function menosMovimento(): boolean {
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
 
 function Nota({
   lembranca: l,

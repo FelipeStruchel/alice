@@ -2,7 +2,7 @@
  * Peças comuns das telas de revisar (sugestão de frente, nova frente, finalizar) e das partes de frentes
  * na conversa: cores, inicial colorida, selo de status, ícones e o CSS próprio (frentes-revisar.css).
  */
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { type CorFrente, pedacos, type StatusDemanda } from "../../nucleo";
 
 /** Ordem das bolinhas na escolha de cor, como no design. */
@@ -17,7 +17,7 @@ export const NOME_DA_COR: Record<CorFrente, string> = {
 
 /** Carrega frentes-revisar.css uma vez (só quando alguma parte de frentes aparece). */
 export function useEstiloRevisar(ativo = true) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ativo || document.querySelector('link[data-estilo="frentes-revisar"]')) return;
     const l = document.createElement("link");
     l.rel = "stylesheet";

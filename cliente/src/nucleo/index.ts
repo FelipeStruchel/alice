@@ -1,5 +1,8 @@
+export * from "./aoVivo";
 export { ApiAlice } from "./api";
+export * from "./aprovacoes";
 export { transporteDaConfiguracao } from "./configuracao";
+export * from "./desenhos";
 export * from "./erros";
 export * from "./formatos";
 export * from "./marcado";

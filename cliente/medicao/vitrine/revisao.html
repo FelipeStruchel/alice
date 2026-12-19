@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Alice: etapa 5 construída</title>
+    <meta
+      name="claude:search"
+      content="As telas da fila de aprovação e do WhatsApp da Alice como foram construídas no PR #7, rodando o código de verdade com os exemplos do design, no PC e no celular: as 15 aprovadas, os 9 estados sem design próprio e a lista do que estava no design e não foi construído."
+    />
+    <link rel="stylesheet" href="./fontes.css" />
+    <link rel="stylesheet" href="./revisao.css" />
+  </head>
+  <body>
+    <header id="barra">
+      <h1>Etapa 5 como foi construída</h1>
+      <p class="sub">
+        Rodam o código do PR #7 de verdade, com os exemplos do design no lugar da sua Alice. Escolha uma e use à vontade:
+        nada aqui fala com o seu PC ou com o WhatsApp.
+      </p>
+      <nav aria-label="Telas">
+        <div class="grupo"><span>PC</span><div id="botoes-pc" class="botoes"></div></div>
+        <div class="grupo"><span>Celular</span><div id="botoes-cel" class="botoes"></div></div>
+        <div class="grupo"><span>&nbsp;</span><div class="botoes"><button type="button" id="ver-falta">Aprovado e não construído</button></div></div>
+      </nav>
+      <p id="de" class="de" aria-live="polite"></p>
+    </header>
+    <section id="falta" hidden>
+      <p>As 15 telas aprovadas foram construídas. Estes pedaços delas ficaram de fora:</p>
+      <ul>
+        <li><b>Tarefas agendadas na barra lateral do PC</b>: ainda não existe tela de tarefas agendadas.</li>
+        <li><b>“Ver trechos”</b> nas frentes de uma conversa do WhatsApp: precisa de uma tela que mostre os trechos de uma conversa dentro de uma frente.</li>
+        <li><b>“Trocar ou somar outra frente”</b> na fila: ligar um trecho a outra frente precisa de um design próprio. A fila mostra só a frente em que o trecho entrou.</li>
+        <li><b>WhatsApp dentro da tela Conectores</b>: a tela Conectores (do Google Agenda) ainda não lista o WhatsApp; isso precisa de design.</li>
+        <li><b>Editar ação de ferramenta e segredo no celular</b>: no celular, “Editar” só existe para mensagem. Esses pedidos só aparecem na etapa 7.</li>
+        <li><b>Áudios transcritos na GPU</b> (em Peças no PC): o worker manda o áudio como “[áudio]”, sem transcrição por enquanto.</li>
+      </ul>
+    </section>
+    <div id="celular" hidden><div id="raiz"></div></div>
+    <div id="app"></div>
+    <script type="module" src="./revisao.tsx"></script>
+  </body>
+</html>

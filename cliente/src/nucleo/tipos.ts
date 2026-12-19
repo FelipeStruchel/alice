@@ -22,6 +22,8 @@ export type Mensagem = {
   em: string;
   episodio_id?: string | null;
   lembrancas?: Lembranca[];
+  /** o que ela usou para responder, no passado ("Olhou sua agenda"); vazio sem ferramenta */
+  trilha?: string[];
 };
 
 export type Segredo = {
@@ -42,9 +44,13 @@ export type UsoSegredo = {
 
 /** Um evento da resposta da Alice, na ordem em que chega. */
 export type EventoResposta =
+  /** o que ela está fazendo agora; `depois` é a frase que fica sob a resposta, se ficar */
+  | { tipo: "etapa"; rotulo: string; depois?: string | null }
   | { tipo: "lembrancas"; itens: Lembranca[] }
   | { tipo: "texto"; texto: string }
   | { tipo: "erro"; mensagem: string }
+  /** o Felipe apertou Parar: nada foi gravado */
+  | { tipo: "parada" }
   | { tipo: "fim" };
 
 /** Um celular pareado, visto do PC (rota /api/celulares). Datas em milissegundos. */
@@ -87,6 +93,115 @@ export type PareamentoCelular = {
   sas: string | null;
   dispositivo_id: string | null;
   motivo: string | null;
+};
+
+// --- fila de aprovação e WhatsApp (etapa 5) --------------------------------------------------
+
+export type TipoPedido = "mensagem" | "ferramenta" | "segredo" | "frente" | "navegador";
+export type EstadoPedido =
+  "pendente" | "aprovada" | "falhou" | "enviada" | "feita" | "recusada" | "cancelada" | "descartada" | "vencida";
+export type AbaAprovacoes = "pendentes" | "aprovadas" | "recusadas";
+
+/** A frente como a fila mostra: "Este trecho da conversa entrou na frente X." */
+export type FrenteDoPedido = { id: string; nome: string };
+export type FrenteDaFila = FrenteDoPedido & { estado: "ativa" | "pausada" | "finalizada" };
+
+/** Uma lembrança que a Alice usou no rascunho, com de onde veio ("Você contou na conversa..."). */
+export type LembrancaUsada = Lembranca & { fonte: string };
+
+export type Pedido = {
+  id: string;
+  tipo: TipoPedido;
+  estado: EstadoPedido;
+  aba: AbaAprovacoes;
+  criado_em: string;
+  atualizado_em: string;
+  resolvido_em: string | null;
+  /** alice: ela sugeriu; pedido: ele pediu numa conversa com a Alice */
+  origem: "alice" | "pedido";
+  por_que: string;
+  conversa_origem: string | null;
+  conversa_origem_titulo: string | null;
+  destino: string;
+  conversa_ext: string | null;
+  trecho: string | null;
+  responde: { nome: string; em: string; texto: string } | null;
+  base_em: string | null;
+  /** o que a Alice escreveu ([[ ]] = veio da memória) */
+  texto_alice: string;
+  /** o que vai sair (a versão dele, se editou) */
+  texto: string;
+  editado: boolean;
+  versoes: number;
+  lembrancas: LembrancaUsada[] | null;
+  dados: Record<string, unknown> | null;
+  /** a conversa andou depois do rascunho (texto null: conversa desligada, nada guardado) */
+  desatualizado: { nome: string; em: string; texto: string | null } | null;
+  aprovado_em: string | null;
+  aprovado_onde: "pc" | "celular" | null;
+  aparelho: string | null;
+  confirmado_com: "digital" | "pin" | null;
+  expira_em: string | null;
+  vence_em: string | null;
+  motivo: string | null;
+  nota: string | null;
+  falha: string | null;
+  entrega: "enviada" | "entregue" | "lida" | null;
+  frentes: FrenteDoPedido[];
+};
+
+export type ListaAprovacoes = { itens: Pedido[]; frentes: FrenteDaFila[]; pendentes: number; resolvidas_hoje: number };
+
+export type ConexaoWhatsApp = "conectado" | "vincular" | "parado" | "desvinculado";
+
+export type ResumoAprovacoes = {
+  ativo: boolean;
+  pendentes: number;
+  whatsapp: { configurado: boolean; conexao: ConexaoWhatsApp; pausado: boolean };
+};
+
+export type ConversaZap = {
+  id: string;
+  nome: string;
+  grupo: boolean;
+  participantes: number;
+  ultima_em: string | null;
+  memoria: boolean;
+  sugerir: boolean;
+  retencao_dias: number;
+  nova: boolean;
+  grande: boolean;
+  guardadas: number;
+  frentes: (FrenteDoPedido & { trechos: number })[];
+};
+
+export type MensagemZap = { id: string; autor: string; de_mim: boolean; texto: string; em: string };
+
+export type DetalhePedido = { pedido: Pedido; conversa: ConversaZap | null; mensagens: MensagemZap[] };
+
+export type PecaWhatsApp = { nome: string; estado: string; tom: "ok" | "warn" | "bad" | "neutral"; detalhe?: string };
+
+export type ResumoWhatsApp = {
+  configurado: boolean;
+  conexao: ConexaoWhatsApp;
+  pausado?: boolean;
+  desde?: string | null;
+  numero_final?: string | null;
+  aparelho?: string | null;
+  motivo?: string | null;
+  tentativas?: number;
+  pecas?: PecaWhatsApp[];
+  hoje?: { recebidas: number; guardadas: number; descartadas: number; enviadas: number };
+  esperando?: { id: string; destino: string; expira_em: string | null; estado: EstadoPedido }[];
+  atividade?: { em: string; texto: string }[];
+  conversas: number;
+  ligadas: number;
+  vinculo?: {
+    modo: "qr" | "codigo";
+    qr_modulos?: string[] | null;
+    codigo?: string | null;
+    expira_em?: string | null;
+  } | null;
 };
 
 // ---------------------------------------------------------------- frentes (rotas /api/frentes)
@@ -296,4 +411,66 @@ export type Conector = {
   atividade: { em: string; texto: string }[];
   pendentes: { id: string; resumo: string; vence_em: string }[];
   conexao: ConexaoConector;
+};
+
+// --- navegador da Alice (alice-navegador) ----------------------------------------------------
+
+export type ChaveLogin = "usuario" | "senha" | "codigo";
+/** Um campo de login que a Alice achou na página, numerado como o selo na foto da aba. */
+export type CampoLogin = { chave: ChaveLogin; numero: number; rotulo: string };
+
+/** Os dados de um pedido do tipo "navegador" na fila. Título, URL e elemento vêm da página: mostrar só como texto. */
+export type DadosNavegador = {
+  navegador_id: string;
+  pedido: "confirmacao" | "hand_off";
+  acao: string;
+  handoff: "login" | "senha" | "2fa" | "captcha" | "pagamento" | "outro" | null;
+  aba: string;
+  dominio: string | null;
+  url: string;
+  titulo: string;
+  elemento: string;
+  efeito: string;
+  motivo: string;
+  valores: string[];
+  campos: CampoLogin[];
+  enviar: { numero: number; rotulo: string } | null;
+  vence: string | null;
+  tem_imagem: boolean;
+  sensivel: boolean;
+  digital: boolean;
+  resumo: string;
+  dominio_atual?: string;
+  dominio_mudou?: boolean;
+};
+
+export type NivelSite = "livre" | "confirmar" | "leitura" | "bloqueado";
+export type LoginNoPerfil = { dominio: string; desde: string; ultimo: string };
+export type ConfigNavegador = {
+  modo: "cdp" | "extensao";
+  sites: Record<string, NivelSite>;
+  /** quantos domínios (bancos, corretoras, cofres de senha) ficam sempre bloqueados */
+  sempreBloqueados: number;
+  extensao: { perfil: string; cor: string; comToken: boolean };
+};
+
+export type ResumoNavegador =
+  | { instalado: false }
+  | {
+      instalado: true;
+      online: boolean;
+      parado?: boolean;
+      modo?: "cdp" | "extensao";
+      conexao: { estado: "desconhecido" | "conectando" | "conectado" | "desconectado"; motivo?: string | null };
+      logins?: LoginNoPerfil[];
+      config?: ConfigNavegador;
+    };
+
+export type FotoDaAba = { tipo: string; dados: string };
+
+/** O que volta de preencher um login pelo app. Nunca traz o que foi digitado. */
+export type RespostaPreencher = {
+  desfecho: "entrou" | "preenchido" | "proximo_passo" | "dominio_mudou";
+  pedido: Pedido;
+  proximo: Pedido | null;
 };

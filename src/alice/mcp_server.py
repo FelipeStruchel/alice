@@ -72,7 +72,46 @@ def criar_servidor(db: str | Path | None = None, servico: ServicoVetorial | None
         """Apaga os episódios e grava tombstone que impede reingestão. Irreversível."""
         return mem.esquecer(episodio_ids, motivo)
 
+    @srv.tool()
+    def propor_mensagem_whatsapp(contato: str, texto: str, por_que: str = "") -> dict[str, Any]:
+        """Deixa um rascunho de mensagem de WhatsApp para o Felipe aprovar, quando ele pedir para mandar algo a
+        alguém. Nada é enviado: o rascunho vai para Aprovações e só sai com o sim dele. `contato` é o nome da
+        conversa no WhatsApp; `texto` é a mensagem, em primeira pessoa, como ele escreveria."""
+        return propor_rascunho(caminho.parent, contato, texto, por_que)
+
     return srv
+
+
+def propor_rascunho(pasta: Path, contato: str, texto: str, por_que: str = "") -> dict[str, Any]:
+    """Cria só o pedido pendente. Este processo nunca tem a chave que assina aprovações."""
+    from .aprovacoes import Aprovacoes
+    from .redacao import redigir
+    from .whatsapp import conversas_por_nome
+
+    zap = pasta / "whatsapp.db"
+    if not zap.exists():
+        return {"ok": False, "erro": "o WhatsApp não está configurado neste PC"}
+    achadas = conversas_por_nome(zap, contato)
+    if not achadas:
+        return {"ok": False, "erro": f"nenhuma conversa do WhatsApp chamada {contato}"}
+    if len(achadas) > 1:
+        return {"ok": False, "erro": "mais de uma conversa com esse nome", "opcoes": [c["nome"] for c in achadas]}
+    limpo = redigir(texto.strip()).texto
+    if not limpo:
+        return {"ok": False, "erro": "mensagem vazia"}
+    fila = Aprovacoes(pasta / "aprovacoes.db", None)
+    try:
+        p = fila.criar(
+            "mensagem",
+            texto=limpo,
+            destino=achadas[0]["nome"],
+            origem="pedido",
+            por_que=por_que.strip()[:300],
+            conversa_ext=achadas[0]["id"],
+        )
+    finally:
+        fila.fechar()
+    return {"ok": True, "pedido": p["id"], "para": p["destino"], "situacao": "esperando a aprovação do Felipe"}
 
 
 def main() -> None:

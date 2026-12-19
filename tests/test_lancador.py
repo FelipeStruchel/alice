@@ -103,6 +103,34 @@ def test_servico_ja_de_pe_por_fora_nao_e_derrubado(cfg, capsys):
     g.arquivo_pid("embedding").with_suffix(".outro").rename(g.arquivo_pid("embedding"))
 
 
+def test_whatsapp_comeca_desligado_e_ligado_aponta_a_api_para_o_worker(tmp_path, capsys, monkeypatch):
+    c = carregar(tmp_path)
+    assert not c.whatsapp.ativo
+    assert [x.nome for x in Gerente(c).componentes if x.nome == "whatsapp"] == []
+    assert "ALICE_WHATSAPP" not in Gerente(c).componente("api").ambiente
+
+    (tmp_path / "config.toml").write_text('[whatsapp]\nativo = true\nporta = 8799\nnumero = "5514999990047"\n')
+    c = carregar(tmp_path)
+    g = Gerente(c)
+    assert [x.nome for x in g.componentes] == ["whatsapp", "api", "no"]  # o worker sobe antes da api
+    z = g.componente("whatsapp")
+    assert z.comando[0] == "node" and z.comando[1].endswith("whatsapp/index.js")
+    assert z.ambiente["ALICE_WHATSAPP_PORTA"] == "8799"
+    assert z.ambiente["ALICE_WHATSAPP_NUMERO"] == "5514999990047"
+    api = g.componente("api").ambiente
+    assert api["ALICE_WHATSAPP"] == "http://127.0.0.1:8799"
+    assert api["ALICE_WHATSAPP_TOKEN"] == str(tmp_path / "whatsapp.token")
+
+    # sem as dependências do worker instaladas, o iniciar avisa e segue sem ele
+    from alice_lancador import cli
+
+    monkeypatch.setattr(cli.shutil, "which", lambda _: "/usr/bin/node")
+    falta = Gerente(c).componente("whatsapp")
+    falta.pasta = tmp_path / "sem-node-modules"
+    assert not cli._whatsapp_pronto(falta)
+    assert "npm ci" in capsys.readouterr().out
+
+
 API_ANTIGA = """
 import http.server, sys
 class H(http.server.BaseHTTPRequestHandler):
@@ -205,3 +233,23 @@ def test_reconhece_so_alice_api(argv, e):
     from alice_lancador.processos import _e_alice_api
 
     assert _e_alice_api(argv) is e
+
+
+def test_navegador_comeca_desligado_e_ligado_sobe_antes_da_api(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALICE_NAV_CONFIG", str(tmp_path / "nav"))
+    c = carregar(tmp_path)
+    assert not c.navegador.ativo
+    assert "navegador" not in [x.nome for x in Gerente(c).componentes]
+    pasta = tmp_path / "alice-navegador"
+    (pasta / "src").mkdir(parents=True)
+    (pasta / "src" / "servidor.ts").write_text("")
+    (tmp_path / "config.toml").write_text(f'[navegador]\nativo = true\npasta = "{pasta}"\ncontrole = 7499\n')
+    g = Gerente(carregar(tmp_path))
+    nomes = [x.nome for x in g.componentes]
+    assert nomes.index("navegador") < nomes.index("api")
+    n = g.componente("navegador")
+    assert n.comando == ["node", "src/servidor.ts", "--http"] and n.pasta == pasta
+    assert n.detalhe() == "http://127.0.0.1:7499"
+    from alice_lancador.cli import _navegador_pronto
+
+    assert not _navegador_pronto(n)  # sem node_modules: diz o que fazer e a Alice sobe sem o navegador

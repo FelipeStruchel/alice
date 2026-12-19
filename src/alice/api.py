@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import threading
+import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
-from urllib.parse import urlsplit
+from typing import Any, Literal
+from urllib.parse import unquote, urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -16,14 +21,19 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from alice_no.painel import PainelCelulares, PainelIndisponivel
+from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 
 from .api_frentes import rotas_frentes
+from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente
 from .cofre import TIPOS, SegredoInexistente
 from .instancia import descrever, pasta_web, telas_geradas_em
 from .llm import ProvedorIndisponivel, criar_provedor
+from .navegador import ControleNavegador, NavegadorFora
 from .nucleo import Nucleo
 from .relevancia import citadas
+from .whatsapp import RETENCOES, ConversaInexistente, WorkerIndisponivel, criar_worker, resumo_desligado
+
+log = logging.getLogger("alice.api")
 
 _HOST_LOCAL = re.compile(r"^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
 
@@ -64,6 +74,68 @@ class Mensagem(BaseModel):
         return self
 
 
+class Aprovar(BaseModel):
+    texto: str | None = Field(default=None, max_length=4000)
+    mesmo_assim: bool = False
+    confirmado_com: Literal["digital", "pin"] | None = None
+
+
+class Recusar(BaseModel):
+    motivo: str = Field(default="", max_length=300)
+
+
+class OutraVersao(BaseModel):
+    pedido: str = Field(min_length=1, max_length=500)
+
+
+class MudarPedido(BaseModel):
+    texto: str | None = Field(default=None, max_length=4000)
+    nome: str | None = Field(default=None, min_length=1, max_length=60)
+
+
+class FrentesDoTrecho(BaseModel):
+    frentes: list[str] = Field(default_factory=list, max_length=20)
+    nova: str | None = Field(default=None, min_length=1, max_length=60)
+
+
+class Preencher(BaseModel):
+    """Login digitado no app. Os valores passam de passagem para o navegador; nunca são gravados."""
+
+    usuario: str | None = Field(default=None, max_length=512)
+    senha: str | None = Field(default=None, max_length=512)
+    codigo: str | None = Field(default=None, max_length=64)
+    enviar: bool = True
+    confirmado_com: Literal["digital", "pin"] | None = None
+
+
+class EntrarNoSite(BaseModel):
+    url: str = Field(min_length=3, max_length=300)
+
+
+class ConfigNavegador(BaseModel):
+    modo: Literal["cdp", "extensao"] | None = None
+    sites: dict[str, Literal["livre", "confirmar", "leitura", "bloqueado"] | None] | None = None
+    extensao: dict[str, str] | None = None
+
+
+class Pausar(BaseModel):
+    pausar: bool = True
+
+
+class Vincular(BaseModel):
+    modo: Literal["qr", "codigo"] = "qr"
+
+
+class ConfigConversa(BaseModel):
+    memoria: bool | None = None
+    sugerir: bool | None = None
+    retencao_dias: int | None = None
+
+
+# Header que o nó põe ao repassar um pedido de celular pareado (o celular não escolhe headers).
+CABECALHO_APARELHO = "x-alice-aparelho"
+
+
 def _sse(evento: str, dados: dict) -> str:
     return f"event: {evento}\ndata: {json.dumps(dados, ensure_ascii=False)}\n\n"
 
@@ -74,8 +146,23 @@ def criar_app(
     celulares: PainelCelulares | None = None,
     conectores: list[Any] | None = None,
     instancia: dict[str, Any] | None = None,
+    *,
+    whatsapp_em_fundo: bool = True,
 ) -> FastAPI:
-    app = FastAPI(title="Alice", docs_url=None, redoc_url=None, openapi_url=None)
+    parar = threading.Event()
+
+    @asynccontextmanager
+    async def ciclo(_: FastAPI):
+        t = None
+        if nucleo.whatsapp is not None and whatsapp_em_fundo:
+            t = threading.Thread(target=_laco_whatsapp, args=(nucleo, parar), name="whatsapp", daemon=True)
+            t.start()
+        if nucleo.navegador is not None and whatsapp_em_fundo:
+            threading.Thread(target=nucleo.navegador.laco, args=(parar,), name="navegador", daemon=True).start()
+        yield
+        parar.set()
+
+    app = FastAPI(title="Alice", docs_url=None, redoc_url=None, openapi_url=None, lifespan=ciclo)
     por_nome = {c.nome: c for c in conectores or []}
 
     def conector(nome: str) -> Any:
@@ -169,8 +256,12 @@ def criar_app(
                         yield _sse("lembrancas", {"itens": ev.dados})
                     elif ev.tipo == "texto":
                         yield _sse("texto", {"texto": ev.texto})
+                    elif ev.tipo == "etapa":
+                        yield _sse("etapa", {"rotulo": ev.texto, "depois": (ev.dados or {}).get("depois")})
                     elif ev.tipo == "erro":
                         yield _sse("erro", {"mensagem": ev.texto})
+                    elif ev.tipo == "parada":
+                        yield _sse("parada", {})
                     else:
                         yield _sse("fim", {})
             except ProvedorIndisponivel as e:
@@ -181,6 +272,14 @@ def criar_app(
         return StreamingResponse(
             fluxo(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
         )
+
+    @app.post("/api/conversas/{cid}/parar", status_code=204)
+    def parar_resposta(cid: str):
+        """Botão Parar: a resposta em curso termina com o evento "parada" e não é gravada."""
+        if nucleo.conversas.obter(cid) is None:
+            raise HTTPException(404, "conversa não existe")
+        if not nucleo.parar(cid):
+            raise HTTPException(409, "a Alice não está respondendo nesta conversa")
 
     # --- memória -----------------------------------------------------------------------
     @app.get("/api/memoria")
@@ -299,6 +398,303 @@ def criar_app(
         except PainelIndisponivel as e:
             return _indisponivel(e)
 
+    # --- aprovações --------------------------------------------------------------------------
+    def _fila():
+        if nucleo.aprovacoes is None:
+            raise HTTPException(404, "fila de aprovação não configurada")
+        return nucleo.aprovacoes
+
+    def _origem(request: Request, confirmado_com: str | None = None) -> Origem:
+        aparelho = request.headers.get(CABECALHO_APARELHO)
+        if aparelho:
+            return Origem("celular", unquote(aparelho)[:80], confirmado_com)
+        return Origem("pc")
+
+    def _enriquecer(p: dict[str, Any]) -> dict[str, Any]:
+        fr = nucleo.frentes
+        ids = fr.do_trecho(p["trecho"]) if fr and p["trecho"] else list((p["dados"] or {}).get("frentes", []))
+        p["frentes"] = [{"id": i, "nome": n} for i, n in zip(ids, fr.nomes(ids), strict=False)] if fr else []
+        conv = nucleo.conversas.obter(p["conversa_origem"]) if p["conversa_origem"] else None
+        p["conversa_origem_titulo"] = conv["titulo"] if conv else None
+        p.pop("aprovacao", None)  # a assinatura fica no PC; a tela não precisa dela
+        return p
+
+    def _acao(fazer):  # noqa: ANN001
+        try:
+            return _enriquecer(fazer())
+        except PedidoInexistente:
+            raise HTTPException(404, "pedido não existe") from None
+        except ConfirmacaoNecessaria as e:
+            raise HTTPException(403, str(e)) from None
+        except Conflito as e:
+            raise HTTPException(409, str(e)) from None
+        except (ValueError, KeyError) as e:
+            raise HTTPException(400, str(e).strip("'")) from None
+
+    @app.get("/api/aprovacoes/resumo")
+    def aprovacoes_resumo():
+        if nucleo.aprovacoes is None:
+            return {"ativo": False, "pendentes": 0, "whatsapp": resumo_desligado()}
+        f = nucleo.aprovacoes
+        zap = nucleo.whatsapp
+        w = {"configurado": False, "conexao": "desvinculado", "pausado": False}
+        if zap is not None:
+            w = {"configurado": True, "conexao": zap.verificar_conexao(), "pausado": zap.pausado}
+        pendentes = f.contar("pendentes")
+        # A barra só ganha Aprovações quando há o que aprovar: com WhatsApp ou com algum pedido já feito.
+        ativo = zap is not None or pendentes > 0 or f.contar("aprovadas") > 0 or f.contar("recusadas") > 0
+        return {"ativo": ativo, "pendentes": pendentes, "whatsapp": w}
+
+    @app.get("/api/aprovacoes")
+    def aprovacoes_listar(aba: Literal["pendentes", "aprovadas", "recusadas"] = "pendentes"):
+        f = _fila()
+        return {
+            "itens": [_enriquecer(p) for p in f.listar(aba)],
+            "frentes": [{"id": f["id"], "nome": f["nome"], "estado": f["status"]} for f in nucleo.frentes.listar()]
+            if nucleo.frentes
+            else [],
+            "pendentes": f.contar("pendentes"),
+            "resolvidas_hoje": f.resolvidas_hoje(),
+        }
+
+    @app.get("/api/aprovacoes/{pid}")
+    def aprovacoes_obter(pid: str):
+        p = _fila().obter(pid)
+        if p is None:
+            raise HTTPException(404, "pedido não existe")
+        zap = nucleo.whatsapp
+        conversa = zap.conversa(p["conversa_ext"]) if zap and p["conversa_ext"] else None
+        # As últimas mensagens só existem se a conversa está ligada (o espelho é o que foi para a memória).
+        mensagens = zap.mensagens(p["conversa_ext"], 12) if zap and conversa else []
+        return {"pedido": _enriquecer(p), "conversa": conversa, "mensagens": mensagens}
+
+    @app.post("/api/aprovacoes/{pid}/aprovar")
+    def aprovacoes_aprovar(pid: str, corpo: Aprovar, request: Request):
+        origem = _origem(request, corpo.confirmado_com)
+        return _acao(lambda: _fila().aprovar(pid, texto=corpo.texto, mesmo_assim=corpo.mesmo_assim, origem=origem))
+
+    @app.post("/api/aprovacoes/{pid}/recusar")
+    def aprovacoes_recusar(pid: str, corpo: Recusar):
+        return _acao(lambda: _fila().recusar(pid, corpo.motivo))
+
+    @app.post("/api/aprovacoes/{pid}/reabrir")
+    def aprovacoes_reabrir(pid: str):
+        return _acao(lambda: _fila().reabrir(pid))
+
+    @app.post("/api/aprovacoes/{pid}/tentar")
+    def aprovacoes_tentar(pid: str):
+        return _acao(lambda: _fila().tentar(pid))
+
+    @app.post("/api/aprovacoes/{pid}/cancelar")
+    def aprovacoes_cancelar(pid: str):
+        return _acao(lambda: _fila().cancelar_envio(pid))
+
+    @app.patch("/api/aprovacoes/{pid}")
+    def aprovacoes_mudar(pid: str, corpo: MudarPedido):
+        dados = {"nome": corpo.nome} if corpo.nome else None
+        return _acao(lambda: _fila().mudar(pid, texto=corpo.texto, dados=dados))
+
+    @app.post("/api/aprovacoes/{pid}/outra-versao")
+    def aprovacoes_outra_versao(pid: str, corpo: OutraVersao):
+        if nucleo.whatsapp is None:
+            raise HTTPException(409, "o WhatsApp não está configurado neste PC")
+        try:
+            return _acao(lambda: nucleo.whatsapp.outra_versao(pid, corpo.pedido))
+        except ProvedorIndisponivel as e:
+            raise HTTPException(503, str(e)) from None
+        except RuntimeError:
+            raise HTTPException(502, "a Alice não conseguiu escrever outra versão; tente de novo") from None
+
+    @app.put("/api/aprovacoes/{pid}/frentes")
+    def aprovacoes_frentes(pid: str, corpo: FrentesDoTrecho):
+        fila, fr = _fila(), nucleo.frentes
+        p = fila.obter(pid)
+        if p is None or fr is None:
+            raise HTTPException(404, "pedido não existe")
+        if not p["trecho"]:
+            raise HTTPException(409, "este pedido não responde a um trecho de conversa")
+        ids = list(corpo.frentes)
+        if corpo.nova:
+            ids.append(fr.criar(corpo.nova)["id"])
+        try:
+            fr.definir_trecho(p["trecho"], p["conversa_ext"] or "", ids)
+        except KeyError:
+            raise HTTPException(400, "essa frente não existe") from None
+        return _enriquecer(fila.obter(pid))  # type: ignore[arg-type]
+
+    # --- navegador (ver navegador.py): os pedidos dele estão na fila acima ------------------------
+    def _nav():
+        if nucleo.navegador is None:
+            raise HTTPException(409, "o navegador da Alice não está instalado neste PC")
+        return nucleo.navegador
+
+    def _no_navegador(fazer):  # noqa: ANN001
+        try:
+            return fazer()
+        except NavegadorFora as e:
+            raise HTTPException(503, str(e)) from None
+
+    @app.get("/api/navegador")
+    def navegador_resumo():
+        if nucleo.navegador is None:
+            return {"instalado": False}
+        return nucleo.navegador.resumo()
+
+    @app.post("/api/navegador/parar")
+    def navegador_parar():
+        nav = _nav()
+        _no_navegador(nav.controle.parar)
+        return nav.resumo()
+
+    @app.post("/api/navegador/retomar")
+    def navegador_retomar():
+        nav = _nav()
+        _no_navegador(nav.controle.retomar)
+        return nav.resumo()
+
+    @app.post("/api/navegador/entrar")
+    def navegador_entrar(corpo: EntrarNoSite):
+        nav = _nav()
+        return _no_navegador(lambda: _acao(lambda: nav.entrar(corpo.url.strip())))
+
+    # Mudar modo e níveis por site fica no PC: o nó não repassa esta rota ao celular.
+    @app.put("/api/navegador/config")
+    def navegador_config(corpo: ConfigNavegador):
+        nav = _nav()
+        mudanca = corpo.model_dump(exclude_none=True)
+        if corpo.sites is not None:
+            mudanca["sites"] = corpo.sites  # None num site = tirar da lista
+        try:
+            _no_navegador(lambda: nav.controle.mudar_config(mudanca))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return nav.resumo()
+
+    @app.get("/api/aprovacoes/{pid}/navegador/imagem")
+    def navegador_imagem(pid: str):
+        nav = _nav()
+        try:
+            foto = _no_navegador(lambda: nav.imagem(pid))
+        except PedidoInexistente:
+            raise HTTPException(404, "pedido não existe") from None
+        if foto is None:
+            raise HTTPException(404, "sem foto para este pedido")
+        return foto
+
+    @app.post("/api/aprovacoes/{pid}/navegador/preencher")
+    def navegador_preencher(pid: str, corpo: Preencher, request: Request):
+        nav = _nav()
+        origem = _origem(request, corpo.confirmado_com)
+        valores = {k: v for k in ("usuario", "senha", "codigo") if (v := getattr(corpo, k))}
+        # senha digitada no celular pede a digital, como mensagem em nome dele
+        if origem.onde == "celular" and "senha" in valores and origem.confirmado_com not in ("digital", "pin"):
+            raise HTTPException(403, "confirme com a digital ou o PIN do celular")
+        try:
+            r = _no_navegador(lambda: nav.preencher(pid, valores, enviar=corpo.enviar, onde=origem.onde))
+        except PedidoInexistente:
+            raise HTTPException(404, "pedido não existe") from None
+        except Conflito as e:
+            raise HTTPException(409, str(e)) from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        finally:
+            valores.clear()
+        return {
+            "desfecho": r["desfecho"],
+            "pedido": _enriquecer(r["pedido"]),
+            "proximo": _enriquecer(r["proximo"]) if r["proximo"] else None,
+        }
+
+    @app.post("/api/aprovacoes/{pid}/navegador/janela")
+    def navegador_janela(pid: str, request: Request):
+        nav = _nav()
+        origem = _origem(request)
+        try:
+            ok = _no_navegador(lambda: nav.janela(pid, origem.onde))
+        except PedidoInexistente:
+            raise HTTPException(404, "pedido não existe") from None
+        except Conflito as e:
+            raise HTTPException(409, str(e)) from None
+        return {"ok": ok}
+
+    # --- WhatsApp -------------------------------------------------------------------------------
+    def _zap():
+        if nucleo.whatsapp is None:
+            raise HTTPException(409, "o WhatsApp não está configurado neste PC")
+        return nucleo.whatsapp
+
+    def _resumo_zap() -> dict[str, Any]:
+        if nucleo.whatsapp is None:
+            return resumo_desligado()
+        r = nucleo.whatsapp.resumo()
+        v = r.get("vinculo")
+        if v and v.get("qr"):
+            r["vinculo"] = {**v, "qr_modulos": modulos_do_qr(v["qr"]), "qr": None}
+        return r
+
+    @app.get("/api/whatsapp")
+    def whatsapp_resumo():
+        return _resumo_zap()
+
+    @app.post("/api/whatsapp/pausar")
+    def whatsapp_pausar(corpo: Pausar):
+        _zap().pausar(corpo.pausar)
+        return _resumo_zap()
+
+    def _no_worker(fazer):  # noqa: ANN001
+        try:
+            fazer()
+        except WorkerIndisponivel as e:
+            raise HTTPException(503, str(e)) from None
+        return _resumo_zap()
+
+    @app.post("/api/whatsapp/desvincular")
+    def whatsapp_desvincular():
+        return _no_worker(_zap().desvincular)
+
+    @app.post("/api/whatsapp/religar")
+    def whatsapp_religar():
+        return _no_worker(_zap().religar)
+
+    @app.post("/api/whatsapp/vincular")
+    def whatsapp_vincular(corpo: Vincular):
+        return _no_worker(lambda: _zap().vincular(corpo.modo))
+
+    @app.get("/api/whatsapp/conversas")
+    def whatsapp_conversas():
+        return nucleo.whatsapp.conversas() if nucleo.whatsapp else []
+
+    @app.patch("/api/whatsapp/conversas/{cid}")
+    def whatsapp_configurar(cid: str, corpo: ConfigConversa):
+        if corpo.retencao_dias is not None and corpo.retencao_dias not in RETENCOES:
+            raise HTTPException(422, "prazo inválido")
+        try:
+            return _zap().configurar(
+                cid, memoria=corpo.memoria, sugerir=corpo.sugerir, retencao_dias=corpo.retencao_dias
+            )
+        except ConversaInexistente:
+            raise HTTPException(404, "conversa não existe") from None
+
+    @app.get("/api/whatsapp/conversas/{cid}/mensagens")
+    def whatsapp_mensagens(cid: str):
+        zap = _zap()
+        if zap.conversa(cid) is None:
+            raise HTTPException(404, "conversa não existe")
+        return zap.mensagens(cid)
+
+    @app.delete("/api/whatsapp/conversas/{cid}/memoria")
+    def whatsapp_esquecer(cid: str):
+        try:
+            return {"esquecidas": _zap().esquecer_conversa(cid)}
+        except ConversaInexistente:
+            raise HTTPException(404, "conversa não existe") from None
+
+    # --- avisos: só o nó lê (para mandar push aos celulares); ele não repassa esta rota ---------------
+    @app.get("/api/avisos")
+    def avisos(desde: int = 0):
+        f = nucleo.aprovacoes
+        return {"avisos": f.avisos(desde) if f else [], "ultimo": f.ultimo_aviso() if f else 0}
+
     # --- conectores (plugins com painel, como o Google Agenda) ---------------------------------
     # O nó repassa ao celular só ver, mudar preferências e desconectar; conectar e decidir convites ficam no PC.
     def _erro_conector(e: Exception) -> JSONResponse:
@@ -366,12 +762,41 @@ def criar_app(
     return app
 
 
+def _laco_whatsapp(nucleo: Nucleo, parar: threading.Event) -> None:
+    """Fica buscando os eventos do worker (espera longa) e cuida dos prazos da fila a cada meio minuto."""
+    zap = nucleo.whatsapp
+    assert zap is not None  # noqa: S101
+    proxima_manutencao = 0.0
+    while not parar.is_set():
+        try:
+            if zap.verificar_conexao() == "conectado":
+                zap.sincronizar(espera=20)
+            else:
+                parar.wait(5)
+            if time.monotonic() >= proxima_manutencao:
+                zap.manutencao()
+                proxima_manutencao = time.monotonic() + 30
+        except Exception:  # noqa: BLE001 (o laço não pode morrer; o estado aparece na tela)
+            log.exception("laço do WhatsApp")
+            parar.wait(5)
+
+
 def main() -> None:
     import uvicorn
 
     pasta = Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
     os.environ.setdefault("ALICE_DB", str(pasta / "memoria.db"))  # o CLI usa o mesmo banco
     nucleo = Nucleo.abrir(pasta, criar_provedor())
+    worker = criar_worker(
+        os.environ.get("ALICE_WHATSAPP"), os.environ.get("ALICE_WHATSAPP_TOKEN", str(pasta / "whatsapp.token"))
+    )
+    controle_nav = ControleNavegador.do_config()
+    if controle_nav is not None and nucleo.aprovacoes is not None:
+        nucleo.ligar_navegador(controle_nav)  # pedidos do navegador (ação, login) entram na fila
+    if worker is not None:
+        # Rascunhos são escritos num fio à parte, um de cada vez, para não segurar a chegada das mensagens.
+        fio = ThreadPoolExecutor(max_workers=1, thread_name_prefix="redator")
+        nucleo.ligar_whatsapp(worker, pasta, em_segundo_plano=fio.submit)
     from .conectores import carregar, paineis
     from .conexoes import Conexoes
 

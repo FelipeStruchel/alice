@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { estadoDoZap } from "../../nucleo/aprovacoes";
+import type { ResumoNavegador, ResumoWhatsApp } from "../../nucleo/tipos";
 import { type Ajustes, guardarAjustes, lerAjustes } from "../armazenamento";
+import { Desenho } from "../componentes/aprov";
 import { estilos as base, T } from "../componentes/base";
 import { Cadeado, Digital, Fechar, Monitor, Servidor, Seta, Tomada } from "../componentes/icones";
 import { Tela } from "../componentes/Tela";
@@ -42,11 +45,23 @@ function Item({
   );
 }
 
-export function Mais({ abrirCofre, abrirConectores }: { abrirCofre: () => void; abrirConectores: () => void }) {
+export function Mais({
+  abrirCofre,
+  abrirConectores,
+  abrirWhatsApp,
+  abrirNavegador,
+}: {
+  abrirCofre: () => void;
+  abrirConectores: () => void;
+  abrirWhatsApp?: () => void;
+  abrirNavegador?: () => void;
+}) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, aparelho, desparear } = conexao;
   const [segredos, setSegredos] = useState<number | null>(null);
+  const [zap, setZap] = useState<ResumoWhatsApp | null>(null);
+  const [nav, setNav] = useState<ResumoNavegador | null>(null);
   // Conectores só aparece com um conector instalado no PC (como o link do PC).
   const [conectores, setConectores] = useState(0);
   const [ajustes, setAjustes] = useState<Ajustes | null>(null);
@@ -61,6 +76,11 @@ export function Mais({ abrirCofre, abrirConectores }: { abrirCofre: () => void; 
       .segredos()
       .then((s) => setSegredos(s.length))
       .catch(() => setSegredos(null));
+    api
+      .whatsapp()
+      .then(setZap)
+      .catch(() => setZap(null));
+    api.navegador().then(setNav, () => setNav(null));
     api.conectores().then(
       (l) => setConectores(l.length),
       () => setConectores(0),
@@ -92,6 +112,8 @@ export function Mais({ abrirCofre, abrirConectores }: { abrirCofre: () => void; 
       ],
     );
 
+  const comNav = !!abrirNavegador && !!nav?.instalado;
+
   const host = (() => {
     try {
       return new URL(aparelho.relay).host;
@@ -113,8 +135,29 @@ export function Mais({ abrirCofre, abrirConectores }: { abrirCofre: () => void; 
             rotulo="Cofre de segredos"
             valor={segredos === null ? undefined : String(segredos)}
             onPress={abrirCofre}
-            ultimo={!conectores}
+            ultimo={!(zap?.configurado && abrirWhatsApp) && !comNav && !conectores}
           />
+          {zap?.configurado && abrirWhatsApp && (
+            <Item
+              icone={<Desenho n="chat" t={22} c={cor.ultramar} />}
+              rotulo="WhatsApp"
+              valor={estadoDoZap({ configurado: true, conexao: zap.conexao, pausado: zap.pausado }).linha.replace(
+                /^WhatsApp:? ?/,
+                "",
+              )}
+              onPress={abrirWhatsApp}
+              ultimo={!comNav && !conectores}
+            />
+          )}
+          {comNav && nav?.instalado && (
+            <Item
+              icone={<Desenho n="globe" t={22} c={cor.ultramar} />}
+              rotulo="Navegador"
+              valor={!nav.online ? "Desligado" : nav.parado ? "Parado" : "Conectado"}
+              onPress={abrirNavegador}
+              ultimo={!conectores}
+            />
+          )}
           {conectores > 0 && (
             <Item
               icone={<Tomada tamanho={22} cor={cor.ultramar} />}

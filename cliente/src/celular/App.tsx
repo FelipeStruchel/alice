@@ -3,16 +3,19 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, BackHandler, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import type { CorFrente, FrenteCurta, Conversa as TipoConversa } from "../nucleo/tipos";
+import type { CorFrente, FrenteCurta, Pedido, ResumoAprovacoes, Conversa as TipoConversa } from "../nucleo/tipos";
 import { type Aba, Abas } from "./componentes/Abas";
 import { ProvedorDeConexao, useConexao } from "./conexao";
+import { Aprovacoes } from "./telas/Aprovacoes";
 import { Cofre } from "./telas/Cofre";
 import { ConectorAgenda, Conectores } from "./telas/Conectores";
 import { Conversa } from "./telas/Conversa";
 import { Conversas } from "./telas/Conversas";
+import { EditarRascunho } from "./telas/EditarRascunho";
 import { Frente } from "./telas/Frente";
 import { Frentes } from "./telas/Frentes";
 import { Mais } from "./telas/Mais";
+import { NavegadorCel, PedidoNavegador } from "./telas/Navegador";
 import { NovaConversa } from "./telas/NovaConversa";
 import { NovaDemanda } from "./telas/NovaDemanda";
 import { NovaFrente } from "./telas/NovaFrente";
@@ -20,6 +23,7 @@ import { NovoSegredo } from "./telas/NovoSegredo";
 import { Parear } from "./telas/Parear";
 import { Relatorio } from "./telas/Relatorio";
 import { Sugestao } from "./telas/Sugestao";
+import { ConversasZap, WhatsApp } from "./telas/WhatsApp";
 import { ARQUIVOS_DE_FONTE, cor } from "./tema";
 
 type Tela =
@@ -29,6 +33,12 @@ type Tela =
   | { nome: "mais" }
   | { nome: "cofre" }
   | { nome: "novoSegredo" }
+  | { nome: "aprovacoes" }
+  | { nome: "editar"; pedido: Pedido }
+  | { nome: "pedidoNav"; pedido: Pedido; chave: number }
+  | { nome: "navegador" }
+  | { nome: "whatsapp" }
+  | { nome: "conversasZap" }
   | { nome: "frentes" }
   | { nome: "frente"; id: string }
   | { nome: "demanda"; frente: FrenteCurta }
@@ -38,10 +48,24 @@ type Tela =
   | { nome: "conectores" }
   | { nome: "conector"; conector: string };
 
-const RAIZ: Record<Aba, Tela> = { conversas: { nome: "nova" }, frentes: { nome: "frentes" }, mais: { nome: "mais" } };
+const RAIZ: Record<Aba, Tela> = {
+  conversas: { nome: "nova" },
+  frentes: { nome: "frentes" },
+  aprovacoes: { nome: "aprovacoes" },
+  mais: { nome: "mais" },
+};
 
 /** Telas de tela cheia, sem a barra de abas (como no design). */
-const SEM_ABAS: Tela["nome"][] = ["conversa", "novoSegredo", "demanda", "relatorio", "sugestao", "novaFrente"];
+const SEM_ABAS: Tela["nome"][] = [
+  "conversa",
+  "novoSegredo",
+  "editar",
+  "pedidoNav",
+  "demanda",
+  "relatorio",
+  "sugestao",
+  "novaFrente",
+];
 
 export function AppCelular() {
   const [fontes] = useFonts(ARQUIVOS_DE_FONTE);
@@ -70,9 +94,25 @@ function Navegacao() {
   const [pilhas, setPilhas] = useState<Record<Aba, Tela[]>>({
     conversas: [RAIZ.conversas],
     frentes: [RAIZ.frentes],
+    aprovacoes: [RAIZ.aprovacoes],
     mais: [RAIZ.mais],
   });
   const [cofreVersao, setCofreVersao] = useState(0);
+  const [filaVersao, setFilaVersao] = useState(0);
+  const [resumo, setResumo] = useState<ResumoAprovacoes | null>(null);
+  const pareado = conexao.fase === "pareado" ? conexao : null;
+  const pcLigado = pareado?.estado.tipo === "pronto" && pareado.estado.pcLigado;
+
+  // A aba Aprovações aparece quando a fila está ativa no PC, com o número de pendentes.
+  const carregarResumo = useCallback(() => {
+    pareado?.api.resumoAprovacoes().then(setResumo, () => {});
+  }, [pareado?.api]);
+  useEffect(() => {
+    if (!pcLigado) return;
+    carregarResumo();
+    const t = setInterval(carregarResumo, 20000);
+    return () => clearInterval(t);
+  }, [pcLigado, carregarResumo]);
 
   const pilha = pilhas[aba];
   const atual = pilha[pilha.length - 1];
@@ -144,7 +184,60 @@ function Navegacao() {
       );
       break;
     case "mais":
-      tela = <Mais abrirCofre={() => ir({ nome: "cofre" })} abrirConectores={() => ir({ nome: "conectores" })} />;
+      tela = (
+        <Mais
+          abrirCofre={() => ir({ nome: "cofre" })}
+          abrirConectores={() => ir({ nome: "conectores" })}
+          abrirWhatsApp={() => ir({ nome: "whatsapp" })}
+          abrirNavegador={() => ir({ nome: "navegador" })}
+        />
+      );
+      break;
+    case "aprovacoes":
+      tela = (
+        <Aprovacoes
+          editar={(p) => ir({ nome: "editar", pedido: p })}
+          abrirNav={(p) => ir({ nome: "pedidoNav", pedido: p, chave: chave++ })}
+          aoMudar={carregarResumo}
+          recarregar={filaVersao}
+        />
+      );
+      break;
+    case "editar":
+      tela = (
+        <EditarRascunho
+          p={atual.pedido}
+          voltar={voltar}
+          pronto={() => {
+            setFilaVersao((v) => v + 1);
+            carregarResumo();
+            voltar();
+          }}
+        />
+      );
+      break;
+    case "pedidoNav":
+      tela = (
+        <PedidoNavegador
+          key={atual.chave}
+          p={atual.pedido}
+          voltar={voltar}
+          pronto={() => {
+            setFilaVersao((v) => v + 1);
+            carregarResumo();
+            voltar();
+          }}
+        />
+      );
+      break;
+    case "navegador":
+      tela = <NavegadorCel voltar={voltar} abrirPedido={(p) => ir({ nome: "pedidoNav", pedido: p, chave: chave++ })} />;
+      break;
+    case "whatsapp":
+      tela = <WhatsApp voltar={voltar} abrirConversas={() => ir({ nome: "conversasZap" })} />;
+      break;
+    case "conversasZap":
+      tela = <ConversasZap voltar={voltar} />;
       break;
     case "cofre":
       tela = <Cofre voltar={voltar} novo={() => ir({ nome: "novoSegredo" })} recarregar={cofreVersao} />;
@@ -208,10 +301,11 @@ function Navegacao() {
   }
 
   const comAbas = !SEM_ABAS.includes(atual.nome);
+  const pendentes = resumo?.ativo ? resumo.pendentes : null;
   return (
     <View style={{ flex: 1, backgroundColor: cor.papel }}>
       <View style={{ flex: 1 }}>{tela}</View>
-      {comAbas && <Abas atual={aba} ir={setAba} />}
+      {comAbas && <Abas atual={aba} ir={setAba} pendentes={pendentes} />}
     </View>
   );
 }
