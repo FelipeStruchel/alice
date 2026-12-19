@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   type ApiAlice,
@@ -164,28 +164,34 @@ export function TelaConversa(props: Props) {
     props.aoResponder();
   }
 
-  function tentarDeNovo() {
+  // Funções estáveis: os blocos que não mudaram não são desenhados de novo a cada pedaço da resposta.
+  const enviarRef = useRef(enviarMensagem);
+  enviarRef.current = enviarMensagem;
+  const tentarDeNovo = useCallback(() => {
     setBlocos((bs) => bs.slice(0, -1));
-    enviarMensagem("", true);
-  }
+    enviarRef.current("", true);
+  }, []);
 
-  async function esquecer(l: Lembranca, aoFalhar: (msg: string) => void) {
-    const sim = await confirmar({
-      titulo: "Esquecer esta lembrança?",
-      trecho: `“${l.texto}”`,
-      texto: "Apago o trecho da memória e não guardo de novo, mesmo que você repita. Não dá para desfazer.",
-      rotuloSim: "Esquecer",
-      rotuloNao: "Manter",
-    });
-    if (!sim) return;
-    try {
-      await api.esquecer(l.episodio_id);
-      setEsquecidos((s) => new Set(s).add(l.episodio_id));
-      anunciar("Lembrança esquecida.");
-    } catch (e) {
-      aoFalhar((e as Error).message);
-    }
-  }
+  const esquecer = useCallback(
+    async (l: Lembranca, aoFalhar: (msg: string) => void) => {
+      const sim = await confirmar({
+        titulo: "Esquecer esta lembrança?",
+        trecho: `“${l.texto}”`,
+        texto: "Apago o trecho da memória e não guardo de novo, mesmo que você repita. Não dá para desfazer.",
+        rotuloSim: "Esquecer",
+        rotuloNao: "Manter",
+      });
+      if (!sim) return;
+      try {
+        await api.esquecer(l.episodio_id);
+        setEsquecidos((s) => new Set(s).add(l.episodio_id));
+        anunciar("Lembrança esquecida.");
+      } catch (e) {
+        aoFalhar((e as Error).message);
+      }
+    },
+    [api, anunciar, confirmar],
+  );
 
   return (
     <>
@@ -222,9 +228,7 @@ export function TelaConversa(props: Props) {
         <div className="fio-miolo" aria-busy={enviando ? "true" : undefined}>
           {blocos.map((b) =>
             b.tipo === "felipe" ? (
-              <div key={b.chave} className="msg-felipe">
-                <p>{b.texto}</p>
-              </div>
+              <BlocoFelipe key={b.chave} texto={b.texto} />
             ) : b.tipo === "alice" ? (
               <BlocoAlice key={b.chave} bloco={b} esquecidos={esquecidos} esquecer={esquecer} />
             ) : (
@@ -273,7 +277,15 @@ export function TelaConversa(props: Props) {
   );
 }
 
-function BlocoAlice({
+const BlocoFelipe = memo(function BlocoFelipe({ texto }: { texto: string }) {
+  return (
+    <div className="msg-felipe">
+      <p>{texto}</p>
+    </div>
+  );
+});
+
+const BlocoAlice = memo(function BlocoAlice({
   bloco,
   esquecidos,
   esquecer,
@@ -310,7 +322,7 @@ function BlocoAlice({
       </div>
     </div>
   );
-}
+});
 
 function Nota({
   lembranca: l,
@@ -352,7 +364,7 @@ function Nota({
   );
 }
 
-function BlocoErro({ mensagem, tentar }: { mensagem: string; tentar?: () => void }) {
+const BlocoErro = memo(function BlocoErro({ mensagem, tentar }: { mensagem: string; tentar?: () => void }) {
   const e = classificarErro(mensagem);
   return (
     <div className="erro" role="alert">
@@ -385,4 +397,4 @@ function BlocoErro({ mensagem, tentar }: { mensagem: string; tentar?: () => void
       )}
     </div>
   );
-}
+});

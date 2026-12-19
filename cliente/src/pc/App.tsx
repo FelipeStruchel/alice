@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { ApiAlice, Conversa, Mensagem } from "../nucleo";
 import { ProvedorDeDialogo } from "./dialogo";
 import { Lateral } from "./Lateral";
@@ -19,6 +20,9 @@ export function AppPC({ api }: { api: ApiAlice }) {
   const rotaAtual = useRef<Rota | null>(null);
   const visitas = useRef(0);
   const pedido = useRef(0);
+
+  // O anúncio para leitores de tela sai na hora, como no antigo (e não no próximo quadro do React).
+  const anunciar = useCallback((t: string) => flushSync(() => setAnuncio(t)), []);
 
   const definirRota = useCallback((r: Rota) => {
     rotaAtual.current = r;
@@ -75,7 +79,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
     <ProvedorDeDialogo>
       <Lateral conversas={conversas} rota={rota} />
       <main className="principal" id="principal" tabIndex={-1}>
-        {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={setAnuncio} />}
+        {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
         {tela?.tela === "conversa" && (
           <TelaConversa
             key={tela.visita}
@@ -83,7 +87,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
             id={tela.id}
             mensagens={tela.mensagens}
             conversas={conversas ?? []}
-            anunciar={setAnuncio}
+            anunciar={anunciar}
             aoCriar={(id) => definirRota({ tela: "conversa", id })}
             aoEnviar={(e) => {
               envio.current = e;
