@@ -81,3 +81,18 @@ def test_cli_pendurado_vira_erro_de_tempo(tmp_path):
     cli = ClaudeCLI(binario=str(falso), pasta=tmp_path, db=tmp_path / "m.db", timeout=0.5)
     evs = list(cli.conversar("oi", sistema="x"))
     assert evs[-1].tipo == "erro" and "limite de tempo" in evs[-1].texto
+
+
+def test_sintese_roda_sem_nenhuma_ferramenta(tmp_path):
+    cmd = ClaudeCLI(pasta=tmp_path, memoria=False, modelo="haiku").montar_comando("p", "s", None)
+    assert "--allowedTools" not in cmd
+    assert json.loads(cmd[cmd.index("--mcp-config") + 1]) == {"mcpServers": {}}
+    assert cmd[cmd.index("--tools") + 1] == "" and cmd[cmd.index("--model") + 1] == "haiku"
+
+
+def test_provedor_de_sintese(monkeypatch):
+    from alice.llm import criar_provedor_sintese
+
+    monkeypatch.setenv("ALICE_MODELO_SINTESE", "haiku")
+    p = criar_provedor_sintese()
+    assert p.memoria is False and p.modelo == "haiku"

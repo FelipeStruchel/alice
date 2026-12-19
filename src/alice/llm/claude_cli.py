@@ -58,14 +58,18 @@ class ClaudeCLI:
         db: str | Path | None = None,
         modelo: str | None = None,
         timeout: float = 180,
+        memoria: bool = True,
     ):
         self.binario = binario or os.environ.get("ALICE_CLAUDE_BIN", "claude")
         self.pasta = Path(pasta or os.environ.get("ALICE_CLI_DIR", "~/.alice/cli")).expanduser()
         self.db = str(Path(db or os.environ.get("ALICE_DB", "~/.alice/memoria.db")).expanduser())
         self.modelo = modelo or os.environ.get("ALICE_MODELO")
         self.timeout = timeout
+        self.memoria = memoria  # False: nenhum MCP, nenhuma ferramenta (síntese e avaliação)
 
     def _mcp_config(self) -> str:
+        if not self.memoria:
+            return json.dumps({"mcpServers": {}})
         return json.dumps(
             {
                 "mcpServers": {
@@ -94,8 +98,10 @@ class ClaudeCLI:
             "--strict-mcp-config",
             "--mcp-config",
             self._mcp_config(),
-            "--allowedTools",
-            *FERRAMENTAS_PERMITIDAS,
+        ]
+        if self.memoria:
+            cmd += ["--allowedTools", *FERRAMENTAS_PERMITIDAS]
+        cmd += [
             "--permission-mode",
             "dontAsk",
             "--permission-prompts",

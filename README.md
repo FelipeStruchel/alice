@@ -4,12 +4,16 @@ Uma assistente pessoal de IA com memória de verdade: lembra do que você contou
 lembrança, esquece quando você pede e nunca vê as suas senhas. Roda no seu computador, com os seus dados
 num SQLite local, e o modelo de linguagem é uma peça trocável.
 
-> Em construção, em etapas. Hoje funcionam a memória, a conversa no navegador e o cofre de segredos.
+> Em construção, em etapas. Hoje funcionam a memória (com busca por sentido), a conversa no navegador e o
+> cofre de segredos.
 
 ## O que a torna diferente
 
 - **Memória auditável.** Cada coisa que você diz vira um episódio com id determinístico. As lembranças usadas
   numa resposta aparecem na margem, e dá para abrir a fonte original de cada uma.
+- **Lembra pelo sentido, não só pela palavra.** "Como se chama o meu cão?" acha "meu cachorro se chama
+  Thor". A busca junta palavras (FTS5) e vetores por RRF e reordena com um reranker, num serviço de
+  embedding local na GPU. Se o serviço cair, ela segue só por palavras e avisa.
 - **Esquecer é de verdade.** `esquecer` apaga o episódio e grava um tombstone, que impede que a mesma
   informação volte numa reingestão.
 - **Segredos nunca chegam ao modelo.** Senhas, tokens, cartões e códigos são redigidos (regex + entropia)
@@ -32,20 +36,27 @@ flowchart LR
     N --> L[ProvedorLLM]
     L --> CLI[claude-cli isolado]
     CLI -- "MCP: recall, ver_fonte" --> MCP[Servidor MCP da memória]
-    MCP --> M
-    M --> DB[(SQLite WAL + FTS5)]
+    MCP --> B
+    N --> B[Busca híbrida]
+    B --> M
+    B -- "/embed, /rerank" --> G[Serviço de embedding e rerank na GPU]
+    M --> DB[(SQLite WAL + FTS5 + vetores)]
 ```
 
 | Módulo | Papel |
 | --- | --- |
 | `alice.memoria` / `alice.sqlite_repo` | Episódios, fatos, entidades, regras e tombstones. SQLite (WAL, FTS5) é a fonte de verdade, atrás da interface `Repositorio`, trocável por Postgres. |
+| `alice.busca` | Busca híbrida: palavras (FTS5, OU entre palavras-chave, plural por radical) + vetor (cosseno), fusão por RRF, rerank (os 3 melhores sempre passam; o corte baixo só apara o resto) e top-K. Disjuntor: serviço fora, busca só por palavras com aviso. |
+| `alice.vetorial` | Interface `ServicoVetorial`, cliente HTTP do serviço (token em arquivo 0600, timeout curto, uma nova tentativa) e um falso determinístico para testes. A instrução da consulta é da Alice e configurável. |
+| `alice.sintese` | Resposta curta (até 60 palavras) com fonte citada e cobertura; "Não consta" quando o que foi guardado não responde. Modelo sem ferramentas. |
+| `alice.avaliacao` | `alice-avaliar`: conjunto semente com positivas, negativas e vizinhas, num banco temporário. |
 | `alice.ids` | Ids determinísticos: reingerir o mesmo episódio não duplica. |
 | `alice.redacao` | Redação de segredos por padrões conhecidos e por entropia. |
 | `alice.cofre` | Valores cifrados com Fernet, chave mestra em arquivo 0600 fora do banco, só metadados fora do núcleo, máscara também no streaming. |
 | `alice.nucleo` | Junta memória, cofre, conversas e LLM. Busca lembranças antes de cada resposta e grava cada mensagem como episódio. |
 | `alice.llm` | Interface `ProvedorLLM`, adaptador `claude-cli` (com limite de tempo que encerra o grupo de processos) e um provedor falso para testes. Escolha por `ALICE_LLM`. |
-| `alice.mcp_server` | Servidor MCP `alice-memoria` com `registrar`, `recall`, `ver_fonte` e `esquecer`. |
-| `alice.api` | FastAPI em `127.0.0.1:8765`: conversa por SSE, memória e cofre (sem rota que leia o valor de um segredo). Serve o `web/`. |
+| `alice.mcp_server` | Servidor MCP `alice-memoria` com `registrar`, `recall` (híbrido, com cobertura), `ver_fonte` e `esquecer`. |
+| `alice.api` | FastAPI em `127.0.0.1:8766` (`ALICE_PORTA`): conversa por SSE, memória e cofre (sem rota que leia o valor de um segredo). Serve o `web/`. |
 | `web/` | HTML, CSS e JS puros, sem build e com fontes locais: conversa com lembranças na margem, ver fonte, esquecer, tentar de novo, e o cofre. |
 
 ## Rodar
@@ -55,19 +66,46 @@ precisa estar instalado e logado.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/alice-api                     # abre http://localhost:8765 ; dados em ~/.alice (ALICE_HOME)
+.venv/bin/alice-api                     # abre http://localhost:8766 ; dados em ~/.alice (ALICE_HOME)
 ALICE_DB=~/.alice/memoria.db .venv/bin/alice-memoria   # só o servidor MCP da memória
 ```
+
+### Busca por sentido (serviço de embedding e rerank)
+
+A Alice usa um serviço HTTP local com `POST /embed` (`{"textos", "tipo"}` → `{"vetores"}`),
+`POST /rerank` (`{"pergunta", "passagens"}` → `{"notas"}`) e `GET /saude`, com token Bearer. O de
+referência roda Qwen3-Embedding-0.6B e bge-reranker-v2-m3 numa GPU. Sem ele, tudo funciona só por palavras.
+
+```bash
+export ALICE_SERVICO_TOKEN_ARQUIVO=~/.config/alice/token  # chmod 600; liga a busca por sentido
+# opcional: ALICE_SERVICO_URL (padrão http://127.0.0.1:8765; a alice-api fica na 8766 para não brigar)
+# opcionais: ALICE_RERANK_MODO=off, ALICE_INSTRUCAO_CONSULTA="...", ALICE_EMBED_MODELO=<rótulo>
+```
+
+Os vetores ficam no mesmo SQLite, como derivação do log: são calculados aos poucos (os que faltam, a cada
+busca), somem junto com o episódio no `esquecer` e são refeitos se `ALICE_EMBED_MODELO` mudar.
+
+### Avaliar
+
+```bash
+.venv/bin/alice-avaliar --modelo haiku        # ponta a ponta: metas positivas >= 85%, negativas >= 90%
+.venv/bin/alice-avaliar --sem-llm             # só recuperação, sem chamar modelo
+.venv/bin/alice-avaliar --sem-llm --sem-vetor # linha de base só por palavras
+```
+
+Roda num banco temporário com o conjunto semente de `avaliacao/semente.json` (pessoa e fatos inventados):
+18 positivas escritas com outras palavras, 8 negativas e 6 vizinhas ("o meu gato?" quando só existe cachorro).
 
 ## Testes
 
 ```bash
-.venv/bin/pytest                                         # 91 testes, sem rede e sem modelo
+.venv/bin/pytest                                         # 139 testes, sem rede, sem GPU e sem modelo
 ALICE_TEST_CLI=1 .venv/bin/pytest tests/test_llm.py      # inclui o claude-cli real
 ```
 
 Os testes cobrem ids, redação (com segredos plantados que não podem sobreviver), memória e esquecimento,
-cofre, núcleo, servidor MCP e API.
+busca híbrida (com um serviço falso determinístico, inclusive fora do ar), síntese, avaliação, cofre,
+núcleo, servidor MCP e API.
 
 No GitHub Actions, todo pull request roda os testes em Python 3.11 e 3.13 e confere as mensagens de
 commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -76,7 +114,7 @@ commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONTRIBUTING.md).
 
 1. Fundação da memória: feito.
 2. Conversa no navegador e cofre: feito.
-3. Recall por vetor e rerank no lugar da busca por palavras-chave.
+3. Busca por sentido: vetor, rerank, síntese curta e avaliação: feito (falta a rodada na GPU).
 4. Frentes: temas que juntam várias conversas, com estado próprio e trabalho assíncrono.
 5. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
    app no celular e aprovações.

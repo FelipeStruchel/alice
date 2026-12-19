@@ -45,3 +45,16 @@ def criar_provedor(nome: str | None = None) -> ProvedorLLM:
         f"provedor '{nome}' não existe ainda (disponível: claude-cli; anthropic-api e "
         "openai-compativel entram quando forem precisos)"
     )
+
+
+def criar_provedor_sintese(nome: str | None = None, modelo: str | None = None) -> ProvedorLLM:
+    """Provedor da síntese do recall: sem ferramentas nem memória (só lê o que recebe no prompt).
+    ALICE_LLM_SINTESE escolhe o adaptador (padrão: o mesmo de ALICE_LLM) e ALICE_MODELO_SINTESE o modelo,
+    por exemplo haiku, que basta para responder em 60 palavras."""
+    nome = nome or os.environ.get("ALICE_LLM_SINTESE") or os.environ.get("ALICE_LLM", "claude-cli")
+    modelo = modelo or os.environ.get("ALICE_MODELO_SINTESE") or None
+    if nome == "claude-cli":
+        from .claude_cli import ClaudeCLI
+
+        return ClaudeCLI(memoria=False, modelo=modelo, timeout=120)
+    raise ProvedorIndisponivel(f"provedor de síntese '{nome}' não existe ainda (disponível: claude-cli)")

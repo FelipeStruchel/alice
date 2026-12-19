@@ -69,6 +69,16 @@ END;
 CREATE TRIGGER IF NOT EXISTS episodio_ad AFTER DELETE ON episodio BEGIN
     INSERT INTO episodio_fts(episodio_fts, rowid, texto) VALUES ('delete', old.rowid, old.texto);
 END;
+
+-- Vetores são derivação do log: somem com o episódio (esquecer) e são refeitos se o modelo mudar.
+CREATE TABLE IF NOT EXISTS vetor (
+    seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+    episodio_id TEXT NOT NULL UNIQUE REFERENCES episodio(id) ON DELETE CASCADE,
+    modelo      TEXT NOT NULL,
+    dim         INTEGER NOT NULL,
+    dados       BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_vetor_modelo ON vetor(modelo);
 """
 
 _PALAVRA = re.compile(r"\w+", re.UNICODE)
@@ -81,6 +91,26 @@ def _agora() -> str:
 def consulta_fts(consulta: str) -> str:
     """Transforma texto livre em consulta FTS5 segura (termos entre aspas, AND)."""
     return " ".join('"' + p.replace('"', '""') + '"' for p in _PALAVRA.findall(consulta))
+
+
+def radical(palavra: str) -> str:
+    """Radical leve para o português: tira o plural, para "cachorros" achar "cachorro" (prefixo no FTS5)."""
+    p = palavra.lower()
+    if len(p) >= 5 and p.endswith(("res", "zes", "les")):
+        return p[:-2]
+    if len(p) >= 5 and p.endswith("s"):
+        return p[:-1]
+    return p
+
+
+def consulta_fts_ou(termos: list[str]) -> str:
+    """Consulta FTS5 segura com OU entre os termos, cada um por prefixo do radical."""
+    partes = []
+    for t in termos:
+        for p in _PALAVRA.findall(t):
+            termo = radical(p).replace('"', '""')
+            partes.append(f'"{termo}"*')
+    return " OR ".join(dict.fromkeys(partes))
 
 
 class RepositorioSQLite:
@@ -150,6 +180,79 @@ class RepositorioSQLite:
         args.append(limite)
         with self._lock:
             return [dict(r) for r in self._con.execute(sql, args).fetchall()]
+
+    def buscar_ou(self, termos: list[str], escopo: str | None, limite: int) -> list[dict[str, Any]]:
+        """Busca lexical com OU entre os termos (radical por prefixo), ordenada por BM25."""
+        q = consulta_fts_ou(termos)
+        if not q:
+            return []
+        sql = (
+            "SELECT e.id AS episodio_id, e.texto, e.escopo, e.origem, e.autor, e.ocorreu_em,"
+            " bm25(episodio_fts) AS pontuacao FROM episodio_fts"
+            " JOIN episodio e ON e.rowid = episodio_fts.rowid WHERE episodio_fts MATCH ?"
+        )
+        args: list[Any] = [q]
+        if escopo is not None:
+            sql += " AND e.escopo = ?"
+            args.append(escopo)
+        sql += " ORDER BY pontuacao, e.ocorreu_em DESC LIMIT ?"
+        args.append(limite)
+        with self._lock:
+            return [dict(r) for r in self._con.execute(sql, args).fetchall()]
+
+    def obter_episodios(self, ids: list[str]) -> dict[str, dict[str, Any]]:
+        if not ids:
+            return {}
+        # Só marcadores "?" entram no texto; os valores vão como parâmetros.
+        sql = "SELECT id AS episodio_id, texto, escopo, origem, autor, ocorreu_em FROM episodio WHERE id IN ("
+        sql += ",".join("?" * len(ids)) + ")"
+        with self._lock:
+            rows = self._con.execute(sql, ids).fetchall()
+        return {r["episodio_id"]: dict(r) for r in rows}
+
+    # ---- vetores (derivação regenerável do log)
+
+    def pendentes_vetor(self, modelo: str, limite: int) -> list[dict[str, Any]]:
+        """Episódios sem vetor deste modelo, os mais novos primeiro."""
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT e.id, e.texto FROM episodio e LEFT JOIN vetor v ON v.episodio_id = e.id AND v.modelo = ?"
+                " WHERE v.episodio_id IS NULL ORDER BY e.ocorreu_em DESC LIMIT ?",
+                (modelo, limite),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def salvar_vetores(self, modelo: str, itens: list[tuple[str, int, bytes]]) -> int:
+        """(episodio_id, dim, dados). Ignora episódio que foi esquecido enquanto o vetor era calculado."""
+        salvos = 0
+        with self._tx() as c:
+            for eid, dim, dados in itens:
+                c.execute("DELETE FROM vetor WHERE episodio_id = ?", (eid,))
+                salvos += c.execute(
+                    "INSERT INTO vetor(episodio_id, modelo, dim, dados)"
+                    " SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM episodio WHERE id = ?)",
+                    (eid, modelo, dim, dados, eid),
+                ).rowcount
+        return salvos
+
+    def vetores(self, modelo: str, desde_seq: int = 0) -> list[tuple[str, int, bytes]]:
+        """Vetores do modelo com seq > desde_seq, em ordem de seq (para crescer a matriz aos poucos)."""
+        with self._lock:
+            return [
+                (r[0], r[1], r[2])
+                for r in self._con.execute(
+                    "SELECT episodio_id, dim, dados FROM vetor WHERE modelo = ? AND seq > ? ORDER BY seq",
+                    (modelo, desde_seq),
+                ).fetchall()
+            ]
+
+    def assinatura_vetores(self, modelo: str) -> tuple[int, int]:
+        """(quantos, maior seq): muda a cada vetor novo ou apagado, inclusive por outro processo."""
+        with self._lock:
+            r = self._con.execute(
+                "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM vetor WHERE modelo = ?", (modelo,)
+            ).fetchone()
+        return int(r[0]), int(r[1])
 
     def esquecer(self, episodio_ids: list[str], motivo: str, agora: str) -> int:
         ids = list(dict.fromkeys(episodio_ids))

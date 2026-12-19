@@ -9,18 +9,22 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
+from .busca import Busca
 from .memoria import Memoria
 from .sqlite_repo import RepositorioSQLite
+from .vetorial import ServicoVetorial, criar_servico
 
 
 def caminho_padrao() -> Path:
     return Path(os.environ.get("ALICE_DB", "~/.alice/memoria.db")).expanduser()
 
 
-def criar_servidor(db: str | Path | None = None) -> MCPServer:
+def criar_servidor(db: str | Path | None = None, servico: ServicoVetorial | None = None) -> MCPServer:
     caminho = Path(db) if db else caminho_padrao()
     caminho.parent.mkdir(parents=True, exist_ok=True)
-    mem = Memoria(RepositorioSQLite(caminho))
+    repo = RepositorioSQLite(caminho)
+    mem = Memoria(repo)
+    busca = Busca(repo, servico if servico is not None else criar_servico())
     srv = MCPServer("alice-memoria")
 
     @srv.tool()
@@ -51,9 +55,12 @@ def criar_servidor(db: str | Path | None = None) -> MCPServer:
         }
 
     @srv.tool()
-    def recall(consulta: str, escopo: str | None = None, limite: int = 10) -> list[dict[str, Any]]:
-        """Busca lexical (FTS5) nos episódios. Cada item traz episodio_id para ver_fonte."""
-        return mem.recall(consulta, escopo=escopo, limite=limite)
+    def recall(consulta: str, escopo: str | None = None, limite: int = 10) -> dict[str, Any]:
+        """Busca nos episódios por sentido e por palavras (vetor + FTS5, rerank). Plural, sinônimo e
+        frase diferente funcionam. Cada item traz episodio_id para ver_fonte; `cobertura` diz o que foi
+        olhado (se o serviço de vetor estava fora, a busca foi só por palavras)."""
+        r = busca.buscar(consulta, limite=max(1, min(limite, 50)), escopo=escopo)
+        return {"itens": r.itens, "cobertura": r.cobertura.resumo()}
 
     @srv.tool()
     def ver_fonte(episodio_id: str) -> dict[str, Any] | None:
