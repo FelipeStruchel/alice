@@ -3,6 +3,7 @@
 "Não consta" quer dizer "não está no que foi guardado", e a cobertura diz o que foi olhado
 (quantas lembranças, se o vetor e o rerank estavam no ar), para ninguém confundir com "não aconteceu".
 """
+
 from __future__ import annotations
 
 import re
@@ -38,10 +39,18 @@ class RespostaMemoria:
     itens: list[dict[str, Any]] = field(default_factory=list)
 
     def como_dict(self) -> dict[str, Any]:
-        return {"resposta": self.texto, "nao_consta": self.nao_consta, "fontes": self.fontes,
-                "cobertura": {"resumo": self.cobertura.resumo(), "episodios": self.cobertura.episodios,
-                              "com_vetor": self.cobertura.com_vetor, "modo": self.cobertura.modo,
-                              "avisos": self.cobertura.avisos}}
+        return {
+            "resposta": self.texto,
+            "nao_consta": self.nao_consta,
+            "fontes": self.fontes,
+            "cobertura": {
+                "resumo": self.cobertura.resumo(),
+                "episodios": self.cobertura.episodios,
+                "com_vetor": self.cobertura.com_vetor,
+                "modo": self.cobertura.modo,
+                "avisos": self.cobertura.avisos,
+            },
+        }
 
 
 def _data(iso: str) -> str:
@@ -69,8 +78,9 @@ class Sintetizador:
         linhas = "\n".join(f"[{n}] ({_data(it['ocorreu_em'])}) {it['texto']}" for n, it in enumerate(itens, 1))
         return f"<lembrancas>\n{linhas}\n</lembrancas>\n\nPergunta: {pergunta}"
 
-    def responder(self, pergunta: str, *, escopo: str | None = None,
-                  busca_feita: ResultadoBusca | None = None) -> RespostaMemoria:
+    def responder(
+        self, pergunta: str, *, escopo: str | None = None, busca_feita: ResultadoBusca | None = None
+    ) -> RespostaMemoria:
         res = busca_feita or self.busca.buscar(pergunta, limite=self.k, escopo=escopo)
         if not res.itens:  # nada passou na busca: não gasta modelo
             return RespostaMemoria(NAO_CONSTA, True, [], res.cobertura, [])

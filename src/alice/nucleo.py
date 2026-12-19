@@ -1,9 +1,10 @@
 """Núcleo: junta memória, cofre, conversas e o ProvedorLLM. É o único que fala com o modelo."""
+
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
-from typing import Iterator
 
 from .busca import Busca, palavras_chave  # noqa: F401 (palavras_chave: compatibilidade)
 from .cofre import Cofre
@@ -39,6 +40,7 @@ para mais nada.
 Segredos: você nunca vê valores do cofre. Se o Felipe colar uma senha ou chave na conversa, \
 avise que ela deve ser cadastrada no cofre e não repita o valor."""
 
+
 def _data(iso: str) -> str:
     try:
         return datetime.fromisoformat(iso).astimezone().strftime("%d/%m/%Y")  # hora local, como o "hoje"
@@ -47,15 +49,29 @@ def _data(iso: str) -> str:
 
 
 class Nucleo:
-    def __init__(self, *, memoria: Memoria, cofre: Cofre, conversas: Conversas, llm: ProvedorLLM,
-                 busca: Busca | None = None, llm_sintese: ProvedorLLM | None = None):
+    def __init__(
+        self,
+        *,
+        memoria: Memoria,
+        cofre: Cofre,
+        conversas: Conversas,
+        llm: ProvedorLLM,
+        busca: Busca | None = None,
+        llm_sintese: ProvedorLLM | None = None,
+    ):
         self.memoria, self.cofre, self.conversas, self.llm = memoria, cofre, conversas, llm
         self.busca = busca or Busca(memoria.repo)
         self._llm_sintese = llm_sintese
 
     @classmethod
-    def abrir(cls, pasta: str | Path, llm: ProvedorLLM, *, servico: ServicoVetorial | None = None,
-              llm_sintese: ProvedorLLM | None = None) -> "Nucleo":
+    def abrir(
+        cls,
+        pasta: str | Path,
+        llm: ProvedorLLM,
+        *,
+        servico: ServicoVetorial | None = None,
+        llm_sintese: ProvedorLLM | None = None,
+    ) -> Nucleo:
         """`servico` padrão: o da configuração (ALICE_SERVICO_URL); sem ela, a busca fica só por palavras."""
         pasta = Path(pasta).expanduser()
         pasta.mkdir(parents=True, exist_ok=True)
@@ -117,9 +133,13 @@ class Nucleo:
             reg = self.memoria.registrar(seguro, origem=ORIGEM, escopo=ESCOPO, autor="felipe")
             self.conversas.adicionar(conversa_id, "felipe", seguro, reg.id)
         if lembradas:
-            yield Evento("lembrancas", dados=[
-                {"episodio_id": r["episodio_id"], "texto": r["texto"], "ocorreu_em": r["ocorreu_em"]}
-                for r in lembradas])
+            yield Evento(
+                "lembrancas",
+                dados=[
+                    {"episodio_id": r["episodio_id"], "texto": r["texto"], "ocorreu_em": r["ocorreu_em"]}
+                    for r in lembradas
+                ],
+            )
 
         mask = self.cofre.mascarador()
         resposta: list[str] = []
@@ -149,4 +169,3 @@ class Nucleo:
         self.cofre.fechar()
         self.conversas.fechar()
         self.memoria.repo.fechar()
-

@@ -19,6 +19,7 @@ A alice-api usa a porta 8766, para não brigar com o serviço na 8765.
   ALICE_INSTRUCAO_CONSULTA     texto da instrução (padrão: INSTRUCAO_PADRAO)
   ALICE_EMBED_MODELO           rótulo do modelo; trocar refaz os vetores (são derivação do log)
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -29,8 +30,9 @@ import re
 import unicodedata
 import urllib.error
 import urllib.request
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Mapping, Protocol
+from typing import Protocol
 
 INSTRUCAO_PADRAO = (
     "Dada uma pergunta ou mensagem do usuário, recupere as lembranças de conversas passadas "
@@ -89,6 +91,8 @@ def ler_config(env: Mapping[str, str] | None = None) -> Config:
     # Sem nada configurado, fica desligado (não fica tentando um serviço que pode nem existir).
     # Com o token ou a URL configurados, liga; a URL padrão é a do serviço local na 8765.
     configurado = bool(url_explicita or token)
+    if url_explicita and not url_explicita.lower().startswith(("http://", "https://")):
+        raise ErroServico("ALICE_SERVICO_URL precisa começar com http:// ou https://")
     return Config(
         url=url_explicita or URL_PADRAO,
         token_arquivo=token,
@@ -99,7 +103,7 @@ def ler_config(env: Mapping[str, str] | None = None) -> Config:
     )
 
 
-def criar_servico(env: Mapping[str, str] | None = None) -> "ServicoVetorial | None":
+def criar_servico(env: Mapping[str, str] | None = None) -> ServicoVetorial | None:
     """None quando o embedding está desligado: a busca segue só por palavras."""
     cfg = ler_config(env)
     if not cfg.embed:
@@ -110,8 +114,15 @@ def criar_servico(env: Mapping[str, str] | None = None) -> "ServicoVetorial | No
 class ServicoHTTP:
     """Cliente do serviço na GPU. Timeout curto e uma nova tentativa; depois, ErroServico."""
 
-    def __init__(self, cfg: Config, *, timeout_consulta: float = 5.0, timeout_lote: float = 60.0,
-                 lote_embed: int = 32, lote_rerank: int = 64):
+    def __init__(
+        self,
+        cfg: Config,
+        *,
+        timeout_consulta: float = 5.0,
+        timeout_lote: float = 60.0,
+        lote_embed: int = 32,
+        lote_rerank: int = 64,
+    ):
         if not cfg.url:
             raise ErroServico("ALICE_SERVICO_URL não configurada")
         self.cfg = cfg
@@ -138,11 +149,14 @@ class ServicoHTTP:
         dados = json.dumps(corpo).encode() if corpo is not None else None
         ultimo = ""
         for _ in range(2):  # uma nova tentativa, depois desiste
-            req = urllib.request.Request(
-                self.cfg.url.rstrip("/") + caminho, data=dados, method=metodo,
-                headers={"Content-Type": "application/json", "Authorization": "Bearer " + token})
+            req = urllib.request.Request(  # noqa: S310 (esquema http/https checado em ler_config)
+                self.cfg.url.rstrip("/") + caminho,
+                data=dados,
+                method=metodo,
+                headers={"Content-Type": "application/json", "Authorization": "Bearer " + token},
+            )
             try:
-                with urllib.request.urlopen(req, timeout=timeout) as r:
+                with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
                     bruto = r.read().decode("utf-8")
                 return json.loads(bruto) if bruto.strip() else {}
             except urllib.error.HTTPError as e:
@@ -156,10 +170,12 @@ class ServicoHTTP:
     def _embed(self, textos: list[str], timeout: float) -> list[list[float]]:
         saida: list[list[float]] = []
         for i in range(0, len(textos), self.lote_embed):
-            parte = textos[i:i + self.lote_embed]
+            parte = textos[i : i + self.lote_embed]
             v = self._pedir("POST", "/embed", {"textos": parte, "tipo": "documento"}, timeout).get("vetores")
             if not isinstance(v, list) or len(v) != len(parte):
-                raise ErroServico(f"/embed devolveu {len(v) if isinstance(v, list) else 0} vetores para {len(parte)} textos")
+                raise ErroServico(
+                    f"/embed devolveu {len(v) if isinstance(v, list) else 0} vetores para {len(parte)} textos"
+                )
             saida += [normalizar([float(x) for x in vet]) for vet in v]
         return saida
 
@@ -172,11 +188,14 @@ class ServicoHTTP:
     def rerank(self, pergunta: str, passagens: list[str]) -> list[float]:
         saida: list[float] = []
         for i in range(0, len(passagens), self.lote_rerank):
-            parte = passagens[i:i + self.lote_rerank]
-            n = self._pedir("POST", "/rerank", {"pergunta": pergunta, "passagens": parte},
-                            self.timeout_consulta).get("notas")
+            parte = passagens[i : i + self.lote_rerank]
+            n = self._pedir("POST", "/rerank", {"pergunta": pergunta, "passagens": parte}, self.timeout_consulta).get(
+                "notas"
+            )
             if not isinstance(n, list) or len(n) != len(parte):
-                raise ErroServico(f"/rerank devolveu {len(n) if isinstance(n, list) else 0} notas para {len(parte)} passagens")
+                raise ErroServico(
+                    f"/rerank devolveu {len(n) if isinstance(n, list) else 0} notas para {len(parte)} passagens"
+                )
             saida += [float(x) for x in n]
         return saida
 
@@ -195,6 +214,7 @@ def normalizar(v: list[float]) -> list[float]:
 
 # ---------------------------------------------------------------- falso determinístico (testes)
 
+
 def _sem_acento(t: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
 
@@ -205,7 +225,7 @@ def _trigramas(texto: str) -> list[str]:
         if len(p) < 3:
             continue
         p = f"#{p}#"
-        grams += [p[i:i + 3] for i in range(len(p) - 2)]
+        grams += [p[i : i + 3] for i in range(len(p) - 2)]
     return grams
 
 
@@ -245,7 +265,7 @@ class ServicoFalso:
         if self.falhar_rerank:
             raise ErroServico("/rerank: serviço inacessível (falso)")
         q = vetor_falso(pergunta, self.dim)
-        return [max(0.0, sum(a * b for a, b in zip(q, vetor_falso(p, self.dim)))) for p in passagens]
+        return [max(0.0, sum(a * b for a, b in zip(q, vetor_falso(p, self.dim), strict=True))) for p in passagens]
 
     def saude(self) -> bool:
         return not self.falhar

@@ -21,7 +21,7 @@ def ctx(tmp_path, monkeypatch):
 def eventos(resp):
     out = []
     for bloco in resp.text.strip().split("\n\n"):
-        linhas = dict(l.split(": ", 1) for l in bloco.splitlines())
+        linhas = dict(linha.split(": ", 1) for linha in bloco.splitlines())
         out.append((linhas["event"], json.loads(linhas["data"])))
     return out
 
@@ -173,6 +173,7 @@ def test_serve_o_frontend(tmp_path, monkeypatch):
 
 def test_frontend_real_nao_usa_recursos_externos():
     from pathlib import Path
+
     web = Path(__file__).resolve().parents[1] / "web"
     for arq in ("index.html", "app.css", "app.js"):
         texto = (web / arq).read_text()

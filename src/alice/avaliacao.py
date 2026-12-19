@@ -13,6 +13,7 @@ Uso no PC (com o serviço da GPU no ar):
 Opções úteis: --sem-llm (só recuperação, sem gastar plano), --sem-vetor (linha de base só por
 palavras), --saida resultado.json. Sai com código 0 se bateu as metas, 1 se não, 2 se não rodou.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -75,11 +76,15 @@ def avaliar(
         mem = Memoria(repo)
         para_ep: dict[str, str] = {}
         for e in semente["lembrancas"]:
-            r = mem.registrar(e["texto"], origem="avaliacao", escopo="pessoal", autor="usuario",
-                              ocorreu_em=datetime.fromisoformat(e["em"]))
+            r = mem.registrar(
+                e["texto"],
+                origem="avaliacao",
+                escopo="pessoal",
+                autor="usuario",
+                ocorreu_em=datetime.fromisoformat(e["em"]),
+            )
             para_ep[e["id"]] = r.id
-        busca = Busca(repo, servico, k_final=k, k_minimo=k_minimo, corte_rerank=corte_rerank,
-                      pausa_apos_falha=0.0)
+        busca = Busca(repo, servico, k_final=k, k_minimo=k_minimo, corte_rerank=corte_rerank, pausa_apos_falha=0.0)
         if servico is not None:
             t0 = time.time()
             feitos = busca.indexar_pendentes(limite=None)
@@ -96,8 +101,12 @@ def avaliar(
             t_busca = time.time() - t0
             finais = [it["episodio_id"] for it in b.itens]
             linha: dict[str, Any] = {
-                "id": p["id"], "tipo": p["tipo"], "pergunta": p["pergunta"], "modo": b.cobertura.modo,
-                "itens_finais": len(finais), "segundos_busca": round(t_busca, 3),
+                "id": p["id"],
+                "tipo": p["tipo"],
+                "pergunta": p["pergunta"],
+                "modo": b.cobertura.modo,
+                "itens_finais": len(finais),
+                "segundos_busca": round(t_busca, 3),
             }
             if b.notas_rerank:  # para calibrar o corte com dado real
                 linha["notas_top"] = [round(n, 4) for n in sorted(b.notas_rerank.values(), reverse=True)[:3]]
@@ -129,7 +138,8 @@ def resumir(linhas: list[dict[str, Any]], metas: dict[str, float], *, com_llm: b
     pos = [x for x in linhas if x["tipo"] == "positiva"]
     neg = [x for x in linhas if x["tipo"] != "positiva"]
     s: dict[str, Any] = {
-        "positivas": len(pos), "negativas_e_vizinhas": len(neg),
+        "positivas": len(pos),
+        "negativas_e_vizinhas": len(neg),
         "ouro_no_top_k": sum(1 for x in pos if x.get("rank_final")),
         "ouro_nos_candidatos": sum(1 for x in pos if x.get("rank_candidatos")),
         "mrr_final": round(sum(1 / x["rank_final"] for x in pos if x.get("rank_final")) / max(1, len(pos)), 3),
@@ -145,11 +155,15 @@ def resumir(linhas: list[dict[str, Any]], metas: dict[str, float], *, com_llm: b
     if com_llm:
         tp = sum(1 for x in pos if x.get("certo")) / max(1, len(pos))
         tn = sum(1 for x in neg if x.get("certo")) / max(1, len(neg))
-        s.update({
-            "positivas_certas": round(tp, 3), "negativas_certas": round(tn, 3),
-            "fonte_certa": round(sum(1 for x in pos if x.get("fonte_certa")) / max(1, len(pos)), 3),
-            "meta_positivas": metas.get("positivas", 0.85), "meta_negativas": metas.get("negativas", 0.90),
-        })
+        s.update(
+            {
+                "positivas_certas": round(tp, 3),
+                "negativas_certas": round(tn, 3),
+                "fonte_certa": round(sum(1 for x in pos if x.get("fonte_certa")) / max(1, len(pos)), 3),
+                "meta_positivas": metas.get("positivas", 0.85),
+                "meta_negativas": metas.get("negativas", 0.90),
+            }
+        )
         s["bateu_metas"] = tp >= s["meta_positivas"] and tn >= s["meta_negativas"]
     return s
 
@@ -163,8 +177,10 @@ def _linha_tabela(x: dict[str, Any]) -> str:
         notas = " rerank top=" + ",".join(f"{n:.3f}" for n in x["notas_top"])
         if "nota_ouro" in x:
             notas += f" ouro={x['nota_ouro']:.3f}"
-    return (f"{x['id']:4s} {x['tipo']:8s} certo={certo:3s} ouro(cand->final)={rank:7s} itens={x['itens_finais']}"
-            f"{notas} | {resp[:90]}")
+    return (
+        f"{x['id']:4s} {x['tipo']:8s} certo={certo:3s} ouro(cand->final)={rank:7s} itens={x['itens_finais']}"
+        f"{notas} | {resp[:90]}"
+    )
 
 
 def _texto_resumo(s: dict[str, Any]) -> str:
@@ -178,13 +194,19 @@ def _texto_resumo(s: dict[str, Any]) -> str:
         separa = s["menor_nota_ouro"] > s["maior_nota_negativa"]
         linhas.append(
             f"notas do rerank: pior lembrança certa {s['menor_nota_ouro']:.4f}, melhor item de negativa "
-            f"{s['maior_nota_negativa']:.4f} -> " + ("um corte entre as duas separaria tudo" if separa
-                                                       else "nenhum corte fixo separa; quem decide é a síntese"))
+            f"{s['maior_nota_negativa']:.4f} -> "
+            + (
+                "um corte entre as duas separaria tudo"
+                if separa
+                else "nenhum corte fixo separa; quem decide é a síntese"
+            )
+        )
     if "positivas_certas" in s:
         linhas.append(
             f"ponta a ponta: positivas {s['positivas_certas']:.0%} (meta {s['meta_positivas']:.0%}), "
             f"negativas 'Não consta' {s['negativas_certas']:.0%} (meta {s['meta_negativas']:.0%}), "
-            f"fonte certa {s['fonte_certa']:.0%} -> {'BATEU AS METAS' if s['bateu_metas'] else 'NÃO bateu as metas'}")
+            f"fonte certa {s['fonte_certa']:.0%} -> {'BATEU AS METAS' if s['bateu_metas'] else 'NÃO bateu as metas'}"
+        )
     return "\n".join(linhas)
 
 
@@ -196,8 +218,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--servico-falso", action="store_true", help="vetores de mentira (testar sem GPU)")
     ap.add_argument("--modelo", default=None, help="modelo da síntese no claude-cli, por exemplo haiku")
     ap.add_argument("-k", type=int, default=6, help="lembranças que chegam à síntese")
-    ap.add_argument("--corte", type=float, default=0.02,
-                    help="nota mínima do rerank para passar do mínimo de itens (0 desliga)")
+    ap.add_argument(
+        "--corte", type=float, default=0.02, help="nota mínima do rerank para passar do mínimo de itens (0 desliga)"
+    )
     ap.add_argument("--minimo", type=int, default=3, help="itens que sempre chegam à síntese, se houver candidatos")
     ap.add_argument("--saida", help="grava o resultado completo em JSON")
     a = ap.parse_args(argv)
@@ -211,21 +234,34 @@ def main(argv: list[str] | None = None) -> int:
         else:
             servico = criar_servico()
             if servico is None:
-                print("serviço de vetor não configurado: defina ALICE_SERVICO_TOKEN_ARQUIVO (e ALICE_SERVICO_URL "
-                      "se não for http://127.0.0.1:8765), ou use --sem-vetor para a linha de base só por palavras.",
-                      file=sys.stderr)
+                print(
+                    "serviço de vetor não configurado: defina ALICE_SERVICO_TOKEN_ARQUIVO (e ALICE_SERVICO_URL "
+                    "se não for http://127.0.0.1:8765), ou use --sem-vetor para a linha de base só por palavras.",
+                    file=sys.stderr,
+                )
                 return 2
             if not servico.saude():
-                print(f"o serviço em {ler_config().url} não respondeu ao /saude (está no ar? token certo?)",
-                      file=sys.stderr)
+                print(
+                    f"o serviço em {ler_config().url} não respondeu ao /saude (está no ar? token certo?)",
+                    file=sys.stderr,
+                )
                 return 2
         llm = None
         if not a.sem_llm:
             from .llm import criar_provedor_sintese
+
             llm = criar_provedor_sintese(modelo=a.modelo)
         with tempfile.TemporaryDirectory(prefix="alice-avaliacao-") as pasta:
-            res = avaliar(semente, servico, llm, pasta=pasta, k=a.k, k_minimo=a.minimo, corte_rerank=a.corte,
-                          progresso=lambda t: print(t, flush=True))
+            res = avaliar(
+                semente,
+                servico,
+                llm,
+                pasta=pasta,
+                k=a.k,
+                k_minimo=a.minimo,
+                corte_rerank=a.corte,
+                progresso=lambda t: print(t, flush=True),
+            )
     except ErroServico as e:
         print(f"serviço de vetor: {e}", file=sys.stderr)
         return 2

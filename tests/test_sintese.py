@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -10,7 +10,7 @@ from alice.sintese import NAO_CONSTA, SISTEMA_SINTESE, Sintetizador, diz_nao_con
 from alice.sqlite_repo import RepositorioSQLite
 from alice.vetorial import ServicoFalso
 
-T0 = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+T0 = datetime(2026, 12, 1, 12, tzinfo=UTC)
 
 
 @pytest.fixture

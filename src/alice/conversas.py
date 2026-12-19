@@ -1,11 +1,12 @@
 """Log das conversas (o que o frontend mostra). A memória de longo prazo NÃO depende dele:
 vive na memória (episódios); aqui só ficam as telas e o id da sessão do provedor."""
+
 from __future__ import annotations
 
 import sqlite3
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ CREATE INDEX IF NOT EXISTS mensagem_conversa ON mensagem(conversa_id, id);
 
 
 def _agora() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class Conversas:
@@ -55,7 +56,8 @@ class Conversas:
             rows = self._con.execute(
                 "SELECT c.id, c.titulo, c.criada_em, c.atualizada_em FROM conversa c"
                 " WHERE EXISTS (SELECT 1 FROM mensagem m WHERE m.conversa_id=c.id)"
-                " ORDER BY c.atualizada_em DESC").fetchall()
+                " ORDER BY c.atualizada_em DESC"
+            ).fetchall()
         return [dict(r) for r in rows]
 
     def mensagens(self, cid: str) -> list[dict[str, Any]]:
@@ -70,24 +72,27 @@ class Conversas:
         with self._lock:
             cur = self._con.execute(
                 "INSERT INTO mensagem(conversa_id,papel,texto,episodio_id,em) VALUES (?,?,?,?,?)",
-                (cid, papel, texto, episodio_id, agora))
+                (cid, papel, texto, episodio_id, agora),
+            )
             self._con.execute("UPDATE conversa SET atualizada_em=? WHERE id=?", (agora, cid))
             if papel == "felipe":
-                self._con.execute(
-                    "UPDATE conversa SET titulo=? WHERE id=? AND titulo=''", (texto.strip()[:60], cid))
+                self._con.execute("UPDATE conversa SET titulo=? WHERE id=? AND titulo=''", (texto.strip()[:60], cid))
             return int(cur.lastrowid)
 
     def vincular_lembrancas(self, mensagem_id: int, episodio_ids: list[str]) -> None:
         with self._lock:
             self._con.executemany(
                 "INSERT OR IGNORE INTO lembranca(mensagem_id,episodio_id) VALUES (?,?)",
-                [(mensagem_id, e) for e in episodio_ids])
+                [(mensagem_id, e) for e in episodio_ids],
+            )
 
     def lembrancas(self, cid: str) -> dict[int, list[str]]:
         with self._lock:
             rows = self._con.execute(
                 "SELECT l.mensagem_id, l.episodio_id FROM lembranca l JOIN mensagem m ON m.id=l.mensagem_id"
-                " WHERE m.conversa_id=? ORDER BY l.rowid", (cid,)).fetchall()
+                " WHERE m.conversa_id=? ORDER BY l.rowid",
+                (cid,),
+            ).fetchall()
         out: dict[int, list[str]] = {}
         for r in rows:
             out.setdefault(r[0], []).append(r[1])

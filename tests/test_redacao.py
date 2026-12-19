@@ -1,4 +1,5 @@
 import pytest
+
 from alice.redacao import redigir
 
 # Segredos plantados: nenhum pode sobreviver à redação.
@@ -31,27 +32,33 @@ def test_pem_some():
     assert "fim" in saida.texto
 
 
-@pytest.mark.parametrize("frase,segredo", [
-    ("a senha do wifi é Tr0ub4dor&3", "Tr0ub4dor&3"),
-    ("senha: hunter2abc", "hunter2abc"),
-    ("password=correct-horse-battery", "correct-horse-battery"),
-    ("meu código de verificação é 482913", "482913"),
-    ("your verification code is 771203", "771203"),
-    ("postgres://alice:s3cretpw@localhost:5432/db", "s3cretpw"),
-    ("Authorization: Bearer abcdef1234567890token", "abcdef1234567890token"),
-])
+@pytest.mark.parametrize(
+    "frase,segredo",
+    [
+        ("a senha do wifi é Tr0ub4dor&3", "Tr0ub4dor&3"),
+        ("senha: hunter2abc", "hunter2abc"),
+        ("password=correct-horse-battery", "correct-horse-battery"),
+        ("meu código de verificação é 482913", "482913"),
+        ("your verification code is 771203", "771203"),
+        ("postgres://alice:s3cretpw@localhost:5432/db", "s3cretpw"),
+        ("Authorization: Bearer abcdef1234567890token", "abcdef1234567890token"),
+    ],
+)
 def test_contexto(frase, segredo):
     assert segredo not in redigir(frase).texto
 
 
-@pytest.mark.parametrize("texto", [
-    "Marcar dentista dia 12/03 às 14h30 com a Dra. Paula",
-    "O pedido 2024 chegou, são 3 itens por R$ 49,90",
-    "Veja https://example.com/artigos/memoria-e-grafos-temporais",
-    "caminho /home/usuario/projetos/alice/src/alice/redacao.py",
-    "Telefone da Ana: 11 98765-4321",
-    "Cartão inválido 1234 5678 9012 3456 não é cartão",
-])
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Marcar dentista dia 12/03 às 14h30 com a Dra. Paula",
+        "O pedido 2024 chegou, são 3 itens por R$ 49,90",
+        "Veja https://example.com/artigos/memoria-e-grafos-temporais",
+        "caminho /home/usuario/projetos/alice/src/alice/redacao.py",
+        "Telefone da Ana: 11 98765-4321",
+        "Cartão inválido 1234 5678 9012 3456 não é cartão",
+    ],
+)
 def test_texto_comum_preservado(texto):
     saida = redigir(texto)
     assert saida.texto == texto

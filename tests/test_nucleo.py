@@ -46,7 +46,10 @@ def test_sessao_do_provedor_e_reaproveitada(nucleo):
 def test_log_guarda_as_duas_pontas(nucleo):
     c = nucleo.conversas.criar()["id"]
     conversar(nucleo, c, "oi")
-    assert [(m["papel"], m["texto"]) for m in nucleo.conversas.mensagens(c)] == [("felipe", "oi"), ("alice", "certo, anotei")]
+    assert [(m["papel"], m["texto"]) for m in nucleo.conversas.mensagens(c)] == [
+        ("felipe", "oi"),
+        ("alice", "certo, anotei"),
+    ]
     assert nucleo.conversas.listar()[0]["titulo"] == "oi"
 
 
@@ -87,10 +90,13 @@ def test_esquecido_nao_e_lembrado(nucleo):
 
 def test_erro_do_provedor_chega_ao_chamador(tmp_path, monkeypatch):
     monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+
     class Quebrado:
         def conversar(self, *a, **k):
             from alice.llm import Evento
+
             yield Evento("erro", "limite do plano")
+
     n = Nucleo.abrir(tmp_path, Quebrado())
     c = n.conversas.criar()["id"]
     evs = list(n.responder(c, "oi"))
@@ -100,7 +106,9 @@ def test_erro_do_provedor_chega_ao_chamador(tmp_path, monkeypatch):
 
 def test_data_da_lembranca_em_hora_local(monkeypatch):
     import time
+
     from alice.nucleo import _data
+
     monkeypatch.setenv("TZ", "America/Sao_Paulo")
     time.tzset()
     assert _data("2026-12-19T02:30:00+00:00") == "18/12/2026"
@@ -111,7 +119,9 @@ def test_reenviar_nao_duplica_memoria_nem_log(tmp_path, monkeypatch):
     from alice.llm import Evento
 
     class Falha:
-        def __init__(self): self.n = 0
+        def __init__(self):
+            self.n = 0
+
         def conversar(self, *a, **k):
             self.n += 1
             if self.n == 1:
@@ -143,6 +153,7 @@ def test_lembrancas_ficam_ligadas_a_resposta(nucleo):
 
 
 # ---- fatia 3: busca por significado no núcleo
+
 
 def test_lembra_pelo_sentido_com_o_servico(tmp_path, monkeypatch):
     from alice.vetorial import ServicoFalso

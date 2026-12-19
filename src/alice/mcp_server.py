@@ -1,4 +1,5 @@
 """Servidor MCP local da memória (stdio). Ferramentas: registrar, recall, ver_fonte, esquecer."""
+
 from __future__ import annotations
 
 import os
@@ -38,12 +39,20 @@ def criar_servidor(db: str | Path | None = None, servico: ServicoVetorial | None
         """Grava um episódio na memória (segredos são redigidos antes). Para não duplicar ao
         reingerir, passe ref_externa (id da mensagem na origem) ou o mesmo ocorreu_em (ISO 8601)."""
         r = mem.registrar(
-            texto, origem=origem, escopo=escopo, autor=autor,
+            texto,
+            origem=origem,
+            escopo=escopo,
+            autor=autor,
             ocorreu_em=datetime.fromisoformat(ocorreu_em) if ocorreu_em else None,
             ref_externa=ref_externa,
         )
-        return {"id": r.id, "novo": r.novo, "bloqueado": r.bloqueado,
-                "redacoes": r.redacoes, "ocorreu_em": r.ocorreu_em}
+        return {
+            "id": r.id,
+            "novo": r.novo,
+            "bloqueado": r.bloqueado,
+            "redacoes": r.redacoes,
+            "ocorreu_em": r.ocorreu_em,
+        }
 
     @srv.tool()
     def recall(consulta: str, escopo: str | None = None, limite: int = 10) -> dict[str, Any]:

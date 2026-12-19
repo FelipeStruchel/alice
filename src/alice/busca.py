@@ -11,27 +11,31 @@ Fluxo de uma busca:
      rodada real um corte de 0,02 derrubou positivas com a lembrança certa em 1º lugar.
 Se o serviço cair, a busca segue só por palavras e a cobertura avisa, para a resposta dizer isso.
 """
+
 from __future__ import annotations
 
 import re
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 
 from .repositorio import Repositorio
 from .vetorial import ErroServico, ServicoVetorial
 
-_PARADAS = set("""
+_PARADAS = set(
+    """
 para como qual quais quando onde porque porém então também sobre entre depois antes ainda
 isso isto esse essa esses essas aquele aquela meu minha meus minhas seu sua seus suas
 você voce vocês nosso nossa estou está estão foram era eram sido tenho tinha tem têm
 fazer fiz faz feito quero queria pode posso podia deve devo disse falei contei lembra
 lembro lembrar alice mais menos muito muita muitos muitas pouco coisa coisas cada todo toda
 todos todas mesmo mesma nada algo alguém ninguém sempre nunca hoje ontem amanhã aquilo
-""".split())
+""".split()
+)
 
 TAMANHO_PASSAGEM = 1200  # caracteres mandados ao rerank por episódio
 
@@ -47,6 +51,7 @@ def palavras_chave(texto: str, limite: int = 8) -> list[str]:
 @dataclass
 class Cobertura:
     """O que a busca pôde olhar. "Não consta" quer dizer "não está no que foi guardado"."""
+
     episodios: int
     com_vetor: int
     modo: str  # "palavras" | "palavras+vetor" | "palavras+vetor+rerank"
@@ -109,34 +114,32 @@ class Busca:
 
     def indexar_pendentes(self, limite: int | None = 64, lote: int = 32) -> int:
         """Calcula vetores dos episódios que não têm. Devolve quantos salvou; 0 se o serviço estiver fora."""
-        if not self._servico_disponivel():
+        servico = self.servico
+        if servico is None or not self._servico_disponivel():
             return 0
-        assert self.servico is not None
         feitos = 0
         while limite is None or feitos < limite:
             n = lote if limite is None else min(lote, limite - feitos)
-            pend = self.repo.pendentes_vetor(self.servico.modelo, n)
+            pend = self.repo.pendentes_vetor(servico.modelo, n)
             if not pend:
                 break
             try:
-                vets = self.servico.embed_documentos([p["texto"] for p in pend])
+                vets = servico.embed_documentos([p["texto"] for p in pend])
             except ErroServico:
                 self._falhou()
                 break
             itens = []
-            for p, v in zip(pend, vets):
+            for p, v in zip(pend, vets, strict=True):
                 arr = np.asarray(v, dtype=np.float32)
                 itens.append((p["id"], int(arr.shape[0]), arr.tobytes()))
-            feitos += self.repo.salvar_vetores(self.servico.modelo, itens)
+            feitos += self.repo.salvar_vetores(servico.modelo, itens)
             if len(pend) < n:
                 break
         return feitos
 
-    def _matriz(self) -> tuple[list[str], np.ndarray]:
+    def _matriz(self, modelo: str) -> tuple[list[str], np.ndarray]:
         """Matriz de vetores em memória. Só vetores novos (conversa do dia a dia): cresce sem reler tudo.
         Qualquer remoção (esquecer) ou troca: relê do banco."""
-        assert self.servico is not None
-        modelo = self.servico.modelo
         assin = self.repo.assinatura_vetores(modelo)
         with self._lock:
             if self._cache and self._cache[0] == assin:
@@ -153,8 +156,11 @@ class Busca:
             dims = {d for _, d, _ in linhas}
             dim = max(dims, key=lambda d: sum(1 for _, x, _ in linhas if x == d)) if dims else 0
             ids = [i for i, d, _ in linhas if d == dim]
-            m = (np.vstack([np.frombuffer(b, dtype=np.float32) for _, d, b in linhas if d == dim])
-                 if ids else np.zeros((0, 0), dtype=np.float32))
+            m = (
+                np.vstack([np.frombuffer(b, dtype=np.float32) for _, d, b in linhas if d == dim])
+                if ids
+                else np.zeros((0, 0), dtype=np.float32)
+            )
             if len(ids) != assin[0]:  # dimensões misturadas: não dá para crescer depois com segurança
                 assin = (-1, -1)
             self._cache = (assin, ids, m)
@@ -163,7 +169,11 @@ class Busca:
     # ------------------------------------------------------------------ busca
 
     def buscar(
-        self, consulta: str, *, limite: int | None = None, escopo: str | None = None,
+        self,
+        consulta: str,
+        *,
+        limite: int | None = None,
+        escopo: str | None = None,
         excluir: set[str] | frozenset[str] = frozenset(),
     ) -> ResultadoBusca:
         k = max(1, min(limite or self.k_final, 100))
@@ -177,11 +187,11 @@ class Busca:
         ordem_palavras = [r["episodio_id"] for r in self.repo.buscar_ou(palavras_chave(consulta), escopo, n_cand)]
         ordem_vetor: list[str] = []
         usou_vetor = False
-        if self._servico_disponivel() and consulta.strip():
-            assert self.servico is not None
+        servico = self.servico
+        if servico is not None and self._servico_disponivel() and consulta.strip():
             try:
-                q = np.asarray(self.servico.embed_consulta(consulta), dtype=np.float32)
-                ids, m = self._matriz()
+                q = np.asarray(servico.embed_consulta(consulta), dtype=np.float32)
+                ids, m = self._matriz(servico.modelo)
                 if ids and m.shape[1] == q.shape[0]:
                     notas = m @ q
                     top = np.argsort(-notas)[: n_cand * 2 if escopo else n_cand]
@@ -212,7 +222,7 @@ class Busca:
         if candidatos and usou_vetor and self.servico and self.servico.rerank_ligado and self._servico_disponivel():
             try:
                 notas_rr = self.servico.rerank(consulta, [eps[i]["texto"][:TAMANHO_PASSAGEM] for i in candidatos])
-                notas = dict(zip(candidatos, (float(n) for n in notas_rr)))
+                notas = dict(zip(candidatos, (float(n) for n in notas_rr), strict=True))
                 ordem = sorted(notas.items(), key=lambda x: -x[1])
                 minimo = min(self.k_minimo, k)
                 final = ordem[:minimo] + [(i, n) for i, n in ordem[minimo:] if n >= self.corte_rerank]
@@ -230,12 +240,19 @@ class Busca:
 
         modo = "palavras" + ("+vetor" if usou_vetor else "") + ("+rerank" if usou_rerank else "")
         com_vetor = self.repo.assinatura_vetores(self.servico.modelo)[0] if self.servico else 0
-        cob = Cobertura(episodios=self.repo.contar_episodios(), com_vetor=com_vetor, modo=modo,
-                        avisos=list(dict.fromkeys(avisos)))
+        cob = Cobertura(
+            episodios=self.repo.contar_episodios(), com_vetor=com_vetor, modo=modo, avisos=list(dict.fromkeys(avisos))
+        )
         if usou_vetor and cob.com_vetor < cob.episodios:
             cob.avisos.append(f"{cob.episodios - cob.com_vetor} lembranças ainda sem vetor")
-        return ResultadoBusca(itens=itens, cobertura=cob, candidatos=candidatos,
-                              ordem_vetor=ordem_vetor, ordem_palavras=ordem_palavras, notas_rerank=notas)
+        return ResultadoBusca(
+            itens=itens,
+            cobertura=cob,
+            candidatos=candidatos,
+            ordem_vetor=ordem_vetor,
+            ordem_palavras=ordem_palavras,
+            notas_rerank=notas,
+        )
 
 
 def _inverso(iso: str) -> str:

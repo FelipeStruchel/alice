@@ -1,11 +1,12 @@
 """Repositório SQLite (WAL + FTS5): a fonte de verdade da memória."""
+
 from __future__ import annotations
 
 import hashlib
 import re
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -84,12 +85,12 @@ _PALAVRA = re.compile(r"\w+", re.UNICODE)
 
 
 def _agora() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+    return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
 def consulta_fts(consulta: str) -> str:
     """Transforma texto livre em consulta FTS5 segura (termos entre aspas, AND)."""
-    return " ".join('"%s"' % p.replace('"', '""') for p in _PALAVRA.findall(consulta))
+    return " ".join('"' + p.replace('"', '""') + '"' for p in _PALAVRA.findall(consulta))
 
 
 def radical(palavra: str) -> str:
@@ -107,7 +108,8 @@ def consulta_fts_ou(termos: list[str]) -> str:
     partes = []
     for t in termos:
         for p in _PALAVRA.findall(t):
-            partes.append('"%s"*' % radical(p).replace('"', '""'))
+            termo = radical(p).replace('"', '""')
+            partes.append(f'"{termo}"*')
     return " OR ".join(dict.fromkeys(partes))
 
 
@@ -139,9 +141,20 @@ class RepositorioSQLite:
             if c.execute("SELECT 1 FROM tombstone WHERE id=?", (ep.id,)).fetchone():
                 return "bloqueado"
             cur = c.execute(
-                "INSERT OR IGNORE INTO episodio(id,origem,escopo,autor,ocorreu_em,ingerido_em,texto,ref_externa,redacoes)"
+                "INSERT OR IGNORE INTO episodio"
+                "(id,origem,escopo,autor,ocorreu_em,ingerido_em,texto,ref_externa,redacoes)"
                 " VALUES (?,?,?,?,?,?,?,?,?)",
-                (ep.id, ep.origem, ep.escopo, ep.autor, ep.ocorreu_em, ep.ingerido_em, ep.texto, ep.ref_externa, ep.redacoes),
+                (
+                    ep.id,
+                    ep.origem,
+                    ep.escopo,
+                    ep.autor,
+                    ep.ocorreu_em,
+                    ep.ingerido_em,
+                    ep.texto,
+                    ep.ref_externa,
+                    ep.redacoes,
+                ),
             )
             return "inserido" if cur.rowcount else "existente"
 
@@ -190,11 +203,11 @@ class RepositorioSQLite:
     def obter_episodios(self, ids: list[str]) -> dict[str, dict[str, Any]]:
         if not ids:
             return {}
-        marcas = ",".join("?" * len(ids))
+        # Só marcadores "?" entram no texto; os valores vão como parâmetros.
+        sql = "SELECT id AS episodio_id, texto, escopo, origem, autor, ocorreu_em FROM episodio WHERE id IN ("
+        sql += ",".join("?" * len(ids)) + ")"
         with self._lock:
-            rows = self._con.execute(
-                "SELECT id AS episodio_id, texto, escopo, origem, autor, ocorreu_em FROM episodio"
-                f" WHERE id IN ({marcas})", ids).fetchall()
+            rows = self._con.execute(sql, ids).fetchall()
         return {r["episodio_id"]: dict(r) for r in rows}
 
     # ---- vetores (derivação regenerável do log)
@@ -204,7 +217,9 @@ class RepositorioSQLite:
         with self._lock:
             rows = self._con.execute(
                 "SELECT e.id, e.texto FROM episodio e LEFT JOIN vetor v ON v.episodio_id = e.id AND v.modelo = ?"
-                " WHERE v.episodio_id IS NULL ORDER BY e.ocorreu_em DESC LIMIT ?", (modelo, limite)).fetchall()
+                " WHERE v.episodio_id IS NULL ORDER BY e.ocorreu_em DESC LIMIT ?",
+                (modelo, limite),
+            ).fetchall()
         return [dict(r) for r in rows]
 
     def salvar_vetores(self, modelo: str, itens: list[tuple[str, int, bytes]]) -> int:
@@ -216,21 +231,27 @@ class RepositorioSQLite:
                 salvos += c.execute(
                     "INSERT INTO vetor(episodio_id, modelo, dim, dados)"
                     " SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM episodio WHERE id = ?)",
-                    (eid, modelo, dim, dados, eid)).rowcount
+                    (eid, modelo, dim, dados, eid),
+                ).rowcount
         return salvos
 
     def vetores(self, modelo: str, desde_seq: int = 0) -> list[tuple[str, int, bytes]]:
         """Vetores do modelo com seq > desde_seq, em ordem de seq (para crescer a matriz aos poucos)."""
         with self._lock:
-            return [(r[0], r[1], r[2]) for r in self._con.execute(
-                "SELECT episodio_id, dim, dados FROM vetor WHERE modelo = ? AND seq > ? ORDER BY seq",
-                (modelo, desde_seq)).fetchall()]
+            return [
+                (r[0], r[1], r[2])
+                for r in self._con.execute(
+                    "SELECT episodio_id, dim, dados FROM vetor WHERE modelo = ? AND seq > ? ORDER BY seq",
+                    (modelo, desde_seq),
+                ).fetchall()
+            ]
 
     def assinatura_vetores(self, modelo: str) -> tuple[int, int]:
         """(quantos, maior seq): muda a cada vetor novo ou apagado, inclusive por outro processo."""
         with self._lock:
-            r = self._con.execute("SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM vetor WHERE modelo = ?",
-                                  (modelo,)).fetchone()
+            r = self._con.execute(
+                "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM vetor WHERE modelo = ?", (modelo,)
+            ).fetchone()
         return int(r[0]), int(r[1])
 
     def esquecer(self, episodio_ids: list[str], motivo: str, agora: str) -> int:

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -7,7 +7,7 @@ from alice.memoria import Memoria
 from alice.sqlite_repo import RepositorioSQLite, consulta_fts_ou, radical
 from alice.vetorial import ServicoFalso
 
-T0 = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+T0 = datetime(2026, 12, 1, 12, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -19,8 +19,10 @@ def repo(tmp_path):
 
 def gravar(repo, *textos, escopo="pessoal"):
     mem = Memoria(repo)
-    return [mem.registrar(t, origem="teste", escopo=escopo, ocorreu_em=T0 + timedelta(minutes=i)).id
-            for i, t in enumerate(textos)]
+    return [
+        mem.registrar(t, origem="teste", escopo=escopo, ocorreu_em=T0 + timedelta(minutes=i)).id
+        for i, t in enumerate(textos)
+    ]
 
 
 class Relogio:
@@ -136,14 +138,17 @@ def test_rrf_premia_quem_aparece_nas_duas_listas(repo):
 def test_peso_por_item_reordena_sem_filtrar(repo):
     # gancho do status da frente (ativa/pausada/finalizada): finalizada pesa menos, não some
     a, b = gravar(repo, "Thor adora bola.", "Thor adora bola!", escopo="frente:velha")
-    peso = lambda ep: 0.1 if ep["episodio_id"] == a else 1.0
+
+    def peso(ep):
+        return 0.1 if ep["episodio_id"] == a else 1.0
+
     r = Busca(repo, ServicoFalso(rerank=False), peso_item=peso).buscar("Thor adora bola")
     assert [i["episodio_id"] for i in r.itens] == [b, a]
 
 
 def test_excluir_e_escopo(repo):
-    a, = gravar(repo, "Thor adora bola.")
-    b, = gravar(repo, "Thor dorme muito.", escopo="rotina")
+    (a,) = gravar(repo, "Thor adora bola.")
+    (b,) = gravar(repo, "Thor dorme muito.", escopo="rotina")
     busca = Busca(repo, ServicoFalso())
     assert [i["episodio_id"] for i in busca.buscar("Thor", escopo="rotina").itens] == [b]
     assert a not in [i["episodio_id"] for i in busca.buscar("Thor", excluir=frozenset([a])).itens]
@@ -160,7 +165,7 @@ def test_cobertura_conta_o_que_falta_vetorizar(repo):
 
 def test_matriz_cresce_com_vetores_novos_e_reler_apos_esquecer(repo):
     s = ServicoFalso()
-    a, = gravar(repo, "Thor adora bola.")
+    (a,) = gravar(repo, "Thor adora bola.")
     b = Busca(repo, s)
     b.buscar("Thor")
     ids0 = b._cache[1]

@@ -6,8 +6,15 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from alice.vetorial import (
-    INSTRUCAO_PADRAO, URL_PADRAO, ErroServico, ServicoFalso, ServicoHTTP, criar_servico, formatar_consulta,
-    ler_config, vetor_falso,
+    INSTRUCAO_PADRAO,
+    URL_PADRAO,
+    ErroServico,
+    ServicoFalso,
+    ServicoHTTP,
+    criar_servico,
+    formatar_consulta,
+    ler_config,
+    vetor_falso,
 )
 
 
@@ -43,8 +50,12 @@ class _Falso(BaseHTTPRequestHandler):
 def url():
     _Falso.pedidos, _Falso.status = [], []
     _Falso.resposta = lambda p, c: (
-        {"vetores": [[3.0, 4.0] for _ in c["textos"]]} if p == "/embed"
-        else {"notas": [0.5 for _ in c["passagens"]]} if p == "/rerank" else {"ok": True})
+        {"vetores": [[3.0, 4.0] for _ in c["textos"]]}
+        if p == "/embed"
+        else {"notas": [0.5 for _ in c["passagens"]]}
+        if p == "/rerank"
+        else {"ok": True}
+    )
     srv = HTTPServer(("127.0.0.1", 0), _Falso)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_port}"
@@ -79,6 +90,8 @@ def test_modos_explicitos():
     assert cfg.embed and not cfg.rerank and cfg.url == "http://x"
     assert criar_servico({"ALICE_SERVICO_URL": "http://x", "ALICE_EMBED_MODO": "off"}) is None
     assert ler_config({"ALICE_EMBED_MODO": "api"}).url == URL_PADRAO
+    with pytest.raises(ErroServico, match="http"):
+        ler_config({"ALICE_SERVICO_URL": "file:///etc/passwd"})
     with pytest.raises(ErroServico, match="inválido"):
         ler_config({"ALICE_RERANK_MODO": "talvez"})
 
@@ -99,7 +112,10 @@ def test_instrucao_da_consulta_e_da_alice_e_configuravel(url, tmp_path):
     s.embed_consulta("qual o nome do cão?")
     corpo = _Falso.pedidos[0][3]
     # vai como documento, para o serviço não pôr a instrução dele por cima
-    assert corpo == {"textos": [formatar_consulta("qual o nome do cão?", "Ache a lembrança certa")], "tipo": "documento"}
+    assert corpo == {
+        "textos": [formatar_consulta("qual o nome do cão?", "Ache a lembrança certa")],
+        "tipo": "documento",
+    }
     assert corpo["textos"][0] == "Instruct: Ache a lembrança certa\nQuery:qual o nome do cão?"
 
 
@@ -144,8 +160,10 @@ def test_sem_token_nao_chama(url):
 
 
 def test_erro_nao_vaza_o_token(tmp_path):
-    s = ServicoHTTP(ler_config({"ALICE_SERVICO_URL": "http://127.0.0.1:9",
-                                "ALICE_SERVICO_TOKEN_ARQUIVO": _token(tmp_path)}), timeout_consulta=1)
+    s = ServicoHTTP(
+        ler_config({"ALICE_SERVICO_URL": "http://127.0.0.1:9", "ALICE_SERVICO_TOKEN_ARQUIVO": _token(tmp_path)}),
+        timeout_consulta=1,
+    )
     with pytest.raises(ErroServico) as e:
         s.embed_consulta("a")
     assert "segredo-do-teste" not in str(e.value)
@@ -162,7 +180,10 @@ def test_falso_e_deterministico_e_pega_plural():
     f = ServicoFalso()
     q = f.embed_consulta("cachorros")
     perto, longe = f.embed_documentos(["meu cachorro", "conta de luz"])
-    dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+
+    def dot(a, b):
+        return sum(x * y for x, y in zip(a, b, strict=True))
+
     assert dot(q, perto) > dot(q, longe)
     f.falhar = True
     with pytest.raises(ErroServico):

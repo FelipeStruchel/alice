@@ -3,11 +3,13 @@
 Trocar de modelo = escrever outro adaptador que cumpre o Protocol e mudar
 `ALICE_LLM` (ver `criar_provedor`).
 """
+
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any, Iterator, Literal, Protocol
+from typing import Any, Literal, Protocol
 
 TipoEvento = Literal["texto", "fim", "erro", "lembrancas"]
 
@@ -21,9 +23,7 @@ class Evento:
 
 
 class ProvedorLLM(Protocol):
-    def conversar(
-        self, prompt: str, *, sistema: str, sessao_id: str | None = None
-    ) -> Iterator[Evento]:
+    def conversar(self, prompt: str, *, sistema: str, sessao_id: str | None = None) -> Iterator[Evento]:
         """Responde em streaming. `sessao_id` retoma uma sessão do provedor, se ele suportar."""
 
     def completar_json(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
