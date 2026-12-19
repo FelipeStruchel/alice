@@ -49,6 +49,20 @@ Rodada de 19/12/2026 no PC (RTX 5080 de 16 GB, Python 3.15, então sem VAD), com
 
 Os tempos de carga dessa rodada incluíram o download de cada modelo; desde então o teste baixa antes de medir.
 
+**Gemini, na mesma noite e nos mesmos áudios:** o `gemini-3.5-flash-lite` errou 3,9% em Opus e 3,1% em WAV, a
+5,3 s por minuto de áudio (Opus, com a ida e a volta pela internet) e US$ 0,058 por hora de áudio. A rodada toda
+(80 áudios, 18 minutos) custou US$ 0,018.
+
+- Em Opus, que é o que o WhatsApp manda, o Gemini empata com o `large-v3-turbo` (3,9% contra 3,7%, dentro do ruído).
+- Ao contrário do Whisper, o Gemini piorou com a compressão do WhatsApp: 0,8 ponto a mais em Opus que em WAV. Com 40
+  frases isso ainda pode ser ruído, mas o sentido foi o mesmo no WER e no CER (1,6% contra 0,9%).
+- O custo é pequeno: 30 minutos de áudio por dia dão uns US$ 0,90 por mês.
+
+**Decisão:** o `large-v3-turbo` local é o padrão, porque empata no erro, não custa nada, é mais rápido na GPU e o
+áudio não sai do PC. O Gemini Flash-Lite fica como opção na nuvem, para quem a escolher, ou para máquina sem GPU
+quando os 26 s por minuto da CPU forem lentos demais. Nesse caso, o áudio vai para o Google, e isso precisa estar
+claro na hora de ligar.
+
 Cuidado: o FLEURS é fala lida e limpa. Áudio de WhatsApp tem barulho, gíria e nomes, e deve errar mais. A rodada com
 áudios seus (seção "Os seus próprios áudios") confirma a escolha, mas não precisa vir antes de ligar a transcrição.
 
