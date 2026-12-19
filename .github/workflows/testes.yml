@@ -1,0 +1,75 @@
+name: Testes
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: pytest (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Instalar
+        run: python -m pip install -e '.[dev]'
+      # O teste que usa o login real do claude-cli só roda com ALICE_TEST_CLI=1,
+      # então fica pulado aqui. Nada de GPU nem serviço de embedding no CI.
+      - name: Testes
+        run: python -m pytest -q -rs
+
+  ruff:
+    name: ruff (lint e formatação)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Instalar ruff
+        run: python -m pip install ruff==0.17.8
+      - name: Lint
+        run: ruff check --output-format=github .
+      - name: Formatação
+        run: ruff format --check --diff .
+
+  commitlint:
+    name: commitlint (Conventional Commits)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      # Confere só os commits deste PR (base..head); o histórico antigo da main fica de fora.
+      - name: Conferir mensagens de commit
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: >-
+          npx --yes -p @commitlint/cli@21.3.0 -p @commitlint/config-conventional@21.3.0
+          commitlint --from "$BASE" --to "$HEAD" --verbose

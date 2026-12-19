@@ -1,10 +1,11 @@
 """Núcleo: junta memória, cofre, conversas e o ProvedorLLM. É o único que fala com o modelo."""
+
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
-from typing import Iterator
 
 from .cofre import Cofre
 from .conversas import Conversas
@@ -37,14 +38,16 @@ para mais nada.
 Segredos: você nunca vê valores do cofre. Se o Felipe colar uma senha ou chave na conversa, \
 avise que ela deve ser cadastrada no cofre e não repita o valor."""
 
-_PARADAS = set("""
+_PARADAS = set(
+    """
 para como qual quais quando onde porque porém então também sobre entre depois antes ainda
 isso isto esse essa esses essas aquele aquela meu minha meus minhas seu sua seus suas
 você voce vocês nosso nossa estou está estão foram era eram sido tenho tinha tem têm
 fazer fiz faz feito quero queria pode posso podia deve devo disse falei contei lembra
 lembro lembrar alice mais menos muito muita muitos muitas pouco coisa coisas cada todo toda
 todos todas mesmo mesma nada algo alguém ninguém sempre nunca hoje ontem amanhã aquilo
-""".split())
+""".split()
+)
 
 
 def palavras_chave(texto: str, limite: int = 8) -> list[str]:
@@ -67,7 +70,7 @@ class Nucleo:
         self.memoria, self.cofre, self.conversas, self.llm = memoria, cofre, conversas, llm
 
     @classmethod
-    def abrir(cls, pasta: str | Path, llm: ProvedorLLM) -> "Nucleo":
+    def abrir(cls, pasta: str | Path, llm: ProvedorLLM) -> Nucleo:
         pasta = Path(pasta).expanduser()
         pasta.mkdir(parents=True, exist_ok=True)
         return cls(
@@ -122,9 +125,13 @@ class Nucleo:
             reg = self.memoria.registrar(seguro, origem=ORIGEM, escopo=ESCOPO, autor="felipe")
             self.conversas.adicionar(conversa_id, "felipe", seguro, reg.id)
         if lembradas:
-            yield Evento("lembrancas", dados=[
-                {"episodio_id": r["episodio_id"], "texto": r["texto"], "ocorreu_em": r["ocorreu_em"]}
-                for r in lembradas])
+            yield Evento(
+                "lembrancas",
+                dados=[
+                    {"episodio_id": r["episodio_id"], "texto": r["texto"], "ocorreu_em": r["ocorreu_em"]}
+                    for r in lembradas
+                ],
+            )
 
         mask = self.cofre.mascarador()
         resposta: list[str] = []

@@ -1,7 +1,8 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
+
 from alice.ids import episodio_id
 
-T = datetime(2026, 12, 18, 10, 0, tzinfo=timezone.utc)
+T = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
 
 
 def test_deterministico():
@@ -24,5 +25,6 @@ def test_ref_externa_domina_texto():
 
 def test_fuso_irrelevante():
     from datetime import timedelta
+
     t2 = T.astimezone(timezone(timedelta(hours=-3)))
     assert episodio_id("a", "b", "c", T, "x") == episodio_id("a", "b", "c", t2, "x")

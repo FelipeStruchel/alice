@@ -1,11 +1,11 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
 from alice.memoria import Memoria
 from alice.sqlite_repo import RepositorioSQLite
 
-T = datetime(2026, 12, 18, 10, 0, tzinfo=timezone.utc)
+T = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
 
 
 @pytest.fixture

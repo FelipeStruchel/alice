@@ -1,11 +1,12 @@
 """API local (FastAPI). Só escuta em localhost; é por ela que o frontend fala com o núcleo."""
+
 from __future__ import annotations
 
 import json
 import os
 import re
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
@@ -14,7 +15,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from .cofre import SegredoInexistente, TIPOS
+from .cofre import TIPOS, SegredoInexistente
 from .llm import ProvedorIndisponivel, criar_provedor
 from .nucleo import Nucleo
 
@@ -62,12 +63,16 @@ def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None) -> FastAPI:
         if not _HOST_LOCAL.match(request.headers.get("host", "")):
             return JSONResponse({"erro": "host não permitido"}, status_code=403)
         origem = request.headers.get("origin")
-        if origem and request.method not in ("GET", "HEAD", "OPTIONS"):
-            if urlsplit(origem).netloc != request.headers.get("host"):
-                return JSONResponse({"erro": "origem não permitida"}, status_code=403)
+        if (
+            origem
+            and request.method not in ("GET", "HEAD", "OPTIONS")
+            and urlsplit(origem).netloc != request.headers.get("host")
+        ):
+            return JSONResponse({"erro": "origem não permitida"}, status_code=403)
         resp = await call_next(request)
         resp.headers["Content-Security-Policy"] = (
-            "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+            "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        )
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Referrer-Policy"] = "no-referrer"
         return resp
@@ -136,8 +141,9 @@ def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None) -> FastAPI:
             except Exception:  # o stream já começou: o erro vai como evento, sem vazar detalhes
                 yield _sse("erro", {"mensagem": "algo deu errado ao responder"})
 
-        return StreamingResponse(fluxo(), media_type="text/event-stream",
-                                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+        return StreamingResponse(
+            fluxo(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+        )
 
     # --- memória -----------------------------------------------------------------------
     @app.get("/api/memoria")
@@ -169,28 +175,28 @@ def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None) -> FastAPI:
         try:
             return nucleo.cofre.cadastrar(s.nome, s.valor, descricao=s.descricao, tipo=s.tipo, validade=s.validade)
         except ValueError as e:
-            raise HTTPException(400, str(e))
+            raise HTTPException(400, str(e)) from e
 
     @app.put("/api/cofre/{nome}/valor")
     def cofre_rotacionar(nome: str, v: NovoValor):
         try:
             return nucleo.cofre.rotacionar(nome, v.valor)
         except SegredoInexistente:
-            raise HTTPException(404, "segredo não existe")
+            raise HTTPException(404, "segredo não existe") from None
 
     @app.patch("/api/cofre/{nome}")
     def cofre_editar(nome: str, e: EdicaoSegredo):
         try:
             return nucleo.cofre.editar(nome, descricao=e.descricao, validade=e.validade)
         except SegredoInexistente:
-            raise HTTPException(404, "segredo não existe")
+            raise HTTPException(404, "segredo não existe") from None
 
     @app.delete("/api/cofre/{nome}", status_code=204)
     def cofre_apagar(nome: str):
         try:
             nucleo.cofre.apagar(nome)
         except SegredoInexistente:
-            raise HTTPException(404, "segredo não existe")
+            raise HTTPException(404, "segredo não existe") from None
 
     web = Path(web_dir) if web_dir else None
     if web and web.is_dir():

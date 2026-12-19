@@ -5,8 +5,10 @@ chave de API), então o isolamento é feito por flags: nada de configuração do
 (--setting-sources ""), nenhuma ferramenta nativa (--tools ""), só os MCPs que o núcleo
 passa (--strict-mcp-config) e só as ferramentas de leitura da memória.
 """
+
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import signal
@@ -14,8 +16,9 @@ import subprocess
 import sys
 import threading
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from . import Evento, ProvedorIndisponivel
 
@@ -35,18 +38,15 @@ def interpretar_linha(linha: str) -> tuple[list[Evento], str | None]:
         delta = (d.get("event") or {}).get("delta") or {}
         if delta.get("type") == "text_delta" and delta.get("text"):
             return [Evento("texto", delta["text"])], sessao
-    elif tipo == "result":
-        if d.get("is_error"):
-            msg = d.get("result") or d.get("subtype") or "erro do claude-cli"
-            return [Evento("erro", str(msg))], sessao
+    elif tipo == "result" and d.get("is_error"):
+        msg = d.get("result") or d.get("subtype") or "erro do claude-cli"
+        return [Evento("erro", str(msg))], sessao
     return [], sessao
 
 
 def _matar_grupo(proc: subprocess.Popen) -> None:
-    try:
+    with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(proc.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        pass
 
 
 class ClaudeCLI:
@@ -66,25 +66,42 @@ class ClaudeCLI:
         self.timeout = timeout
 
     def _mcp_config(self) -> str:
-        return json.dumps({
-            "mcpServers": {
-                "alice-memoria": {
-                    "command": sys.executable,
-                    "args": ["-m", "alice.mcp_server"],
-                    "env": {"ALICE_DB": self.db},
+        return json.dumps(
+            {
+                "mcpServers": {
+                    "alice-memoria": {
+                        "command": sys.executable,
+                        "args": ["-m", "alice.mcp_server"],
+                        "env": {"ALICE_DB": self.db},
+                    }
                 }
             }
-        })
+        )
 
     def montar_comando(self, prompt: str, sistema: str, sessao_id: str | None) -> list[str]:
         cmd = [
-            self.binario, "-p", prompt,
-            "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--setting-sources", "", "--tools", "",
-            "--strict-mcp-config", "--mcp-config", self._mcp_config(),
-            "--allowedTools", *FERRAMENTAS_PERMITIDAS,
-            "--permission-mode", "dontAsk", "--permission-prompts", "none",
-            "--system-prompt", sistema,
+            self.binario,
+            "-p",
+            prompt,
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--include-partial-messages",
+            "--setting-sources",
+            "",
+            "--tools",
+            "",
+            "--strict-mcp-config",
+            "--mcp-config",
+            self._mcp_config(),
+            "--allowedTools",
+            *FERRAMENTAS_PERMITIDAS,
+            "--permission-mode",
+            "dontAsk",
+            "--permission-prompts",
+            "none",
+            "--system-prompt",
+            sistema,
         ]
         cmd += ["--resume", sessao_id] if sessao_id else ["--session-id", str(uuid.uuid4())]
         if self.modelo:
@@ -95,9 +112,15 @@ class ClaudeCLI:
         self.pasta.mkdir(parents=True, exist_ok=True)
         cmd = self.montar_comando(prompt, sistema, sessao_id)
         try:
-            proc = subprocess.Popen(
-                cmd, cwd=self.pasta, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, text=True, encoding="utf-8", start_new_session=True,
+            proc = subprocess.Popen(  # noqa: S603 (lista montada aqui, sem shell)
+                cmd,
+                cwd=self.pasta,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                start_new_session=True,
                 env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
             )
         except FileNotFoundError as e:
@@ -113,7 +136,7 @@ class ClaudeCLI:
         relogio = threading.Timer(self.timeout, estourar)
         relogio.start()
         try:
-            assert proc.stdout is not None
+            assert proc.stdout is not None  # noqa: S101 (só estreita o tipo; stdout=PIPE)
             for linha in proc.stdout:
                 evs, s = interpretar_linha(linha)
                 sessao = s or sessao

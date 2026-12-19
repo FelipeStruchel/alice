@@ -3,6 +3,7 @@
 A Alice guarda o nome e onde fica, nunca o valor. Tudo que casar é trocado
 por [REDIGIDO:tipo]. A função é determinística e idempotente.
 """
+
 from __future__ import annotations
 
 import math
@@ -24,7 +25,11 @@ def _marca(tipo: str) -> str:
 
 # (tipo, regex, grupo a redigir; 0 = casamento inteiro)
 _PADROES: list[tuple[str, re.Pattern[str], int]] = [
-    ("chave_privada", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S), 0),
+    (
+        "chave_privada",
+        re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S),
+        0,
+    ),
     ("url_credencial", re.compile(r"\b[a-z][a-z0-9+.\-]*://[^\s:/@]+:([^\s@/]+)@"), 1),
     ("aws", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), 0),
     ("github", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})"), 0),
@@ -44,9 +49,7 @@ _PADROES: list[tuple[str, re.Pattern[str], int]] = [
     ),
     (
         "codigo_verificacao",
-        re.compile(
-            r"(?i)\b(?:c[óo]digo|code|otp|pin)(?:\s+de\s+\w+|\s+\w+)?\s*(?:[:=]|\bé\b|\bis\b)?\s*(\d{4,8})\b"
-        ),
+        re.compile(r"(?i)\b(?:c[óo]digo|code|otp|pin)(?:\s+de\s+\w+|\s+\w+)?\s*(?:[:=]|\bé\b|\bis\b)?\s*(\d{4,8})\b"),
         1,
     ),
 ]
@@ -86,9 +89,7 @@ def _entropia(s: str) -> float:
 def _parece_segredo(tok: str) -> bool:
     if tok.startswith("[REDIGIDO"):
         return False
-    classes = sum(
-        bool(re.search(p, tok)) for p in (r"[a-z]", r"[A-Z]", r"\d")
-    )
+    classes = sum(bool(re.search(p, tok)) for p in (r"[a-z]", r"[A-Z]", r"\d"))
     # Exige mistura de classes e entropia alta; evita slugs, caminhos e palavras longas.
     return classes >= 3 and _entropia(tok) >= 4.0
 

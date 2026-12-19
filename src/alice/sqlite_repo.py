@@ -1,11 +1,12 @@
 """Repositório SQLite (WAL + FTS5): a fonte de verdade da memória."""
+
 from __future__ import annotations
 
 import hashlib
 import re
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -74,12 +75,12 @@ _PALAVRA = re.compile(r"\w+", re.UNICODE)
 
 
 def _agora() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+    return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
 def consulta_fts(consulta: str) -> str:
     """Transforma texto livre em consulta FTS5 segura (termos entre aspas, AND)."""
-    return " ".join('"%s"' % p.replace('"', '""') for p in _PALAVRA.findall(consulta))
+    return " ".join('"' + p.replace('"', '""') + '"' for p in _PALAVRA.findall(consulta))
 
 
 class RepositorioSQLite:
@@ -110,9 +111,20 @@ class RepositorioSQLite:
             if c.execute("SELECT 1 FROM tombstone WHERE id=?", (ep.id,)).fetchone():
                 return "bloqueado"
             cur = c.execute(
-                "INSERT OR IGNORE INTO episodio(id,origem,escopo,autor,ocorreu_em,ingerido_em,texto,ref_externa,redacoes)"
+                "INSERT OR IGNORE INTO episodio"
+                "(id,origem,escopo,autor,ocorreu_em,ingerido_em,texto,ref_externa,redacoes)"
                 " VALUES (?,?,?,?,?,?,?,?,?)",
-                (ep.id, ep.origem, ep.escopo, ep.autor, ep.ocorreu_em, ep.ingerido_em, ep.texto, ep.ref_externa, ep.redacoes),
+                (
+                    ep.id,
+                    ep.origem,
+                    ep.escopo,
+                    ep.autor,
+                    ep.ocorreu_em,
+                    ep.ingerido_em,
+                    ep.texto,
+                    ep.ref_externa,
+                    ep.redacoes,
+                ),
             )
             return "inserido" if cur.rowcount else "existente"
 

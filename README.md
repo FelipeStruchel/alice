@@ -69,6 +69,9 @@ ALICE_TEST_CLI=1 .venv/bin/pytest tests/test_llm.py      # inclui o claude-cli r
 Os testes cobrem ids, redação (com segredos plantados que não podem sobreviver), memória e esquecimento,
 cofre, núcleo, servidor MCP e API.
 
+No GitHub Actions, todo pull request roda os testes em Python 3.11 e 3.13 e confere as mensagens de
+commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Roteiro
 
 1. Fundação da memória: feito.
