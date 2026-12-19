@@ -174,7 +174,8 @@ export function filtroDeFrentes(itens: Pedido[]): { chave: string; nome: string;
       linhas.set(f.id, l);
     }
   }
-  const lista = [...linhas.values()].sort((a, b) => b.n - a.n || a.nome.localeCompare(b.nome, "pt-BR"));
+  // Mais pedidos primeiro; no empate, na ordem em que aparecem na fila (a mesma dos grupos), como no design.
+  const lista = [...linhas.values()].sort((a, b) => b.n - a.n);
   return [
     { chave: "todas", nome: "Todas", n: itens.length },
     ...lista,
