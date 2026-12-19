@@ -1,4 +1,5 @@
 """Provedor de mentira para testes: ecoa um roteiro, sem rede nem custo."""
+
 from __future__ import annotations
 
 from typing import Any, Callable, Iterator

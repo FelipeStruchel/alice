@@ -1,4 +1,5 @@
 """API local (FastAPI). Só escuta em localhost; é por ela que o frontend fala com o núcleo."""
+
 from __future__ import annotations
 
 import json
@@ -67,7 +68,8 @@ def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None) -> FastAPI:
                 return JSONResponse({"erro": "origem não permitida"}, status_code=403)
         resp = await call_next(request)
         resp.headers["Content-Security-Policy"] = (
-            "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+            "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        )
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Referrer-Policy"] = "no-referrer"
         return resp
@@ -136,8 +138,9 @@ def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None) -> FastAPI:
             except Exception:  # o stream já começou: o erro vai como evento, sem vazar detalhes
                 yield _sse("erro", {"mensagem": "algo deu errado ao responder"})
 
-        return StreamingResponse(fluxo(), media_type="text/event-stream",
-                                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+        return StreamingResponse(
+            fluxo(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+        )
 
     # --- memória -----------------------------------------------------------------------
     @app.get("/api/memoria")

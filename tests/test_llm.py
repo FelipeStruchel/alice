@@ -9,8 +9,13 @@ from alice.llm.falso import ProvedorFalso
 
 
 def test_delta_de_texto_vira_evento():
-    linha = json.dumps({"type": "stream_event", "session_id": "s1",
-                        "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "oi"}}})
+    linha = json.dumps(
+        {
+            "type": "stream_event",
+            "session_id": "s1",
+            "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "oi"}},
+        }
+    )
     evs, sessao = interpretar_linha(linha)
     assert evs == [Evento("texto", "oi")] and sessao == "s1"
 

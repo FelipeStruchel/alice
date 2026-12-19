@@ -5,6 +5,7 @@ chave de API), então o isolamento é feito por flags: nada de configuração do
 (--setting-sources ""), nenhuma ferramenta nativa (--tools ""), só os MCPs que o núcleo
 passa (--strict-mcp-config) e só as ferramentas de leitura da memória.
 """
+
 from __future__ import annotations
 
 import json
@@ -66,25 +67,42 @@ class ClaudeCLI:
         self.timeout = timeout
 
     def _mcp_config(self) -> str:
-        return json.dumps({
-            "mcpServers": {
-                "alice-memoria": {
-                    "command": sys.executable,
-                    "args": ["-m", "alice.mcp_server"],
-                    "env": {"ALICE_DB": self.db},
+        return json.dumps(
+            {
+                "mcpServers": {
+                    "alice-memoria": {
+                        "command": sys.executable,
+                        "args": ["-m", "alice.mcp_server"],
+                        "env": {"ALICE_DB": self.db},
+                    }
                 }
             }
-        })
+        )
 
     def montar_comando(self, prompt: str, sistema: str, sessao_id: str | None) -> list[str]:
         cmd = [
-            self.binario, "-p", prompt,
-            "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--setting-sources", "", "--tools", "",
-            "--strict-mcp-config", "--mcp-config", self._mcp_config(),
-            "--allowedTools", *FERRAMENTAS_PERMITIDAS,
-            "--permission-mode", "dontAsk", "--permission-prompts", "none",
-            "--system-prompt", sistema,
+            self.binario,
+            "-p",
+            prompt,
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--include-partial-messages",
+            "--setting-sources",
+            "",
+            "--tools",
+            "",
+            "--strict-mcp-config",
+            "--mcp-config",
+            self._mcp_config(),
+            "--allowedTools",
+            *FERRAMENTAS_PERMITIDAS,
+            "--permission-mode",
+            "dontAsk",
+            "--permission-prompts",
+            "none",
+            "--system-prompt",
+            sistema,
         ]
         cmd += ["--resume", sessao_id] if sessao_id else ["--session-id", str(uuid.uuid4())]
         if self.modelo:
@@ -96,8 +114,14 @@ class ClaudeCLI:
         cmd = self.montar_comando(prompt, sistema, sessao_id)
         try:
             proc = subprocess.Popen(
-                cmd, cwd=self.pasta, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, text=True, encoding="utf-8", start_new_session=True,
+                cmd,
+                cwd=self.pasta,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                start_new_session=True,
                 env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
             )
         except FileNotFoundError as e:

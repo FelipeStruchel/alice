@@ -2,6 +2,7 @@
 
 Trocar SQLite por Postgres = escrever outra classe que cumpre este Protocol.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass

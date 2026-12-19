@@ -173,6 +173,7 @@ def test_serve_o_frontend(tmp_path, monkeypatch):
 
 def test_frontend_real_nao_usa_recursos_externos():
     from pathlib import Path
+
     web = Path(__file__).resolve().parents[1] / "web"
     for arq in ("index.html", "app.css", "app.js"):
         texto = (web / arq).read_text()

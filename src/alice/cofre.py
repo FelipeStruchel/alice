@@ -8,6 +8,7 @@
   qualquer texto chegar ao modelo, à memória ou ao log.
 Concessões por frente e a fila de aprovação ficam para a fatia do cofre completo.
 """
+
 from __future__ import annotations
 
 import os
@@ -75,8 +76,9 @@ class Cofre:
         os.chmod(db, 0o600)
 
     # --- gestão (UI) -------------------------------------------------------------------
-    def cadastrar(self, nome: str, valor: str, *, descricao: str = "", tipo: str = "outro",
-                  validade: str | None = None) -> dict[str, Any]:
+    def cadastrar(
+        self, nome: str, valor: str, *, descricao: str = "", tipo: str = "outro", validade: str | None = None
+    ) -> dict[str, Any]:
         nome = nome.strip()
         if not nome or not valor:
             raise ValueError("nome e valor são obrigatórios")

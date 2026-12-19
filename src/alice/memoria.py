@@ -1,4 +1,5 @@
 """Serviço de memória: registrar, recall, ver_fonte, esquecer."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -44,15 +45,23 @@ class Memoria:
         eid = episodio_id(origem, escopo, autor, quando, limpo.texto, ref_externa)
         res = self.repo.inserir_episodio(
             EpisodioNovo(
-                id=eid, origem=origem, escopo=escopo, autor=autor,
+                id=eid,
+                origem=origem,
+                escopo=escopo,
+                autor=autor,
                 ocorreu_em=quando.isoformat(timespec="microseconds"),
                 ingerido_em=datetime.now(timezone.utc).isoformat(timespec="microseconds"),
-                texto=limpo.texto, ref_externa=ref_externa, redacoes=limpo.contagem,
+                texto=limpo.texto,
+                ref_externa=ref_externa,
+                redacoes=limpo.contagem,
             )
         )
         return Registro(
-            id=eid, novo=res == "inserido", bloqueado=res == "bloqueado",
-            redacoes=limpo.contagem, ocorreu_em=quando.isoformat(timespec="microseconds"),
+            id=eid,
+            novo=res == "inserido",
+            bloqueado=res == "bloqueado",
+            redacoes=limpo.contagem,
+            ocorreu_em=quando.isoformat(timespec="microseconds"),
         )
 
     def recall(self, consulta: str, *, escopo: str | None = None, limite: int = 10) -> list[dict[str, Any]]:

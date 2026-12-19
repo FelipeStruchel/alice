@@ -24,5 +24,6 @@ def test_ref_externa_domina_texto():
 
 def test_fuso_irrelevante():
     from datetime import timedelta
+
     t2 = T.astimezone(timezone(timedelta(hours=-3)))
     assert episodio_id("a", "b", "c", T, "x") == episodio_id("a", "b", "c", t2, "x")

@@ -1,4 +1,5 @@
 """Ids determinísticos: o mesmo episódio sempre gera o mesmo id."""
+
 from __future__ import annotations
 
 import hashlib
