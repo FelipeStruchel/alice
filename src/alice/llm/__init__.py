@@ -9,7 +9,7 @@ import os
 from dataclasses import dataclass
 from typing import Any, Iterator, Literal, Protocol
 
-TipoEvento = Literal["texto", "fim", "erro"]
+TipoEvento = Literal["texto", "fim", "erro", "lembrancas"]
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,7 @@ class Evento:
     tipo: TipoEvento
     texto: str = ""  # pedaço de texto (tipo "texto") ou mensagem de erro (tipo "erro")
     sessao_id: str | None = None  # só no "fim": id para retomar a sessão, se o provedor tiver
+    dados: Any = None  # carga estruturada (tipo "lembrancas": o que a memória trouxe)
 
 
 class ProvedorLLM(Protocol):

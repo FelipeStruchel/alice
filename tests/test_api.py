@@ -130,3 +130,29 @@ def test_erro_do_provedor_vira_evento(tmp_path, monkeypatch):
     evs = eventos(c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi"}))
     assert evs == [("erro", {"mensagem": "limite do plano"})]
     n.fechar()
+
+
+def test_mensagens_trazem_lembrancas_e_esquecer_as_tira(ctx):
+    c, _, _ = ctx
+    a = c.post("/api/conversas").json()["id"]
+    c.post(f"/api/conversas/{a}/mensagens", json={"texto": "Meu cachorro se chama Thor."})
+    b = c.post("/api/conversas").json()["id"]
+    r = c.post(f"/api/conversas/{b}/mensagens", json={"texto": "Qual o nome do meu cachorro?"})
+    assert eventos(r)[0][0] == "lembrancas"
+    alice = [m for m in c.get(f"/api/conversas/{b}/mensagens").json() if m["papel"] == "alice"][0]
+    eid = alice["lembrancas"][0]["episodio_id"]
+    c.delete(f"/api/memoria/{eid}")
+    alice = [m for m in c.get(f"/api/conversas/{b}/mensagens").json() if m["papel"] == "alice"][0]
+    assert alice["lembrancas"] == []
+
+
+def test_reenviar_sem_pendencia_da_409_e_texto_vazio_422(ctx):
+    c, _, _ = ctx
+    cid = c.post("/api/conversas").json()["id"]
+    assert c.post(f"/api/conversas/{cid}/mensagens", json={"reenviar": True}).status_code == 409
+    assert c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "  "}).status_code == 422
+
+
+def test_cabecalhos_de_seguranca(ctx):
+    c, _, _ = ctx
+    assert "default-src 'self'" in c.get("/api/saude").headers["content-security-policy"]

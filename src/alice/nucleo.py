@@ -30,6 +30,10 @@ Gravação: tudo que o Felipe escreve já é gravado na memória automaticamente
 você responder. Você não grava nem apaga nada: se ele pedir "anota isso", confirme com naturalidade \
 que ficou guardado, sem falar de ferramentas.
 
+Marcação: quando usar na resposta uma informação vinda de <memorias> ou do recall, envolva só \
+esse trecho com [[ e ]], por exemplo: O almoço é [[na casa da Marina, ao meio-dia]]. Não use [[ ]] \
+para mais nada.
+
 Segredos: você nunca vê valores do cofre. Se o Felipe colar uma senha ou chave na conversa, \
 avise que ela deve ser cadastrada no cofre e não repita o valor."""
 
@@ -94,15 +98,33 @@ class Nucleo:
         partes.append(texto)
         return "\n\n".join(partes)
 
-    def responder(self, conversa_id: str, texto: str) -> Iterator[Evento]:
+    def pode_reenviar(self, conversa_id: str) -> bool:
+        """Só dá para tentar de novo se a última mensagem é do Felipe e ficou sem resposta."""
+        msgs = self.conversas.mensagens(conversa_id)
+        return bool(msgs) and msgs[-1]["papel"] == "felipe"
+
+    def responder(self, conversa_id: str, texto: str, *, reenviar: bool = False) -> Iterator[Evento]:
         conv = self.conversas.obter(conversa_id)
         if conv is None:
             raise KeyError(conversa_id)
-        # Nada que o Felipe digitar chega ao modelo, à memória ou ao log com valor do cofre ou segredo.
-        seguro = redigir(self.cofre.mascarar(texto)).texto
-        lembradas = self.lembrancas(seguro)  # antes de gravar, para a mensagem nova não voltar como lembrança
-        reg = self.memoria.registrar(seguro, origem=ORIGEM, escopo=ESCOPO, autor="felipe")
-        self.conversas.adicionar(conversa_id, "felipe", seguro, reg.id)
+        excluir = None
+        if reenviar:  # a mensagem já está no log e na memória: não grava de novo
+            if not self.pode_reenviar(conversa_id):
+                raise ValueError("não há mensagem sem resposta")
+            ultima = self.conversas.mensagens(conversa_id)[-1]
+            seguro, excluir = ultima["texto"], ultima["episodio_id"]
+        else:
+            # Nada que o Felipe digitar chega ao modelo, à memória ou ao log com valor do cofre ou segredo.
+            seguro = redigir(self.cofre.mascarar(texto)).texto
+        lembradas = [r for r in self.lembrancas(seguro) if r["episodio_id"] != excluir]
+        # recall antes de gravar, para a mensagem nova não voltar como lembrança dela mesma
+        if not reenviar:
+            reg = self.memoria.registrar(seguro, origem=ORIGEM, escopo=ESCOPO, autor="felipe")
+            self.conversas.adicionar(conversa_id, "felipe", seguro, reg.id)
+        if lembradas:
+            yield Evento("lembrancas", dados=[
+                {"episodio_id": r["episodio_id"], "texto": r["texto"], "ocorreu_em": r["ocorreu_em"]}
+                for r in lembradas])
 
         mask = self.cofre.mascarador()
         resposta: list[str] = []
@@ -124,7 +146,8 @@ class Nucleo:
                     yield Evento("texto", resto)
                 if ev.sessao_id:
                     self.conversas.definir_sessao(conversa_id, ev.sessao_id)
-                self.conversas.adicionar(conversa_id, "alice", "".join(resposta))
+                mid = self.conversas.adicionar(conversa_id, "alice", "".join(resposta))
+                self.conversas.vincular_lembrancas(mid, [r["episodio_id"] for r in lembradas])
                 yield ev
 
     def fechar(self) -> None:

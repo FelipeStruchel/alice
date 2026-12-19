@@ -104,3 +104,39 @@ def test_data_da_lembranca_em_hora_local(monkeypatch):
     monkeypatch.setenv("TZ", "America/Sao_Paulo")
     time.tzset()
     assert _data("2026-12-19T02:30:00+00:00") == "18/12/2026"
+
+
+def test_reenviar_nao_duplica_memoria_nem_log(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    from alice.llm import Evento
+
+    class Falha:
+        def __init__(self): self.n = 0
+        def conversar(self, *a, **k):
+            self.n += 1
+            if self.n == 1:
+                yield Evento("erro", "limite")
+            else:
+                yield Evento("texto", "agora foi")
+                yield Evento("fim", sessao_id="s")
+
+    n = Nucleo.abrir(tmp_path, Falha())
+    c = n.conversas.criar()["id"]
+    list(n.responder(c, "Meu cachorro se chama Thor."))
+    assert n.pode_reenviar(c)
+    evs = list(n.responder(c, "", reenviar=True))
+    assert "".join(e.texto for e in evs if e.tipo == "texto") == "agora foi"
+    assert [m["papel"] for m in n.conversas.mensagens(c)] == ["felipe", "alice"]
+    assert n.memoria.repo.contar_episodios() == 1
+    assert not n.pode_reenviar(c)
+    n.fechar()
+
+
+def test_lembrancas_ficam_ligadas_a_resposta(nucleo):
+    c1 = nucleo.conversas.criar()["id"]
+    conversar(nucleo, c1, "Meu cachorro se chama Thor.")
+    c2 = nucleo.conversas.criar()["id"]
+    evs = list(nucleo.responder(c2, "Qual o nome do meu cachorro?"))
+    assert evs[0].tipo == "lembrancas" and "Thor" in evs[0].dados[0]["texto"]
+    alice = [m for m in nucleo.conversas.mensagens(c2) if m["papel"] == "alice"][0]
+    assert len(nucleo.conversas.lembrancas(c2)[alice["id"]]) == 1

@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS mensagem(
   id INTEGER PRIMARY KEY AUTOINCREMENT, conversa_id TEXT NOT NULL REFERENCES conversa(id) ON DELETE CASCADE,
   papel TEXT NOT NULL CHECK(papel IN ('felipe','alice')), texto TEXT NOT NULL,
   episodio_id TEXT, em TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lembranca(
+  mensagem_id INTEGER NOT NULL REFERENCES mensagem(id) ON DELETE CASCADE, episodio_id TEXT NOT NULL,
+  PRIMARY KEY(mensagem_id, episodio_id));
 CREATE INDEX IF NOT EXISTS mensagem_conversa ON mensagem(conversa_id, id);
 """
 
@@ -73,6 +76,22 @@ class Conversas:
                 self._con.execute(
                     "UPDATE conversa SET titulo=? WHERE id=? AND titulo=''", (texto.strip()[:60], cid))
             return int(cur.lastrowid)
+
+    def vincular_lembrancas(self, mensagem_id: int, episodio_ids: list[str]) -> None:
+        with self._lock:
+            self._con.executemany(
+                "INSERT OR IGNORE INTO lembranca(mensagem_id,episodio_id) VALUES (?,?)",
+                [(mensagem_id, e) for e in episodio_ids])
+
+    def lembrancas(self, cid: str) -> dict[int, list[str]]:
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT l.mensagem_id, l.episodio_id FROM lembranca l JOIN mensagem m ON m.id=l.mensagem_id"
+                " WHERE m.conversa_id=? ORDER BY l.rowid", (cid,)).fetchall()
+        out: dict[int, list[str]] = {}
+        for r in rows:
+            out.setdefault(r[0], []).append(r[1])
+        return out
 
     def definir_sessao(self, cid: str, sessao: str | None) -> None:
         with self._lock:

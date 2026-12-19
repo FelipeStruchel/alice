@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .cofre import SegredoInexistente, TIPOS
 from .llm import ProvedorIndisponivel, criar_provedor
@@ -39,7 +39,14 @@ class EdicaoSegredo(BaseModel):
 
 
 class Mensagem(BaseModel):
-    texto: str = Field(min_length=1, max_length=20000)
+    texto: str = Field(default="", max_length=20000)
+    reenviar: bool = False  # tentar de novo a última mensagem sem resposta
+
+    @model_validator(mode="after")
+    def _texto_ou_reenvio(self):
+        if not self.reenviar and not self.texto.strip():
+            raise ValueError("texto é obrigatório")
+        return self
 
 
 def _sse(evento: str, dados: dict) -> str:
@@ -58,7 +65,12 @@ def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None) -> FastAPI:
         if origem and request.method not in ("GET", "HEAD", "OPTIONS"):
             if urlsplit(origem).netloc != request.headers.get("host"):
                 return JSONResponse({"erro": "origem não permitida"}, status_code=403)
-        return await call_next(request)
+        resp = await call_next(request)
+        resp.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["Referrer-Policy"] = "no-referrer"
+        return resp
 
     @app.exception_handler(RequestValidationError)
     async def validacao(_: Request, exc: RequestValidationError):
@@ -84,7 +96,17 @@ def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None) -> FastAPI:
     def mensagens(cid: str):
         if nucleo.conversas.obter(cid) is None:
             raise HTTPException(404, "conversa não existe")
-        return nucleo.conversas.mensagens(cid)
+        msgs = nucleo.conversas.mensagens(cid)
+        vinculos = nucleo.conversas.lembrancas(cid)
+        for m in msgs:
+            if m["papel"] != "alice":
+                continue
+            m["lembrancas"] = []
+            for eid in vinculos.get(m["id"], []):
+                ep = nucleo.memoria.ver_fonte(eid)  # esquecido some daqui junto com a memória
+                if ep:
+                    m["lembrancas"].append({"episodio_id": eid, "texto": ep["texto"], "ocorreu_em": ep["ocorreu_em"]})
+        return msgs
 
     @app.delete("/api/conversas/{cid}", status_code=204)
     def apagar_conversa(cid: str):
@@ -95,11 +117,15 @@ def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None) -> FastAPI:
     def enviar(cid: str, corpo: Mensagem):
         if nucleo.conversas.obter(cid) is None:
             raise HTTPException(404, "conversa não existe")
+        if corpo.reenviar and not nucleo.pode_reenviar(cid):
+            raise HTTPException(409, "não há mensagem sem resposta para reenviar")
 
         def fluxo() -> Iterator[str]:
             try:
-                for ev in nucleo.responder(cid, corpo.texto):
-                    if ev.tipo == "texto":
+                for ev in nucleo.responder(cid, corpo.texto, reenviar=corpo.reenviar):
+                    if ev.tipo == "lembrancas":
+                        yield _sse("lembrancas", {"itens": ev.dados})
+                    elif ev.tipo == "texto":
                         yield _sse("texto", {"texto": ev.texto})
                     elif ev.tipo == "erro":
                         yield _sse("erro", {"mensagem": ev.texto})
