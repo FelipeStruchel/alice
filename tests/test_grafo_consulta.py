@@ -58,12 +58,14 @@ def test_pergunta_de_estado_atual_leva_os_fatos_e_cita_o_log(tmp_path):
         datetime(2026, 11, 3, 19, 20, tzinfo=UTC),
         eps=("ep_velho",),
     )
-    grafo = GrafoFixo([novo, velho])
-    repo, ep, llm, s = montar(tmp_path, grafo, "Agora fica na Avenida Brasil [2]; antes era na Acácias [1].")
+    grafo = GrafoFixo([novo, velho])  # o grafo devolve por relevância; o prompt mostra em ordem do tempo
+    repo, ep, llm, s = montar(tmp_path, grafo, "Agora fica na Avenida Brasil [3]; antes era na Acácias [1].")
     resp = s.responder("Onde fica a dentista agora?")
     prompt = llm.chamadas[-1]["prompt"]
-    assert "<fatos_do_grafo>" in prompt and "[2] (vale desde" in prompt and "[3] (valeu de" in prompt
+    assert "<fatos_do_grafo>" in prompt and "[2] (valeu de" in prompt and "[3] (vale desde" in prompt
+    assert prompt.index("Rua das Acácias\n") < prompt.index("Avenida Brasil")
     assert "vale o que começou depois" in llm.chamadas[-1]["sistema"]
+    assert "lembrança mais recente" in llm.chamadas[-1]["sistema"]
     assert resp.fontes == [ep, "ep_novo"]
     assert resp.cobertura.modo.endswith("+grafo") and s.ultima_rota == "estado_atual"
     repo.fechar()
@@ -125,3 +127,12 @@ def test_nucleo_sem_servico_nao_liga_o_grafo(tmp_path, monkeypatch):
     monkeypatch.setenv("ALICE_GRAFO", "neo4j")
     with pytest.raises(RuntimeError, match="serviço de embedding"):
         Nucleo.abrir(tmp_path, ProvedorFalso("ok"))
+
+
+def test_custo_da_sintese_vem_no_fim(tmp_path):
+    grafo = GrafoFixo([fato("Dentista na Avenida Brasil", datetime(2026, 11, 3, tzinfo=UTC), eps=("e1",))])
+    repo = RepositorioSQLite(tmp_path / "m.db")
+    uso = {"tokens_entrada": 900, "tokens_saida": 30, "usd_equivalente": 0.001, "cobrado": False}
+    s = SintetizadorComGrafo(Busca(repo), ProvedorFalso("Avenida Brasil [1].", uso=uso), grafo)
+    assert s.responder("Onde fica a dentista agora?").uso == uso
+    repo.fechar()

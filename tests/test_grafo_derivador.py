@@ -223,3 +223,22 @@ def test_estimativa_nao_mistura_modelos_e_reconstrucao_conta_tudo(mem):
     assert d.estimar(Preco(1.0, 1.0)).janelas == 0
     e = d.estimar(Preco(1.0, 1.0), todas=True, modelo="pago")
     assert e.janelas == 4 and e.fonte_multiplicador == "spike da Ariadne" and e.usd > 0
+
+
+def test_fato_sem_data_herda_a_data_da_fonte_no_log(mem):
+    a = reg(mem, "Internet da Fibrax com 600 mega", 0)
+    motor = MotorMemoria()
+    d = Derivador(mem.repo, motor)
+    rodar(d.derivar(fechar_abertas=True))
+    original = motor.buscar
+
+    async def sem_data(consulta, limite):
+        fatos = await original(consulta, limite)
+        for f in fatos:
+            f.valido_em = None
+        return fatos
+
+    motor.buscar = sem_data
+    f = rodar(d.buscar("Fibrax"))[0]
+    assert f.valido_em == datetime.fromisoformat(mem.repo.obter_episodio(a.id)["ocorreu_em"])
+    assert f.inicio_pela_fonte

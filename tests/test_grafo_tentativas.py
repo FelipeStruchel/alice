@@ -119,3 +119,18 @@ def test_gemini_ocupado_vira_passageiro_e_nivel_recusado_nao():
     with pytest.raises(NivelDePensamentoRecusado, match="ALICE_GRAFO_PENSAR") as e:
         asyncio.run(c.generate_response([Msg("system", "s"), Msg("user", "u")], response_model=Resposta))
     assert recusa.chamadas == 1 and espera_transitoria(e.value, 1) is None
+
+
+def test_aviso_do_neo4j_sobre_episode_metadata_some_e_os_outros_ficam():
+    import logging
+
+    import alice.grafo.motor_graphiti  # noqa: F401 (instala o filtro)
+
+    filtros = logging.getLogger("neo4j.notifications").filters
+
+    def passa(msg):
+        reg = logging.LogRecord("neo4j.notifications", logging.WARNING, __file__, 1, msg, None, None)
+        return all(f.filter(reg) for f in filtros)
+
+    assert not passa("Received notification from DBMS server: the property `episode_metadata` does not exist")
+    assert passa("Received notification from DBMS server: something else")

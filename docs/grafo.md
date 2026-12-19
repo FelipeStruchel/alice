@@ -105,6 +105,11 @@ gasto medido por caractere em vez do número do spike.
    alice-avaliar-grafo --provedor gemini --modelo-sintese haiku --sim-gastar --limite-usd 1 \
      --saida grafo-gemini.json
    ```
+   Cada pergunta no JSON traz as duas respostas, o motivo de cada erro ("faltou: ...", "deu como atual o
+   valor antigo: ..."), os fatos do grafo que a síntese viu (com validade e fontes) e as lembranças do log.
+   A síntese também é somada (tokens e custo equivalente; pelo claude-cli não é cobrada no plano). Para
+   refazer só a nota de um resultado salvo, sem chamar modelo nenhum:
+   `alice-avaliar-grafo --reavaliar grafo-gemini.json`.
    Se a extração não cobrir as 18 janelas (provedor fora do ar depois de todas as tentativas, trava de custo),
    a avaliação não compara nada: mostra quantas janelas entraram, o último erro e sai com o código 4, "sem
    veredito". O conjunto tem 18 lembranças inventadas. A estimativa com `gemini-3.8-flash` fica em ~US$ 0,44 (pelo
