@@ -12,6 +12,7 @@ Uso no PC (Neo4j e serviço da GPU no ar; a síntese usa o claude-cli, como na e
     ALICE_GRAFO_PROVEDOR=gemini ALICE_GRAFO_CHAVE_ARQUIVO=~/.alice/gemini.key \\
       alice-avaliar-grafo --modelo-sintese haiku             # só mostra a estimativa e para
     ... alice-avaliar-grafo --modelo-sintese haiku --sim-gastar --limite-usd 1 --saida grafo-gemini.json
+--reavaliar refaz só a nota de um JSON salvo, sem chamar modelo.
 Sai com 0 se o grafo empatou ou melhorou sobre a etapa 3 e bateu as metas, 1 se não, 2 se não rodou,
 3 se faltou o --sim-gastar, 4 se a extração não cobriu todas as janelas (aí não há veredito).
 """
@@ -34,15 +35,18 @@ from ..busca import Busca
 from ..llm import ProvedorLLM
 from ..llm.falso import ProvedorFalso
 from ..memoria import Memoria
-from ..sintese import Sintetizador, sem_acento
+from ..sintese import Sintetizador, diz_nao_consta, sem_acento
 from ..sqlite_repo import RepositorioSQLite
 from ..vetorial import ErroServico, ServicoFalso, ServicoVetorial, criar_servico
-from .consulta import SintetizadorComGrafo
+from .consulta import SintetizadorComGrafo, validade
 from .custo import Limites
 
 SEMENTE_TEMPO = Path(__file__).resolve().parents[3] / "avaliacao" / "temporal.json"
 TIPOS = ("estado_atual", "historico", "negativa", "vizinha")
-_MUDANCA = re.compile(r"\b(antes|antig|mudou|mudanca|trocou|troca|deixou|era |anterior|ate |saiu|vendeu|parou)")
+_MUDANCA = re.compile(
+    r"\b(antes|antig|mudou|mudanca|mudad|trocou|troca|deixou|era |eram |anterior|ate |saiu|vendeu|parou|subiu|"
+    r"aumentou|aumento|reduziu|baixou|passou de|passou a|upgrade|migrou|em vez de|no lugar de|substitu)"
+)
 
 
 def carregar(caminho: str | Path = SEMENTE_TEMPO) -> dict[str, Any]:
@@ -57,14 +61,25 @@ def carregar(caminho: str | Path = SEMENTE_TEMPO) -> dict[str, Any]:
     return dados
 
 
-def certo(p: dict[str, Any], resposta: str, nao_consta: bool) -> bool:
+def motivo_do_erro(p: dict[str, Any], resposta: str, nao_consta: bool) -> str | None:
+    """None se a resposta está certa; senão, por que está errada (para ler o JSON sem adivinhar)."""
     if p["tipo"] in ("negativa", "vizinha"):
-        return nao_consta
-    if nao_consta or not tem_termos(resposta, p["termos"]):
-        return False
+        return None if nao_consta else "devia dizer Não consta"
+    if nao_consta:
+        return "disse Não consta"
     r = sem_acento(resposta)
+    faltam = [t for t in p["termos"] if not tem_termos(resposta, [t])]
+    if faltam:
+        return "faltou: " + ", ".join(faltam)
     # Valor antigo dado como atual: aparece sem nenhuma palavra de mudança por perto.
-    return not (p["tipo"] == "estado_atual" and any(x in r for x in p.get("proibidos", [])) and not _MUDANCA.search(r))
+    velhos = [x for x in p.get("proibidos", []) if x in r]
+    if p["tipo"] == "estado_atual" and velhos and not _MUDANCA.search(r):
+        return "deu como atual o valor antigo: " + ", ".join(velhos)
+    return None
+
+
+def certo(p: dict[str, Any], resposta: str, nao_consta: bool) -> bool:
+    return motivo_do_erro(p, resposta, nao_consta) is None
 
 
 def sintese_falsa() -> ProvedorFalso:
@@ -75,9 +90,9 @@ def sintese_falsa() -> ProvedorFalso:
     def responder(prompt: str, _sistema: str) -> str:
         pergunta = set(re.findall(r"\w{4,}", sem_acento(prompt.rpartition("Pergunta:")[2])))
         melhor, nota = "", 0
-        for n, validade, texto in re.findall(r"^\[(\d+)\] \(([^)]*)\) (.*)$", prompt, flags=re.M):
+        for n, val, texto in re.findall(r"^\[(\d+)\] \(([^)]*)\) (.*)$", prompt, flags=re.M):
             comum = len(pergunta & set(re.findall(r"\w{4,}", sem_acento(texto))))
-            bonus = 0.5 if validade.startswith("vale desde") else 0.0
+            bonus = 0.5 if val.startswith("vale desde") else 0.0
             if comum and comum + bonus > nota:
                 melhor, nota = f"{texto} [{n}]", comum + bonus
         return melhor if nota >= 2 else "Não consta"
@@ -147,6 +162,7 @@ def avaliar(
             # Com o grafo pela metade, comparar com a etapa 3 diria pouco ou o contrário da verdade: sem veredito.
             return {"incompleta": True, "extracao": extracao}
         linhas: list[dict[str, Any]] = []
+        ids_semente = {v: k for k, v in para_ep.items()}  # no JSON, "d18" em vez do hash do episódio
         for p in semente["perguntas"]:
             ouro = {para_ep[f] for f in p.get("fontes", [])}
             a = Sintetizador(busca, sintese).responder(p["pergunta"])
@@ -160,12 +176,28 @@ def avaliar(
                 "fatos_do_grafo": len(sb.ultimos_fatos),
                 "fatos_vigentes": sum(1 for f in sb.ultimos_fatos if f.vigente),
                 "ouro_nos_fatos": bool(ouro & {e for f in sb.ultimos_fatos for e in f.episodio_ids}),
-                "etapa3": {"resposta": a.texto, "certo": certo(p, a.texto, a.nao_consta)},
-                "grafo": {"resposta": b.texto, "certo": certo(p, b.texto, b.nao_consta), "modo": b.cobertura.modo},
+                "fatos": [
+                    {
+                        "fato": f.fato,
+                        "validade": validade(f),
+                        "vigente": f.vigente,
+                        "inicio_pela_fonte": f.inicio_pela_fonte,
+                        "fontes": [ids_semente.get(e, e) for e in f.episodio_ids],
+                    }
+                    for f in sb.ultimos_fatos
+                ],
+                "lembrancas": [ids_semente.get(it["episodio_id"], it["episodio_id"]) for it in a.itens],
+                "etapa3": _condicao(p, a),
+                "grafo": {**_condicao(p, b), "modo": b.cobertura.modo},
             }
             linhas.append(linha)
             say(_linha_tabela(linha))
-        return {"resumo": resumir(linhas, semente.get("metas", {})), "extracao": extracao, "perguntas": linhas}
+        return {
+            "resumo": resumir(linhas, semente.get("metas", {})),
+            "extracao": extracao,
+            "sintese": custo_da_sintese(linhas),
+            "perguntas": linhas,
+        }
     finally:
         if grafo is not None:
             try:
@@ -173,6 +205,40 @@ def avaliar(
             finally:
                 grafo.fechar()
         repo.fechar()
+
+
+def _condicao(p: dict[str, Any], r: Any) -> dict[str, Any]:
+    motivo = motivo_do_erro(p, r.texto, r.nao_consta)
+    return {"resposta": r.texto, "certo": motivo is None, "motivo": motivo, "uso": r.uso}
+
+
+def custo_da_sintese(linhas: list[dict[str, Any]]) -> dict[str, Any]:
+    """Soma o que o provedor da síntese contou (claude-cli: tokens e custo equivalente, não cobrado no plano)."""
+    out: dict[str, Any] = {}
+    for cond in ("etapa3", "grafo"):
+        usos = [x[cond]["uso"] for x in linhas if x[cond].get("uso")]
+        out[cond] = {
+            "chamadas": len(usos),
+            "tokens_entrada": sum(u.get("tokens_entrada", 0) for u in usos),
+            "tokens_saida": sum(u.get("tokens_saida", 0) for u in usos),
+            "usd_equivalente": round(sum(u.get("usd_equivalente", 0.0) for u in usos), 5),
+            "cobrado": any(u.get("cobrado") for u in usos),
+        }
+    return out
+
+
+def reavaliar(salvo: dict[str, Any], semente: dict[str, Any]) -> dict[str, Any]:
+    """Refaz a nota das respostas já guardadas num JSON, com as regras de agora. Não chama modelo nenhum."""
+    por_id = {p["id"]: p for p in semente["perguntas"]}
+    linhas = []
+    for x in salvo["perguntas"]:
+        p = por_id[x["id"]]
+        for cond in ("etapa3", "grafo"):
+            resp = x[cond]["resposta"]
+            motivo = motivo_do_erro(p, resp, diz_nao_consta(resp))
+            x[cond]["certo"], x[cond]["motivo"] = motivo is None, motivo
+        linhas.append(x)
+    return {**salvo, "resumo": resumir(linhas, semente.get("metas", {})), "perguntas": linhas}
 
 
 def resumir(linhas: list[dict[str, Any]], metas: dict[str, float]) -> dict[str, Any]:
@@ -199,9 +265,11 @@ def _linha_tabela(x: dict[str, Any]) -> str:
         return "SIM" if x[c]["certo"] else "NÃO"
 
     resp = x["grafo"]["resposta"].replace("\n", " ")
+    motivos = "; ".join(f"{c}: {x[c]['motivo']}" for c in ("etapa3", "grafo") if x[c].get("motivo"))
     return (
         f"{x['id']:4s} {x['tipo']:12s} rota={x['rota']:12s} etapa3={m('etapa3'):3s} grafo={m('grafo'):3s} "
         f"fatos={x['fatos_do_grafo']} (vigentes {x['fatos_vigentes']}) | {resp[:80]}"
+        + (f"\n     por quê: {motivos}" if motivos else "")
     )
 
 
@@ -236,6 +304,16 @@ def texto_resumo(r: dict[str, Any]) -> str:
             for k in ("estado_atual", "historico", "negativas")
         ),
         extracao() + f", grafo {e['grafo']}",
+        *(
+            [
+                "síntese (claude-cli, custo equivalente, não cobrado no plano): "
+                + ", ".join(
+                    f"{c} {v['chamadas']} chamadas US$ {v['usd_equivalente']:.4f}" for c, v in r["sintese"].items()
+                )
+            ]
+            if r.get("sintese")
+            else []
+        ),
         "veredito: grafo "
         + ("empata ou melhora" if s["grafo_empata_ou_melhora"] else "PIORA em algum tipo")
         + (" e bate as metas" if s["grafo_bate_metas"] else " e NÃO bate as metas"),
@@ -256,7 +334,19 @@ def main(argv: list[str] | None = None) -> int:
         "--limite-usd", type=float, help="trava desta avaliação, por execução e em 24 h (padrão: a de ALICE_GRAFO_*)"
     )
     ap.add_argument("--saida", help="grava o resultado completo em JSON")
+    ap.add_argument("--reavaliar", metavar="JSON", help="refaz só a nota de um resultado salvo, sem chamar modelo")
     a = ap.parse_args(argv)
+    if a.reavaliar:
+        with open(a.reavaliar, encoding="utf-8") as f:
+            r = reavaliar(json.load(f), carregar(a.semente))
+        for x in r["perguntas"]:
+            print(_linha_tabela(x))
+        print()
+        print(texto_resumo(r))
+        if a.saida:
+            with open(a.saida, "w", encoding="utf-8") as f:
+                json.dump(r, f, ensure_ascii=False, indent=2, default=str)
+        return 0 if r["resumo"]["grafo_empata_ou_melhora"] and r["resumo"]["grafo_bate_metas"] else 1
 
     import os
 
