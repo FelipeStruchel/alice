@@ -1,0 +1,136 @@
+// Fotografa os estados das telas da etapa 5 que foram construídos sem um design aprovado próprio, no PC e no
+// celular, para o Felipe ver antes do merge. Não compara nada: só abre, confere que não deu erro e tira a foto.
+//
+//   node medicao/sem-design.mjs --com http://127.0.0.1:8803 --sem http://127.0.0.1:8802 \
+//     --celular http://127.0.0.1:8804 --saida medicao/saida
+//
+// --com: alice-api de medição com a fila e o WhatsApp de mentira; --sem: sem WhatsApp; --celular: o app do
+// celular montado para o navegador (medicao/celular).
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { chromium } from "playwright";
+
+const args = Object.fromEntries(
+  process.argv
+    .slice(2)
+    .join(" ")
+    .split("--")
+    .filter(Boolean)
+    .map((p) => p.trim().split(/\s+/)),
+);
+const SAIDA = join(args.saida ?? "medicao/saida", "sem-design");
+mkdirSync(SAIDA, { recursive: true });
+
+const browser = await chromium.launch();
+const resultado = [];
+
+async function tela(nome, tamanho, passos) {
+  const ctx = await browser.newContext({
+    viewport: tamanho,
+    deviceScaleFactor: 2,
+    locale: "pt-BR",
+    timezoneId: "America/Sao_Paulo",
+  });
+  const page = await ctx.newPage();
+  const erros = [];
+  page.on("pageerror", (e) => erros.push(String(e)));
+  page.on("console", (m) => m.type() === "error" && erros.push(m.text()));
+  try {
+    await passos(page);
+    await page.waitForFunction(() => document.fonts.status === "loaded");
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(SAIDA, `${nome}.png`), fullPage: true, animations: "disabled" });
+  } catch (e) {
+    erros.push(String(e));
+  } finally {
+    await ctx.close();
+  }
+  console.log(`sem design ${nome}: ${erros.length ? erros.join("; ") : "ok"}`);
+  resultado.push({ tela: nome, erros });
+}
+
+const PC = { width: 1360, height: 1000 };
+const CEL = { width: 390, height: 844 };
+const post = (page, url, corpo) => page.request.post(url, { data: corpo ?? {} });
+
+// ---------- PC ----------
+const com = args.com;
+await tela("pc-escolher-frente", PC, async (page) => {
+  await page.goto(`${com}/#/aprovacoes`);
+  await page
+    .getByRole("button", { name: /Trocar ou somar outra frente/ })
+    .first()
+    .click();
+  await page.waitForTimeout(300);
+});
+await tela("pc-leitura-pausada", PC, async (page) => {
+  await post(page, `${com}/api/whatsapp/pausar`, { pausar: true });
+  await page.goto(`${com}/#/whatsapp`);
+  await page.getByText("Escolher conversas ligadas").waitFor();
+});
+await tela("pc-desvinculado-qr", PC, async (page) => {
+  await post(page, `${com}/api/whatsapp/pausar`, { pausar: false });
+  await post(page, `${com}/api/whatsapp/desvincular`);
+  await page.goto(`${com}/#/whatsapp`);
+  await page.getByRole("img", { name: "QR para vincular o WhatsApp" }).waitFor();
+});
+await tela("pc-codigo-no-pc", PC, async (page) => {
+  await page.goto(`${com}/#/whatsapp`);
+  await page.getByRole("button", { name: "Vincular com código em vez do QR" }).click();
+  await page.locator(".codigo-zap").waitFor();
+});
+await tela("pc-nao-configurado", PC, async (page) => {
+  await page.goto(`${args.sem}/#/whatsapp`);
+  await page.getByText("WhatsApp não configurado").first().waitFor();
+});
+
+// ---------- celular ----------
+const cel = args.celular;
+const abrirAprovacoes = async (page, estado) => {
+  await page.goto(`${cel}/?estado=${estado}`);
+  await page.getByRole("tab", { name: /^Aprovações/ }).click();
+  await page.getByText("Pendentes", { exact: false }).first().waitFor();
+};
+const abrirWhatsApp = async (page, estado) => {
+  await page.goto(`${cel}/?estado=${estado}`);
+  await page.getByRole("tab", { name: "Mais" }).click();
+  await page.getByText("WhatsApp", { exact: true }).first().click();
+};
+await tela("cel-recusadas", CEL, async (page) => {
+  await abrirAprovacoes(page, "conectado");
+  await page.getByText("Recusadas", { exact: true }).click();
+  await page.getByText("Reabrir como rascunho").first().waitFor();
+});
+await tela("cel-whatsapp-parado", CEL, async (page) => {
+  await abrirWhatsApp(page, "parado");
+  await page.getByText("Tentar religar agora").waitFor();
+});
+await tela("cel-leitura-pausada", CEL, async (page) => {
+  await abrirWhatsApp(page, "pausado");
+  await page.getByText("Retomar a leitura").waitFor();
+});
+await tela("cel-desvinculado", CEL, async (page) => {
+  await abrirWhatsApp(page, "desvinculado");
+  await page.getByText("Não vinculado").waitFor();
+});
+await tela("cel-sem-whatsapp", CEL, async (page) => {
+  await page.goto(`${cel}/?estado=sem-whatsapp`);
+  await page.getByRole("tab", { name: "Mais" }).click();
+  await page.getByText("Cofre", { exact: false }).first().waitFor();
+});
+// as do design aprovado também, para comparar lado a lado com o canvas
+await tela("cel-aprovadas-design", CEL, async (page) => {
+  await abrirAprovacoes(page, "conectado");
+  await page.getByText("Aprovadas", { exact: true }).click();
+  await page.getByText("Tentar agora").first().waitFor();
+});
+await tela("cel-vincular-design", CEL, async (page) => {
+  await abrirWhatsApp(page, "vincular");
+  await page.getByText("Copiar o código").waitFor();
+});
+
+await browser.close();
+writeFileSync(join(SAIDA, "resultado.json"), JSON.stringify(resultado, null, 2));
+const falhas = resultado.filter((r) => r.erros.length);
+console.log(`sem design: ${resultado.length - falhas.length} de ${resultado.length} telas abriram sem erro`);
