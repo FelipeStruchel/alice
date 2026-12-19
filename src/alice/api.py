@@ -1,0 +1,186 @@
+"""API local (FastAPI). Só escuta em localhost; é por ela que o frontend fala com o núcleo."""
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+from typing import Iterator
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from .cofre import SegredoInexistente, TIPOS
+from .llm import ProvedorIndisponivel, criar_provedor
+from .nucleo import Nucleo
+
+_HOST_LOCAL = re.compile(r"^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
+
+
+class NovoSegredo(BaseModel):
+    nome: str = Field(min_length=1, max_length=80)
+    valor: str = Field(min_length=1, max_length=20000)
+    descricao: str = Field(default="", max_length=300)
+    tipo: str = "outro"
+    validade: str | None = None
+
+
+class NovoValor(BaseModel):
+    valor: str = Field(min_length=1, max_length=20000)
+
+
+class EdicaoSegredo(BaseModel):
+    descricao: str | None = Field(default=None, max_length=300)
+    validade: str | None = None
+
+
+class Mensagem(BaseModel):
+    texto: str = Field(min_length=1, max_length=20000)
+
+
+def _sse(evento: str, dados: dict) -> str:
+    return f"event: {evento}\ndata: {json.dumps(dados, ensure_ascii=False)}\n\n"
+
+
+def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None) -> FastAPI:
+    app = FastAPI(title="Alice", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def so_local(request: Request, call_next):
+        # Defesa contra DNS rebinding e CSRF: a API guarda memória e cofre de uma pessoa.
+        if not _HOST_LOCAL.match(request.headers.get("host", "")):
+            return JSONResponse({"erro": "host não permitido"}, status_code=403)
+        origem = request.headers.get("origin")
+        if origem and request.method not in ("GET", "HEAD", "OPTIONS"):
+            if urlsplit(origem).netloc != request.headers.get("host"):
+                return JSONResponse({"erro": "origem não permitida"}, status_code=403)
+        return await call_next(request)
+
+    @app.exception_handler(RequestValidationError)
+    async def validacao(_: Request, exc: RequestValidationError):
+        # O padrão do FastAPI devolve o "input" junto; aqui poderia ser um segredo.
+        campos = [".".join(str(p) for p in e["loc"][1:]) + ": " + e["msg"] for e in exc.errors()]
+        return JSONResponse({"erro": "pedido inválido", "detalhes": campos}, status_code=422)
+
+    # --- saúde -------------------------------------------------------------------------
+    @app.get("/api/saude")
+    def saude():
+        return {"ok": True, "episodios": nucleo.memoria.repo.contar_episodios(), "tipos_segredo": TIPOS}
+
+    # --- conversas ---------------------------------------------------------------------
+    @app.get("/api/conversas")
+    def conversas():
+        return nucleo.conversas.listar()
+
+    @app.post("/api/conversas", status_code=201)
+    def nova_conversa():
+        return nucleo.conversas.criar()
+
+    @app.get("/api/conversas/{cid}/mensagens")
+    def mensagens(cid: str):
+        if nucleo.conversas.obter(cid) is None:
+            raise HTTPException(404, "conversa não existe")
+        return nucleo.conversas.mensagens(cid)
+
+    @app.delete("/api/conversas/{cid}", status_code=204)
+    def apagar_conversa(cid: str):
+        if not nucleo.conversas.apagar(cid):
+            raise HTTPException(404, "conversa não existe")
+
+    @app.post("/api/conversas/{cid}/mensagens")
+    def enviar(cid: str, corpo: Mensagem):
+        if nucleo.conversas.obter(cid) is None:
+            raise HTTPException(404, "conversa não existe")
+
+        def fluxo() -> Iterator[str]:
+            try:
+                for ev in nucleo.responder(cid, corpo.texto):
+                    if ev.tipo == "texto":
+                        yield _sse("texto", {"texto": ev.texto})
+                    elif ev.tipo == "erro":
+                        yield _sse("erro", {"mensagem": ev.texto})
+                    else:
+                        yield _sse("fim", {})
+            except ProvedorIndisponivel as e:
+                yield _sse("erro", {"mensagem": str(e)})
+            except Exception:  # o stream já começou: o erro vai como evento, sem vazar detalhes
+                yield _sse("erro", {"mensagem": "algo deu errado ao responder"})
+
+        return StreamingResponse(fluxo(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+    # --- memória -----------------------------------------------------------------------
+    @app.get("/api/memoria")
+    def buscar_memoria(q: str = "", limite: int = 20):
+        return nucleo.lembrancas(q, limite=max(1, min(limite, 50))) if q.strip() else []
+
+    @app.get("/api/memoria/{episodio_id}")
+    def ver_fonte(episodio_id: str):
+        ep = nucleo.memoria.ver_fonte(episodio_id)
+        if ep is None:
+            raise HTTPException(404, "episódio não existe")
+        return ep
+
+    @app.delete("/api/memoria/{episodio_id}")
+    def esquecer(episodio_id: str, motivo: str = ""):
+        return nucleo.memoria.esquecer([episodio_id], motivo)
+
+    # --- cofre: a API nunca devolve valor ------------------------------------------------
+    @app.get("/api/cofre")
+    def cofre_listar():
+        return nucleo.cofre.listar()
+
+    @app.get("/api/cofre/historico")
+    def cofre_historico(nome: str | None = None):
+        return nucleo.cofre.historico(nome)
+
+    @app.post("/api/cofre", status_code=201)
+    def cofre_cadastrar(s: NovoSegredo):
+        try:
+            return nucleo.cofre.cadastrar(s.nome, s.valor, descricao=s.descricao, tipo=s.tipo, validade=s.validade)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+
+    @app.put("/api/cofre/{nome}/valor")
+    def cofre_rotacionar(nome: str, v: NovoValor):
+        try:
+            return nucleo.cofre.rotacionar(nome, v.valor)
+        except SegredoInexistente:
+            raise HTTPException(404, "segredo não existe")
+
+    @app.patch("/api/cofre/{nome}")
+    def cofre_editar(nome: str, e: EdicaoSegredo):
+        try:
+            return nucleo.cofre.editar(nome, descricao=e.descricao, validade=e.validade)
+        except SegredoInexistente:
+            raise HTTPException(404, "segredo não existe")
+
+    @app.delete("/api/cofre/{nome}", status_code=204)
+    def cofre_apagar(nome: str):
+        try:
+            nucleo.cofre.apagar(nome)
+        except SegredoInexistente:
+            raise HTTPException(404, "segredo não existe")
+
+    web = Path(web_dir) if web_dir else None
+    if web and web.is_dir():
+        app.mount("/", StaticFiles(directory=web, html=True), name="web")
+    return app
+
+
+def main() -> None:
+    import uvicorn
+
+    pasta = Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
+    os.environ.setdefault("ALICE_DB", str(pasta / "memoria.db"))  # o CLI usa o mesmo banco
+    nucleo = Nucleo.abrir(pasta, criar_provedor())
+    web = Path(os.environ.get("ALICE_WEB", Path(__file__).resolve().parents[2] / "web"))
+    uvicorn.run(criar_app(nucleo, web), host="127.0.0.1", port=int(os.environ.get("ALICE_PORTA", "8765")))
+
+
+if __name__ == "__main__":
+    main()

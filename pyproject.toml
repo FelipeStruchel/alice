@@ -10,6 +10,7 @@ dev = ["pytest", "httpx"]
 
 [project.scripts]
 alice-memoria = "alice.mcp_server:main"
+alice-api = "alice.api:main"
 
 [build-system]
 requires = ["setuptools>=68"]

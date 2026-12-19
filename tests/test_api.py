@@ -1,0 +1,132 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from alice.api import criar_app
+from alice.llm.falso import ProvedorFalso
+from alice.nucleo import Nucleo
+
+VALOR = "s3gredo-MUITO-unico-9f8e7d"
+
+
+@pytest.fixture
+def ctx(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    n = Nucleo.abrir(tmp_path, ProvedorFalso("certo, anotei"))
+    yield TestClient(criar_app(n), base_url="http://localhost:8765"), n, tmp_path
+    n.fechar()
+
+
+def eventos(resp):
+    out = []
+    for bloco in resp.text.strip().split("\n\n"):
+        linhas = dict(l.split(": ", 1) for l in bloco.splitlines())
+        out.append((linhas["event"], json.loads(linhas["data"])))
+    return out
+
+
+def test_conversa_em_streaming(ctx):
+    c, _, _ = ctx
+    cid = c.post("/api/conversas").json()["id"]
+    r = c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi"})
+    evs = eventos(r)
+    assert "".join(d["texto"] for e, d in evs if e == "texto") == "certo, anotei"
+    assert evs[-1][0] == "fim"
+    assert [m["papel"] for m in c.get(f"/api/conversas/{cid}/mensagens").json()] == ["felipe", "alice"]
+    assert c.get("/api/conversas").json()[0]["titulo"] == "oi"
+
+
+def test_lembra_no_dia_seguinte_com_novo_processo(tmp_path, monkeypatch):
+    """Reabre tudo do zero (outro processo, outro dia): só o disco carrega a lembrança."""
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    n1 = Nucleo.abrir(tmp_path, ProvedorFalso())
+    c1 = TestClient(criar_app(n1), base_url="http://localhost:8765")
+    cid = c1.post("/api/conversas").json()["id"]
+    c1.post(f"/api/conversas/{cid}/mensagens", json={"texto": "Minha irmã Marina faz aniversário em 14 de março."})
+    n1.fechar()
+    falso = ProvedorFalso()
+    n2 = Nucleo.abrir(tmp_path, falso)
+    c2 = TestClient(criar_app(n2), base_url="http://localhost:8765")
+    cid2 = c2.post("/api/conversas").json()["id"]
+    c2.post(f"/api/conversas/{cid2}/mensagens", json={"texto": "Quando é o aniversário da Marina?"})
+    assert "14 de março" in falso.chamadas[0]["prompt"]
+    n2.fechar()
+
+
+def test_conversa_inexistente(ctx):
+    c, _, _ = ctx
+    assert c.post("/api/conversas/nada/mensagens", json={"texto": "oi"}).status_code == 404
+
+
+def test_cofre_pela_ui_nunca_devolve_valor(ctx):
+    c, n, tmp = ctx
+    r = c.post("/api/cofre", json={"nome": "openai", "valor": VALOR, "descricao": "pessoal", "tipo": "chave_api"})
+    assert r.status_code == 201 and VALOR not in r.text
+    assert VALOR not in c.get("/api/cofre").text and VALOR not in c.get("/api/cofre/historico").text
+    assert n.cofre.usar("openai", quem="nucleo", motivo="t") == VALOR
+    assert c.get("/api/cofre/historico", params={"nome": "openai"}).json()[0]["quem"] == "nucleo"
+    assert c.put("/api/cofre/openai/valor", json={"valor": "outro-valor-9"}).status_code == 200
+    assert c.delete("/api/cofre/openai").status_code == 204
+    assert c.delete("/api/cofre/openai").status_code == 404
+
+
+def test_erro_de_validacao_nao_ecoa_o_valor(ctx):
+    c, _, _ = ctx
+    r = c.post("/api/cofre", json={"nome": "", "valor": VALOR})
+    assert r.status_code == 422 and VALOR not in r.text
+
+
+def test_cofre_tipo_invalido_nao_ecoa_valor(ctx):
+    c, _, _ = ctx
+    r = c.post("/api/cofre", json={"nome": "x", "valor": VALOR, "tipo": "inventado"})
+    assert r.status_code == 400 and VALOR not in r.text
+
+
+def test_nao_existe_rota_que_leia_o_valor(ctx):
+    c, _, _ = ctx
+    c.post("/api/cofre", json={"nome": "k", "valor": VALOR})
+    for caminho in ("/api/cofre/k", "/api/cofre/k/valor", "/api/cofre/k/usar"):
+        assert VALOR not in c.get(caminho).text
+
+
+def test_host_estranho_e_bloqueado(ctx):
+    c, _, _ = ctx
+    assert c.get("/api/saude", headers={"host": "evil.com"}).status_code == 403
+    assert c.get("/api/saude", headers={"host": "localhost:8765"}).status_code == 200
+
+
+def test_origem_cruzada_em_escrita_e_bloqueada(ctx):
+    c, _, _ = ctx
+    r = c.post("/api/conversas", headers={"host": "localhost:8765", "origin": "http://evil.com"})
+    assert r.status_code == 403
+    r = c.post("/api/conversas", headers={"host": "localhost:8765", "origin": "http://localhost:8765"})
+    assert r.status_code == 201
+
+
+def test_memoria_buscar_ver_e_esquecer(ctx):
+    c, n, _ = ctx
+    cid = c.post("/api/conversas").json()["id"]
+    c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "Meu cachorro se chama Thor."})
+    achado = c.get("/api/memoria", params={"q": "cachorro"}).json()
+    assert achado and "Thor" in achado[0]["texto"]
+    eid = achado[0]["episodio_id"]
+    assert c.get(f"/api/memoria/{eid}").json()["texto"].startswith("Meu cachorro")
+    assert c.delete(f"/api/memoria/{eid}").json()["apagados"] == 1
+    assert c.get("/api/memoria", params={"q": "cachorro"}).json() == []
+
+
+def test_erro_do_provedor_vira_evento(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    from alice.llm import Evento
+
+    class Quebrado:
+        def conversar(self, *a, **k):
+            yield Evento("erro", "limite do plano")
+
+    n = Nucleo.abrir(tmp_path, Quebrado())
+    c = TestClient(criar_app(n), base_url="http://localhost:8765")
+    cid = c.post("/api/conversas").json()["id"]
+    evs = eventos(c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi"}))
+    assert evs == [("erro", {"mensagem": "limite do plano"})]
+    n.fechar()
