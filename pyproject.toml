@@ -27,6 +27,7 @@ grafo-gemini = ["graphiti-core[google-genai]==1.0.1"]
 alice-memoria = "alice.mcp_server:main"
 alice-api = "alice.api:main"
 alice-avaliar = "alice.avaliacao:main"
+alice-comparar-busca = "alice.comparar_busca:main"
 alice-relay = "alice_relay.cli:main"
 alice-no = "alice_no.cli:main"
 alice-cliente = "alice_cliente.cli:main"

@@ -1,0 +1,234 @@
+"""Adaptador da Voyage AI para o protocolo `ServicoVetorial` (embedding e rerank pela nuvem).
+
+Por enquanto só a avaliação usa (`alice-comparar-busca`): a Alice em si continua no serviço configurado em
+`alice.vetorial`. Nada daqui muda a configuração dela.
+
+Modelos (docs.voyageai.com, conferido em 2026-12-19):
+  embedding        voyage-4-lite, voyage-4, voyage-4-large  -> POST /v1/embeddings
+  contextualizado  voyage-context-4                          -> POST /v1/contextualizedembeddings
+  rerank           rerank-3, rerank-3-lite                   -> POST /v1/rerank
+A instrução de consulta é o `input_type` da própria Voyage ("query" na pergunta, "document" na lembrança),
+não o formato do Qwen3. Cada lembrança vai sozinha para o modelo contextualizado (uma lista por lembrança):
+o ganho dele vem de juntar trechos de um mesmo documento, e aqui cada lembrança já é o documento inteiro.
+
+Chave, nesta ordem: ALICE_VOYAGE_CHAVE_ARQUIVO (arquivo só com a chave, modo 600); VOYAGE_API_KEY no ambiente;
+VOYAGE_API_KEY em ~/.alice/segredos.env (modo 600). A chave nunca vai para log nem mensagem de erro.
+ALICE_VOYAGE_URL muda o endereço da API (padrão https://api.voyageai.com; contas criadas pelo MongoDB Atlas
+usam https://ai.mongodb.com).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
+from . import segredos
+from .vetorial import ErroServico, normalizar
+
+URL_PADRAO = "https://api.voyageai.com"
+
+# US$ por milhão de tokens e tokens grátis por modelo por conta (docs.voyageai.com/docs/pricing, 2026-12-19).
+PRECOS: dict[str, float] = {
+    "voyage-4-lite": 0.02,
+    "voyage-4": 0.06,
+    "voyage-4-large": 0.12,
+    "voyage-context-4": 0.12,
+    "rerank-3": 0.05,
+    "rerank-3-lite": 0.02,
+}
+GRATIS_POR_MODELO = 200_000_000
+MODELOS_EMBED = ("voyage-4-lite", "voyage-4", "voyage-4-large", "voyage-context-4")
+MODELOS_RERANK = ("rerank-3", "rerank-3-lite")
+
+
+class ErroVoyage(ErroServico):
+    """Falha da Voyage. A mensagem nunca carrega a chave."""
+
+
+def contextualizado(modelo: str) -> bool:
+    return modelo.startswith("voyage-context")
+
+
+def ler_chave_voyage(env: Mapping[str, str] | None = None) -> str:
+    env = os.environ if env is None else env
+    chave = segredos.ler_chave(("VOYAGE_API_KEY",), env, arquivo_var="ALICE_VOYAGE_CHAVE_ARQUIVO", erro=ErroVoyage)
+    if not chave:
+        raise ErroVoyage(
+            "sem chave da Voyage: ponha VOYAGE_API_KEY=... em ~/.alice/segredos.env (chmod 600), "
+            "ou defina VOYAGE_API_KEY no ambiente, ou ALICE_VOYAGE_CHAVE_ARQUIVO"
+        )
+    return chave
+
+
+def url_voyage(env: Mapping[str, str] | None = None) -> str:
+    env = os.environ if env is None else env
+    url = (env.get("ALICE_VOYAGE_URL") or "").strip() or URL_PADRAO
+    if not url.lower().startswith("https://"):
+        raise ErroVoyage("ALICE_VOYAGE_URL precisa começar com https://")
+    return url.rstrip("/")
+
+
+@dataclass
+class Uso:
+    pedidos: int = 0
+    tokens: int = 0
+    esperas: int = 0  # vezes que a Voyage pediu para esperar (429) ou falhou e tentamos de novo
+
+
+_DICAS = {
+    400: "pedido recusado (nome do modelo ou parâmetro)",
+    401: "chave recusada (confira VOYAGE_API_KEY)",
+    403: "sem permissão (chave de outro endereço? veja ALICE_VOYAGE_URL)",
+}
+
+
+class ServicoVoyage:
+    """Embedding de `modelo` e, se `modelo_rerank` vier, rerank por ele. Um dos dois pode ficar de fora.
+
+    Quando a Voyage pede para esperar (429) ou falha do lado dela (5xx, rede), espera o que ela pediu
+    (Retry-After) ou 2, 4, 8... segundos, até `tentativas` vezes; depois, ErroVoyage.
+    """
+
+    def __init__(
+        self,
+        modelo: str | None,
+        *,
+        chave: str,
+        modelo_rerank: str | None = None,
+        url: str = URL_PADRAO,
+        dimensao: int | None = None,
+        timeout: float = 60.0,
+        tentativas: int = 6,
+        espera_maxima: float = 60.0,
+        lote: int = 128,
+        dormir: Callable[[float], None] = time.sleep,
+        avisar: Callable[[str], None] | None = None,
+    ):
+        if not chave:
+            raise ErroVoyage("sem chave da Voyage")
+        self._chave = chave
+        self.modelo_embed = modelo
+        self.modelo_rerank = modelo_rerank
+        # O rótulo vira o nome da coluna de vetores na Busca: dimensão diferente é outro conjunto de vetores.
+        self.modelo = (modelo or "") + (f"@{dimensao}" if dimensao else "")
+        self.rerank_ligado = modelo_rerank is not None
+        self.url, self.dimensao, self.timeout = url.rstrip("/"), dimensao, timeout
+        self.tentativas, self.espera_maxima, self.lote = tentativas, espera_maxima, lote
+        self._dormir, self._avisar = dormir, avisar
+        self.uso: dict[str, Uso] = {}
+
+    # ------------------------------------------------------------------ HTTP
+
+    def _sem_chave(self, texto: str) -> str:
+        return texto.replace(self._chave, "***")
+
+    def _pedir(self, caminho: str, corpo: dict, modelo: str) -> dict:
+        uso = self.uso.setdefault(modelo, Uso())
+        dados = json.dumps(corpo).encode()
+        ultimo = ""
+        for tentativa in range(self.tentativas):
+            req = urllib.request.Request(  # noqa: S310 (https checado em url_voyage)
+                self.url + caminho,
+                data=dados,
+                method="POST",
+                headers={"Content-Type": "application/json", "Authorization": "Bearer " + self._chave},
+            )
+            espera: float | None = None
+            try:
+                uso.pedidos += 1
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:  # noqa: S310
+                    resposta = json.loads(r.read().decode("utf-8"))
+                uso.tokens += int((resposta.get("usage") or {}).get("total_tokens") or 0)
+                return resposta
+            except urllib.error.HTTPError as e:
+                if e.code == 429 or e.code >= 500:
+                    ultimo = f"HTTP {e.code}"
+                    try:
+                        espera = float(e.headers.get("Retry-After") or "")
+                    except (TypeError, ValueError):
+                        espera = None
+                else:
+                    detalhe = ""
+                    with contextlib.suppress(ValueError, OSError, AttributeError):
+                        detalhe = str(json.loads(e.read().decode("utf-8")).get("detail") or "")[:200]
+                    msg = f"{caminho} ({modelo}): HTTP {e.code}, {_DICAS.get(e.code, 'pedido recusado')}"
+                    raise ErroVoyage(self._sem_chave(msg + (f": {detalhe}" if detalhe else ""))) from None
+            except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+                ultimo = f"Voyage inacessível ({type(e).__name__})"
+            if tentativa + 1 < self.tentativas:
+                uso.esperas += 1
+                s = min(self.espera_maxima, espera if espera is not None else 2.0 ** (tentativa + 1))
+                if self._avisar:
+                    self._avisar(f"Voyage ({modelo}): {ultimo}; tento de novo em {s:.0f}s")
+                self._dormir(s)
+        raise ErroVoyage(f"{caminho} ({modelo}): {ultimo} depois de {self.tentativas} tentativas")
+
+    # ------------------------------------------------------------------ embedding
+
+    def _embed(self, textos: list[str], tipo: str) -> list[list[float]]:
+        if not self.modelo_embed:
+            raise ErroVoyage("este serviço da Voyage não tem modelo de embedding")
+        saida: list[list[float]] = []
+        for i in range(0, len(textos), self.lote):
+            parte = textos[i : i + self.lote]
+            corpo: dict = {"model": self.modelo_embed, "input_type": tipo}
+            if self.dimensao:
+                corpo["output_dimension"] = self.dimensao
+            if contextualizado(self.modelo_embed):
+                corpo["inputs"] = [[t] for t in parte]
+                r = self._pedir("/v1/contextualizedembeddings", corpo, self.modelo_embed)
+                itens = sorted(r.get("data") or [], key=lambda d: d.get("index", 0))
+                vetores = [(d.get("data") or [{}])[0].get("embedding") for d in itens]
+            else:
+                corpo["input"] = parte
+                corpo["truncation"] = True
+                r = self._pedir("/v1/embeddings", corpo, self.modelo_embed)
+                itens = sorted(r.get("data") or [], key=lambda d: d.get("index", 0))
+                vetores = [d.get("embedding") for d in itens]
+            if len(vetores) != len(parte) or any(not isinstance(v, list) for v in vetores):
+                raise ErroVoyage(f"a Voyage devolveu {len(vetores)} vetores para {len(parte)} textos")
+            saida += [normalizar([float(x) for x in v]) for v in vetores]
+        return saida
+
+    def embed_documentos(self, textos: list[str]) -> list[list[float]]:
+        return self._embed(textos, "document")
+
+    def embed_consultas(self, consultas: list[str]) -> list[list[float]]:
+        """Várias perguntas num pedido só (a avaliação usa para não gastar um pedido por pergunta)."""
+        return self._embed(consultas, "query")
+
+    def embed_consulta(self, consulta: str) -> list[float]:
+        return self._embed([consulta], "query")[0]
+
+    # ------------------------------------------------------------------ rerank
+
+    def rerank(self, pergunta: str, passagens: list[str]) -> list[float]:
+        if not self.modelo_rerank:
+            raise ErroVoyage("este serviço da Voyage não tem modelo de rerank")
+        if not passagens:
+            return []
+        notas: list[float | None] = [None] * len(passagens)
+        for i in range(0, len(passagens), 1000):  # a Voyage aceita até 1000 documentos por pedido
+            parte = passagens[i : i + 1000]
+            r = self._pedir(
+                "/v1/rerank",
+                {"model": self.modelo_rerank, "query": pergunta, "documents": parte, "truncation": True},
+                self.modelo_rerank,
+            )
+            for d in r.get("data") or []:
+                j = d.get("index")
+                if isinstance(j, int) and 0 <= j < len(parte):
+                    notas[i + j] = float(d.get("relevance_score") or 0.0)
+        if any(n is None for n in notas):
+            raise ErroVoyage("a Voyage não devolveu nota para todas as passagens")
+        return [float(n) for n in notas]  # type: ignore[arg-type]
+
+    def saude(self) -> bool:
+        """Sem chamada de rede (chamar custaria tokens): só diz se há chave e modelo."""
+        return bool(self._chave and (self.modelo_embed or self.modelo_rerank))

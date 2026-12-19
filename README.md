@@ -58,6 +58,7 @@ flowchart LR
 | `alice.sintese` | Resposta curta (até 60 palavras) com fonte citada e cobertura; "Não consta" quando o que foi guardado não responde. Modelo sem ferramentas. |
 | `alice.relevancia` | O que conta como lembrança (`sem_fato`: saudação e pergunta ao assistente não contam) e quais lembranças a resposta citou com `[[ ]]` (`citadas`): só essas aparecem ao lado dela e ficam ligadas a ela. |
 | `alice.avaliacao` | `alice-avaliar`: conjunto semente com positivas, negativas, vizinhas e ruído (perguntas antigas que nunca podem voltar como lembrança), num banco temporário. |
+| `alice.voyage`, `alice.comparar_busca` | Adaptador da Voyage AI (embedding, embedding contextualizado e rerank) e `alice-comparar-busca`, que mede cada embedding com cada rerank no conjunto semente, com tempo e tokens gastos. Só a avaliação usa a Voyage por enquanto. |
 | `alice.ids` | Ids determinísticos: reingerir o mesmo episódio não duplica. |
 | `alice.redacao` | Redação de segredos por padrões conhecidos e por entropia. |
 | `alice.cofre` | Valores cifrados com Fernet, chave mestra em arquivo 0600 fora do banco, só metadados fora do núcleo, máscara também no streaming. |
@@ -168,6 +169,16 @@ como deixar o nó rodando como serviço no Linux, no Mac ou no Windows. O estado
 
 Roda num banco temporário com o conjunto semente de `avaliacao/semente.json` (pessoa e fatos inventados):
 18 positivas escritas com outras palavras, 8 negativas e 6 vizinhas ("o meu gato?" quando só existe cachorro).
+
+Comparar modelos de embedding e rerank (o serviço local e os da Voyage) na mesma recuperação, sem LLM:
+
+```bash
+.venv/bin/alice-comparar-busca            # mostra quantos tokens a rodada gastaria e para
+.venv/bin/alice-comparar-busca --rodar --saida comparacao.json
+```
+
+A chave da Voyage vai em `~/.alice/segredos.env` (`VOYAGE_API_KEY=...`, `chmod 600`). A rodada inteira gasta
+menos de 0,3% dos 200 milhões de tokens grátis de cada modelo. Detalhes em `src/alice/voyage.py`.
 
 ### Grafo (etapa 6, opcional)
 

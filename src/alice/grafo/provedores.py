@@ -30,6 +30,8 @@ from typing import Any
 from graphiti_core.llm_client.client import LLMClient
 from graphiti_core.llm_client.config import LLMConfig
 
+from ..segredos import ler_chave as _ler_chave
+
 
 @dataclass(frozen=True)
 class Provedor:
@@ -70,45 +72,9 @@ class NivelDePensamentoRecusado(ErroProvedor, _erro_de_limite()):  # type: ignor
     passageiro = False
 
 
-def _arquivo_privado(caminho: str, nome: str) -> str:
-    try:
-        modo = os.stat(caminho).st_mode
-    except OSError:
-        raise ErroProvedor(f"{nome} não encontrado") from None
-    if os.name == "posix" and modo & 0o077:
-        raise ErroProvedor(f"{nome} deve ter modo 600 (chmod 600)")
-    with open(caminho, encoding="utf-8") as f:
-        return f.read()
-
-
-def ler_segredos(env: Mapping[str, str]) -> dict[str, str]:
-    """~/.alice/segredos.env (ou ALICE_SEGREDOS): linhas NOME=valor, # para comentário, "export " opcional.
-    Arquivo ausente vale como vazio; arquivo que outros usuários podem ler é recusado."""
-    base = env.get("ALICE_HOME") or "~/.alice"
-    caminho = os.path.expanduser(env.get("ALICE_SEGREDOS") or os.path.join(base, "segredos.env"))
-    if not os.path.exists(caminho):
-        return {}
-    out: dict[str, str] = {}
-    for linha in _arquivo_privado(caminho, "o arquivo de segredos (segredos.env)").splitlines():
-        linha = linha.strip()
-        if not linha or linha.startswith("#") or "=" not in linha:
-            continue
-        nome, _, valor = linha.removeprefix("export ").partition("=")
-        out[nome.strip()] = valor.strip().strip("'\"")
-    return out
-
-
 def ler_chave(provedor: Provedor, env: Mapping[str, str] | None = None) -> str:
     env = os.environ if env is None else env
-    arquivo = (env.get("ALICE_GRAFO_CHAVE_ARQUIVO") or "").strip()
-    chave = ""
-    if arquivo:
-        chave = _arquivo_privado(os.path.expanduser(arquivo), "o arquivo de chave (ALICE_GRAFO_CHAVE_ARQUIVO)").strip()
-    for fonte in (env, None):
-        if chave:
-            break
-        valores = env if fonte is not None else ler_segredos(env)
-        chave = next((valores[v].strip() for v in provedor.variaveis_chave if (valores.get(v) or "").strip()), "")
+    chave = _ler_chave(provedor.variaveis_chave, env, arquivo_var="ALICE_GRAFO_CHAVE_ARQUIVO", erro=ErroProvedor)
     if not chave:
         nomes = " ou ".join(provedor.variaveis_chave)
         raise ErroProvedor(
