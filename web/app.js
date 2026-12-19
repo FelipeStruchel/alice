@@ -223,7 +223,7 @@
     const titulo = h("h1", {}, "Nova conversa");
     const cab = h("header", { class: "cab-conversa" }, titulo, h("span", {}, capitalizar(fmtDiaSemana.format(new Date()))));
     const vazio = h("div", { class: "vazio" });
-    const ta = h("textarea", { id: "msg", rows: "2", placeholder: "Escreva para a Alice", "aria-label": "Mensagem para a Alice" });
+    const ta = h("textarea", { id: "msg", rows: "1", placeholder: "Escreva para a Alice", "aria-label": "Mensagem para a Alice" });
     const enviar = h("button", { class: "btn", type: "submit" }, "Enviar");
     const form = h("form", { class: "compositor" }, ta, enviar);
     const area = h("div", { class: "compositor-area" }, form,
