@@ -8,12 +8,14 @@ temporário: nenhuma memória sua sai do PC) e junta numa tabela:
   - tempo de uma consulta de embedding e de um rerank (mediana das chamadas de verdade);
   - pedidos e tokens gastos em cada modelo da Voyage, contra os 200 milhões grátis por modelo.
 
-Sem `--rodar`, só mostra a estimativa de tokens e para (nada é chamado). Cada texto é mandado uma vez por
-modelo: os vetores e as notas se repetem entre as combinações sem novo pedido.
+Sem `--rodar`, só mostra a estimativa de tokens, pedidos e tempo, e para (nada é chamado). O que veio da Voyage
+fica num cache em disco: rodar de novo retoma de onde parou. Conta da Voyage sem cartão aceita 3 pedidos por
+minuto; no primeiro 429 a rodada passa a esse ritmo sozinha (`--sem-cartao` já começa nele).
 
     alice-comparar-busca                    # estimativa
     alice-comparar-busca --rodar            # tudo: local + 4 da Voyage, sem rerank / local / rerank-3 / -lite
-    alice-comparar-busca --rodar --embeds voyage-4-lite,voyage-4 --reranks sem,rerank-3-lite
+    alice-comparar-busca --rodar --reranks sem,local          # só os embeddings (12 pedidos à Voyage)
+    alice-comparar-busca --rodar --embeds local --reranks rerank-3-lite   # um reranker (33 pedidos)
 O serviço local usa a mesma configuração do alice-avaliar (ALICE_SERVICO_TOKEN_ARQUIVO, ALICE_SERVICO_URL); a
 chave da Voyage vem de VOYAGE_API_KEY (ambiente ou ~/.alice/segredos.env), ver alice.voyage.
 """
@@ -21,8 +23,10 @@ chave da Voyage vem de VOYAGE_API_KEY (ambiente ou ~/.alice/segredos.env), ver a
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
+import os
 import statistics
 import sys
 import tempfile
@@ -39,6 +43,9 @@ from .voyage import (
     MODELOS_EMBED,
     MODELOS_RERANK,
     PRECOS,
+    RPM_SEM_CARTAO,
+    TPM_SEM_CARTAO,
+    Ritmo,
     ServicoVoyage,
     ler_chave_voyage,
     url_voyage,
@@ -46,8 +53,6 @@ from .voyage import (
 
 EMBEDS_PADRAO = ("local", *MODELOS_EMBED)
 RERANKS_PADRAO = ("sem", "local", *MODELOS_RERANK)
-N_CANDIDATOS = 40  # o padrão da Busca: quantas passagens vão ao rerank por pergunta, no máximo
-LOTE_INDEXACAO = 32  # a avaliação indexa de 32 em 32 (Busca.indexar_pendentes)
 LIMITE_DA_RODADA = GRATIS_POR_MODELO // 100  # recusa rodar se um modelo for gastar mais de 1% do grátis
 
 
@@ -60,50 +65,99 @@ def tokens_estimados(texto: str) -> int:
 
 
 def estimar(semente: dict[str, Any], embeds: list[str], reranks: list[str]) -> dict[str, dict[str, int]]:
-    """Tokens e pedidos que cada modelo da Voyage gastaria, no pior caso (sem contar o cache entre combinações)."""
+    """Tokens e pedidos que cada modelo da Voyage gasta numa rodada do zero (o cache em disco só diminui isso).
+
+    Embedding: as lembranças num pedido, a 1ª pergunta sozinha (para medir o tempo de uma consulta) e as outras
+    num pedido. Rerank: um pedido por pergunta com todas as lembranças, que serve a todos os embeddings, porque
+    a nota de cada lembrança não depende das outras que vão junto.
+    """
     docs = [e["texto"] for e in semente["lembrancas"]]
+    passagens = [d[:TAMANHO_PASSAGEM] for d in docs]
     perguntas = [p["pergunta"] for p in semente["perguntas"]]
     out: dict[str, dict[str, int]] = {}
     for m in embeds:
         if m in PRECOS:
             out[m] = {
                 "tokens": sum(map(tokens_estimados, docs)) + sum(map(tokens_estimados, perguntas)),
-                "pedidos": math.ceil(len(docs) / LOTE_INDEXACAO) + len(perguntas),
+                "pedidos": 3,
             }
-    # O rerank recebe até N_CANDIDATOS passagens (cortadas em TAMANHO_PASSAGEM); a Voyage cobra
-    # tokens da pergunta x passagens + tokens das passagens. Pior caso: as maiores lembranças, sempre.
-    maiores = sorted((tokens_estimados(d[:TAMANHO_PASSAGEM]) for d in docs), reverse=True)[:N_CANDIDATOS]
+    # a Voyage cobra no rerank: tokens da pergunta x passagens + tokens das passagens
+    por_pergunta = sum(map(tokens_estimados, passagens))
     for m in reranks:
         if m in PRECOS:
-            por_rodada = sum(len(maiores) * tokens_estimados(q) + sum(maiores) for q in perguntas)
-            out[m] = {"tokens": por_rodada * len(embeds), "pedidos": len(perguntas) * len(embeds)}
+            out[m] = {
+                "tokens": sum(len(passagens) * tokens_estimados(q) + por_pergunta for q in perguntas),
+                "pedidos": len(perguntas),
+            }
     return out
 
 
 def texto_estimativa(est: dict[str, dict[str, int]]) -> str:
     if not est:
         return "nenhum modelo da Voyage na rodada: nada de tokens."
-    linhas = ["estimativa (por cima) do que a rodada gasta na Voyage:"]
+    linhas = ["estimativa (por cima) do que a rodada gasta na Voyage, do zero:"]
     for m, e in est.items():
         linhas.append(
-            f"  {m:17s} ~{e['tokens']:>8} tokens em ~{e['pedidos']:>4} pedidos = "
+            f"  {m:17s} ~{e['tokens']:>8} tokens em {e['pedidos']:>3} pedidos = "
             f"{e['tokens'] / GRATIS_POR_MODELO:.4%} dos {GRATIS_POR_MODELO // 1_000_000} milhões grátis "
             f"(pago seria US$ {e['tokens'] * PRECOS[m] / 1e6:.4f})"
         )
+    pedidos = sum(e["pedidos"] for e in est.values())
+    minutos = pedidos * Ritmo(RPM_SEM_CARTAO).intervalo() / 60
+    linhas.append(
+        f"  {pedidos} pedidos: com cartão cadastrado, menos de 1 min; numa conta sem cartão "
+        f"({RPM_SEM_CARTAO} pedidos por minuto), uns {math.ceil(minutos)} min. O que já está no cache não é "
+        "pedido de novo."
+    )
     return "\n".join(linhas)
+
+
+# ---------------------------------------------------------------- cache em disco
+
+
+def _h(texto: str) -> str:
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:24]
+
+
+class CacheDisco:
+    """Vetores, notas e tempos já pedidos à Voyage, num JSON: rodar de novo retoma sem pedir outra vez.
+
+    Só guarda o conjunto semente (inventado). As chaves são o modelo e o hash do texto."""
+
+    def __init__(self, caminho: str | Path | None):
+        self.caminho = Path(caminho).expanduser() if caminho else None
+        self.dados: dict[str, Any] = {"versao": 1, "vetores": {}, "notas": {}, "tempos": {}}
+        if self.caminho and self.caminho.exists():
+            try:
+                lido = json.loads(self.caminho.read_text(encoding="utf-8"))
+                if lido.get("versao") == 1:
+                    self.dados = lido
+            except (OSError, ValueError):
+                pass  # cache estragado: começa do zero, sem apagar o arquivo até o primeiro salvamento
+
+    def secao(self, tipo: str, modelo: str) -> dict[str, Any]:
+        return self.dados[tipo].setdefault(modelo, {})
+
+    def salvar(self) -> None:
+        if not self.caminho:
+            return
+        self.caminho.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.caminho.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.dados), encoding="utf-8")
+        os.replace(tmp, self.caminho)
 
 
 # ---------------------------------------------------------------- serviços medidos e com cache
 
 
 class _Medidor:
-    """Embrulha um serviço: cada texto vai uma vez só, o tempo das chamadas de verdade é anotado e, depois do
-    primeiro erro, ele não chama mais (a combinação sai marcada como falha, em vez de medir a volta às palavras)."""
+    """Embrulha um serviço: cada texto vai uma vez só (e vai junto o que a rodada ainda vai precisar), o tempo
+    das chamadas de verdade é anotado e, depois do primeiro erro, ele não chama mais: a combinação sai marcada
+    como falha, em vez de medir a volta às palavras."""
 
-    def __init__(self, nome: str, servico: ServicoVetorial):
-        self.nome, self.servico = nome, servico
+    def __init__(self, nome: str, servico: ServicoVetorial, memoria: dict[str, Any], tempos: dict[str, Any], salvar):
+        self.nome, self.servico, self.mem, self.t, self._salvar = nome, servico, memoria, tempos, salvar
         self.erro: str | None = None
-        self.tempos: list[float] = []
 
     def _chamar(self, fn, *args):
         if self.erro:
@@ -114,42 +168,57 @@ class _Medidor:
         except ErroServico as e:
             self.erro = f"{self.nome}: {e}"
             raise
-        return r, time.perf_counter() - t0
+        # o da Voyage sabe a duração do pedido sem as esperas do ritmo; o local não espera
+        return r, getattr(self.servico, "ultimo_tempo", None) or (time.perf_counter() - t0)
 
 
 class _Embed(_Medidor):
-    def __init__(self, nome: str, servico: ServicoVetorial):
-        super().__init__(nome, servico)
-        self.docs: dict[str, list[float]] = {}
-        self.consultas: dict[str, list[float]] = {}
-        self.indexacao: tuple[int, float] = (0, 0.0)
+    def __init__(self, nome, servico, memoria, tempos, salvar, *, docs=(), perguntas=()):
+        super().__init__(nome, servico, memoria, tempos, salvar)
+        self.t.setdefault("consulta", [])
+        self.t.setdefault("indexacao", [0, 0.0])
+        self._docs, self._perguntas = list(docs), list(perguntas)
 
     def documentos(self, textos: list[str]) -> list[list[float]]:
-        faltam = [t for t in dict.fromkeys(textos) if t not in self.docs]
-        if faltam:
+        faltam = [t for t in dict.fromkeys([*textos, *self._docs]) if "d" + _h(t) not in self.mem]
+        if any("d" + _h(t) not in self.mem for t in textos):
             vets, s = self._chamar(self.servico.embed_documentos, faltam)
-            self.docs.update(zip(faltam, vets, strict=True))
-            self.indexacao = (self.indexacao[0] + len(faltam), self.indexacao[1] + s)
-        return [self.docs[t] for t in textos]
+            self.mem.update({"d" + _h(t): v for t, v in zip(faltam, vets, strict=True)})
+            self.t["indexacao"] = [self.t["indexacao"][0] + len(faltam), self.t["indexacao"][1] + s]
+            self._salvar()
+        return [self.mem["d" + _h(t)] for t in textos]
 
     def consulta(self, texto: str) -> list[float]:
-        if texto not in self.consultas:
-            self.consultas[texto], s = self._chamar(self.servico.embed_consulta, texto)
-            self.tempos.append(s)
-        return self.consultas[texto]
+        if "q" + _h(texto) not in self.mem:
+            v, s = self._chamar(self.servico.embed_consulta, texto)
+            self.mem["q" + _h(texto)] = v
+            self.t["consulta"].append(s)
+            lote = getattr(self.servico, "embed_consultas", None)  # a Voyage: as outras perguntas num pedido só
+            resto = [q for q in dict.fromkeys(self._perguntas) if "q" + _h(q) not in self.mem]
+            if lote and resto:
+                vets, _ = self._chamar(lote, resto)
+                self.mem.update({"q" + _h(q): v for q, v in zip(resto, vets, strict=True)})
+            self._salvar()
+        return self.mem["q" + _h(texto)]
 
 
 class _Rerank(_Medidor):
-    def __init__(self, nome: str, servico: ServicoVetorial):
-        super().__init__(nome, servico)
-        self.notas: dict[tuple[str, tuple[str, ...]], list[float]] = {}
+    def __init__(self, nome, servico, memoria, tempos, salvar, *, passagens=()):
+        super().__init__(nome, servico, memoria, tempos, salvar)
+        self.t.setdefault("rerank", [])
+        self._passagens = list(passagens)
 
     def __call__(self, pergunta: str, passagens: list[str]) -> list[float]:
-        chave = (pergunta, tuple(passagens))
-        if chave not in self.notas:
-            self.notas[chave], s = self._chamar(self.servico.rerank, pergunta, passagens)
-            self.tempos.append(s)
-        return self.notas[chave]
+        hq = _h(pergunta)
+        if any(f"{hq}{_h(p)}" not in self.mem for p in passagens):
+            # Todas as lembranças da semente vão junto: a nota de uma não depende das outras, então este pedido
+            # serve às perguntas iguais de todos os embeddings (um pedido por pergunta, não por combinação).
+            pedir = [p for p in dict.fromkeys([*passagens, *self._passagens]) if f"{hq}{_h(p)}" not in self.mem]
+            notas, s = self._chamar(self.servico.rerank, pergunta, pedir)
+            self.mem.update({f"{hq}{_h(p)}": n for p, n in zip(pedir, notas, strict=True)})
+            self.t["rerank"].append(s)
+            self._salvar()
+        return [self.mem[f"{hq}{_h(p)}"] for p in passagens]
 
 
 class _Combinado:
@@ -201,11 +270,37 @@ def comparar(
     k_minimo: int = 3,
     corte_rerank: float = 0.02,
     corte_relativo: float = 0.0,
+    cache: CacheDisco | None = None,
     progresso=None,
 ) -> dict[str, Any]:
-    """`embeds` e `reranks` por nome; rerank None = sem rerank. Devolve linhas, tempos e uso da Voyage."""
-    med_embed = {n: _Embed(n, s) for n, s in embeds.items()}
-    med_rerank = {n: (_Rerank(n, s) if s is not None else None) for n, s in reranks.items()}
+    """`embeds` e `reranks` por nome; rerank None = sem rerank. Devolve linhas, tempos e uso da Voyage.
+
+    Só o que vem da Voyage vai para o cache em disco; o serviço local é medido de novo a cada rodada."""
+    cache = cache or CacheDisco(None)
+    docs = [e["texto"] for e in semente["lembrancas"]]
+    perguntas = [p["pergunta"] for p in semente["perguntas"]]
+
+    def guardado(tipo: str, s: ServicoVetorial, modelo: str, nome: str):
+        if isinstance(s, ServicoVoyage):
+            return cache.secao(tipo, modelo), cache.secao("tempos", f"{tipo}:{modelo}"), cache.salvar
+        return {}, {}, lambda: None
+
+    med_embed = {
+        n: _Embed(n, s, *guardado("vetores", s, s.modelo, n), docs=docs, perguntas=perguntas) for n, s in embeds.items()
+    }
+    med_rerank = {
+        n: (
+            _Rerank(
+                n,
+                s,
+                *guardado("notas", s, getattr(s, "modelo_rerank", "") or n, n),
+                passagens=[d[:TAMANHO_PASSAGEM] for d in docs],
+            )
+            if s is not None
+            else None
+        )
+        for n, s in reranks.items()
+    }
     linhas: list[Linha] = []
     with tempfile.TemporaryDirectory(prefix="alice-comparar-") as base:
         for ne, me in med_embed.items():
@@ -241,13 +336,13 @@ def comparar(
     tempos = {
         "embed": {
             n: {
-                "consulta_ms": _mediana_ms(m.tempos),
-                "indexacao_s": round(m.indexacao[1], 2),
-                "textos_indexados": m.indexacao[0],
+                "consulta_ms": _mediana_ms(m.t["consulta"]),
+                "indexacao_s": round(m.t["indexacao"][1], 2),
+                "textos_indexados": m.t["indexacao"][0],
             }
             for n, m in med_embed.items()
         },
-        "rerank_ms": {n: _mediana_ms(m.tempos) for n, m in med_rerank.items() if m is not None},
+        "rerank_ms": {n: _mediana_ms(m.t["rerank"]) for n, m in med_rerank.items() if m is not None},
     }
     uso: dict[str, dict[str, int]] = {}
     for s in [*embeds.values(), *reranks.values()]:
@@ -329,6 +424,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--corte", type=float, default=0.02)
     ap.add_argument("--corte-relativo", type=float, default=0.0)
     ap.add_argument("--saida", help="grava tudo em JSON (inclui cada pergunta de cada combinação)")
+    ap.add_argument(
+        "--cache",
+        help="arquivo onde fica o que já veio da Voyage, para retomar (padrão: comparar-busca-cache.json na pasta "
+        "da Alice, ALICE_HOME ou ~/.alice)",
+    )
+    ap.add_argument("--sem-cache", action="store_true", help="não lê nem grava o cache")
+    ap.add_argument(
+        "--sem-cartao",
+        action="store_true",
+        help=f"já começa no ritmo de conta sem cartão ({RPM_SEM_CARTAO} pedidos e {TPM_SEM_CARTAO} tokens por "
+        "minuto); sem isso, passa a esse ritmo no primeiro 429",
+    )
     a = ap.parse_args(argv)
 
     embeds = _lista(a.embeds, EMBEDS_PADRAO, "--embeds")
@@ -357,6 +464,9 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
         chave = ler_chave_voyage() if est else ""
         url = url_voyage() if est else ""
+        ritmo = Ritmo()  # um só para a conta inteira: o limite da Voyage vale para todos os modelos juntos
+        if a.sem_cartao:
+            ritmo.limitar()
 
         def voyage(embed: str | None = None, rerank: str | None = None) -> ServicoVoyage:
             return ServicoVoyage(
@@ -365,6 +475,7 @@ def main(argv: list[str] | None = None) -> int:
                 chave=chave,
                 url=url,
                 dimensao=a.dimensao,
+                ritmo=ritmo,
                 avisar=lambda t: print(t, file=sys.stderr, flush=True),
             )
 
@@ -376,6 +487,11 @@ def main(argv: list[str] | None = None) -> int:
         print(str(e), file=sys.stderr)
         return 2
 
+    cache = None
+    if est and not a.sem_cache:
+        base = os.environ.get("ALICE_HOME") or "~/.alice"
+        cache = CacheDisco(a.cache or os.path.join(base, "comparar-busca-cache.json"))
+        print(f"cache: {cache.caminho}")
     print()
     r = comparar(
         semente,
@@ -385,6 +501,7 @@ def main(argv: list[str] | None = None) -> int:
         k_minimo=a.minimo,
         corte_rerank=a.corte,
         corte_relativo=a.corte_relativo,
+        cache=cache,
         progresso=lambda t: print(t, flush=True),
     )
     print(texto_relatorio(r))

@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from alice.voyage import ErroVoyage, ServicoVoyage, ler_chave_voyage, url_voyage
+from alice.voyage import ErroVoyage, Ritmo, ServicoVoyage, ler_chave_voyage, url_voyage
 
 CHAVE = "pa-chave-de-teste-123"
 
@@ -62,10 +62,23 @@ def url():
     srv.shutdown()
 
 
-def _srv(url, embed="voyage-4-lite", **kw):
-    esperas: list[float] = []
-    s = ServicoVoyage(embed, chave=CHAVE, url=url, dormir=esperas.append, **kw)
-    return s, esperas
+class _Relogio:
+    def __init__(self):
+        self.t, self.esperas = 1000.0, []
+
+    def __call__(self):
+        return self.t
+
+    def dormir(self, s):
+        self.esperas.append(round(s, 3))
+        self.t += s
+
+
+def _srv(url, embed="voyage-4-lite", relogio=None, **kw):
+    r = relogio or _Relogio()
+    kw.setdefault("ritmo", Ritmo(relogio=r))
+    s = ServicoVoyage(embed, chave=CHAVE, url=url, dormir=r.dormir, **kw)
+    return s, r.esperas
 
 
 def test_embed_documento_e_consulta_usam_input_type_e_normalizam(url):
@@ -107,18 +120,45 @@ def test_rerank_devolve_na_ordem_das_passagens(url):
         s.embed_consulta("q")
 
 
-def test_429_espera_o_que_a_voyage_pede_e_5xx_espera_cada_vez_mais(url):
+def test_5xx_espera_cada_vez_mais_e_respeita_retry_after(url):
     s, esperas = _srv(url)
-    _Voyage.falhas = [(429, {"Retry-After": "7"}, None), (503, {}, None), (429, {}, None)]
+    _Voyage.falhas = [(503, {}, None), (502, {"Retry-After": "7"}, None), (500, {}, None)]
     assert len(s.embed_documentos(["a"])) == 1
-    assert esperas == [7.0, 4.0, 8.0]
+    assert esperas == [2.0, 7.0, 8.0]
     assert s.uso["voyage-4-lite"].esperas == 3 and s.uso["voyage-4-lite"].pedidos == 4
+    assert not s.ritmo.limitado and s.ultimo_tempo is not None
+
+
+def test_429_poe_o_ritmo_de_conta_sem_cartao_para_todos_e_nao_volta_a_2s(url):
+    rel = _Relogio()
+    ritmo = Ritmo(relogio=rel)
+    avisos = []
+    a, esperas = _srv(url, relogio=rel, ritmo=ritmo, avisar=avisos.append)
+    b = ServicoVoyage(None, modelo_rerank="rerank-3", chave=CHAVE, url=url, dormir=rel.dormir, ritmo=ritmo)
+    _Voyage.falhas = [(429, {"Retry-After": "5"}, None), (429, {}, None)]
+    a.embed_documentos(["a"])
+    assert ritmo.rpm == 3 and ritmo.tpm == 10_000 and "conta sem cartão" in avisos[0]
+    assert esperas == [22.0, 22.0]  # 60/3 com 10% de folga, acima do Retry-After e do 2, 4...
+    b.rerank("q", ["p"])  # o outro serviço da mesma conta também espera
+    a.embed_consulta("q")
+    assert esperas[2:] == [22.0, 22.0]
+    assert len(_Voyage.pedidos) == 5
+
+
+def test_ritmo_tambem_conta_os_tokens_por_minuto():
+    rel = _Relogio()
+    r = Ritmo(rpm=3, tpm=10_000, relogio=rel, margem=1.0)
+    r.registrar(tokens=5_000)  # metade do minuto
+    assert r.espera() == 30.0
+    r.registrar(tokens=100)
+    assert r.espera() == 20.0
+    assert not Ritmo().limitado and Ritmo().intervalo(10**6) == 0.0
 
 
 def test_desiste_depois_das_tentativas(url):
     s, esperas = _srv(url, tentativas=2)
-    _Voyage.falhas = [(429, {}, None)] * 2
-    with pytest.raises(ErroVoyage, match="429 depois de 2 tentativas"):
+    _Voyage.falhas = [(503, {}, None)] * 2
+    with pytest.raises(ErroVoyage, match="503 depois de 2 tentativas"):
         s.embed_documentos(["a"])
     assert len(esperas) == 1
 

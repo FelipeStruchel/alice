@@ -178,7 +178,10 @@ Comparar modelos de embedding e rerank (o serviço local e os da Voyage) na mesm
 ```
 
 A chave da Voyage vai em `~/.alice/segredos.env` (`VOYAGE_API_KEY=...`, `chmod 600`). A rodada inteira gasta
-menos de 0,3% dos 200 milhões de tokens grátis de cada modelo. Detalhes em `src/alice/voyage.py`.
+menos de 0,1% dos 200 milhões de tokens grátis de cada modelo, em 78 pedidos. Conta sem cartão aceita 3 pedidos
+por minuto: a rodada passa a esse ritmo sozinha no primeiro 429 (uns 30 min) e guarda o que já veio num cache em
+disco, então rodar de novo retoma de onde parou. `--reranks sem,local` mede só os embeddings (12 pedidos).
+Detalhes em `src/alice/voyage.py`.
 
 ### Grafo (etapa 6, opcional)
 
