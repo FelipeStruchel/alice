@@ -67,6 +67,14 @@ class Conector:
     def ferramentas_qualificadas(self) -> list[str]:
         return [f"mcp__{self.id}__{f}" for f in self.ferramentas]
 
+    def frase(self, ferramenta: str) -> tuple[str, str | None]:
+        """O que a conversa mostra enquanto a ferramenta roda e a linha que fica depois: ``frases`` no
+        manifesto ({"agora": ..., "depois": ...}). Sem frase própria, o nome do conector."""
+        f = (self.alice.get("frases") or {}).get(ferramenta) or {}
+        agora = f.get("agora") if isinstance(f.get("agora"), str) and f.get("agora") else f"Usando {self.titulo}"
+        depois = f.get("depois") if isinstance(f.get("depois"), str) and f.get("depois") else f"Usou {self.titulo}"
+        return agora, depois
+
     @property
     def instrucoes(self) -> str:
         return self.alice.get("instrucoes", "")

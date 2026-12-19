@@ -169,8 +169,12 @@ def criar_app(
                         yield _sse("lembrancas", {"itens": ev.dados})
                     elif ev.tipo == "texto":
                         yield _sse("texto", {"texto": ev.texto})
+                    elif ev.tipo == "etapa":
+                        yield _sse("etapa", {"rotulo": ev.texto, "depois": (ev.dados or {}).get("depois")})
                     elif ev.tipo == "erro":
                         yield _sse("erro", {"mensagem": ev.texto})
+                    elif ev.tipo == "parada":
+                        yield _sse("parada", {})
                     else:
                         yield _sse("fim", {})
             except ProvedorIndisponivel as e:
@@ -181,6 +185,14 @@ def criar_app(
         return StreamingResponse(
             fluxo(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
         )
+
+    @app.post("/api/conversas/{cid}/parar", status_code=204)
+    def parar(cid: str):
+        """Botão Parar: a resposta em curso termina com o evento "parada" e não é gravada."""
+        if nucleo.conversas.obter(cid) is None:
+            raise HTTPException(404, "conversa não existe")
+        if not nucleo.parar(cid):
+            raise HTTPException(409, "a Alice não está respondendo nesta conversa")
 
     # --- memória -----------------------------------------------------------------------
     @app.get("/api/memoria")

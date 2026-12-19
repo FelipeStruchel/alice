@@ -151,6 +151,8 @@ def test_lembrancas_ficam_ligadas_a_resposta(nucleo):
     evs = list(nucleo.responder(c2, "Qual o nome do meu cachorro?"))
     lemb = [e for e in evs if e.tipo == "lembrancas"]
     assert len(lemb) == 1 and "Thor" in lemb[0].dados[0]["texto"]
+    etapas = [e.texto for e in evs if e.tipo == "etapa"]
+    assert etapas[0] == "Procurando na memória" and etapas[1].startswith("Achei ") and etapas[2] == "Pensando"
     alice = [m for m in nucleo.conversas.mensagens(c2) if m["papel"] == "alice"][0]
     assert len(nucleo.conversas.lembrancas(c2)[alice["id"]]) == 1
 

@@ -128,7 +128,7 @@ def test_erro_do_provedor_vira_evento(tmp_path, monkeypatch):
     c = TestClient(criar_app(n), base_url="http://localhost:8766")
     cid = c.post("/api/conversas").json()["id"]
     evs = eventos(c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi"}))
-    assert evs == [("erro", {"mensagem": "limite do plano"})]
+    assert [ev for ev in evs if ev[0] != "etapa"] == [("erro", {"mensagem": "limite do plano"})]
     n.fechar()
 
 
@@ -221,3 +221,47 @@ def test_instancia_diz_de_onde_veio_e_nao_passa_pelo_celular(tmp_path, monkeypat
         n.fechar()
     with pytest.raises(PedidoInvalido):
         validar({"metodo": "GET", "caminho": "/api/instancia"})
+
+
+def test_etapas_chegam_antes_do_texto_e_a_trilha_fica(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    falso = ProvedorFalso(
+        "Tem, sim.", etapas=[("Relendo o que você contou", None), ("Olhando sua agenda", "Olhou sua agenda")]
+    )
+    n = Nucleo.abrir(tmp_path, falso)
+    c = TestClient(criar_app(n), base_url="http://localhost:8766")
+    cid = c.post("/api/conversas").json()["id"]
+    evs = eventos(c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "tenho algo na segunda?"}))
+    etapas = [d["rotulo"] for e, d in evs if e == "etapa"]
+    assert etapas == ["Procurando na memória", "Pensando", "Relendo o que você contou", "Olhando sua agenda"]
+    primeiro_texto = next(i for i, (e, _) in enumerate(evs) if e == "texto")
+    assert all(e != "etapa" for e, _ in evs[primeiro_texto:])
+    msgs = c.get(f"/api/conversas/{cid}/mensagens").json()
+    assert msgs[-1]["trilha"] == ["Olhou sua agenda"]
+    n.fechar()
+
+
+def test_parar_sem_resposta_em_curso(ctx):
+    c, _, _ = ctx
+    cid = c.post("/api/conversas").json()["id"]
+    assert c.post(f"/api/conversas/{cid}/parar").status_code == 409
+    assert c.post("/api/conversas/nada/parar").status_code == 404
+
+
+def test_parar_no_meio_nao_grava_e_deixa_tentar_de_novo(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    caixa: dict = {}
+
+    def resposta(prompt, sistema):  # o Felipe aperta Parar enquanto ela começa a escrever
+        assert caixa["n"].parar(caixa["cid"]) is True
+        return "uma resposta que não termina"
+
+    n = Nucleo.abrir(tmp_path, ProvedorFalso(resposta))
+    c = TestClient(criar_app(n), base_url="http://localhost:8766")
+    cid = c.post("/api/conversas").json()["id"]
+    caixa.update(n=n, cid=cid)
+    evs = eventos(c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi"}))
+    assert evs[-1][0] == "parada"
+    assert [m["papel"] for m in c.get(f"/api/conversas/{cid}/mensagens").json()] == ["felipe"]
+    assert n.pode_reenviar(cid) and not n.respondendo(cid)
+    n.fechar()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -96,6 +97,8 @@ class Nucleo:
         self._llm_sintese = llm_sintese
         self.grafo = grafo  # etapa 6: fatos com validade no tempo para perguntas de estado atual e histórico
         self.frentes = frentes
+        self._parar: dict[str, threading.Event] = {}  # conversa -> sinal do botão Parar da resposta em curso
+        self._parar_lock = threading.Lock()
         self.trabalhador: Trabalhador | None = None
         if frentes is not None:
             if self.busca.reordenar is None:
@@ -188,7 +191,36 @@ class Nucleo:
         msgs = self.conversas.mensagens(conversa_id)
         return bool(msgs) and msgs[-1]["papel"] == "felipe"
 
+    def respondendo(self, conversa_id: str) -> bool:
+        with self._parar_lock:
+            return conversa_id in self._parar
+
+    def parar(self, conversa_id: str) -> bool:
+        """Botão Parar: encerra a resposta em curso dessa conversa. False se nada está respondendo."""
+        with self._parar_lock:
+            ev = self._parar.get(conversa_id)
+        if ev is None:
+            return False
+        ev.set()
+        return True
+
     def responder(self, conversa_id: str, texto: str, *, reenviar: bool = False) -> Iterator[Evento]:
+        """Responde em streaming: "etapa" (o que ela está fazendo), "lembrancas", "texto" e por fim "fim",
+        "erro" ou "parada". Parada não grava nada: a mensagem do Felipe fica sem resposta, como depois de um
+        erro, e dá para tentar de novo."""
+        if self.conversas.obter(conversa_id) is None:
+            raise KeyError(conversa_id)
+        cancelar = threading.Event()
+        with self._parar_lock:
+            self._parar[conversa_id] = cancelar
+        try:
+            yield from self._responder(conversa_id, texto, reenviar, cancelar)
+        finally:
+            with self._parar_lock:
+                if self._parar.get(conversa_id) is cancelar:
+                    del self._parar[conversa_id]
+
+    def _responder(self, conversa_id: str, texto: str, reenviar: bool, cancelar: threading.Event) -> Iterator[Evento]:
         conv = self.conversas.obter(conversa_id)
         if conv is None:
             raise KeyError(conversa_id)
@@ -201,6 +233,7 @@ class Nucleo:
         else:
             # Nada que o Felipe digitar chega ao modelo, à memória ou ao log com valor do cofre ou segredo.
             seguro = redigir(self.cofre.mascarar(texto)).texto
+        yield Evento("etapa", "Procurando na memória")
         achado = self.busca.buscar(seguro, excluir=frozenset([excluir]) if excluir else frozenset())
         lembradas = achado.itens
         # recall antes de gravar, para a mensagem nova não voltar como lembrança dela mesma
@@ -214,15 +247,23 @@ class Nucleo:
                 yield Evento("texto", pronta)
                 yield Evento("fim", sessao_id=conv["sessao_llm"])
                 return
+        if lembradas:  # quantas a busca achou e vão junto para o Claude
+            n = len(lembradas)
+            yield Evento("etapa", "Achei 1 lembrança" if n == 1 else f"Achei {n} lembranças")
         # Ao lado da resposta vão só as lembranças que ela citou com [[ ]]; o resto foi só contexto. A lista
         # sai (e é refeita) a cada trecho marcado que fecha, então a margem cresce junto com o texto.
         mask = self.cofre.mascarador()
         resposta: list[str] = []
+        trilha: list[str] = []  # o que fica sob a resposta: "Olhou sua agenda"
         usadas: list[dict] = []
         fechados = 0
         sessao = conv["sessao_llm"]
         prompt = self._prompt(seguro, lembradas, achado.cobertura.avisos, self.fatos_do_grafo(seguro))
-        for ev in self.llm.conversar(prompt, sistema=SISTEMA, sessao_id=sessao):
+        if cancelar.is_set():
+            yield Evento("parada")
+            return
+        yield Evento("etapa", "Pensando")
+        for ev in self.llm.conversar(prompt, sistema=SISTEMA, sessao_id=sessao, cancelar=cancelar):
             if ev.tipo == "texto":
                 limpo = mask.alimentar(ev.texto)
                 if limpo:
@@ -236,7 +277,12 @@ class Nucleo:
                             if [r["episodio_id"] for r in agora] != [r["episodio_id"] for r in usadas]:
                                 usadas = agora
                                 yield _evento_lembrancas(usadas)
-            elif ev.tipo == "erro":
+            elif ev.tipo == "etapa":
+                depois = (ev.dados or {}).get("depois")
+                if depois and depois not in trilha:
+                    trilha.append(depois)
+                yield Evento("etapa", ev.texto, dados={"depois": depois})
+            elif ev.tipo in ("erro", "parada"):
                 yield ev
                 return
             else:
@@ -250,7 +296,7 @@ class Nucleo:
                     yield _evento_lembrancas(usadas)
                 if ev.sessao_id:
                     self.conversas.definir_sessao(conversa_id, ev.sessao_id)
-                mid = self.conversas.adicionar(conversa_id, "alice", "".join(resposta))
+                mid = self.conversas.adicionar(conversa_id, "alice", "".join(resposta), trilha=trilha)
                 self.conversas.vincular_lembrancas(mid, [r["episodio_id"] for r in usadas])
                 yield ev
 
