@@ -19,6 +19,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest", "httpx", "ruff==0.17.8"]
+# memória em grafo (etapa 6): Graphiti + Neo4j. Gemini como modelo de extração pede o segundo extra.
+grafo = ["graphiti-core==1.0.1"]
+grafo-gemini = ["graphiti-core[google-genai]==1.0.1"]
 
 [project.scripts]
 alice-memoria = "alice.mcp_server:main"
@@ -29,6 +32,8 @@ alice-no = "alice_no.cli:main"
 alice-cliente = "alice_cliente.cli:main"
 alice-demo = "alice_cliente.demo:main"
 alice = "alice_lancador.cli:main"
+alice-grafo = "alice.grafo.cli:main"
+alice-avaliar-grafo = "alice.grafo.avaliacao:main"
 
 [build-system]
 requires = ["setuptools>=68"]
