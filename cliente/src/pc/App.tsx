@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { ApiAlice, Conversa, Mensagem, ResumoCelulares } from "../nucleo";
+import type { ApiAlice, Conector, Conversa, Mensagem, ResumoCelulares } from "../nucleo";
 import { ProvedorDeDialogo } from "./dialogo";
 import { Lateral } from "./Lateral";
 import { hashDaConversa, lerRota, type Rota } from "./rotas";
 import { TelaCelulares, TelaParear } from "./TelaCelulares";
 import { TelaCofre } from "./TelaCofre";
+import { TelaConectores, TelaGoogleAgenda } from "./TelaConectores";
 import { TelaConversa } from "./TelaConversa";
 
 type Tela =
   | { tela: "conversa"; id: string | null; mensagens: Mensagem[]; visita: number }
-  | { tela: "cofre" | "celulares" | "parear"; visita: number };
+  | { tela: "cofre" | "celulares" | "parear" | "conectores"; visita: number }
+  | { tela: "conector"; nome: string; visita: number };
 
 /** A casca do PC: barra lateral, área principal e o anúncio para leitores de tela. */
 export function AppPC({ api }: { api: ApiAlice }) {
@@ -19,6 +21,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
   const [tela, setTela] = useState<Tela | null>(null);
   const [anuncio, setAnuncio] = useState("");
   const [celulares, setCelulares] = useState<ResumoCelulares | null>(null);
+  const [conectores, setConectores] = useState<Conector[] | null>(null);
   const envio = useRef(false);
   const rotaAtual = useRef<Rota | null>(null);
   const visitas = useRef(0);
@@ -46,6 +49,10 @@ export function AppPC({ api }: { api: ApiAlice }) {
     visitas.current += 1;
     const visita = visitas.current;
     definirRota(r);
+    if (r.tela === "conector") {
+      setTela({ tela: "conector", nome: r.nome, visita });
+      return;
+    }
     if (r.tela !== "conversa") {
       setTela({ tela: r.tela, visita });
       return;
@@ -77,14 +84,17 @@ export function AppPC({ api }: { api: ApiAlice }) {
     carregarConversas()
       .then(rotear)
       // Depois da primeira tela: só para saber se mostra o link Celulares (sem servidor de passagem, não mostra).
-      .then(() => api.celulares())
-      .then(setCelulares, () => {});
+      .then(() => {
+        api.celulares().then(setCelulares, () => {});
+        // Idem para Conectores: o link só aparece com um plugin de conector instalado.
+        api.conectores().then(setConectores, () => {});
+      });
     return () => window.removeEventListener("hashchange", aoMudarHash);
   }, [api, carregarConversas, rotear]);
 
   return (
     <ProvedorDeDialogo>
-      <Lateral conversas={conversas} rota={rota} celulares={celulares} />
+      <Lateral conversas={conversas} rota={rota} celulares={celulares} conectores={conectores} />
       <main className="principal" id="principal" tabIndex={-1}>
         {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
         {tela?.tela === "celulares" && (
@@ -92,6 +102,18 @@ export function AppPC({ api }: { api: ApiAlice }) {
         )}
         {tela?.tela === "parear" && (
           <TelaParear key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
+        )}
+        {tela?.tela === "conectores" && (
+          <TelaConectores key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setConectores} />
+        )}
+        {tela?.tela === "conector" && (
+          <TelaGoogleAgenda
+            key={tela.visita}
+            nome={tela.nome}
+            api={api}
+            anunciar={anunciar}
+            aoAtualizar={setConectores}
+          />
         )}
         {tela?.tela === "conversa" && (
           <TelaConversa

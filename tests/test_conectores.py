@@ -1,0 +1,112 @@
+import json
+import sys
+
+import pytest
+
+from alice.conectores import carregar, de_manifesto, instrucoes
+from alice.llm.claude_cli import ClaudeCLI
+from alice_google_agenda import manifesto as manifesto_agenda
+
+META = "io.modelcontextprotocol.registry/publisher-provided"
+
+
+def _m(cid="teste", **ferramentas):
+    return {
+        "name": f"io.github.alguem/{cid}",
+        "title": cid.title(),
+        "version": "0.1.0",
+        "_meta": {
+            META: {
+                "alice": {
+                    "ferramentas": ferramentas,
+                    "execucao": {"modulo": "conector_teste"},
+                    "instrucoes": f"use o {cid}",
+                    "config": {"aviso": {"opcoes": [10, 30], "padrao": 30}, "cidade": {"padrao": "Bauru"}},
+                }
+            }
+        },
+    }
+
+
+def test_so_o_que_o_portao_deixaria_passar_chega_ao_modelo():
+    m = _m(
+        ler="leitura",
+        anotar="escrita_local",
+        evento="escrita_conta",
+        enviar="age_fora",
+        pagar="gasta_dinheiro",
+        estranho="qualquer",
+        convidar="age_fora",
+    )
+    m["_meta"][META]["alice"]["confirmacao_no_conector"] = ["convidar"]
+    assert de_manifesto(m).ferramentas == ("ler", "anotar", "evento", "convidar")
+
+
+def test_manifesto_sem_bloco_alice_e_recusado():
+    with pytest.raises(ValueError):
+        de_manifesto({"name": "x"})
+
+
+def test_escolha_por_ambiente(monkeypatch):
+    fontes = [lambda: _m("a"), lambda: _m("b")]
+    assert [c.id for c in carregar(fontes, escolha="")] == ["a", "b"]
+    assert carregar(fontes, escolha="nenhum") == []
+    assert [c.id for c in carregar(fontes, escolha="b")] == ["b"]
+    monkeypatch.setenv("ALICE_CONECTORES", "a")
+    assert [c.id for c in carregar(fontes)] == ["a"]
+
+
+def test_conector_quebrado_e_pulado(capsys):
+    def quebrado():
+        raise RuntimeError("manifesto sumiu")
+
+    assert [c.id for c in carregar([quebrado, lambda: _m("ok")], escolha="")] == ["ok"]
+    assert "conector ignorado" in capsys.readouterr().err
+
+
+def test_servidor_mcp_sem_segredos(tmp_path):
+    srv = de_manifesto(_m()).servidor_mcp(tmp_path)
+    assert srv == {"command": sys.executable, "args": ["-m", "conector_teste"], "env": {"ALICE_HOME": str(tmp_path)}}
+
+
+def test_config_com_padrao_e_validacao(tmp_path):
+    c = de_manifesto(_m())
+    assert c.config(tmp_path) == {"aviso": 30, "cidade": "Bauru"}
+    assert c.salvar_config({"aviso": 10}, tmp_path)["aviso"] == 10
+    assert c.config(tmp_path)["aviso"] == 10
+    with pytest.raises(ValueError):
+        c.salvar_config({"aviso": 7}, tmp_path)
+    with pytest.raises(ValueError):
+        c.salvar_config({"senha": "x"}, tmp_path)
+
+
+def test_manifesto_do_google_agenda_segue_o_catalogo():
+    m = manifesto_agenda()
+    assert m["$schema"].startswith("https://static.modelcontextprotocol.io/schemas/")
+    assert m["packages"][0]["transport"] == {"type": "stdio"}
+    assert len(json.dumps(m["_meta"]).encode()) <= 4096  # limite do registro do MCP para _meta
+    c = de_manifesto(m)
+    assert c.id == "google-agenda" and c.login["provedor"] == "google"
+    assert c.ferramentas == ("listar_eventos", "criar_evento", "convidar_pessoas")
+
+
+def test_claude_cli_recebe_o_conector(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+    conectores = carregar([manifesto_agenda], escolha="")
+    cli = ClaudeCLI(binario="claude", pasta=tmp_path, db=tmp_path / "m.db", conectores=conectores)
+    cmd = cli.montar_comando("oi", "SISTEMA", None)
+    cfg = json.loads(cmd[cmd.index("--mcp-config") + 1])
+    assert set(cfg["mcpServers"]) == {"alice-memoria", "google-agenda"}
+    assert cfg["mcpServers"]["google-agenda"]["args"] == ["-m", "alice_google_agenda.servidor"]
+    permitidas = cmd[cmd.index("--allowedTools") + 1 : cmd.index("--permission-mode")]
+    assert {"mcp__google-agenda__criar_evento", "mcp__google-agenda__convidar_pessoas"} <= set(permitidas)
+    sistema = cmd[cmd.index("--system-prompt") + 1]
+    assert sistema.startswith("SISTEMA") and instrucoes(conectores) in sistema
+
+
+def test_sintese_nao_recebe_conectores(tmp_path):
+    cli = ClaudeCLI(
+        binario="claude", pasta=tmp_path, memoria=False, conectores=carregar([manifesto_agenda], escolha="")
+    )
+    cmd = cli.montar_comando("oi", "S", None)
+    assert json.loads(cmd[cmd.index("--mcp-config") + 1]) == {"mcpServers": {}}

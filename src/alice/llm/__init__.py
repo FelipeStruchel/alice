@@ -38,9 +38,10 @@ def criar_provedor(nome: str | None = None) -> ProvedorLLM:
     """Escolhe o adaptador por configuração: ALICE_LLM (padrão: claude-cli)."""
     nome = nome or os.environ.get("ALICE_LLM", "claude-cli")
     if nome == "claude-cli":
+        from ..conectores import carregar
         from .claude_cli import ClaudeCLI
 
-        return ClaudeCLI()
+        return ClaudeCLI(conectores=carregar())
     raise ProvedorIndisponivel(
         f"provedor '{nome}' não existe ainda (disponível: claude-cli; anthropic-api e "
         "openai-compativel entram quando forem precisos)"

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { type Ajustes, guardarAjustes, lerAjustes } from "../armazenamento";
 import { estilos as base, T } from "../componentes/base";
-import { Cadeado, Digital, Fechar, Monitor, Servidor, Seta } from "../componentes/icones";
+import { Cadeado, Digital, Fechar, Monitor, Servidor, Seta, Tomada } from "../componentes/icones";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { confirmarComDigital } from "../digital";
@@ -42,11 +42,13 @@ function Item({
   );
 }
 
-export function Mais({ abrirCofre }: { abrirCofre: () => void }) {
+export function Mais({ abrirCofre, abrirConectores }: { abrirCofre: () => void; abrirConectores: () => void }) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, aparelho, desparear } = conexao;
   const [segredos, setSegredos] = useState<number | null>(null);
+  // Conectores só aparece com um conector instalado no PC (como o link do PC).
+  const [conectores, setConectores] = useState(0);
   const [ajustes, setAjustes] = useState<Ajustes | null>(null);
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
 
@@ -59,6 +61,10 @@ export function Mais({ abrirCofre }: { abrirCofre: () => void }) {
       .segredos()
       .then((s) => setSegredos(s.length))
       .catch(() => setSegredos(null));
+    api.conectores().then(
+      (l) => setConectores(l.length),
+      () => setConectores(0),
+    );
   }, [api, pcLigado]);
 
   const mudarDigital = async (v: boolean) => {
@@ -107,8 +113,16 @@ export function Mais({ abrirCofre }: { abrirCofre: () => void }) {
             rotulo="Cofre de segredos"
             valor={segredos === null ? undefined : String(segredos)}
             onPress={abrirCofre}
-            ultimo
+            ultimo={!conectores}
           />
+          {conectores > 0 && (
+            <Item
+              icone={<Tomada tamanho={22} cor={cor.ultramar} />}
+              rotulo="Conectores"
+              onPress={abrirConectores}
+              ultimo
+            />
+          )}
         </View>
         <T style={estilos.secao}>Acesso</T>
         <View style={estilos.grupo}>
