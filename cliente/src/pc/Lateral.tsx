@@ -1,5 +1,12 @@
-import { type Conversa, estadoDoZap, grupo, type ResumoAprovacoes, type ResumoCelulares } from "../nucleo";
-import { Cadeado, Celular, Logo } from "./icones";
+import {
+  type Conector,
+  type Conversa,
+  estadoDoZap,
+  grupo,
+  type ResumoAprovacoes,
+  type ResumoCelulares,
+} from "../nucleo";
+import { Cadeado, Celular, Logo, Tomada } from "./icones";
 import { Ic, useEstiloAprovacoes } from "./pecas";
 import type { Rota } from "./rotas";
 
@@ -8,6 +15,7 @@ type Props = {
   rota: Rota | null;
   celulares?: ResumoCelulares | null;
   aprovacoes?: ResumoAprovacoes | null;
+  conectores?: Conector[] | null;
 };
 
 /** `conversas` null = ainda não carregou (a lista fica vazia, como no frontend antigo). */
@@ -15,14 +23,21 @@ type Props = {
  * `celulares`: o link para Celulares e a frase do acesso pelo celular só aparecem quando este PC está ligado a um
  * servidor de passagem. Sem isso a barra fica exatamente como a aprovada na etapa 2.
  */
-export function Lateral({ conversas, rota, celulares, aprovacoes }: Props) {
+/**
+ * `conectores`: o link Conectores só aparece com um plugin de conector instalado (ex.: Google Agenda) ou com a fila
+ * de aprovação ativa (etapa 5). Com a fila ativa ele fica em Áreas, como no design da etapa 5; sem ela, no rodapé,
+ * como no design dos conectores. Nunca nos dois lugares.
+ */
+export function Lateral({ conversas, rota, celulares, aprovacoes, conectores }: Props) {
+  const comConectores = (conectores?.length ?? 0) > 0;
   const comCelulares = celulares?.registrado === true;
   const emCelulares = rota?.tela === "celulares" || rota?.tela === "parear";
   // Etapa 5: Aprovações e Conectores entram só com a fila ativa; sem ela a barra fica como a aprovada na etapa 2.
   const comFila = aprovacoes?.ativo === true;
   useEstiloAprovacoes(comFila);
   const emAprovacoes = rota?.tela === "aprovacoes" || rota?.tela === "proposta";
-  const emConectores = rota?.tela === "whatsapp" || rota?.tela === "conversasZap";
+  const emConectores = ["conectores", "conector", "whatsapp", "conversasZap"].includes(rota?.tela ?? "");
+  const hrefConectores = comConectores ? "#/conectores" : "#/whatsapp";
   const zap = aprovacoes?.whatsapp.configurado ? estadoDoZap(aprovacoes.whatsapp) : null;
   return (
     <aside className="lateral">
@@ -40,7 +55,7 @@ export function Lateral({ conversas, rota, celulares, aprovacoes }: Props) {
             Aprovações
             {aprovacoes.pendentes > 0 && <span className="conta-lateral">{aprovacoes.pendentes}</span>}
           </a>
-          <a href="#/whatsapp" aria-current={emConectores ? "page" : undefined}>
+          <a href={hrefConectores} aria-current={emConectores ? "page" : undefined}>
             <Ic n="plug" t={18} />
             Conectores
           </a>
@@ -54,6 +69,12 @@ export function Lateral({ conversas, rota, celulares, aprovacoes }: Props) {
           <Cadeado />
           Cofre de segredos
         </a>
+        {comConectores && !comFila && (
+          <a href="#/conectores" id="link-conectores" aria-current={emConectores ? "page" : undefined}>
+            <Tomada />
+            Conectores
+          </a>
+        )}
         {comCelulares && (
           <a href="#/celulares" id="link-celulares" aria-current={emCelulares ? "page" : undefined}>
             <Celular />

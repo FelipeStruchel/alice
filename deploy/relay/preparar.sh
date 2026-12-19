@@ -2,10 +2,11 @@
 # Gera a configuração do relay para um domínio. Não sobe nada.
 #   ./preparar.sh alice.seudominio.com.br caddy       # nada nas portas 80/443: o compose traz o Caddy
 #   ./preparar.sh alice.seudominio.com.br existente   # já há nginx ou Caddy: o relay só escuta em 127.0.0.1:8770
-#   ./preparar.sh alice.seudominio.com.br caddy-docker  # o Caddy das portas 80/443 roda em Docker: o relay entra na rede dele
+#   ./preparar.sh alice.seudominio.com.br caddy-docker REDE  # o Caddy das portas 80/443 roda em Docker: o relay entra na rede dele
 set -eu
-DOMINIO="${1:?uso: ./preparar.sh DOMINIO caddy|existente|caddy-docker}"
-MODO="${2:?uso: ./preparar.sh DOMINIO caddy|existente|caddy-docker}"
+USO="uso: ./preparar.sh DOMINIO caddy|existente|caddy-docker [REDE_DO_CADDY]"
+DOMINIO="${1:?$USO}"
+MODO="${2:?$USO}"
 cd "$(dirname "$0")"
 
 sed -e "s#^url_publica = .*#url_publica = \"https://$DOMINIO\"#" relay.toml > relay.local.toml
@@ -14,9 +15,14 @@ printf '%s {\n\treverse_proxy relay:8770\n}\n' "$DOMINIO" > Caddyfile.local
 if [ "$MODO" = caddy ]; then
   echo "Pronto. Suba com:  docker compose up -d --build"
 elif [ "$MODO" = caddy-docker ]; then
+  REDE="${3:?$USO (no modo caddy-docker, informe a rede do Caddy; veja com docker inspect NOME_DO_CONTEINER_CADDY)}"
+  SUBREDE="$(docker network inspect "$REDE" -f '{{(index .IPAM.Config 0).Subnet}}')"
+  [ -n "$SUBREDE" ] || { echo "a rede $REDE não tem sub-rede configurada" >&2; exit 1; }
+  # o compose lê este .env sozinho; só a sub-rede da rede do Caddy pode informar o IP real do cliente
+  printf 'REDE_DO_CADDY=%s\nIPS_DO_PROXY=%s\n' "$REDE" "$SUBREDE" > .env
   cat <<FIM
-Pronto. Descubra a rede do Caddy (docker inspect NOME_DO_CONTEINER_CADDY) e suba só o relay, sem publicar porta:
-  REDE_DO_CADDY=nome_da_rede docker compose -f compose.rede-caddy-docker.yaml up -d --build
+Pronto (.env: REDE_DO_CADDY=$REDE, IPS_DO_PROXY=$SUBREDE). Suba só o relay, sem publicar porta:
+  docker compose -f compose.rede-caddy-docker.yaml up -d --build
 
 Depois acrescente ao Caddyfile desse Caddy, valide e recarregue sem derrubar nada
 (docker exec CADDY caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile; docker exec CADDY caddy reload ...):

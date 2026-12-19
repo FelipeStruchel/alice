@@ -22,7 +22,9 @@ _ACOES_PEDIDO = r"aprovar|recusar|reabrir|tentar|cancelar|outra-versao|frentes"
 _ROTAS = re.compile(
     rf"^/api/(saude|conversas(/{_SEG}(/mensagens)?)?|memoria(/perguntar|/{_SEG})?|cofre(/historico|/{_SEG}(/valor)?)?"
     rf"|aprovacoes(/resumo|/{_SEG}(/({_ACOES_PEDIDO}))?)?|frentes"
-    rf"|whatsapp(/(pausar|desvincular|religar|vincular|conversas(/{_SEG}(/mensagens|/memoria)?)?))?)$"
+    rf"|whatsapp(/(pausar|desvincular|religar|vincular|conversas(/{_SEG}(/mensagens|/memoria)?)?))?"
+    # conectores: o celular vê, muda o aviso e desconecta; conectar e aprovar convite ficam no PC
+    rf"|conectores(/{_SEG}(/preferencias)?)?)$"
 )
 CABECALHO_APARELHO = "X-Alice-Aparelho"
 _CONVERSA_SSE = re.compile(rf"^/api/conversas/{_SEG}/mensagens$")

@@ -21,6 +21,7 @@ from .sqlite_repo import RepositorioSQLite
 from .vetorial import ServicoVetorial, criar_servico
 from .whatsapp import WhatsApp, WorkerWhatsApp
 
+DIAS = ("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo")
 ESCOPO = "pessoal"
 ORIGEM = "conversa"
 
@@ -182,8 +183,9 @@ class Nucleo:
         return Sintetizador(self.busca, self._provedor_sintese()).responder(pergunta)
 
     def _prompt(self, texto: str, lembradas: list[dict], avisos: list[str] | None = None) -> str:
-        hoje = datetime.now().astimezone().strftime("%d/%m/%Y")
-        partes = [f"[hoje é {hoje}]"]
+        agora = datetime.now().astimezone()
+        # dia da semana e hora: "amanhã", "sexta" e "daqui a 2 horas" viram data certa na agenda
+        partes = [f"[hoje é {DIAS[agora.weekday()]}, {agora:%d/%m/%Y}, {agora:%H:%M}]"]
         if avisos:  # a resposta precisa saber que a busca veio limitada
             partes.append("[memória: " + "; ".join(avisos) + "]")
         if lembradas:

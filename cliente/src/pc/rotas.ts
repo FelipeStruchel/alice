@@ -2,7 +2,8 @@ import type { AbaAprovacoes } from "../nucleo";
 
 /**
  * As rotas do PC moram no hash, como no frontend antigo: #/, #/c/<id>, #/cofre, #/celulares, #/celulares/parear,
- * e as da etapa 5: #/aprovacoes(/aprovadas|/recusadas), #/aprovacoes/p/<id>, #/whatsapp, #/whatsapp/conversas(/<id>).
+ * e as da etapa 5: #/aprovacoes(/aprovadas|/recusadas), #/aprovacoes/p/<id>, #/whatsapp, #/whatsapp/conversas(/<id>),
+ * e as dos conectores: #/conectores e #/conectores/<nome>.
  */
 export type Rota =
   | { tela: "conversa"; id: string | null }
@@ -12,7 +13,9 @@ export type Rota =
   | { tela: "aprovacoes"; aba: AbaAprovacoes }
   | { tela: "proposta"; id: string }
   | { tela: "whatsapp" }
-  | { tela: "conversasZap"; id: string | null };
+  | { tela: "conversasZap"; id: string | null }
+  | { tela: "conectores" }
+  | { tela: "conector"; nome: string };
 
 export function lerRota(hash: string): Rota {
   const h = hash.replace(/^#/, "") || "/";
@@ -27,6 +30,8 @@ export function lerRota(hash: string): Rota {
   if (h === "/whatsapp/conversas") return { tela: "conversasZap", id: null };
   if (h.startsWith("/whatsapp/conversas/"))
     return { tela: "conversasZap", id: decodeURIComponent(h.slice("/whatsapp/conversas/".length)) };
+  if (h === "/conectores") return { tela: "conectores" };
+  if (h.startsWith("/conectores/")) return { tela: "conector", nome: decodeURIComponent(h.slice(12)) };
   if (h.startsWith("/c/")) return { tela: "conversa", id: decodeURIComponent(h.slice(3)) };
   return { tela: "conversa", id: null };
 }

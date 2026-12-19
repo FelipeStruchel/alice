@@ -5,7 +5,7 @@ import type { ResumoWhatsApp } from "../../nucleo/tipos";
 import { type Ajustes, guardarAjustes, lerAjustes } from "../armazenamento";
 import { Desenho } from "../componentes/aprov";
 import { estilos as base, T } from "../componentes/base";
-import { Cadeado, Digital, Fechar, Monitor, Servidor, Seta } from "../componentes/icones";
+import { Cadeado, Digital, Fechar, Monitor, Servidor, Seta, Tomada } from "../componentes/icones";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { confirmarComDigital } from "../digital";
@@ -45,12 +45,22 @@ function Item({
   );
 }
 
-export function Mais({ abrirCofre, abrirWhatsApp }: { abrirCofre: () => void; abrirWhatsApp?: () => void }) {
+export function Mais({
+  abrirCofre,
+  abrirConectores,
+  abrirWhatsApp,
+}: {
+  abrirCofre: () => void;
+  abrirConectores: () => void;
+  abrirWhatsApp?: () => void;
+}) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, aparelho, desparear } = conexao;
   const [segredos, setSegredos] = useState<number | null>(null);
   const [zap, setZap] = useState<ResumoWhatsApp | null>(null);
+  // Conectores só aparece com um conector instalado no PC (como o link do PC).
+  const [conectores, setConectores] = useState(0);
   const [ajustes, setAjustes] = useState<Ajustes | null>(null);
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
 
@@ -67,6 +77,10 @@ export function Mais({ abrirCofre, abrirWhatsApp }: { abrirCofre: () => void; ab
       .whatsapp()
       .then(setZap)
       .catch(() => setZap(null));
+    api.conectores().then(
+      (l) => setConectores(l.length),
+      () => setConectores(0),
+    );
   }, [api, pcLigado]);
 
   const mudarDigital = async (v: boolean) => {
@@ -115,7 +129,7 @@ export function Mais({ abrirCofre, abrirWhatsApp }: { abrirCofre: () => void; ab
             rotulo="Cofre de segredos"
             valor={segredos === null ? undefined : String(segredos)}
             onPress={abrirCofre}
-            ultimo={!zap?.configurado || !abrirWhatsApp}
+            ultimo={!(zap?.configurado && abrirWhatsApp) && !conectores}
           />
           {zap?.configurado && abrirWhatsApp && (
             <Item
@@ -126,6 +140,14 @@ export function Mais({ abrirCofre, abrirWhatsApp }: { abrirCofre: () => void; ab
                 "",
               )}
               onPress={abrirWhatsApp}
+              ultimo={!conectores}
+            />
+          )}
+          {conectores > 0 && (
+            <Item
+              icone={<Tomada tamanho={22} cor={cor.ultramar} />}
+              rotulo="Conectores"
+              onPress={abrirConectores}
               ultimo
             />
           )}

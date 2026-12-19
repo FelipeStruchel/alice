@@ -8,6 +8,7 @@ import { type Aba, Abas } from "./componentes/Abas";
 import { ProvedorDeConexao, useConexao } from "./conexao";
 import { Aprovacoes } from "./telas/Aprovacoes";
 import { Cofre } from "./telas/Cofre";
+import { ConectorAgenda, Conectores } from "./telas/Conectores";
 import { Conversa } from "./telas/Conversa";
 import { Conversas } from "./telas/Conversas";
 import { EditarRascunho } from "./telas/EditarRascunho";
@@ -28,7 +29,9 @@ type Tela =
   | { nome: "aprovacoes" }
   | { nome: "editar"; pedido: Pedido }
   | { nome: "whatsapp" }
-  | { nome: "conversasZap" };
+  | { nome: "conversasZap" }
+  | { nome: "conectores" }
+  | { nome: "conector"; conector: string };
 
 const RAIZ: Record<Aba, Tela> = {
   conversas: { nome: "nova" },
@@ -143,7 +146,13 @@ function Navegacao() {
       );
       break;
     case "mais":
-      tela = <Mais abrirCofre={() => ir({ nome: "cofre" })} abrirWhatsApp={() => ir({ nome: "whatsapp" })} />;
+      tela = (
+        <Mais
+          abrirCofre={() => ir({ nome: "cofre" })}
+          abrirConectores={() => ir({ nome: "conectores" })}
+          abrirWhatsApp={() => ir({ nome: "whatsapp" })}
+        />
+      );
       break;
     case "aprovacoes":
       tela = (
@@ -175,6 +184,12 @@ function Navegacao() {
       break;
     case "cofre":
       tela = <Cofre voltar={voltar} novo={() => ir({ nome: "novoSegredo" })} recarregar={cofreVersao} />;
+      break;
+    case "conectores":
+      tela = <Conectores voltar={voltar} abrir={(n) => ir({ nome: "conector", conector: n })} />;
+      break;
+    case "conector":
+      tela = <ConectorAgenda nome={atual.conector} voltar={voltar} />;
       break;
     case "novoSegredo":
       tela = (

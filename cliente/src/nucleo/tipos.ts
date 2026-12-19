@@ -196,3 +196,29 @@ export type ResumoWhatsApp = {
     expira_em?: string | null;
   } | null;
 };
+
+/** Um conector (plugin com tela de conexão), como o Google Agenda. Rota /api/conectores. */
+export type FaseConexaoConector = "nenhuma" | "aguardando" | "conectado" | "erro";
+
+export type ConexaoConector = {
+  fase: FaseConexaoConector;
+  /** a página do Google, só na resposta de quem pediu a conexão */
+  url?: string;
+  conta?: string;
+  erro?: string;
+};
+
+export type Conector = {
+  nome: string;
+  titulo: string;
+  /** sem_cliente: o app ainda não foi registrado no Google (passo do dono, uma vez) */
+  situacao: "sem_cliente" | "desconectado" | "conectado" | "reconectar";
+  conta: string;
+  conectado_em: string;
+  motivo: string;
+  preferencias: { calendario: string; fuso: string; lembrete_minutos: number };
+  lembretes_possiveis: number[];
+  atividade: { em: string; texto: string }[];
+  pendentes: { id: string; resumo: string; vence_em: string }[];
+  conexao: ConexaoConector;
+};
