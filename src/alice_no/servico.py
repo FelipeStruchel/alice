@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
+import os
 import random
+import time
 from typing import Any
 
 import httpx
@@ -43,6 +46,7 @@ class No:
                 async with Sessao(self.estado.relay, "no", self.estado.no_id, self.ident, servico=True) as s:
                     self.sessao = s
                     self.conectado.set()
+                    self._gravar_status(True)
                     espera = 1.0
                     log.info("conectado ao relay %s", self.estado.relay)
                     await self._atender(s, parar)
@@ -52,6 +56,8 @@ class No:
                 log.warning("sem conexão com o relay (%s); tentando de novo em %.0f s", type(e).__name__, espera)
             finally:
                 self.sessao = None
+                if self.conectado.is_set():
+                    self._gravar_status(False)
                 self.conectado.clear()
             if parar.is_set():
                 break
@@ -60,6 +66,12 @@ class No:
             espera = min(espera * 2, 60)
         for t in list(self._tarefas):
             t.cancel()
+
+    def _gravar_status(self, conectado: bool) -> None:
+        """Deixa no disco se o nó está ligado ao relay, para o ``alice status`` mostrar."""
+        with contextlib.suppress(OSError):
+            dados = {"conectado": conectado, "relay": self.estado.relay, "desde": int(time.time()), "pid": os.getpid()}
+            (self.estado.pasta / "status.json").write_text(json.dumps(dados), encoding="utf-8")
 
     async def _atender(self, s: Sessao, parar: asyncio.Event) -> None:
         fim = asyncio.create_task(parar.wait())

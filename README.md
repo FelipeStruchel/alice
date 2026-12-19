@@ -68,6 +68,20 @@ flowchart LR
 
 ## Rodar
 
+O jeito curto, depois de instalar: um comando sobe tudo na ordem (serviço de embedding, se configurado,
+`alice-api` e o nó do relay), espera cada parte responder, não duplica o que já está de pé e, se ainda não
+houver aparelho pareado, mostra o QR.
+
+```bash
+.venv/bin/alice iniciar      # alice status | alice parar | alice logs api -f
+```
+
+A configuração fica em `~/.alice/config.toml` (criada na primeira vez, com comentários): onde está e como sobe
+o serviço de embedding, a porta da API e se o nó sobe. `alice servico` mostra a unidade do systemd de usuário
+para a Alice subir com o PC (no WSL, com systemd ligado).
+
+Peça por peça:
+
 Requer Python 3.11 ou mais novo. Para conversar com o adaptador padrão, o [Claude Code](https://claude.com/claude-code)
 precisa estar instalado e logado.
 
@@ -137,7 +151,7 @@ Roda num banco temporário com o conjunto semente de `avaliacao/semente.json` (p
 ## Testes
 
 ```bash
-.venv/bin/pytest                                         # 171 testes, sem GPU e sem modelo
+.venv/bin/pytest                                         # 175 testes, sem GPU e sem modelo
 ALICE_TEST_CLI=1 .venv/bin/pytest tests/test_llm.py      # inclui o claude-cli real
 ```
 
