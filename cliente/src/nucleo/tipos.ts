@@ -5,6 +5,8 @@ export type Conversa = {
   titulo: string;
   criada_em: string;
   atualizada_em: string;
+  /** texto da mensagem mais recente */
+  ultima?: string | null;
 };
 
 export type Lembranca = {
