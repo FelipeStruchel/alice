@@ -28,6 +28,7 @@ from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexisten
 from .cofre import TIPOS, SegredoInexistente
 from .instancia import descrever, pasta_web, telas_geradas_em
 from .llm import ProvedorIndisponivel, criar_provedor
+from .navegador import ControleNavegador, NavegadorFora
 from .nucleo import Nucleo
 from .relevancia import citadas
 from .whatsapp import RETENCOES, ConversaInexistente, WorkerIndisponivel, criar_worker, resumo_desligado
@@ -97,6 +98,26 @@ class FrentesDoTrecho(BaseModel):
     nova: str | None = Field(default=None, min_length=1, max_length=60)
 
 
+class Preencher(BaseModel):
+    """Login digitado no app. Os valores passam de passagem para o navegador; nunca são gravados."""
+
+    usuario: str | None = Field(default=None, max_length=512)
+    senha: str | None = Field(default=None, max_length=512)
+    codigo: str | None = Field(default=None, max_length=64)
+    enviar: bool = True
+    confirmado_com: Literal["digital", "pin"] | None = None
+
+
+class EntrarNoSite(BaseModel):
+    url: str = Field(min_length=3, max_length=300)
+
+
+class ConfigNavegador(BaseModel):
+    modo: Literal["cdp", "extensao"] | None = None
+    sites: dict[str, Literal["livre", "confirmar", "leitura", "bloqueado"] | None] | None = None
+    extensao: dict[str, str] | None = None
+
+
 class Pausar(BaseModel):
     pausar: bool = True
 
@@ -136,6 +157,8 @@ def criar_app(
         if nucleo.whatsapp is not None and whatsapp_em_fundo:
             t = threading.Thread(target=_laco_whatsapp, args=(nucleo, parar), name="whatsapp", daemon=True)
             t.start()
+        if nucleo.navegador is not None and whatsapp_em_fundo:
+            threading.Thread(target=nucleo.navegador.laco, args=(parar,), name="navegador", daemon=True).start()
         yield
         parar.set()
 
@@ -487,6 +510,101 @@ def criar_app(
             raise HTTPException(400, "essa frente não existe") from None
         return _enriquecer(fila.obter(pid))  # type: ignore[arg-type]
 
+    # --- navegador (ver navegador.py): os pedidos dele estão na fila acima ------------------------
+    def _nav():
+        if nucleo.navegador is None:
+            raise HTTPException(409, "o navegador da Alice não está instalado neste PC")
+        return nucleo.navegador
+
+    def _no_navegador(fazer):  # noqa: ANN001
+        try:
+            return fazer()
+        except NavegadorFora as e:
+            raise HTTPException(503, str(e)) from None
+
+    @app.get("/api/navegador")
+    def navegador_resumo():
+        if nucleo.navegador is None:
+            return {"instalado": False}
+        return nucleo.navegador.resumo()
+
+    @app.post("/api/navegador/parar")
+    def navegador_parar():
+        nav = _nav()
+        _no_navegador(nav.controle.parar)
+        return nav.resumo()
+
+    @app.post("/api/navegador/retomar")
+    def navegador_retomar():
+        nav = _nav()
+        _no_navegador(nav.controle.retomar)
+        return nav.resumo()
+
+    @app.post("/api/navegador/entrar")
+    def navegador_entrar(corpo: EntrarNoSite):
+        nav = _nav()
+        return _no_navegador(lambda: _acao(lambda: nav.entrar(corpo.url.strip())))
+
+    # Mudar modo e níveis por site fica no PC: o nó não repassa esta rota ao celular.
+    @app.put("/api/navegador/config")
+    def navegador_config(corpo: ConfigNavegador):
+        nav = _nav()
+        mudanca = corpo.model_dump(exclude_none=True)
+        if corpo.sites is not None:
+            mudanca["sites"] = corpo.sites  # None num site = tirar da lista
+        try:
+            _no_navegador(lambda: nav.controle.mudar_config(mudanca))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return nav.resumo()
+
+    @app.get("/api/aprovacoes/{pid}/navegador/imagem")
+    def navegador_imagem(pid: str):
+        nav = _nav()
+        try:
+            foto = _no_navegador(lambda: nav.imagem(pid))
+        except PedidoInexistente:
+            raise HTTPException(404, "pedido não existe") from None
+        if foto is None:
+            raise HTTPException(404, "sem foto para este pedido")
+        return foto
+
+    @app.post("/api/aprovacoes/{pid}/navegador/preencher")
+    def navegador_preencher(pid: str, corpo: Preencher, request: Request):
+        nav = _nav()
+        origem = _origem(request, corpo.confirmado_com)
+        valores = {k: v for k in ("usuario", "senha", "codigo") if (v := getattr(corpo, k))}
+        # senha digitada no celular pede a digital, como mensagem em nome dele
+        if origem.onde == "celular" and "senha" in valores and origem.confirmado_com not in ("digital", "pin"):
+            raise HTTPException(403, "confirme com a digital ou o PIN do celular")
+        try:
+            r = _no_navegador(lambda: nav.preencher(pid, valores, enviar=corpo.enviar, onde=origem.onde))
+        except PedidoInexistente:
+            raise HTTPException(404, "pedido não existe") from None
+        except Conflito as e:
+            raise HTTPException(409, str(e)) from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        finally:
+            valores.clear()
+        return {
+            "desfecho": r["desfecho"],
+            "pedido": _enriquecer(r["pedido"]),
+            "proximo": _enriquecer(r["proximo"]) if r["proximo"] else None,
+        }
+
+    @app.post("/api/aprovacoes/{pid}/navegador/janela")
+    def navegador_janela(pid: str, request: Request):
+        nav = _nav()
+        origem = _origem(request)
+        try:
+            ok = _no_navegador(lambda: nav.janela(pid, origem.onde))
+        except PedidoInexistente:
+            raise HTTPException(404, "pedido não existe") from None
+        except Conflito as e:
+            raise HTTPException(409, str(e)) from None
+        return {"ok": ok}
+
     # --- WhatsApp -------------------------------------------------------------------------------
     def _zap():
         if nucleo.whatsapp is None:
@@ -660,6 +778,9 @@ def main() -> None:
     worker = criar_worker(
         os.environ.get("ALICE_WHATSAPP"), os.environ.get("ALICE_WHATSAPP_TOKEN", str(pasta / "whatsapp.token"))
     )
+    controle_nav = ControleNavegador.do_config()
+    if controle_nav is not None and nucleo.aprovacoes is not None:
+        nucleo.ligar_navegador(controle_nav)  # pedidos do navegador (ação, login) entram na fila
     if worker is not None:
         # Rascunhos são escritos num fio à parte, um de cada vez, para não segurar a chegada das mensagens.
         fio = ThreadPoolExecutor(max_workers=1, thread_name_prefix="redator")
