@@ -63,7 +63,7 @@ def test_gemini_sem_o_extra_explica_o_que_instalar():
     else:
         c, _, m = criar_cliente("gemini", env={"GEMINI_API_KEY": "x"})
         assert type(c).__name__ == "GeminiContandoPensamento" and m == "gemini-3.8-flash"
-        assert c.thinking_config.thinking_level.value == "MINIMAL"
+        assert c.thinking_config.thinking_level.value == "LOW"  # o 3.8-flash recusa MINIMAL
         c, _, _ = criar_cliente("gemini", "gemini-2.5-flash-lite", env={"GEMINI_API_KEY": "x"})
         assert c.thinking_config.thinking_budget == 0
         with pytest.raises(ErroProvedor, match="PENSAR"):

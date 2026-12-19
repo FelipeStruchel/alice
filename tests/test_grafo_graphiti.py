@@ -170,3 +170,21 @@ def test_avaliacao_roda_ponta_a_ponta_e_limpa(tmp_path, env_banco):
     assert r["extracao"]["janelas"] == 18 and r["extracao"]["esquema_valido"] == 1.0
     assert all(x["rota"] != "geral" for x in r["perguntas"])
     assert any(x["fatos_vigentes"] for x in r["perguntas"])
+
+
+def test_avaliacao_sem_veredito_quando_a_extracao_nao_cobre_tudo(tmp_path, env_banco):
+    from alice.grafo.avaliacao import texto_resumo
+
+    class QuebraNoViolao(ClienteFalsoGrafo):
+        async def generate_response(self, messages, response_model=None, prompt_name=None, **kw):
+            if any("violão" in getattr(m, "content", "") for m in messages):
+                raise ValueError("modelo devolveu lixo")
+            return await super().generate_response(messages, response_model, prompt_name=prompt_name, **kw)
+
+    r = avaliar(
+        carregar(), ServicoFalso(dim=256), sintese_falsa(), pasta=tmp_path, env=env_banco, cliente=QuebraNoViolao()
+    )
+    assert r["incompleta"] and "perguntas" not in r and "resumo" not in r
+    assert r["extracao"]["janelas"] < r["extracao"]["janelas_total"] == 18
+    texto = texto_resumo(r)
+    assert "SEM VEREDITO" in texto and "empata" not in texto
