@@ -144,6 +144,18 @@ def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None) -> FastAPI:
     def buscar_memoria(q: str = "", limite: int = 20):
         return nucleo.lembrancas(q, limite=max(1, min(limite, 50))) if q.strip() else []
 
+    @app.get("/api/memoria/perguntar")
+    def perguntar_memoria(q: str = ""):
+        """Resposta curta com fonte e cobertura ("Não consta" = não está no que foi guardado)."""
+        if not q.strip():
+            raise HTTPException(422, "pergunta vazia")
+        try:
+            return nucleo.perguntar_memoria(q[:2000]).como_dict()
+        except ProvedorIndisponivel as e:
+            raise HTTPException(503, str(e))
+        except RuntimeError:
+            raise HTTPException(502, "a síntese da memória falhou; tente de novo")
+
     @app.get("/api/memoria/{episodio_id}")
     def ver_fonte(episodio_id: str):
         ep = nucleo.memoria.ver_fonte(episodio_id)

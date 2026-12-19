@@ -177,3 +177,17 @@ def test_frontend_real_nao_usa_recursos_externos():
     for arq in ("index.html", "app.css", "app.js"):
         texto = (web / arq).read_text()
         assert "http://" not in texto.replace("http://www.w3.org", "") and "https://" not in texto, arq
+
+
+def test_perguntar_memoria_com_cobertura(tmp_path, monkeypatch):
+    from alice.vetorial import ServicoFalso
+
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    n = Nucleo.abrir(tmp_path, ProvedorFalso("ok"), servico=ServicoFalso(), llm_sintese=ProvedorFalso("Thor [1]"))
+    c = TestClient(criar_app(n), base_url="http://localhost:8765")
+    n.memoria.registrar("Meu cachorro se chama Thor.", origem="teste", escopo="pessoal")
+    d = c.get("/api/memoria/perguntar", params={"q": "nome do cachorro"}).json()
+    assert d["resposta"] == "Thor [1]" and not d["nao_consta"] and len(d["fontes"]) == 1
+    assert d["cobertura"]["modo"] == "palavras+vetor+rerank"
+    assert c.get("/api/memoria/perguntar", params={"q": " "}).status_code == 422
+    n.fechar()

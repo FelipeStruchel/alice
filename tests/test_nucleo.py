@@ -140,3 +140,51 @@ def test_lembrancas_ficam_ligadas_a_resposta(nucleo):
     assert evs[0].tipo == "lembrancas" and "Thor" in evs[0].dados[0]["texto"]
     alice = [m for m in nucleo.conversas.mensagens(c2) if m["papel"] == "alice"][0]
     assert len(nucleo.conversas.lembrancas(c2)[alice["id"]]) == 1
+
+
+# ---- fatia 3: busca por significado no núcleo
+
+def test_lembra_pelo_sentido_com_o_servico(tmp_path, monkeypatch):
+    from alice.vetorial import ServicoFalso
+
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    n = Nucleo.abrir(tmp_path, ProvedorFalso("ok"), servico=ServicoFalso())
+    c = n.conversas.criar()["id"]
+    conversar(n, c, "Levei o Thor para a vacinação anual.")
+    conversar(n, n.conversas.criar()["id"], "quando foi vacinar o cachorro?")
+    prompt = n.llm.chamadas[-1]["prompt"]
+    assert "vacinação anual" in prompt and "[memória:" not in prompt
+    n.fechar()
+
+
+def test_prompt_avisa_quando_a_busca_veio_limitada(nucleo):
+    c = nucleo.conversas.criar()["id"]
+    conversar(nucleo, c, "oi")
+    assert "[memória: busca só por palavras" in nucleo.llm.chamadas[0]["prompt"]
+
+
+def test_servico_fora_nao_derruba_a_conversa(tmp_path, monkeypatch):
+    from alice.vetorial import ServicoFalso
+
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    s = ServicoFalso()
+    s.falhar = True
+    n = Nucleo.abrir(tmp_path, ProvedorFalso("ok"), servico=s)
+    c = n.conversas.criar()["id"]
+    conversar(n, c, "Meu cachorro se chama Thor.")
+    assert conversar(n, n.conversas.criar()["id"], "nome do cachorro?") == "ok"
+    prompt = n.llm.chamadas[-1]["prompt"]
+    assert "Thor" in prompt and "fora do ar" in prompt
+    n.fechar()
+
+
+def test_perguntar_memoria_usa_modelo_sem_ferramentas(tmp_path, monkeypatch):
+    from alice.vetorial import ServicoFalso
+
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    sint = ProvedorFalso("Thor [1]")
+    n = Nucleo.abrir(tmp_path, ProvedorFalso("ok"), servico=ServicoFalso(), llm_sintese=sint)
+    conversar(n, n.conversas.criar()["id"], "Meu cachorro se chama Thor.")
+    r = n.perguntar_memoria("nome do cachorro")
+    assert r.texto == "Thor [1]" and len(r.fontes) == 1 and len(sint.chamadas) == 1
+    n.fechar()

@@ -25,10 +25,10 @@ def test_fluxo_completo_via_mcp(tmp_path):
     a = chama(srv, "registrar", {"texto": "ideia: app de receitas", "origem": "app", "escopo": "pessoal"})
     b = chama(srv, "registrar", {"texto": "ideia: app de receitas", "origem": "app", "escopo": "pessoal", "ocorreu_em": a["ocorreu_em"]})
     assert a["id"] == b["id"] and b["novo"] is False
-    achados = chama(srv, "recall", {"consulta": "receitas"})
+    achados = chama(srv, "recall", {"consulta": "receitas"})["itens"]
     assert len(achados) == 1 and achados[0]["episodio_id"] == a["id"]
     assert chama(srv, "ver_fonte", {"episodio_id": a["id"]})["origem"] == "app"
     assert chama(srv, "esquecer", {"episodio_ids": [a["id"]]})["apagados"] == 1
-    assert chama(srv, "recall", {"consulta": "receitas"}) == []
+    assert chama(srv, "recall", {"consulta": "receitas"})["itens"] == []
     c = chama(srv, "registrar", {"texto": "ideia: app de receitas", "origem": "app", "escopo": "pessoal", "ocorreu_em": a["ocorreu_em"]})
     assert c["bloqueado"] is True
