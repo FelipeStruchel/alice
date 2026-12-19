@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -27,8 +28,11 @@ def _utc(dt: datetime) -> datetime:
 
 
 class Memoria:
-    def __init__(self, repo: Repositorio):
+    def __init__(self, repo: Repositorio, *, ao_esquecer: list[Callable[[list[str]], object]] | None = None):
         self.repo = repo
+        # Derivações (o grafo da etapa 6) avisadas logo depois do esquecer. Se uma falhar, o log já esqueceu
+        # e a derivação tira o resto na próxima sincronização, pelos tombstones.
+        self.ao_esquecer: list[Callable[[list[str]], object]] = list(ao_esquecer or [])
 
     def registrar(
         self,
@@ -73,4 +77,13 @@ class Memoria:
     def esquecer(self, episodio_ids: list[str], motivo: str = "") -> dict[str, Any]:
         agora = datetime.now(UTC).isoformat(timespec="microseconds")
         apagados = self.repo.esquecer(episodio_ids, motivo, agora)
-        return {"apagados": apagados, "tombstones": len(set(episodio_ids))}
+        res: dict[str, Any] = {"apagados": apagados, "tombstones": len(set(episodio_ids))}
+        pendentes = 0
+        for avisar in self.ao_esquecer:
+            try:
+                avisar(list(episodio_ids))
+            except Exception:  # noqa: BLE001 (o log já esqueceu; a derivação acerta na próxima sincronização)
+                pendentes += 1
+        if self.ao_esquecer:
+            res["derivacoes"] = "em dia" if not pendentes else "pendente: sai na próxima sincronização do grafo"
+        return res
