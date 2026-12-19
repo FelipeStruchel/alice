@@ -131,6 +131,27 @@ await tela("cel-vincular-design", CEL, async (page) => {
   await page.getByText("Copiar o código").waitFor();
 });
 
+// ---------- a página de revisão (vitrine): as mesmas URLs que ela abre, cada uma até o texto esperado ----------
+const vit = (q) => `${cel}/${q}`;
+const p = (t) => encodeURIComponent(t);
+const VITRINE = [
+  ["pc", `pc.html?passos=${p("Trocar ou somar outra frente")}#/aprovacoes`, "Frentes deste trecho"],
+  ["pc", "pc.html?estado=sem-whatsapp#/whatsapp", "O WhatsApp não está ligado neste PC"],
+  ["pc", "pc.html?estado=desvinculado#/whatsapp", "Não vinculado"],
+  ["pc", `pc.html?estado=desvinculado&passos=${p("Vincular com código em vez do QR")}#/whatsapp`, "Vincular com o QR"],
+  ["pc", "pc.html?estado=pausado#/whatsapp", "Retomar a leitura"],
+  ["cel", `celular.html?passos=${p("Aprovações|Recusadas")}`, "Reabrir como rascunho"],
+  ["cel", `celular.html?estado=parado&passos=${p("Mais|WhatsApp")}`, "Tentar religar agora"],
+  ["cel", `celular.html?estado=pausado&passos=${p("Mais|WhatsApp")}`, "Retomar a leitura"],
+  ["cel", `celular.html?estado=desvinculado&passos=${p("Mais|WhatsApp")}`, "Não vinculado"],
+  ["cel", "celular.html?estado=sem-whatsapp&passos=Mais", "Cofre de segredos"],
+];
+for (const [onde, q, texto] of VITRINE)
+  await tela(`vitrine-${onde}-${resultado.length}`, onde === "pc" ? PC : CEL, async (page) => {
+    await page.goto(vit(q));
+    await page.getByText(texto, { exact: false }).first().waitFor({ timeout: 10000 });
+  });
+
 await browser.close();
 writeFileSync(join(SAIDA, "resultado.json"), JSON.stringify(resultado, null, 2));
 const falhas = resultado.filter((r) => r.erros.length);

@@ -5,7 +5,9 @@
 import { createRoot } from "react-dom/client";
 import { ApiAlice, transporteLocal } from "../../src/nucleo";
 import { AppPC } from "../../src/pc/App";
+import { seguirPassos } from "./falsos/passos";
 import { servidorDaUrl } from "./falsos/servidor";
 
 const raiz = document.getElementById("app");
 if (raiz) createRoot(raiz).render(<AppPC api={new ApiAlice(transporteLocal("", servidorDaUrl()))} />);
+seguirPassos();
