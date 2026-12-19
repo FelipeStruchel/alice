@@ -1,4 +1,4 @@
-// Monta o app do celular para o navegador (react-native-web), só para a medição fotografar as telas.
+// Monta o PC e o celular (react-native-web) com a alice-api de mentira, para a medição fotografar as telas.
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
@@ -7,12 +7,18 @@ const expo = aqui("./falsos/expo.tsx");
 
 export default defineConfig({
   root: aqui("."),
+  publicDir: aqui("../../public"), // app.css, aprovacoes.css e as fontes do PC
   base: "./",
   logLevel: "warn",
   build: {
-    outDir: aqui("../saida/celular-web"),
+    outDir: aqui("../saida/vitrine"),
     emptyOutDir: true,
     target: "es2022",
+    rollupOptions: {
+      input: { celular: aqui("./celular.html"), pc: aqui("./pc.html") },
+      // os "use client" do react-native-web não importam aqui
+      onwarn: (aviso, avisar) => aviso.code !== "MODULE_LEVEL_DIRECTIVE" && avisar(aviso),
+    },
   },
   esbuild: { jsx: "automatic" },
   define: { __DEV__: "false", "process.env.NODE_ENV": '"production"', global: "globalThis" },

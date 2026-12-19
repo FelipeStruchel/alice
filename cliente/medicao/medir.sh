@@ -8,11 +8,11 @@ antigo="$(mktemp -d)"
 cp teste/referencia/* "$antigo/"
 cp -r public/fontes "$antigo/fontes"
 [ -f dist/index.html ] || npx expo export -p web --output-dir dist
-npx vite build --config medicao/celular/vite.config.ts
+npx vite build --config medicao/vitrine/vite.config.mts
 "$PY" medicao/servidor.py "$antigo" 8801 & p1=$!
 "$PY" medicao/servidor.py dist 8802 & p2=$!
 "$PY" medicao/servidor.py dist 8803 celulares & p3=$!
-"$PY" -m http.server 8804 --bind 127.0.0.1 --directory medicao/saida/celular-web >/dev/null 2>&1 & p4=$!
+"$PY" -m http.server 8804 --bind 127.0.0.1 --directory medicao/saida/vitrine >/dev/null 2>&1 & p4=$!
 trap 'kill $p1 $p2 $p3 $p4 2>/dev/null || true' EXIT
 for porta in 8801 8802 8803; do
   for _ in $(seq 1 50); do curl -sf "http://127.0.0.1:$porta/api/saude" >/dev/null && break; sleep 0.2; done

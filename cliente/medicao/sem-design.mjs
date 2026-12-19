@@ -5,7 +5,7 @@
 //     --celular http://127.0.0.1:8804 --saida medicao/saida
 //
 // --com: alice-api de medição com a fila e o WhatsApp de mentira; --sem: sem WhatsApp; --celular: o app do
-// celular montado para o navegador (medicao/celular).
+// celular montados para o navegador com a alice-api de mentira (medicao/vitrine).
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,7 +35,8 @@ async function tela(nome, tamanho, passos) {
   const page = await ctx.newPage();
   const erros = [];
   page.on("pageerror", (e) => erros.push(String(e)));
-  page.on("console", (m) => m.type() === "error" && erros.push(m.text()));
+  // o react-native-web avisa que não tem BackHandler (o botão voltar do Android): no navegador não importa
+  page.on("console", (m) => m.type() === "error" && !m.text().includes("BackHandler") && erros.push(m.text()));
   try {
     await passos(page);
     await page.waitForFunction(() => document.fonts.status === "loaded");
@@ -82,18 +83,18 @@ await tela("pc-codigo-no-pc", PC, async (page) => {
 });
 await tela("pc-nao-configurado", PC, async (page) => {
   await page.goto(`${args.sem}/#/whatsapp`);
-  await page.getByText("WhatsApp não configurado").first().waitFor();
+  await page.getByText("O WhatsApp não está ligado neste PC").waitFor();
 });
 
 // ---------- celular ----------
 const cel = args.celular;
 const abrirAprovacoes = async (page, estado) => {
-  await page.goto(`${cel}/?estado=${estado}`);
+  await page.goto(`${cel}/celular.html?estado=${estado}`);
   await page.getByRole("tab", { name: /^Aprovações/ }).click();
   await page.getByText("Pendentes", { exact: false }).first().waitFor();
 };
 const abrirWhatsApp = async (page, estado) => {
-  await page.goto(`${cel}/?estado=${estado}`);
+  await page.goto(`${cel}/celular.html?estado=${estado}`);
   await page.getByRole("tab", { name: "Mais" }).click();
   await page.getByText("WhatsApp", { exact: true }).first().click();
 };
@@ -115,7 +116,7 @@ await tela("cel-desvinculado", CEL, async (page) => {
   await page.getByText("Não vinculado").waitFor();
 });
 await tela("cel-sem-whatsapp", CEL, async (page) => {
-  await page.goto(`${cel}/?estado=sem-whatsapp`);
+  await page.goto(`${cel}/celular.html?estado=sem-whatsapp`);
   await page.getByRole("tab", { name: "Mais" }).click();
   await page.getByText("Cofre", { exact: false }).first().waitFor();
 });
