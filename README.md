@@ -68,6 +68,7 @@ flowchart LR
 | `alice.api` | FastAPI em `127.0.0.1:8766` (`ALICE_PORTA`): conversa por SSE, memória, cofre (sem rota que leia o valor de um segredo) e celulares (parear e revogar, só do próprio PC: o nó não repassa essas rotas aos aparelhos). Serve as telas do PC já compiladas (`cliente/dist`, ou `ALICE_WEB`), se existirem. |
 | `alice.aprovacoes` / `alice.assinatura` | Fila de aprovação e o ciclo de vida de cada pedido (pendente, aprovado, enviado, falhou, recusado, cancelado, descartado, vencido); aprovação assinada com Ed25519 (chave 0600 fora do banco), validade de 30 min, vencimento de 24 h e avisos para o celular. |
 | `alice.whatsapp` / `alice.redator` | WhatsApp: contrato com o worker (HTTP local com token) e um worker falso; opt-in por conversa, espelho só das ligadas, memória com autor, rascunhos de resposta (o modelo sem ferramentas, com a conversa como dado), prazo, esquecer e a porta de envio que confere a assinatura. Veja [docs/whatsapp.md](docs/whatsapp.md). |
+| `alice.navegador` | Liga o [alice-navegador](https://github.com/FelipeStruchel/alice-navegador) à fila: cada ação que pede o seu sim e cada passo seu (login, código, desafio) vira um pedido, e a resposta volta pelo canal de controle dele. Login digitado no app passa direto para o navegador, sem ser gravado; senha pelo celular pede a digital. O `alice iniciar` sobe o navegador junto com `[navegador] ativo = true` e a `pasta` dele. |
 | `alice.frentes` | Base mínima de frentes: vínculo por trecho, uma conversa alimentando várias frentes. |
 | `alice_ponte` | Protocolo compartilhado: identidades (Ed25519 + X25519), envelope `crypto_box`, pareamento por QR ou código curto com 6 dígitos de conferência. Veja [docs/protocolo.md](docs/protocolo.md). |
 | `alice_relay` | `alice-relay`: relay multiusuário para a VPS. Contas, convites, nós, aparelhos, fila curta cifrada para quem está offline e push pela Expo com conteúdo cifrado. Um arquivo de configuração ([deploy/relay](deploy/relay)). |
@@ -222,8 +223,8 @@ e confere as mensagens de commit no padrão Conventional Commits. Veja [CONTRIBU
    rodada com o Gemini completa (18/18 janelas, US$ 0,18).
 7. Fila de aprovação e WhatsApp: fila, ciclo de vida, assinatura, opt-in, telas no PC e no celular e o worker
    do WhatsApp feitos; falta testar com o seu número no PC.
-8. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
-   e o cofre completo, com pedidos de segredo na fila. Primeiro conector: Google Agenda
+8. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador),
+   com as ações, o login e o painel na fila do PC e do celular; falta testar no PC), e o cofre completo, com pedidos de segredo na fila. Primeiro conector: Google Agenda
    ([docs/conectores.md](docs/conectores.md)).
 
 ## Privacidade e termos
