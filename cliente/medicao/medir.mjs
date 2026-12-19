@@ -110,14 +110,14 @@ const CENARIOS = {
   },
 };
 
-async function novaPagina(browser, tamanho) {
+async function novaPagina(browser, tamanho, { relogio = true } = {}) {
   const ctx = await browser.newContext({
     viewport: tamanho,
     deviceScaleFactor: 1,
     locale: "pt-BR",
     timezoneId: "America/Sao_Paulo",
   });
-  await ctx.clock.setFixedTime(AGORA);
+  if (relogio) await ctx.clock.setFixedTime(AGORA);
   return { ctx, page: await ctx.newPage() };
 }
 
