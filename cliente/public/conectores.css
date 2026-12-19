@@ -1,0 +1,66 @@
+/* Conectores (Google Agenda): telas do PC. Carregado só quando uma delas abre; o app.css aprovado não muda. */
+.pagina-conectores{max-width:960px;margin:0 auto}
+.pagina-conectores .lide{margin:12px 0 0;max-width:640px}
+.pagina-conectores a.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.pagina-conectores .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.voltar{display:inline-flex;align-items:center;gap:4px;color:var(--ultramar);font-size:15px;font-weight:500;text-decoration:none;min-height:36px;margin-left:-6px}
+.voltar + h1{margin-top:8px}
+.conectores{list-style:none;margin:28px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}
+.conectores li{background:var(--branco);border:1px solid var(--linha);border-radius:16px;padding:20px 24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center}
+.conectores .icone{width:44px;height:44px;border-radius:12px;background:#ECEDF6;display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px}
+.conectores .info{flex:1 1 300px;min-width:0}
+.conectores .titulo{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.conectores h2{margin:0;font-size:19px;font-weight:600}
+.conectores p{margin:4px 0 0;font-size:15px;line-height:1.5;color:var(--apoio)}
+.selo{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:2px 9px;font-size:13px;font-weight:600;white-space:nowrap;background:#ECEDF6;color:var(--tinta)}
+.selo.bom{background:#E3F4EA;color:#1E7B4B}
+.selo.atencao{background:#FDF3DC;color:#8A5200}
+.nota-rodape{margin:20px 0 0;display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--nevoa)}
+.nota-rodape svg{flex:0 0 18px;margin-top:1px}
+.situacao-conector{margin-top:28px;background:var(--branco);border:1px solid var(--linha);border-radius:16px;padding:24px 28px;display:flex;flex-wrap:wrap;gap:20px;align-items:center}
+.situacao-conector .ponto{width:14px;height:14px;border-radius:50%;flex:0 0 14px}
+.situacao-conector .ponto.bom{background:#2FA868;box-shadow:0 0 0 6px #2FA86833}
+.situacao-conector .ponto.atencao{background:#E0A21B;box-shadow:0 0 0 6px #E0A21B33}
+.situacao-conector .ponto.andando{background:var(--ultramar);box-shadow:0 0 0 6px #3438D133}
+.situacao-conector .ponto.erro{background:#D93B30;box-shadow:0 0 0 6px #D93B3033}
+.situacao-conector .ponto.parado{background:var(--linha-forte);box-shadow:0 0 0 6px #BFC1D833}
+.situacao-conector .info{flex:1 1 360px;min-width:0}
+.situacao-conector h2{margin:0;font-size:22px;font-weight:600}
+.situacao-conector p{margin:4px 0 0;font-size:15px;line-height:1.55;color:var(--apoio)}
+.acoes-conector{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bloco-conector{margin-top:32px}
+.bloco-conector > h2{margin:0 0 8px;display:flex;align-items:center;gap:8px;font-size:17px;font-weight:600}
+.regras{list-style:none;margin:0;padding:0}
+.regras li{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid #ECEDF6}
+.regras li > span{flex:0 0 22px;margin-top:1px}
+.regras .verde{color:#1E7B4B}
+.regras .azul{color:#2A2EB0}
+.regras .ambar{color:#8A5200}
+.regras strong{display:block;font-size:15px;font-weight:600}
+.regras small{display:block;margin-top:2px;font-size:14px;line-height:1.5;color:var(--nevoa)}
+.ajustes{background:var(--branco);border:1px solid var(--linha);border-radius:16px;padding:4px 20px}
+.ajustes > div{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #ECEDF6}
+.ajustes > div:last-child{border-bottom:0}
+.ajustes strong{display:block;font-size:15px;font-weight:500}
+.ajustes small{display:block;font-size:14px;color:var(--nevoa)}
+.ajustes .valor{font-size:15px;font-weight:600}
+.segmentos{display:inline-flex;background:#ECEDF6;border-radius:10px;padding:3px;border:0;margin:0;min-inline-size:0}
+.segmentos button{border:0;border-radius:8px;padding:0 12px;min-height:36px;font-size:14px;background:none;color:var(--apoio);font-weight:500}
+.segmentos button[aria-pressed="true"]{background:var(--branco);color:var(--tinta);box-shadow:0 1px 2px rgba(27,31,59,.12);font-weight:600}
+.atividade{list-style:none;margin:0;padding:0}
+.atividade li{display:flex;gap:16px;padding:6px 0;font-size:14px;line-height:1.5}
+.atividade .quando{flex:0 0 92px;color:var(--nevoa);font-variant-numeric:tabular-nums}
+.atividade .vazio-lista{color:var(--nevoa)}
+.pedido-google{margin-top:16px;background:var(--branco);border:1px solid var(--linha);border-radius:16px;padding:24px 28px}
+.pedido-google h2{margin:0;font-size:17px;font-weight:600}
+.pedido-google p{margin:6px 0 0;font-size:15px;line-height:1.55;color:var(--apoio)}
+.pedido-google strong{font-weight:600;color:var(--tinta)}
+.pedido-google ol{margin:14px 0 0;padding-left:22px;font-size:16px;line-height:1.75}
+.pedido-google ol + p{font-size:14px;color:var(--nevoa);margin-top:12px}
+.onde-fica{margin-top:32px;background:#F9F9FC;border:1px solid var(--linha);border-radius:16px;padding:20px 24px}
+.onde-fica h2{margin:0;display:flex;align-items:center;gap:8px;font-size:17px;font-weight:600}
+.onde-fica ul{margin:8px 0 0;padding-left:20px;font-size:15px;line-height:1.75;color:var(--apoio)}
+.aviso-info{margin-top:16px;display:flex;gap:10px;align-items:flex-start;background:#E6E7FB;border:1px solid #A9ADFF;border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.5}
+.aviso-info svg{flex:0 0 18px;margin-top:2px}
+.aviso-info strong{font-weight:600}
+.pagina-conectores code{background:#ECEDF6;border-radius:4px;padding:1px 6px;font-size:14px}
