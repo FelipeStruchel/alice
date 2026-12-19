@@ -198,3 +198,25 @@ def test_perguntar_memoria_com_cobertura(tmp_path, monkeypatch):
     assert d["cobertura"]["modo"] == "palavras+vetor+rerank"
     assert c.get("/api/memoria/perguntar", params={"q": " "}).status_code == 422
     n.fechar()
+
+
+def test_instancia_diz_de_onde_veio_e_nao_passa_pelo_celular(tmp_path, monkeypatch):
+    from alice.instancia import descrever
+    from alice_no.proxy import PedidoInvalido, validar
+
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    n = Nucleo.abrir(tmp_path, ProvedorFalso("ok"))
+    try:
+        sem = TestClient(criar_app(n), base_url="http://localhost:8766")
+        assert sem.get("/api/instancia").status_code == 404
+        web = tmp_path / "web"
+        web.mkdir()
+        c = TestClient(criar_app(n, instancia=descrever(web)), base_url="http://localhost:8766")
+        d = c.get("/api/instancia").json()
+        assert d["pid"] > 0 and d["web"] == str(web) and d["telas_geradas_em"] is None
+        (web / "index.html").write_text("<html></html>")
+        assert c.get("/api/instancia").json()["telas_geradas_em"]
+    finally:
+        n.fechar()
+    with pytest.raises(PedidoInvalido):
+        validar({"metodo": "GET", "caminho": "/api/instancia"})
