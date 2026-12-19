@@ -50,23 +50,24 @@ async function enviar(page, texto) {
 
 const CENARIOS = {
   inicio: async () => {},
-  sugestao: async (page) => page.click("text=Minha irmã Marina faz aniversário em 14 de março."),
+  sugestao: async (page) =>
+    page.getByRole("button", { name: "Minha irmã Marina faz aniversário em 14 de março.", exact: true }).click(),
   conversa: async (page, base) => {
     await page.goto(`${base}/#/c/${await idDaConversa(page, base, "Quando é a vacina")}`);
     await page.waitForSelector(".alice-texto");
   },
   "nota-aberta": async (page, base) => {
     await CENARIOS.conversa(page, base);
-    await page.click("text=Ver o que você disse >> nth=0");
+    await page.getByRole("button", { name: "Ver o que você disse", exact: true }).first().click();
   },
   "dialogo-esquecer": async (page, base) => {
     await CENARIOS["nota-aberta"](page, base);
-    await page.click("text=Esquecer isto");
+    await page.getByRole("button", { name: "Esquecer isto", exact: true }).click();
     await page.waitForSelector("dialog[open]");
   },
   esquecida: async (page, base) => {
     await CENARIOS["dialogo-esquecer"](page, base);
-    await page.click("dialog >> text=Esquecer");
+    await page.locator("dialog").getByRole("button", { name: "Esquecer", exact: true }).click();
     await anuncio(page, "Lembrança esquecida.");
   },
   "conversa-longa": async (page, base) => {
@@ -94,14 +95,14 @@ const CENARIOS = {
   },
   "cofre-trocar": async (page, base) => {
     await CENARIOS.cofre(page, base);
-    await page.click(".segredos li >> nth=0 >> text=Trocar valor");
+    await page.locator(".segredos li").first().getByRole("button", { name: "Trocar valor", exact: true }).click();
     await page.waitForSelector("dialog[open]");
   },
   "cofre-repetido": async (page, base) => {
     await CENARIOS.cofre(page, base);
     await page.fill("#nome", "openai");
     await page.fill("#valor", "x");
-    await page.click("text=Guardar no cofre");
+    await page.getByRole("button", { name: "Guardar no cofre", exact: true }).click();
     await page.waitForSelector(".msg-form.ruim");
   },
 };
