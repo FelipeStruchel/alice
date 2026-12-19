@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   type ApiAlice,
@@ -7,19 +7,25 @@ import {
   dia,
   diaDaSemana,
   type EventoResposta,
+  type Frente,
+  type FrentesDaConversa,
   type Lembranca,
   type Mensagem,
   pedacos,
   resumir,
   SUGESTOES,
+  type SugestaoMover,
   saudacao,
   temMarca,
 } from "../nucleo";
 import { useConfirmar } from "./dialogo";
+import { EtiquetasAlimenta, ExtrasDaResposta, type FrentesDoBloco, SugestaoDeMover } from "./frentes/conversa-frentes";
+import { useEstiloRevisar } from "./frentes/revisar-comum";
 import { hashDaConversa } from "./rotas";
 
 type Bloco =
-  | { tipo: "felipe"; chave: number; texto: string }
+  /** mid: id da mensagem no núcleo (as marcas de frentes usam); as novas ganham depois da resposta */
+  | { tipo: "felipe"; chave: number; texto: string; mid?: number }
   | { tipo: "alice"; chave: number; texto: string; lembrancas: Lembranca[] | null; cursor: boolean }
   | { tipo: "erro"; chave: number; mensagem: string; tentar: boolean };
 
@@ -54,13 +60,16 @@ export function TelaConversa(props: Props) {
   const [blocos, setBlocos] = useState<Bloco[]>(() =>
     mensagens.map((m) =>
       m.papel === "felipe"
-        ? { tipo: "felipe", chave: chave(), texto: m.texto }
+        ? { tipo: "felipe", chave: chave(), texto: m.texto, mid: m.id }
         : { tipo: "alice", chave: chave(), texto: m.texto, lembrancas: m.lembrancas ?? null, cursor: false },
     ),
   );
   const [vazio, setVazio] = useState(!mensagens.length);
   const [enviando, setEnviando] = useState(false);
   const [esquecidos, setEsquecidos] = useState<ReadonlySet<string>>(new Set());
+  // Frentes: null enquanto não carregou ou quando a alice-api não tem frentes (aí nada muda na tela).
+  const [frentes, setFrentes] = useState<Frente[] | null>(null);
+  const [fc, setFc] = useState<FrentesDaConversa | null>(null);
 
   const cid = useRef(id);
   const envio = useRef(false);
@@ -82,6 +91,55 @@ export function TelaConversa(props: Props) {
     t.style.height = "auto";
     t.style.height = `${Math.min(t.scrollHeight, 220)}px`;
   };
+
+  /** O que a conversa mostra das frentes. `sincronizar`: dá o id do núcleo às mensagens novas dele. */
+  async function carregarFrentes(conversa: string, sincronizar = false) {
+    let r: FrentesDaConversa;
+    try {
+      r = await api.frentesDaConversa(conversa);
+    } catch {
+      return; // sem frentes na alice-api: a conversa fica como sempre foi
+    }
+    if (sincronizar) {
+      try {
+        const ids = (await api.mensagens(conversa)).filter((m) => m.papel === "felipe").map((m) => m.id);
+        // Casa de trás para frente: as últimas mensagens dele são as que acabaram de ir.
+        setBlocos((bs) => {
+          let i = ids.length;
+          const r2 = [...bs];
+          for (let k = r2.length - 1; k >= 0; k--) {
+            const b = r2[k];
+            if (b.tipo !== "felipe") continue;
+            i -= 1;
+            if (i < 0) break;
+            if (b.mid !== ids[i]) r2[k] = { ...b, mid: ids[i] };
+          }
+          return r2;
+        });
+      } catch {
+        /* sem ids, as marcas novas esperam a próxima vez */
+      }
+    }
+    if (cid.current === conversa) setFc(r);
+  }
+  const carregarRef = useRef(carregarFrentes);
+  carregarRef.current = carregarFrentes;
+  const recarregarFrentes = useCallback(() => {
+    if (cid.current) carregarRef.current(cid.current);
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: só ao montar
+  useEffect(() => {
+    let vivo = true;
+    api.frentes().then(
+      (l) => vivo && setFrentes(l.frentes),
+      () => {},
+    );
+    if (cid.current) carregarFrentes(cid.current);
+    return () => {
+      vivo = false;
+    };
+  }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: só ao montar, como o antigo
   useLayoutEffect(() => {
@@ -162,6 +220,7 @@ export function TelaConversa(props: Props) {
     noFim();
     ta.current?.focus();
     props.aoResponder();
+    carregarFrentes(conversa, true);
   }
 
   // Funções estáveis: os blocos que não mudaram não são desenhados de novo a cada pedaço da resposta.
@@ -193,11 +252,56 @@ export function TelaConversa(props: Props) {
     [api, anunciar, confirmar],
   );
 
+  // ---- frentes (nada disto aparece quando a alice-api não tem frentes)
+  const ativas = useMemo(() => frentes?.filter((f) => f.status === "ativa") ?? [], [frentes]);
+  const sugestoesPorMensagem = useMemo(() => {
+    const m = new Map<number, SugestaoMover[]>();
+    for (const s of fc?.sugestoes ?? []) {
+      const ultima = s.mensagem_ids[s.mensagem_ids.length - 1];
+      if (ultima === undefined) continue;
+      m.set(ultima, [...(m.get(ultima) ?? []), s]);
+    }
+    return m;
+  }, [fc]);
+  const conversaAtual = cid.current;
+  const comEtiquetas =
+    !!fc && !!conversaAtual && (fc.alimenta.length > 0 || ativas.some((f) => !fc.alimenta.some((a) => a.id === f.id)));
+  useEstiloRevisar(!!fc || ativas.length > 0);
+
+  /** O que vai sob a resposta da Alice que veio depois da mensagem `mid` dele (undefined: nada). */
+  function abaixoDa(mid: number | undefined) {
+    if (!fc || !conversaAtual || mid === undefined) return undefined;
+    const extras: FrentesDoBloco = { marcas: fc.trechos[String(mid)], cartao: fc.demandas[String(mid)] };
+    if (!extras.marcas?.length && !extras.cartao) return undefined;
+    return (
+      <ExtrasDaResposta
+        extras={extras}
+        api={api}
+        conversaId={conversaAtual}
+        mensagemId={mid}
+        ativas={ativas}
+        anunciar={anunciar}
+        aoMudar={setFc}
+      />
+    );
+  }
+
+  let ultimaDele: number | undefined;
   return (
     <>
-      <header className="cab-conversa" hidden={vazio}>
+      <header className={comEtiquetas ? "cab-conversa rv-com-frentes" : "cab-conversa"} hidden={vazio}>
         <h1>{titulo}</h1>
         <span>{hoje}</span>
+        {comEtiquetas && fc && conversaAtual && (
+          <EtiquetasAlimenta
+            api={api}
+            conversaId={conversaAtual}
+            fc={fc}
+            ativas={ativas}
+            anunciar={anunciar}
+            aoMudar={recarregarFrentes}
+          />
+        )}
       </header>
       <div className="vazio" hidden={!vazio}>
         <div className="vazio-miolo">
@@ -226,15 +330,33 @@ export function TelaConversa(props: Props) {
       </div>
       <div className="fio" id="fio" ref={fio} hidden={vazio}>
         <div className="fio-miolo" aria-busy={enviando ? "true" : undefined}>
-          {blocos.map((b) =>
-            b.tipo === "felipe" ? (
-              <BlocoFelipe key={b.chave} texto={b.texto} />
-            ) : b.tipo === "alice" ? (
-              <BlocoAlice key={b.chave} bloco={b} esquecidos={esquecidos} esquecer={esquecer} />
-            ) : (
-              <BlocoErro key={b.chave} mensagem={b.mensagem} tentar={b.tentar ? tentarDeNovo : undefined} />
-            ),
-          )}
+          {blocos.map((b) => {
+            if (b.tipo === "felipe") {
+              ultimaDele = b.mid;
+              return <BlocoFelipe key={b.chave} texto={b.texto} />;
+            }
+            if (b.tipo !== "alice")
+              return <BlocoErro key={b.chave} mensagem={b.mensagem} tentar={b.tentar ? tentarDeNovo : undefined} />;
+            const sugestoes = ultimaDele === undefined ? undefined : sugestoesPorMensagem.get(ultimaDele);
+            const alice = (
+              <BlocoAlice
+                key={b.chave}
+                bloco={b}
+                esquecidos={esquecidos}
+                esquecer={esquecer}
+                abaixo={b.cursor ? undefined : abaixoDa(ultimaDele)}
+              />
+            );
+            if (!sugestoes?.length || b.cursor) return alice;
+            return (
+              <Fragment key={b.chave}>
+                {alice}
+                {sugestoes.map((s) => (
+                  <SugestaoDeMover key={s.id} s={s} api={api} anunciar={anunciar} aoMudar={recarregarFrentes} />
+                ))}
+              </Fragment>
+            );
+          })}
         </div>
       </div>
       <div className="compositor-area">
@@ -270,7 +392,9 @@ export function TelaConversa(props: Props) {
           </button>
         </form>
         <p className="dica">
-          Enter envia, Shift+Enter quebra a linha. Tudo que você escreve fica guardado; senhas e chaves vão no cofre.
+          {ativas.length > 0
+            ? "Peça “deixa uma demanda em…” para ela trabalhar sozinha numa frente. Cada trecho vai para a frente certa; você troca quando quiser."
+            : "Enter envia, Shift+Enter quebra a linha. Tudo que você escreve fica guardado; senhas e chaves vão no cofre."}
         </p>
       </div>
     </>
@@ -289,29 +413,42 @@ const BlocoAlice = memo(function BlocoAlice({
   bloco,
   esquecidos,
   esquecer,
+  abaixo,
 }: {
   bloco: Extract<Bloco, { tipo: "alice" }>;
   esquecidos: ReadonlySet<string>;
   esquecer: (l: Lembranca, aoFalhar: (msg: string) => void) => void;
+  /** frentes: marca do trecho e cartão de demanda, sob o texto (só existe quando há frentes) */
+  abaixo?: React.ReactNode;
 }) {
   const { texto, lembrancas, cursor } = bloco;
   // Como no antigo: as notas aparecem se havia lembranças e o texto tem marca.
   const comNotas = !!lembrancas?.length && temMarca(texto);
+  const paragrafo = (
+    <p className="alice-texto">
+      {pedacos(texto).map((p, i) =>
+        p.marcado ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
+          <span key={i} className="mem">
+            {p.texto}
+          </span>
+        ) : (
+          p.texto
+        ),
+      )}
+      {cursor && <span className="cursor" aria-hidden="true" />}
+    </p>
+  );
   return (
     <div className="alice">
-      <p className="alice-texto">
-        {pedacos(texto).map((p, i) =>
-          p.marcado ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
-            <span key={i} className="mem">
-              {p.texto}
-            </span>
-          ) : (
-            p.texto
-          ),
-        )}
-        {cursor && <span className="cursor" aria-hidden="true" />}
-      </p>
+      {abaixo ? (
+        <div className="rv-coluna">
+          {paragrafo}
+          {abaixo}
+        </div>
+      ) : (
+        paragrafo
+      )}
       <div className="notas" hidden={!comNotas}>
         {lembrancas
           ?.slice(0, 4)

@@ -2,18 +2,19 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cor, fonte } from "../tema";
 import { T } from "./base";
-import { Balao, Pontos } from "./icones";
+import { Balao, Camadas, Pontos } from "./icones";
 
-export type Aba = "conversas" | "mais";
+export type Aba = "conversas" | "frentes" | "mais";
 
 /**
- * Barra de abas do design. Frentes e Aprovações entram quando existirem no PC (etapas próprias);
- * até lá a barra mostra só o que funciona.
+ * Barra de abas do design. Aprovações entra quando existir no PC (etapa própria); até lá a barra mostra só
+ * o que funciona.
  */
 export function Abas({ atual, ir }: { atual: Aba; ir: (a: Aba) => void }) {
   const baixo = useSafeAreaInsets().bottom;
   const itens: { aba: Aba; rotulo: string; icone: (c: string) => React.ReactNode }[] = [
     { aba: "conversas", rotulo: "Conversas", icone: (c) => <Balao cor={c} /> },
+    { aba: "frentes", rotulo: "Frentes", icone: (c) => <Camadas cor={c} /> },
     { aba: "mais", rotulo: "Mais", icone: (c) => <Pontos cor={c} /> },
   ];
   return (

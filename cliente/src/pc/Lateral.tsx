@@ -1,15 +1,22 @@
 import { type Conversa, grupo, type ResumoCelulares } from "../nucleo";
+import { Camadas, useEstiloFrentes } from "./frentes/comum";
 import { Cadeado, Celular, Logo } from "./icones";
-import type { Rota } from "./rotas";
+import { emFrentes, type Rota } from "./rotas";
 
-type Props = { conversas: Conversa[] | null; rota: Rota | null; celulares?: ResumoCelulares | null };
+type Props = {
+  conversas: Conversa[] | null;
+  rota: Rota | null;
+  celulares?: ResumoCelulares | null;
+  /** true quando a alice-api respondeu /api/frentes: só então aparece o bloco Áreas. */
+  frentes?: boolean;
+};
 
 /** `conversas` null = ainda não carregou (a lista fica vazia, como no frontend antigo). */
 /**
  * `celulares`: o link para Celulares e a frase do acesso pelo celular só aparecem quando este PC está ligado a um
  * servidor de passagem. Sem isso a barra fica exatamente como a aprovada na etapa 2.
  */
-export function Lateral({ conversas, rota, celulares }: Props) {
+export function Lateral({ conversas, rota, celulares, frentes = false }: Props) {
   const comCelulares = celulares?.registrado === true;
   const emCelulares = rota?.tela === "celulares" || rota?.tela === "parear";
   return (
@@ -21,6 +28,7 @@ export function Lateral({ conversas, rota, celulares }: Props) {
       <a className="btn-nova" href="#/">
         Nova conversa
       </a>
+      {frentes && <Areas rota={rota} />}
       <nav className="lista" id="lista" aria-label="Conversas">
         {conversas && <Lista conversas={conversas} rota={rota} />}
       </nav>
@@ -45,6 +53,19 @@ export function Lateral({ conversas, rota, celulares }: Props) {
         </div>
       </div>
     </aside>
+  );
+}
+
+/** Bloco "Áreas" do design. Por enquanto só Frentes; os outros itens entram quando existirem. */
+function Areas({ rota }: { rota: Rota | null }) {
+  useEstiloFrentes();
+  return (
+    <nav className="areas" aria-label="Áreas">
+      <a href="#/frentes" id="link-frentes" aria-current={emFrentes(rota) ? "page" : undefined}>
+        <Camadas />
+        Frentes
+      </a>
+    </nav>
   );
 }
 
