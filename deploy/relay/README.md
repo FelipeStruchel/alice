@@ -32,8 +32,16 @@ docker compose up -d --build
 #   ou, se já existe nginx ou Caddy nas portas 80/443:
 ./preparar.sh alice.seudominio.com.br existente    # mostra o trecho de configuração do proxy
 docker compose -f compose.so-relay.yaml up -d --build
+#   ou, se o Caddy das portas 80/443 roda em Docker (outro compose):
+./preparar.sh alice.seudominio.com.br caddy-docker
+REDE_DO_CADDY=rede_do_caddy docker compose -f compose.rede-caddy-docker.yaml up -d --build
 docker compose exec relay alice-relay convite --config /etc/alice-relay/relay.toml
 ```
+
+No modo `caddy-docker` o relay entra na rede do Caddy existente com o alias `alice-relay` e você acrescenta
+ao Caddyfile dele o bloco que o `preparar.sh` imprime, depois `caddy validate` e `caddy reload` (graceful).
+Se esse Caddyfile é sincronizado de outro repositório (rsync --delete), leve o bloco para lá também, senão o
+próximo deploy dele apaga o domínio da Alice.
 
 `preparar.sh` gera `relay.local.toml` e `Caddyfile.local` (fora do git). O relay nunca escuta na internet:
 na rede interna do compose atrás do Caddy, ou em 127.0.0.1:8770 atrás do proxy que já existe. O banco fica no
