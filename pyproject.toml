@@ -38,13 +38,13 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["src"]
+testpaths = ["tests", "plugins/google-agenda/tests"]
+pythonpath = ["src", "plugins/google-agenda/src"]
 
 [tool.ruff]
 target-version = "py311"
 line-length = 120
-src = ["src", "tests"]
+src = ["src", "tests", "plugins/google-agenda/src"]
 
 [tool.ruff.lint]
 # E/W pycodestyle, F pyflakes, I isort, UP pyupgrade, B bugbear, S bandit (segurança), SIM simplificações.
@@ -54,4 +54,5 @@ ignore = ["SIM905"]
 
 [tool.ruff.lint.per-file-ignores]
 # Nos testes, assert é o próprio teste e senhas/segredos são valores plantados de propósito.
+"plugins/*/tests/**" = ["S101", "S105", "S106", "S107", "S108"]
 "tests/**" = ["S101", "S105", "S106", "S107", "S108"]
