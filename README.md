@@ -152,9 +152,9 @@ Roda num banco temporário com o conjunto semente de `avaliacao/semente.json` (p
 ### Grafo (etapa 6, opcional)
 
 ```bash
-.venv/bin/pip install -e '.[grafo]'
+.venv/bin/pip install -e '.[grafo-gemini]'
 .venv/bin/alice-avaliar-grafo --provedor falso --sintese-falsa   # encadeamento, sem chave nem gasto
-.venv/bin/alice-avaliar-grafo --provedor openai --modelo-sintese haiku   # mostra a estimativa e para
+.venv/bin/alice-avaliar-grafo --provedor gemini --modelo-sintese haiku   # mostra a estimativa e para
 .venv/bin/alice-grafo estimar | derivar --sim-gastar | status | buscar "..."
 ```
 

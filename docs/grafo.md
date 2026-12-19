@@ -57,9 +57,18 @@ ou o preço vem de `ALICE_GRAFO_PRECO="entrada,saida"` (US$ por milhão de token
 
 | Provedor | Modelo padrão | US$ por milhão (entrada / saída) |
 | --- | --- | --- |
+| `gemini` | `gemini-3.8-flash` | 0,75 / 3,75 até 31/12/2026; 1,50 / 7,50 a partir de 01/01/2027 |
 | `openai` | `gpt-6-luna` | 0,10 / 0,50 |
-| `gemini` | `gemini-2.5-flash-lite` | 0,10 / 0,40 (camada paga; a gratuita usa os dados para treinar) |
 | `deepseek` | `deepseek-flash` | 0,30 / 1,20 no pico (metade fora do pico) |
+| `openai-compativel` | o que você escolher | o que você puser em `ALICE_GRAFO_PRECO` |
+
+Outros Gemini na tabela, para comparar: `gemini-3.5-flash-lite` (0,30 / 2,50), `gemini-3.1-flash-lite`
+(0,25 / 1,50) e `gemini-2.5-flash-lite` (0,10 / 0,40). No Gemini, a saída inclui os tokens de "pensamento";
+a Alice pede o pensamento mínimo (`ALICE_GRAFO_PENSAR=minimal`) e conta esses tokens no gasto real, porque o
+cliente do Graphiti não conta. A camada gratuita do Gemini usa os dados para treinar; use a paga.
+
+`openai-compativel` serve para qualquer API no formato da OpenAI (OpenRouter, por exemplo):
+`ALICE_GRAFO_URL_BASE`, `ALICE_GRAFO_MODELO`, `ALICE_GRAFO_PRECO` e a chave em `ALICE_GRAFO_API_KEY`.
 
 `alice-grafo estimar` mostra o custo antes de gastar. Depois das primeiras janelas reais, a estimativa usa o
 gasto medido por caractere em vez do número do spike.
@@ -72,27 +81,33 @@ gasto medido por caractere em vez do número do spike.
    docker run -d --name alice-neo4j --restart unless-stopped -p 127.0.0.1:7687:7687 \
      -v ~/.alice/neo4j:/data -e NEO4J_AUTH="neo4j/$(cat ~/.alice/neo4j.senha)" neo4j:5.26-community
    ```
-2. **Instalar o extra:** `pip install -e '.[grafo]'` (Gemini: `'.[grafo-gemini]'`).
-3. **Configurar:**
+2. **Instalar o extra:** `pip install -e '.[grafo-gemini]'` (sem Gemini basta `'.[grafo]'`).
+3. **Guardar a chave do Gemini** em `~/.alice/segredos.env`, que só você lê:
+   ```bash
+   install -m 600 /dev/null ~/.alice/segredos.env
+   nano ~/.alice/segredos.env        # uma linha: GOOGLE_API_KEY=sua-chave  (GEMINI_API_KEY também vale)
+   ```
+   A Alice lê esse arquivo sozinha e recusa se ele não estiver em modo 600. Se a mesma variável estiver no
+   ambiente do shell, vale a do shell. A chave nunca vai para log, livro de gastos nem mensagem de erro.
+4. **Avaliar antes de ligar** (não toca a sua memória nem o seu grafo; usa um banco temporário e um grupo
+   próprio, apagado no fim). Com o Neo4j e o serviço da GPU de pé:
    ```bash
    export ALICE_GRAFO=neo4j ALICE_NEO4J_SENHA_ARQUIVO=~/.alice/neo4j.senha
-   export ALICE_SERVICO_TOKEN_ARQUIVO=~/projetos/exportia/token      # serviço da GPU, como na etapa 3
-   export ALICE_GRAFO_PROVEDOR=openai ALICE_GRAFO_CHAVE_ARQUIVO=~/.alice/openai.key   # chave em modo 600
+   export ALICE_SERVICO_TOKEN_ARQUIVO=~/projetos/exportia/token
+   alice-avaliar-grafo --provedor gemini --modelo-sintese haiku          # mostra a estimativa e para
+   alice-avaliar-grafo --provedor gemini --modelo-sintese haiku --sim-gastar --limite-usd 1 \
+     --saida grafo-gemini.json
    ```
-4. **Avaliar antes de ligar** (não toca a sua memória nem o seu grafo; usa um banco temporário e um grupo
-   próprio, apagado no fim):
-   ```bash
-   alice-avaliar-grafo --modelo-sintese haiku                 # mostra a estimativa e para (sai com 3)
-   alice-avaliar-grafo --modelo-sintese haiku --sim-gastar --saida grafo-openai.json
-   ```
-   Para comparar modelos, repita com `--provedor gemini` e `--provedor deepseek` (cada um com a sua chave).
-   O conjunto tem 18 lembranças inventadas; a estimativa fica em ~US$ 0,06 com `gpt-6-luna`,
-   ~US$ 0,05 com `gemini-2.5-flash-lite` e ~US$ 0,16 com `deepseek-flash` no pico (pelo multiplicador do
-   spike, que tende a exagerar). A tabela final mostra etapa 3 contra grafo por tipo de pergunta, chamadas,
-   custo real e a taxa de esquema válido.
-5. **Usar de verdade:** `alice-grafo derivar --sim-gastar` (de tempos em tempos, ou por um agendador),
-   `alice-grafo status`, `alice-grafo buscar "onde fica a dentista agora"`. Com `ALICE_GRAFO=neo4j`, a
-   `alice-api` consulta o grafo nas perguntas de tempo e propaga o esquecer.
+   O conjunto tem 18 lembranças inventadas. A estimativa com `gemini-3.8-flash` fica em ~US$ 0,44 (pelo
+   multiplicador do spike, que tende a exagerar); `--limite-usd 1` é a trava desta rodada, por execução e em
+   24 horas. A síntese das respostas usa o claude-cli (haiku), como na etapa 3. A tabela final mostra etapa 3
+   contra grafo por tipo de pergunta, chamadas, custo real e a taxa de esquema válido. Para comparar com um
+   Gemini mais barato, repita com `--modelo gemini-2.5-flash-lite`.
+5. **Usar de verdade:** com `ALICE_GRAFO_PROVEDOR=gemini` no ambiente (no `alice iniciar`, em
+   `[api.ambiente]` do `~/.alice/config.toml`), `alice-grafo derivar --sim-gastar` (de tempos em tempos, ou
+   por um agendador), `alice-grafo status`, `alice-grafo buscar "onde fica a dentista agora"`. Com
+   `ALICE_GRAFO=neo4j`, a `alice-api` consulta o grafo nas perguntas de tempo e propaga o esquecer (que também
+   chama o modelo, para refazer resumos de entidades).
 
 Sem chave nenhuma dá para ver tudo funcionando com o modelo falso: `alice-avaliar-grafo --provedor falso
 --sintese-falsa` (o falso é um conjunto de regras: serve para testar o encadeamento, não mede qualidade).
@@ -102,7 +117,7 @@ Sem chave nenhuma dá para ver tudo funcionando com o modelo falso: `alice-avali
 - Derivação automática dentro da `alice-api` (hoje é o comando `alice-grafo derivar`).
 - Rótulo de sensibilidade: ainda não existe no log, então tudo que entra no log vai ao provedor de extração
   escolhido. `ALICE_GRAFO_ORIGENS` limita por origem até lá.
-- A chave da API ainda vem de arquivo, não do cofre (o cofre completo é a fatia 7).
+- A chave da API ainda vem de `segredos.env`, não do cofre (o cofre completo é a fatia 7).
 - O Neo4j não apaga os bytes do disco na hora em que um nó é removido; para sumir de vez com algo
   esquecido, `alice-grafo reconstruir` sobre um banco novo.
 - Passada periódica de consistência (fatos que valem e se contradizem), sugerida pelo spike.
