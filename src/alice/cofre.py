@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +42,7 @@ class ChaveMestraInvalida(RuntimeError):
 
 
 def _agora() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _carregar_chave(arquivo: Path) -> bytes:
@@ -129,12 +129,12 @@ class Cofre:
 
     def listar(self) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self._con.execute(f"SELECT {self._CAMPOS} FROM segredo ORDER BY nome").fetchall()
+            rows = self._con.execute(f"SELECT {self._CAMPOS} FROM segredo ORDER BY nome").fetchall()  # noqa: S608 (_CAMPOS é constante da classe)
         return [dict(r) for r in rows]
 
     def metadados(self, nome: str) -> dict[str, Any]:
         with self._lock:
-            r = self._con.execute(f"SELECT {self._CAMPOS} FROM segredo WHERE nome=?", (nome,)).fetchone()
+            r = self._con.execute(f"SELECT {self._CAMPOS} FROM segredo WHERE nome=?", (nome,)).fetchone()  # noqa: S608 (_CAMPOS é constante)
         if r is None:
             raise SegredoInexistente(nome)
         return dict(r)
@@ -153,7 +153,7 @@ class Cofre:
     def usar(self, nome: str, *, quem: str, motivo: str) -> str:
         """Devolve o valor. Só código do núcleo chama isto; nunca encaminhe o retorno ao modelo."""
         with self._lock:
-            r = self._con.execute("SELECT valor_cifrado FROM segredo WHERE nome=?", (nome,)).fetchone()
+            r = self._con.execute("SELECT valor_cifrado FROM segredo WHERE nome=?", (nome,)).fetchone()  # noqa: S608 (_CAMPOS é constante)
             if r is None:
                 raise SegredoInexistente(nome)
             self._con.execute("INSERT INTO uso(nome,quem,motivo,em) VALUES (?,?,?,?)", (nome, quem, motivo, _agora()))
@@ -180,7 +180,7 @@ class Cofre:
             texto = texto.replace(valor, f"[REDIGIDO:cofre:{nome}]")
         return texto
 
-    def mascarador(self) -> "MascaradorFluxo":
+    def mascarador(self) -> MascaradorFluxo:
         return MascaradorFluxo(self)
 
     def fechar(self) -> None:

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
-from typing import Iterator
 
 from .cofre import Cofre
 from .conversas import Conversas
@@ -70,7 +70,7 @@ class Nucleo:
         self.memoria, self.cofre, self.conversas, self.llm = memoria, cofre, conversas, llm
 
     @classmethod
-    def abrir(cls, pasta: str | Path, llm: ProvedorLLM) -> "Nucleo":
+    def abrir(cls, pasta: str | Path, llm: ProvedorLLM) -> Nucleo:
         pasta = Path(pasta).expanduser()
         pasta.mkdir(parents=True, exist_ok=True)
         return cls(

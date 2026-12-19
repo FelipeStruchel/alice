@@ -1,7 +1,4 @@
 import asyncio
-import json
-
-import pytest
 
 from alice.mcp_server import criar_servidor
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from .ids import episodio_id
@@ -22,8 +22,8 @@ class Registro:
 
 def _utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 class Memoria:
@@ -40,7 +40,7 @@ class Memoria:
         ocorreu_em: datetime | None = None,
         ref_externa: str | None = None,
     ) -> Registro:
-        quando = _utc(ocorreu_em or datetime.now(timezone.utc))
+        quando = _utc(ocorreu_em or datetime.now(UTC))
         limpo = redigir(texto)  # nada sem redação chega ao banco
         eid = episodio_id(origem, escopo, autor, quando, limpo.texto, ref_externa)
         res = self.repo.inserir_episodio(
@@ -50,7 +50,7 @@ class Memoria:
                 escopo=escopo,
                 autor=autor,
                 ocorreu_em=quando.isoformat(timespec="microseconds"),
-                ingerido_em=datetime.now(timezone.utc).isoformat(timespec="microseconds"),
+                ingerido_em=datetime.now(UTC).isoformat(timespec="microseconds"),
                 texto=limpo.texto,
                 ref_externa=ref_externa,
                 redacoes=limpo.contagem,
@@ -71,6 +71,6 @@ class Memoria:
         return self.repo.obter_episodio(episodio_id)
 
     def esquecer(self, episodio_ids: list[str], motivo: str = "") -> dict[str, Any]:
-        agora = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+        agora = datetime.now(UTC).isoformat(timespec="microseconds")
         apagados = self.repo.esquecer(episodio_ids, motivo, agora)
         return {"apagados": apagados, "tombstones": len(set(episodio_ids))}

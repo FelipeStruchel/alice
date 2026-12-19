@@ -21,7 +21,7 @@ def ctx(tmp_path, monkeypatch):
 def eventos(resp):
     out = []
     for bloco in resp.text.strip().split("\n\n"):
-        linhas = dict(l.split(": ", 1) for l in bloco.splitlines())
+        linhas = dict(linha.split(": ", 1) for linha in bloco.splitlines())
         out.append((linhas["event"], json.loads(linhas["data"])))
     return out
 

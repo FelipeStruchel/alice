@@ -32,6 +32,8 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 # E/W pycodestyle, F pyflakes, I isort, UP pyupgrade, B bugbear, S bandit (segurança), SIM simplificações.
 select = ["E", "W", "F", "I", "UP", "B", "S", "SIM"]
+# SIM905: listas de palavras escritas como texto com .split() ficam mais legíveis assim.
+ignore = ["SIM905"]
 
 [tool.ruff.lint.per-file-ignores]
 # Nos testes, assert é o próprio teste e senhas/segredos são valores plantados de propósito.

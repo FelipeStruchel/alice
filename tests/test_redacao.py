@@ -1,4 +1,5 @@
 import pytest
+
 from alice.redacao import redigir
 
 # Segredos plantados: nenhum pode sobreviver à redação.

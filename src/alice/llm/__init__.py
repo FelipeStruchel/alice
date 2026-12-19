@@ -7,8 +7,9 @@ Trocar de modelo = escrever outro adaptador que cumpre o Protocol e mudar
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any, Iterator, Literal, Protocol
+from typing import Any, Literal, Protocol
 
 TipoEvento = Literal["texto", "fim", "erro", "lembrancas"]
 

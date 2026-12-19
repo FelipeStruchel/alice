@@ -1,7 +1,8 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
+
 from alice.ids import episodio_id
 
-T = datetime(2026, 12, 18, 10, 0, tzinfo=timezone.utc)
+T = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
 
 
 def test_deterministico():
