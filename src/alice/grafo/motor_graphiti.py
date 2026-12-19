@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+import logging
 import os
 import random
 import re
@@ -44,6 +45,18 @@ from .janelas import Janela  # noqa: E402
 from .llm_falso import CONTEXTO  # noqa: E402
 
 GRUPO = "alice"
+
+
+class _SemAvisoDePropriedadeOpcional(logging.Filter):
+    """O Graphiti lê `episode_metadata` dos episódios em toda consulta, mas só grava quando há metadados (a
+    Alice não usa). Enquanto nenhum episódio tiver a propriedade, o Neo4j avisa a cada consulta que ela não
+    existe ("property episode_metadata does not exist"). É inofensivo: o valor volta vazio. Só esse aviso some."""
+
+    def filter(self, registro: logging.LogRecord) -> bool:
+        return "episode_metadata" not in registro.getMessage()
+
+
+logging.getLogger("neo4j.notifications").addFilter(_SemAvisoDePropriedadeOpcional())
 
 INSTRUCOES = (
     "O texto está em português do Brasil e vem de conversas pessoais, uma linha por mensagem no formato "
