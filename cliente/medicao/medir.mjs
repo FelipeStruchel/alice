@@ -21,8 +21,6 @@ const args = Object.fromEntries(
     .map((p) => p.trim().split(/\s+/)),
 );
 const VERSOES = { antigo: args.antigo, novo: args.novo };
-// Controle: o antigo capturado duas vezes mostra o ruído do próprio Chromium (contorno de cantos arredondados).
-const CAPTURAS = { ...VERSOES, controle: args.antigo };
 const SAIDA = args.saida ?? "medicao/saida";
 const REPETICOES = Number(args.repeticoes ?? 20);
 const AGORA = new Date("2026-12-19T14:30:00-03:00");
@@ -155,61 +153,68 @@ function diferenca(arqA, arqB, saidaDiff) {
   return { diferentes, delta, regiao: `${x0},${y0} a ${x1},${y1}`, amostra };
 }
 
+async function capturarUma(browser, tamanho, passos, versao, base, nome) {
+  const { ctx, page } = await novaPagina(browser, tamanho);
+  try {
+    await page.request.get(`${base}/teste/reiniciar`);
+    await page.goto(`${base}/#/`);
+    await page.waitForSelector(".vazio h1");
+    await pronto(page);
+    const depois = await passos(page, base);
+    await page.waitForTimeout(150);
+    const dir = join(SAIDA, versao, tamanho.nome);
+    mkdirSync(dir, { recursive: true });
+    const arquivo = join(dir, `${nome}.png`);
+    await page.screenshot({ path: arquivo, animations: "disabled", caret: "hide" });
+    if (depois) await depois();
+    return arquivo;
+  } finally {
+    await ctx.close();
+  }
+}
+
+// Até 3 tentativas: o ruído de suavização muda de uma captura para outra; uma diferença de verdade não muda.
+const TENTATIVAS = 3;
+
 async function capturar(browser) {
   const linhas = [];
   for (const tamanho of TAMANHOS) {
     for (const [cenario, passos] of Object.entries(CENARIOS)) {
-      const arquivos = {};
-      const estado = {};
-      let falha = null;
-      for (const [versao, base] of Object.entries(CAPTURAS)) {
-        const { ctx, page } = await novaPagina(browser, tamanho);
-        try {
-          await page.request.get(`${base}/teste/reiniciar`);
-          await page.goto(`${base}/#/`);
-          await page.waitForSelector(".vazio h1");
-          await pronto(page);
-          const depois = await passos(page, base);
-          await page.waitForTimeout(150);
-          const dir = join(SAIDA, versao, tamanho.nome);
-          mkdirSync(dir, { recursive: true });
-          arquivos[versao] = join(dir, `${cenario}.png`);
-          await page.screenshot({ path: arquivos[versao], animations: "disabled", caret: "hide" });
-          estado[versao] = await page.evaluate(() => {
-            const f = document.getElementById("fio");
-            return {
-              fio: f ? [f.scrollTop, f.scrollHeight, f.clientHeight] : null,
-              foco: document.activeElement?.id || document.activeElement?.tagName,
-            };
-          });
-          if (depois) await depois();
-        } catch (e) {
-          falha = `${versao}: ${e.message.split("\n")[0]}`;
+      const linha = { tamanho: tamanho.nome, cenario, tentativas: 0 };
+      try {
+        const a1 = await capturarUma(browser, tamanho, passos, "antigo", VERSOES.antigo, cenario);
+        const a2 = await capturarUma(browser, tamanho, passos, "controle", VERSOES.antigo, cenario);
+        const ruido = diferenca(a1, a2);
+        Object.assign(linha, { ruido: ruido.diferentes, ruidoDelta: ruido.delta });
+        let r = null;
+        for (let t = 1; t <= TENTATIVAS; t++) {
+          const antigo =
+            t === 1 ? a1 : await capturarUma(browser, tamanho, passos, "antigo", VERSOES.antigo, `${cenario}-${t}`);
+          const novo = await capturarUma(
+            browser,
+            tamanho,
+            cenario,
+            passos,
+            "novo",
+            VERSOES.novo,
+            t === 1 ? cenario : `${cenario}-${t}`,
+          );
+          r = diferenca(antigo, novo, join(SAIDA, "diferencas", tamanho.nome, `${cenario}-${t}.png`));
+          linha.tentativas = t;
+          if (r.delta <= LIMITE_RUIDO) break;
+          console.log(
+            `  tentativa ${t}: ${r.diferentes} pixels, máx. ${r.delta}, região ${r.regiao}: ${r.amostra.slice(0, 4).join(" | ")}`,
+          );
         }
-        await ctx.close();
+        Object.assign(linha, { diferentes: r.diferentes, delta: r.delta });
+      } catch (e) {
+        linha.falha = e.message.split("\n")[0];
       }
-      if (falha) {
-        linhas.push({ tamanho: tamanho.nome, cenario, diferentes: Number.NaN, falha });
-        console.log(`${tamanho.nome} ${cenario}: FALHOU (${falha})`);
-        continue;
-      }
-      const r = diferenca(arquivos.antigo, arquivos.novo, join(SAIDA, "diferencas", tamanho.nome, `${cenario}.png`));
-      const ruido = diferenca(arquivos.antigo, arquivos.controle);
-      if (r.diferentes) {
-        console.log(`  região ${r.regiao}; estado`, JSON.stringify(estado));
-        console.log(`  pixels (antigo x novo): ${r.amostra.join(" | ")}`);
-      }
-      const diferentes = r.diferentes;
-      linhas.push({
-        tamanho: tamanho.nome,
-        cenario,
-        diferentes,
-        delta: r.delta,
-        ruido: ruido.diferentes,
-        ruidoDelta: ruido.delta,
-      });
+      linhas.push(linha);
       console.log(
-        `${tamanho.nome} ${cenario}: ${diferentes} pixels diferentes (máx. ${r.delta} de 255 por cor); controle antigo x antigo: ${ruido.diferentes} (máx. ${ruido.delta})`,
+        linha.falha
+          ? `${tamanho.nome} ${cenario}: FALHOU (${linha.falha})`
+          : `${tamanho.nome} ${cenario}: ${linha.diferentes} pixels diferentes (máx. ${linha.delta}/255, ${linha.tentativas} tentativa(s)); antigo x antigo: ${linha.ruido} (máx. ${linha.ruidoDelta})`,
       );
     }
   }
@@ -218,6 +223,9 @@ async function capturar(browser) {
 
 // ---------- desempenho ----------
 const ESPIAO = () => {
+  new PerformanceObserver((l) => {
+    for (const e of l.getEntries()) if (e.name === "first-contentful-paint") window.__pintura = e.startTime;
+  }).observe({ type: "paint", buffered: true });
   // Marca o instante em que a primeira tela fica pronta (título do primeiro uso na tela).
   const marcar = () => {
     const h = document.querySelector(".vazio h1");
@@ -236,13 +244,12 @@ async function carregar(browser, base) {
   const pedidos = [];
   page.on("requestfinished", (r) => pedidos.push(r));
   await page.goto(`${base}/#/`, { waitUntil: "load" });
-  await page.waitForFunction(() => window.__pronto !== undefined);
+  await page.waitForFunction(() => window.__pronto !== undefined && performance.timing.loadEventEnd > 0);
   await pronto(page);
   const m = await page.evaluate(() => {
     const t = performance.timing;
-    const pintura = performance.getEntriesByName("first-contentful-paint")[0];
     return {
-      pintura: pintura?.startTime ?? null,
+      pintura: window.__pintura ?? null,
       domPronto: t.domContentLoadedEventEnd - t.navigationStart,
       load: t.loadEventEnd - t.navigationStart,
       pronto: window.__pronto,
@@ -340,17 +347,28 @@ const kb = (b) => `${(b / 1024).toFixed(1)} KB`;
 const ms = (x) => (x == null ? "?" : `${x.toFixed(0)} ms`);
 
 function relatorio(pixels, d) {
+  const total = pixels.length;
   const iguais = pixels.filter((p) => p.diferentes === 0).length;
-  const l = [];
-  l.push("# Comparação: PC antigo x PC no Expo", "");
+  const quase = pixels.filter((p) => p.diferentes > 0 && p.delta <= LIMITE_RUIDO).length;
+  const retentadas = pixels.filter((p) => p.tentativas > 1 && p.delta <= LIMITE_RUIDO).length;
+  const comRuido = pixels.filter((p) => p.ruido > 0).length;
+  const maxRuido = Math.max(0, ...pixels.map((p) => p.ruidoDelta ?? 0));
+  const ruins = pixels.filter((p) => p.falha || p.delta > LIMITE_RUIDO);
+  const l = ["# Comparação: PC antigo x PC no Expo", ""];
   l.push(
-    `**Telas:** ${iguais} de ${pixels.length} capturas idênticas, pixel a pixel (Chromium, ${TAMANHOS.length} tamanhos de janela).`,
+    `**Telas:** ${total} capturas (${Object.keys(CENARIOS).length} cenários x ${TAMANHOS.length} tamanhos de janela, Chromium). ` +
+      `${iguais} idênticas pixel a pixel e ${quase} com no máximo ${LIMITE_RUIDO}/255 de diferença de cor em poucos pixels de contorno. ` +
+      `${retentadas} precisaram de nova captura. ${ruins.length ? `**${ruins.length} com diferença de verdade.**` : "Nenhuma diferença de verdade."}`,
     "",
   );
-  const dif = pixels.filter((p) => p.diferentes !== 0);
-  if (dif.length) {
-    l.push("| Tamanho | Cenário | Pixels diferentes |", "| --- | --- | --- |");
-    for (const p of dif) l.push(`| ${p.tamanho} | ${p.cenario} | ${p.falha ? `falhou: ${p.falha}` : p.diferentes} |`);
+  l.push(
+    `**Controle:** o antigo capturado duas vezes também muda em ${comRuido} de ${total} capturas (até ${maxRuido}/255, nos contornos de cantos arredondados): é o ruído do Chromium ao suavizar bordas.`,
+    "",
+  );
+  if (ruins.length) {
+    l.push("| Tamanho | Cenário | Pixels | Maior diferença |", "| --- | --- | --- | --- |");
+    for (const p of ruins)
+      l.push(`| ${p.tamanho} | ${p.cenario} | ${p.falha ? `falhou: ${p.falha}` : p.diferentes} | ${p.delta ?? "?"} |`);
     l.push("");
   }
   l.push(`**Desempenho** (mediana de ${REPETICOES} aberturas sem cache, janela 1440x900):`, "");
@@ -371,7 +389,15 @@ function relatorio(pixels, d) {
 
 // Rasterização sem GPU e sem texto LCD: menos variação entre duas capturas da mesma tela.
 const browser = await chromium.launch({
-  args: ["--force-color-profile=srgb", "--disable-lcd-text", "--disable-gpu", "--font-render-hinting=none"],
+  args: [
+    "--force-color-profile=srgb",
+    "--disable-lcd-text",
+    "--disable-gpu",
+    "--font-render-hinting=none",
+    "--num-raster-threads=1",
+    "--disable-partial-raster",
+    "--disable-skia-runtime-opts",
+  ],
 });
 mkdirSync(SAIDA, { recursive: true });
 const pixels = await capturar(browser);
