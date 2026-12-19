@@ -209,6 +209,8 @@ class TravaCusto:
         self.reservado = 0.0
         self.esquema_valido = 0
         self.esquema_invalido = 0
+        self.novas_tentativas = 0  # erros passageiros do provedor (429, 503) que esperaram e tentaram de novo
+        self.ultimo_erro_passageiro: str | None = None
         self._janela = _Janela()
         self._gasto_dia_inicial = self._gasto_dia()
 
@@ -240,6 +242,11 @@ class TravaCusto:
             self.chamadas += 1
             self.reservado += usd
             return Reserva(usd, tokens_entrada)
+
+    def anotar_nova_tentativa(self, erro: str) -> None:
+        with self._lock:
+            self.novas_tentativas += 1
+            self.ultimo_erro_passageiro = erro
 
     def concluir(self, reserva: Reserva, *, tokens_saida: int, esquema_ok: bool | None) -> None:
         """Libera a reserva e soma o custo estimado da chamada (o real vem no fechamento da janela)."""

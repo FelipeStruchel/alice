@@ -12,8 +12,9 @@ pequenas, então vai para um modelo barato pela API, escolhido aqui:
   ALICE_GRAFO_PRECO      "entrada,saida" em US$ por milhão de tokens, se o modelo não estiver na tabela.
   ALICE_GRAFO_URL_BASE   só para openai-compativel: a URL da API (por exemplo, a do OpenRouter).
   ALICE_GRAFO_JSON       só para openai-compativel: json_object (padrão) ou json_schema.
-  ALICE_GRAFO_PENSAR     só para Gemini: nível de "pensamento" (minimal, padrão nos 3.x; low, medium, high).
-                         Pensar mais custa mais: os tokens de pensamento são cobrados como saída.
+  ALICE_GRAFO_PENSAR     só para Gemini 3.x: nível de "pensamento" (low, o padrão; minimal, medium, high).
+                         Nem todo modelo aceita minimal (o gemini-3.8-flash recusa). Pensar mais custa mais:
+                         os tokens de pensamento são cobrados como saída.
 
 A chave nunca vai para log, livro de gastos nem mensagem de erro.
 """
@@ -53,6 +54,20 @@ _PENSAMENTO: contextvars.ContextVar[int] = contextvars.ContextVar("alice_pensame
 
 class ErroProvedor(RuntimeError):
     pass
+
+
+def _erro_de_limite() -> type[Exception]:
+    from graphiti_core.llm_client.errors import RateLimitError
+
+    return RateLimitError
+
+
+class NivelDePensamentoRecusado(ErroProvedor, _erro_de_limite()):  # type: ignore[misc]
+    """O modelo recusou o nível de pensamento: é configuração, não adianta tentar de novo. Herda do erro de
+    limite do Graphiti só para o cliente dele não reenviar a chamada; `passageiro = False` faz a Alice não
+    esperar nem tentar de novo."""
+
+    passageiro = False
 
 
 def _arquivo_privado(caminho: str, nome: str) -> str:
@@ -162,18 +177,37 @@ def criar_gemini(chave: str, modelo: str, env: Mapping[str, str], cliente_genai:
     if modelo.startswith("gemini-2.5"):
         pensar = types.ThinkingConfig(thinking_budget=0)  # sem gastar com "pensar"
     elif nivel in ("", "MINIMAL", "LOW", "MEDIUM", "HIGH"):
-        pensar = types.ThinkingConfig(thinking_level=types.ThinkingLevel(nivel or "MINIMAL"))
+        pensar = types.ThinkingConfig(thinking_level=types.ThinkingLevel(nivel or "LOW"))
     else:
         raise ErroProvedor("ALICE_GRAFO_PENSAR deve ser minimal, low, medium ou high")
 
+    from graphiti_core.llm_client.errors import RateLimitError
+
     class GeminiContandoPensamento(GeminiClient):
-        """O cliente do Graphiti conta só a resposta; o Gemini cobra o pensamento como saída também."""
+        """Duas correções sobre o cliente do Graphiti:
+        - conta o pensamento, que o Gemini cobra como saída, mas o cliente do Graphiti não soma;
+        - servidor ocupado (503) e afins sobem como erro passageiro, em vez de o cliente reenviar na hora três
+          vezes com uma mensagem de "resposta inválida". Quem espera e tenta de novo é o `ClienteComTrava`."""
 
         async def _generate_response(self, *a: Any, **kw: Any) -> Any:
             tok = _PENSAMENTO.set(0)
             try:
                 resposta, entrada, saida = await super()._generate_response(*a, **kw)
                 return resposta, entrada, saida + _PENSAMENTO.get()
+            except RateLimitError:
+                raise
+            except Exception as e:
+                for x in (e, e.__cause__):
+                    codigo = getattr(x, "code", None)
+                    texto = str(x).lower()
+                    if "thinking level" in texto and "not supported" in texto:
+                        raise NivelDePensamentoRecusado(
+                            f"o modelo {modelo} não aceita o nível de pensamento pedido; "
+                            "defina ALICE_GRAFO_PENSAR=low (ou medium)"
+                        ) from e
+                    if codigo in (500, 502, 503, 504) or "unavailable" in texto or "overloaded" in texto:
+                        raise RateLimitError(f"Gemini ocupado: {str(x)[:200]}") from e
+                raise
             finally:
                 _PENSAMENTO.reset(tok)
 

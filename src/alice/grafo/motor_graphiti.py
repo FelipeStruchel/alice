@@ -13,8 +13,11 @@ Telemetria do Graphiti desligada (GRAPHITI_TELEMETRY_ENABLED=false) antes de imp
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import os
+import random
+import re
 import typing
 from collections.abc import Iterable
 from datetime import datetime
@@ -29,6 +32,7 @@ from graphiti_core.errors import NodeNotFoundError  # noqa: E402
 from graphiti_core.llm_client import LLMRuntime, LLMTransport  # noqa: E402
 from graphiti_core.llm_client.client import LLMClient  # noqa: E402
 from graphiti_core.llm_client.config import ModelSize  # noqa: E402
+from graphiti_core.llm_client.errors import RateLimitError  # noqa: E402
 from graphiti_core.nodes import EpisodeType  # noqa: E402
 from graphiti_core.utils.maintenance.graph_data_operations import clear_data  # noqa: E402
 from pydantic import BaseModel, ValidationError  # noqa: E402
@@ -60,12 +64,62 @@ class RuntimeComContexto(LLMRuntime):
             CONTEXTO.reset(tok)
 
 
-class ClienteComTrava(LLMClient):
-    """Embrulha o cliente de extração: nenhuma chamada sai sem caber na trava de custo."""
+_TRANSITORIOS = re.compile(
+    r"resource_exhausted|rate.?limit|quota|unavailable|overloaded|high demand|try again later|deadline exceeded"
+    r"|temporarily"
+)
+_RETRY_DELAY = re.compile(r"retry.?delay\W+(\d+(?:\.\d+)?)s", re.I)
 
-    def __init__(self, interno: LLMClient, trava: TravaCusto):
+
+def _cadeia(e: BaseException) -> list[BaseException]:
+    vistos: list[BaseException] = []
+    atual: BaseException | None = e
+    while atual is not None and atual not in vistos and len(vistos) < 8:
+        vistos.append(atual)
+        atual = atual.__cause__ or atual.__context__
+    return vistos
+
+
+def espera_transitoria(e: BaseException, tentativa: int, *, base: float = 4.0, teto: float = 90.0) -> float | None:
+    """Segundos a esperar antes de tentar de novo, ou None se o erro não é passageiro.
+
+    Passageiro: limite de uso (429, cota) e servidor ocupado ou fora (500, 502, 503, 504). Espera crescente
+    (4, 8, 16... até 90 s) com sorteio, ou o tempo que o provedor pediu ("retryDelay"), se ele disser."""
+    transitorio = False
+    pedido: float | None = None
+    if any(getattr(x, "passageiro", None) is False for x in _cadeia(e)):
+        return None
+    for x in _cadeia(e):
+        codigo = getattr(x, "code", None) or getattr(x, "status_code", None)
+        codigo = codigo or getattr(getattr(x, "response", None), "status_code", None)
+        texto = f"{type(x).__name__} {x}"
+        if isinstance(x, RateLimitError) or codigo in (429, 500, 502, 503, 504) or _TRANSITORIOS.search(texto.lower()):
+            transitorio = True
+        m = _RETRY_DELAY.search(texto)
+        if m:
+            pedido = float(m.group(1))
+    if not transitorio:
+        return None
+    if pedido is not None:
+        return min(teto, pedido + random.uniform(0, 1))  # noqa: S311 (sorteio de espera, não segurança)
+    return min(teto, base * 2 ** (tentativa - 1)) * random.uniform(0.5, 1.0)  # noqa: S311
+
+
+class ClienteComTrava(LLMClient):
+    """Embrulha o cliente de extração: nenhuma chamada sai sem caber na trava de custo, e erro passageiro do
+    provedor (limite de uso, servidor ocupado) espera e tenta de novo em vez de derrubar a janela."""
+
+    def __init__(
+        self,
+        interno: LLMClient,
+        trava: TravaCusto,
+        *,
+        tentativas: int | None = None,
+        dormir: typing.Callable[[float], typing.Awaitable[None]] = asyncio.sleep,
+    ):
         super().__init__(interno.config)
-        self.interno, self.trava = interno, trava
+        self.interno, self.trava, self._dormir = interno, trava, dormir
+        self.tentativas = tentativas or int(os.environ.get("ALICE_GRAFO_TENTATIVAS", "6"))
         self.token_tracker = interno.token_tracker
 
     def set_tracer(self, tracer) -> None:  # type: ignore[no-untyped-def]
@@ -93,15 +147,25 @@ class ClienteComTrava(LLMClient):
         saida_tokens = 0
         esquema_ok: bool | None = False
         try:
-            r = await self.interno.generate_response(
-                messages,
-                response_model=response_model,
-                max_tokens=max_tokens,
-                model_size=model_size,
-                prompt_name=prompt_name,
-                attribute_extraction=attribute_extraction,
-                model=model,
-            )
+            for tentativa in range(1, self.tentativas + 1):
+                try:
+                    # Cópia a cada tentativa: o cliente acrescenta o esquema e instruções às mensagens.
+                    r = await self.interno.generate_response(
+                        copy.deepcopy(messages),
+                        response_model=response_model,
+                        max_tokens=max_tokens,
+                        model_size=model_size,
+                        prompt_name=prompt_name,
+                        attribute_extraction=attribute_extraction,
+                        model=model,
+                    )
+                    break
+                except Exception as e:
+                    espera = espera_transitoria(e, tentativa)
+                    if espera is None or tentativa == self.tentativas:
+                        raise
+                    self.trava.anotar_nova_tentativa(f"{type(e).__name__}: {str(e)[:120]}")
+                    await self._dormir(espera)
             saida_tokens = estimar_tokens(json.dumps(r, ensure_ascii=False, default=str))
             esquema_ok = None
             if response_model is not None:
@@ -160,8 +224,10 @@ class MotorGraphiti:
         *,
         modelo: str = "falso",
         grupo: str = GRUPO,
-        max_coroutines: int | None = 4,
+        max_coroutines: int | None = None,
     ):
+        # Poucas chamadas ao mesmo tempo: provedores baratos recusam rajadas (429/503). ALICE_GRAFO_CONCORRENCIA.
+        max_coroutines = max_coroutines or int(os.environ.get("ALICE_GRAFO_CONCORRENCIA", "2"))
         self.driver, self.grupo, self.llm = driver, grupo, llm
         transporte = LLMTransport(llm, models=[modelo])
         self.graphiti = Graphiti(

@@ -79,7 +79,13 @@ class Relatorio:
     gasto_usd: float = 0.0
     chamadas: int = 0
     esquema_valido: float | None = None
+    novas_tentativas: int = 0
     erros: list[str] = field(default_factory=list)
+
+    @property
+    def completa(self) -> bool:
+        """Todas as janelas fechadas entraram no grafo, sem parada no meio."""
+        return self.parou_por is None and self.aguardando == 0
 
     def resumo(self) -> str:
         s = (
@@ -88,6 +94,8 @@ class Relatorio:
         )
         if self.esquema_valido is not None:
             s += f", esquema válido em {self.esquema_valido:.0%}"
+        if self.novas_tentativas:
+            s += f", {self.novas_tentativas} novas tentativas por erro passageiro do provedor"
         if self.parou_por:
             s += f"; parou: {self.parou_por}"
         return s
@@ -180,6 +188,7 @@ class Derivador:
                 rel.chamadas = self.trava.chamadas
                 rel.gasto_usd = self.trava.gasto_execucao
                 rel.esquema_valido = self.trava.taxa_esquema_valido()
+                rel.novas_tentativas = self.trava.novas_tentativas
             return rel
 
     def _fechar_gasto(self, janela: Janela, antes: tuple[int, int], rel: Relatorio) -> None:
