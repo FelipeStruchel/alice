@@ -3,10 +3,10 @@ name = "alice"
 version = "0.1.0"
 description = "Alice: assistente pessoal. Fatia 1, fundação da memória."
 requires-python = ">=3.11"
-dependencies = ["mcp>=1.2"]
+dependencies = ["mcp>=1.2", "fastapi>=0.110", "uvicorn>=0.29", "cryptography>=42"]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "httpx"]
 
 [project.scripts]
 alice-memoria = "alice.mcp_server:main"

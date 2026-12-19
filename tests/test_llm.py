@@ -1,0 +1,69 @@
+import json
+import os
+
+import pytest
+
+from alice.llm import Evento, ProvedorIndisponivel, criar_provedor
+from alice.llm.claude_cli import FERRAMENTAS_PERMITIDAS, ClaudeCLI, interpretar_linha
+from alice.llm.falso import ProvedorFalso
+
+
+def test_delta_de_texto_vira_evento():
+    linha = json.dumps({"type": "stream_event", "session_id": "s1",
+                        "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "oi"}}})
+    evs, sessao = interpretar_linha(linha)
+    assert evs == [Evento("texto", "oi")] and sessao == "s1"
+
+
+def test_ruido_e_ignorado():
+    assert interpretar_linha("não é json")[0] == []
+    assert interpretar_linha(json.dumps({"type": "rate_limit_event"}))[0] == []
+    assert interpretar_linha(json.dumps({"type": "system", "subtype": "init", "session_id": "x"})) == ([], "x")
+
+
+def test_resultado_com_erro_vira_evento_de_erro():
+    evs, _ = interpretar_linha(json.dumps({"type": "result", "is_error": True, "result": "limite"}))
+    assert evs == [Evento("erro", "limite")]
+
+
+def test_comando_isola_o_cli(tmp_path):
+    cli = ClaudeCLI(pasta=tmp_path, db=tmp_path / "m.db")
+    cmd = cli.montar_comando("oi", "sou a Alice", None)
+    assert cmd[cmd.index("--setting-sources") + 1] == ""
+    assert cmd[cmd.index("--tools") + 1] == ""
+    assert "--strict-mcp-config" in cmd and "--bare" not in cmd
+    assert "--session-id" in cmd and "--resume" not in cmd
+    permitidas = cmd[cmd.index("--allowedTools") + 1 : cmd.index("--allowedTools") + 1 + len(FERRAMENTAS_PERMITIDAS)]
+    assert not any("esquecer" in p or "registrar" in p for p in permitidas)
+    cfg = json.loads(cmd[cmd.index("--mcp-config") + 1])
+    assert cfg["mcpServers"]["alice-memoria"]["env"]["ALICE_DB"] == str(tmp_path / "m.db")
+
+
+def test_retoma_sessao(tmp_path):
+    cmd = ClaudeCLI(pasta=tmp_path).montar_comando("oi", "x", "abc")
+    assert cmd[cmd.index("--resume") + 1] == "abc" and "--session-id" not in cmd
+
+
+def test_binario_ausente(tmp_path):
+    cli = ClaudeCLI(binario="/nao/existe/claude", pasta=tmp_path)
+    with pytest.raises(ProvedorIndisponivel):
+        list(cli.conversar("oi", sistema="x"))
+
+
+def test_falso_faz_streaming():
+    evs = list(ProvedorFalso("uma resposta longa").conversar("oi", sistema="s"))
+    assert "".join(e.texto for e in evs if e.tipo == "texto") == "uma resposta longa"
+    assert evs[-1].tipo == "fim"
+
+
+def test_provedor_desconhecido():
+    with pytest.raises(ProvedorIndisponivel):
+        criar_provedor("nao-existe")
+
+
+@pytest.mark.skipif(not os.environ.get("ALICE_TEST_CLI"), reason="usa o login real; ALICE_TEST_CLI=1")
+def test_claude_cli_real(tmp_path):
+    cli = ClaudeCLI(pasta=tmp_path, db=tmp_path / "m.db")
+    evs = list(cli.conversar("Responda apenas: pronto", sistema="Você é a Alice. Seja breve."))
+    assert evs[-1].tipo == "fim" and evs[-1].sessao_id
+    assert "pronto" in "".join(e.texto for e in evs if e.tipo == "texto").lower()

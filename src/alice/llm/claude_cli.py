@@ -1,0 +1,118 @@
+"""Adaptador claude-cli: o Claude Code sem modificação, com o login do próprio Felipe, no PC dele.
+
+Roda `claude -p --output-format stream-json` numa pasta só da Alice. Sem --bare (ele exigiria
+chave de API), então o isolamento é feito por flags: nada de configuração do usuário
+(--setting-sources ""), nenhuma ferramenta nativa (--tools ""), só os MCPs que o núcleo
+passa (--strict-mcp-config) e só as ferramentas de leitura da memória.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+from typing import Any, Iterator
+
+from . import Evento, ProvedorIndisponivel
+
+# Só leitura: gravar vem do núcleo e esquecer é decisão do Felipe pela interface.
+FERRAMENTAS_PERMITIDAS = ("mcp__alice-memoria__recall", "mcp__alice-memoria__ver_fonte")
+
+
+def interpretar_linha(linha: str) -> tuple[list[Evento], str | None]:
+    """Uma linha do stream-json -> (eventos, session_id visto na linha)."""
+    try:
+        d = json.loads(linha)
+    except json.JSONDecodeError:
+        return [], None
+    tipo = d.get("type")
+    sessao = d.get("session_id")
+    if tipo == "stream_event":
+        delta = (d.get("event") or {}).get("delta") or {}
+        if delta.get("type") == "text_delta" and delta.get("text"):
+            return [Evento("texto", delta["text"])], sessao
+    elif tipo == "result":
+        if d.get("is_error"):
+            msg = d.get("result") or d.get("subtype") or "erro do claude-cli"
+            return [Evento("erro", str(msg))], sessao
+    return [], sessao
+
+
+class ClaudeCLI:
+    def __init__(
+        self,
+        *,
+        binario: str | None = None,
+        pasta: Path | None = None,
+        db: str | Path | None = None,
+        modelo: str | None = None,
+        timeout: float = 300,
+    ):
+        self.binario = binario or os.environ.get("ALICE_CLAUDE_BIN", "claude")
+        self.pasta = Path(pasta or os.environ.get("ALICE_CLI_DIR", "~/.alice/cli")).expanduser()
+        self.db = str(Path(db or os.environ.get("ALICE_DB", "~/.alice/memoria.db")).expanduser())
+        self.modelo = modelo or os.environ.get("ALICE_MODELO")
+        self.timeout = timeout
+
+    def _mcp_config(self) -> str:
+        return json.dumps({
+            "mcpServers": {
+                "alice-memoria": {
+                    "command": sys.executable,
+                    "args": ["-m", "alice.mcp_server"],
+                    "env": {"ALICE_DB": self.db},
+                }
+            }
+        })
+
+    def montar_comando(self, prompt: str, sistema: str, sessao_id: str | None) -> list[str]:
+        cmd = [
+            self.binario, "-p", prompt,
+            "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+            "--setting-sources", "", "--tools", "",
+            "--strict-mcp-config", "--mcp-config", self._mcp_config(),
+            "--allowedTools", *FERRAMENTAS_PERMITIDAS,
+            "--permission-mode", "dontAsk", "--permission-prompts", "none",
+            "--system-prompt", sistema,
+        ]
+        cmd += ["--resume", sessao_id] if sessao_id else ["--session-id", str(uuid.uuid4())]
+        if self.modelo:
+            cmd += ["--model", self.modelo]
+        return cmd
+
+    def conversar(self, prompt: str, *, sistema: str, sessao_id: str | None = None) -> Iterator[Evento]:
+        self.pasta.mkdir(parents=True, exist_ok=True)
+        cmd = self.montar_comando(prompt, sistema, sessao_id)
+        try:
+            proc = subprocess.Popen(
+                cmd, cwd=self.pasta, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+            )
+        except FileNotFoundError as e:
+            raise ProvedorIndisponivel(f"claude-cli não encontrado ({self.binario})") from e
+        sessao: str | None = None
+        falhou = False
+        try:
+            assert proc.stdout is not None
+            for linha in proc.stdout:
+                evs, s = interpretar_linha(linha)
+                sessao = s or sessao
+                for ev in evs:
+                    falhou = falhou or ev.tipo == "erro"
+                    yield ev
+            codigo = proc.wait(timeout=self.timeout)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+        if codigo != 0 and not falhou:
+            err = (proc.stderr.read() if proc.stderr else "").strip()[-300:]
+            yield Evento("erro", err or f"claude-cli terminou com código {codigo}")
+            return
+        if not falhou:
+            yield Evento("fim", sessao_id=sessao)
+
+    def completar_json(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+        raise NotImplementedError("extração em massa não é papel do claude-cli (ver doc, Camada de LLM)")

@@ -1,0 +1,46 @@
+"""ProvedorLLM: o núcleo nunca chama um modelo direto, só esta interface.
+
+Trocar de modelo = escrever outro adaptador que cumpre o Protocol e mudar
+`ALICE_LLM` (ver `criar_provedor`).
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from typing import Any, Iterator, Literal, Protocol
+
+TipoEvento = Literal["texto", "fim", "erro"]
+
+
+@dataclass(frozen=True)
+class Evento:
+    tipo: TipoEvento
+    texto: str = ""  # pedaço de texto (tipo "texto") ou mensagem de erro (tipo "erro")
+    sessao_id: str | None = None  # só no "fim": id para retomar a sessão, se o provedor tiver
+
+
+class ProvedorLLM(Protocol):
+    def conversar(
+        self, prompt: str, *, sistema: str, sessao_id: str | None = None
+    ) -> Iterator[Evento]:
+        """Responde em streaming. `sessao_id` retoma uma sessão do provedor, se ele suportar."""
+
+    def completar_json(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+        """Saída estruturada (extração e classificação). Fatia 3 em diante."""
+
+
+class ProvedorIndisponivel(RuntimeError):
+    pass
+
+
+def criar_provedor(nome: str | None = None) -> ProvedorLLM:
+    """Escolhe o adaptador por configuração: ALICE_LLM (padrão: claude-cli)."""
+    nome = nome or os.environ.get("ALICE_LLM", "claude-cli")
+    if nome == "claude-cli":
+        from .claude_cli import ClaudeCLI
+
+        return ClaudeCLI()
+    raise ProvedorIndisponivel(
+        f"provedor '{nome}' não existe ainda (disponível: claude-cli; anthropic-api e "
+        "openai-compativel entram quando forem precisos)"
+    )
