@@ -53,8 +53,11 @@ class Conversas:
 
     def listar(self) -> list[dict[str, Any]]:
         with self._lock:
+            # `ultima`: texto da mensagem mais recente, para a lista do celular mostrar onde a conversa parou.
             rows = self._con.execute(
-                "SELECT c.id, c.titulo, c.criada_em, c.atualizada_em FROM conversa c"
+                "SELECT c.id, c.titulo, c.criada_em, c.atualizada_em,"
+                " (SELECT m.texto FROM mensagem m WHERE m.conversa_id=c.id ORDER BY m.id DESC LIMIT 1) AS ultima"
+                " FROM conversa c"
                 " WHERE EXISTS (SELECT 1 FROM mensagem m WHERE m.conversa_id=c.id)"
                 " ORDER BY c.atualizada_em DESC"
             ).fetchall()

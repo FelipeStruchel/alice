@@ -31,7 +31,7 @@ num SQLite local, e o modelo de linguagem é uma peça trocável.
 
 ```mermaid
 flowchart LR
-    W[Frontend web] -- "HTTP + SSE (127.0.0.1)" --> A[API FastAPI]
+    W[App: PC e celular, Expo] -- "HTTP + SSE (127.0.0.1)" --> A[API FastAPI]
     A --> N[Núcleo]
     N --> R[Redação de segredos]
     N --> C[Cofre cifrado]
@@ -60,12 +60,12 @@ flowchart LR
 | `alice.grafo` | Memória em grafo (Graphiti + Neo4j) derivada do log: janelas por conversa, trava de custo, esquecer propagado, roteador de perguntas de tempo e `alice-avaliar-grafo`. Opcional (extra `grafo`). Ver [docs/grafo.md](docs/grafo.md). |
 | `alice.llm` | Interface `ProvedorLLM`, adaptador `claude-cli` (com limite de tempo que encerra o grupo de processos) e um provedor falso para testes. Escolha por `ALICE_LLM`. |
 | `alice.mcp_server` | Servidor MCP `alice-memoria` com `registrar`, `recall` (híbrido, com cobertura), `ver_fonte` e `esquecer`. |
-| `alice.api` | FastAPI em `127.0.0.1:8766` (`ALICE_PORTA`): conversa por SSE, memória e cofre (sem rota que leia o valor de um segredo). Serve o `web/`. |
+| `alice.api` | FastAPI em `127.0.0.1:8766` (`ALICE_PORTA`): conversa por SSE, memória, cofre (sem rota que leia o valor de um segredo) e celulares (parear e revogar, só do próprio PC: o nó não repassa essas rotas aos aparelhos). Serve as telas do PC já compiladas (`cliente/dist`, ou `ALICE_WEB`), se existirem. |
 | `alice_ponte` | Protocolo compartilhado: identidades (Ed25519 + X25519), envelope `crypto_box`, pareamento por QR ou código curto com 6 dígitos de conferência. Veja [docs/protocolo.md](docs/protocolo.md). |
 | `alice_relay` | `alice-relay`: relay multiusuário para a VPS. Contas, convites, nós, aparelhos, fila curta cifrada para quem está offline e push pela Expo com conteúdo cifrado. Um arquivo de configuração ([deploy/relay](deploy/relay)). |
-| `alice_no` | `alice-no`: roda no PC como serviço, conecta ao relay, pareia e revoga aparelhos e repassa os pedidos deles à `alice-api` local. |
+| `alice_no` | `alice-no`: roda no PC como serviço, conecta ao relay, pareia e revoga aparelhos e repassa os pedidos deles à `alice-api` local. `painel` faz o mesmo para a tela Celulares do PC: QR e código ao mesmo tempo, com conferência dos 6 dígitos nos dois casos. |
 | `alice_cliente` | `alice-cliente`: faz o papel do celular na linha de comando, para testar relay e nó sem o app. |
-| `web/` | HTML, CSS e JS puros, sem build e com fontes locais: conversa com lembranças na margem, ver fonte, esquecer, tentar de novo, e o cofre. |
+| `cliente/` | O app, em Expo e TypeScript. `src/nucleo` é o que o PC e o celular dividem: transporte (HTTP local; o relay entra pela mesma interface), API, leitura do SSE, marcação das lembranças e formatos. `src/pc` são as telas do PC, em React DOM com o mesmo HTML e CSS aprovados, sem fontes externas. `src/celular` são as telas nativas. |
 
 ## Rodar
 
@@ -88,6 +88,7 @@ precisa estar instalado e logado.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'
+(cd cliente && npm ci && npm run build:pc)   # compila as telas do PC (Node 22 ou mais novo)
 .venv/bin/alice-api                     # abre http://localhost:8766 ; dados em ~/.alice (ALICE_HOME)
 ALICE_DB=~/.alice/memoria.db .venv/bin/alice-memoria   # só o servidor MCP da memória
 ```
@@ -161,12 +162,25 @@ Roda num banco temporário com o conjunto semente de `avaliacao/semente.json` (p
 Compara a etapa 3 com log + grafo nas perguntas de estado atual e histórico de `avaliacao/temporal.json`.
 Configuração do Neo4j, da chave e da trava de custo em [docs/grafo.md](docs/grafo.md).
 
+### Celular
+
+```bash
+cd cliente && npm ci && npm run celular   # abre o Expo; leia o QR code com o Expo Go
+```
+
 ## Testes
 
 ```bash
-.venv/bin/pytest                                         # sem GPU e sem modelo
+.venv/bin/pytest                                         # núcleo, API, relay, nó e grafo, sem GPU e sem modelo
 ALICE_TEST_CLI=1 .venv/bin/pytest tests/test_llm.py      # inclui o claude-cli real
+cd cliente && npm run lint && npm run tipos && npm run teste   # app: Biome, TypeScript e Vitest
+cd cliente && PYTHON=../.venv/bin/python npm run medir         # PC: pixels e desempenho contra o aprovado
 ```
+
+`npm run teste` inclui a paridade do PC: o frontend aprovado da etapa 2 (guardado em `cliente/teste/referencia`)
+e o novo rodam lado a lado, com o mesmo servidor falso, e o DOM e o foco têm que sair iguais em cada tela e
+depois de cada ação. `npm run medir` faz a prova no Chromium: captura as duas versões em 5 tamanhos de janela
+e 13 cenários e compara pixel a pixel, além de medir download, tempo de abrir, de responder e memória.
 
 Os testes cobrem ids, redação (com segredos plantados que não podem sobreviver), memória e esquecimento,
 busca híbrida (com um serviço falso determinístico, inclusive fora do ar), síntese, avaliação, cofre,
@@ -175,8 +189,9 @@ um modelo falso, pareamento, conversa, PC offline, push, revogação e tentativa
 grafo: com o graphiti-core de verdade, um Neo4j de verdade (no CI, um service container) e um modelo de
 extração falso e determinístico, testam a linha do tempo, o esquecer de verdade e a trava de custo.
 
-No GitHub Actions, todo pull request roda os testes em Python 3.11 e 3.13 (com o Neo4j ao lado) e confere as mensagens de
-commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONTRIBUTING.md).
+No GitHub Actions, todo pull request roda os testes em Python 3.11 e 3.13 (com o Neo4j ao lado), o lint, os
+tipos, os testes e o build do app, a comparação do PC com o aprovado (com as capturas guardadas no próprio job)
+e confere as mensagens de commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roteiro
 

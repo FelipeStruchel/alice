@@ -41,3 +41,13 @@ bugbear e as regras de segurança do bandit) e a formatação. Antes de abrir o 
 ```
 
 Um falso positivo se ignora na linha, com o motivo: `# noqa: S608 (_CAMPOS é constante)`.
+
+No app (`cliente/`), o [Biome](https://biomejs.dev/) faz lint e formatação e o TypeScript confere os
+tipos:
+
+```bash
+cd cliente && npm run formatar && npm run lint && npm run tipos && npm run teste
+```
+
+`cliente/public/app.css` e `cliente/teste/referencia/` ficam fora da formatação: são os arquivos do design
+aprovado, e um teste confere que o CSS do app é o mesmo, byte a byte.

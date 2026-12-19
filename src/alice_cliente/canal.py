@@ -48,7 +48,8 @@ class Aparelho:
 
 
 async def parear(convite: Convite, nome: str, *, ao_conferir: Callable[[str], None] | None = None) -> Aparelho:
-    """Pareia pelo relay. ``ao_conferir(sas)`` é chamado no modo código para mostrar os 6 dígitos."""
+    """Pareia pelo relay. ``ao_conferir(sas)`` recebe os 6 dígitos para mostrar: no modo código o PC sempre
+    confere; no QR, as telas do PC conferem também (o ``alice-no parear`` no terminal não pede)."""
     ident = Identidade.nova()
     pa = PareamentoAparelho(convite, ident, nome)
     ws = await abrir_pareamento(convite.relay)
@@ -58,6 +59,8 @@ async def parear(convite: Convite, nome: str, *, ao_conferir: Callable[[str], No
         if ok.get("t") != "ok":
             raise PareamentoInvalido(ok.get("motivo") or "o relay recusou o código")
         await ws.send(json.dumps({"t": "dados", "dados": pa.inicio()}))
+        if pa.transcricao is not None and ao_conferir:  # no QR, os números já saem do primeiro passo
+            ao_conferir(pa.sas)
         no: NoPareado | None = None
         while True:
             q = json.loads(await ws.recv())
@@ -67,7 +70,7 @@ async def parear(convite: Convite, nome: str, *, ao_conferir: Callable[[str], No
                     no = r
                     continue
                 await ws.send(json.dumps({"t": "dados", "dados": r}))
-                if convite.modo == "codigo" and ao_conferir:
+                if ao_conferir:
                     ao_conferir(pa.sas)
             elif q.get("t") == "fim" and no is not None and q.get("dispositivo_id") == no.dispositivo_id:
                 return Aparelho(normalizar_relay(convite.relay), ident, no.dispositivo_id, no)

@@ -51,6 +51,7 @@ def test_log_guarda_as_duas_pontas(nucleo):
         ("alice", "certo, anotei"),
     ]
     assert nucleo.conversas.listar()[0]["titulo"] == "oi"
+    assert nucleo.conversas.listar()[0]["ultima"] == "certo, anotei"  # a lista do celular mostra onde parou
 
 
 def test_segredo_do_cofre_nunca_chega_ao_modelo_nem_a_memoria(nucleo):
