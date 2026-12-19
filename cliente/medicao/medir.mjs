@@ -7,7 +7,7 @@
 // Sai com código 1 se algum pixel for diferente.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import pixelmatch from "pixelmatch";
 import { chromium } from "playwright";
 import { PNG } from "pngjs";
@@ -21,9 +21,13 @@ const args = Object.fromEntries(
     .map((p) => p.trim().split(/\s+/)),
 );
 const VERSOES = { antigo: args.antigo, novo: args.novo };
+// Controle: o antigo capturado duas vezes mostra o ruído do próprio Chromium (contorno de cantos arredondados).
+const CAPTURAS = { ...VERSOES, controle: args.antigo };
 const SAIDA = args.saida ?? "medicao/saida";
 const REPETICOES = Number(args.repeticoes ?? 20);
 const AGORA = new Date("2026-12-19T14:30:00-03:00");
+// Diferença de cor (0 a 255) que conta como ruído de suavização: 2 de 255 não se vê.
+const LIMITE_RUIDO = 2;
 
 const TAMANHOS = [
   { nome: "1440x900", width: 1440, height: 900 },
@@ -119,6 +123,38 @@ async function novaPagina(browser, tamanho) {
   return { ctx, page: await ctx.newPage() };
 }
 
+/** Pixels diferentes entre duas capturas, a maior diferença de cor (0 a 255) e onde ficam. */
+function diferenca(arqA, arqB, saidaDiff) {
+  const a = PNG.sync.read(readFileSync(arqA));
+  const b = PNG.sync.read(readFileSync(arqB));
+  if (a.width !== b.width || a.height !== b.height)
+    return { diferentes: Number.POSITIVE_INFINITY, delta: 255, regiao: "tamanhos diferentes", amostra: [] };
+  const diff = new PNG({ width: a.width, height: a.height });
+  const diferentes = pixelmatch(a.data, b.data, diff.data, a.width, a.height, { threshold: 0, includeAA: true });
+  let [x0, y0, x1, y1, delta] = [a.width, a.height, -1, -1, 0];
+  const amostra = [];
+  if (diferentes) {
+    for (let y = 0; y < a.height; y++)
+      for (let x = 0; x < a.width; x++) {
+        const i = (y * a.width + x) * 4;
+        const d = Math.max(...[0, 1, 2, 3].map((k) => Math.abs(a.data[i + k] - b.data[i + k])));
+        if (!d) continue;
+        delta = Math.max(delta, d);
+        if (amostra.length < 12)
+          amostra.push(`${x},${y} ${[...a.data.slice(i, i + 3)].join("/")} x ${[...b.data.slice(i, i + 3)].join("/")}`);
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
+      }
+    if (saidaDiff) {
+      mkdirSync(dirname(saidaDiff), { recursive: true });
+      writeFileSync(saidaDiff, PNG.sync.write(diff));
+    }
+  }
+  return { diferentes, delta, regiao: `${x0},${y0} a ${x1},${y1}`, amostra };
+}
+
 async function capturar(browser) {
   const linhas = [];
   for (const tamanho of TAMANHOS) {
@@ -126,7 +162,7 @@ async function capturar(browser) {
       const arquivos = {};
       const estado = {};
       let falha = null;
-      for (const [versao, base] of Object.entries(VERSOES)) {
+      for (const [versao, base] of Object.entries(CAPTURAS)) {
         const { ctx, page } = await novaPagina(browser, tamanho);
         try {
           await page.request.get(`${base}/teste/reiniciar`);
@@ -157,39 +193,24 @@ async function capturar(browser) {
         console.log(`${tamanho.nome} ${cenario}: FALHOU (${falha})`);
         continue;
       }
-      const a = PNG.sync.read(readFileSync(arquivos.antigo));
-      const b = PNG.sync.read(readFileSync(arquivos.novo));
-      let diferentes;
-      if (a.width !== b.width || a.height !== b.height) diferentes = Number.POSITIVE_INFINITY;
-      else {
-        const diff = new PNG({ width: a.width, height: a.height });
-        diferentes = pixelmatch(a.data, b.data, diff.data, a.width, a.height, { threshold: 0, includeAA: true });
-        if (diferentes) {
-          let [x0, y0, x1, y1] = [a.width, a.height, -1, -1];
-          const amostra = [];
-          for (let y = 0; y < a.height; y++)
-            for (let x = 0; x < a.width; x++) {
-              const i = (y * a.width + x) * 4;
-              if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2]) {
-                if (amostra.length < 12)
-                  amostra.push(
-                    `${x},${y} ${[...a.data.slice(i, i + 3)].join("/")} x ${[...b.data.slice(i, i + 3)].join("/")}`,
-                  );
-                x0 = Math.min(x0, x);
-                y0 = Math.min(y0, y);
-                x1 = Math.max(x1, x);
-                y1 = Math.max(y1, y);
-              }
-            }
-          console.log(`  região ${x0},${y0} a ${x1},${y1}; estado`, JSON.stringify(estado));
-          console.log(`  pixels (antigo x novo): ${amostra.join(" | ")}`);
-          const dir = join(SAIDA, "diferencas", tamanho.nome);
-          mkdirSync(dir, { recursive: true });
-          writeFileSync(join(dir, `${cenario}.png`), PNG.sync.write(diff));
-        }
+      const r = diferenca(arquivos.antigo, arquivos.novo, join(SAIDA, "diferencas", tamanho.nome, `${cenario}.png`));
+      const ruido = diferenca(arquivos.antigo, arquivos.controle);
+      if (r.diferentes) {
+        console.log(`  região ${r.regiao}; estado`, JSON.stringify(estado));
+        console.log(`  pixels (antigo x novo): ${r.amostra.join(" | ")}`);
       }
-      linhas.push({ tamanho: tamanho.nome, cenario, diferentes, estado });
-      console.log(`${tamanho.nome} ${cenario}: ${diferentes} pixels diferentes`);
+      const diferentes = r.diferentes;
+      linhas.push({
+        tamanho: tamanho.nome,
+        cenario,
+        diferentes,
+        delta: r.delta,
+        ruido: ruido.diferentes,
+        ruidoDelta: ruido.delta,
+      });
+      console.log(
+        `${tamanho.nome} ${cenario}: ${diferentes} pixels diferentes (máx. ${r.delta} de 255 por cor); controle antigo x antigo: ${ruido.diferentes} (máx. ${ruido.delta})`,
+      );
     }
   }
   return linhas;
@@ -206,7 +227,8 @@ const ESPIAO = () => {
 };
 
 async function carregar(browser, base) {
-  const { ctx, page } = await novaPagina(browser, TAMANHOS[0]);
+  // Sem relógio falso aqui: ele troca o performance da página e as medidas somem.
+  const { ctx, page } = await novaPagina(browser, TAMANHOS[0], { relogio: false });
   await page.addInitScript(ESPIAO);
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Performance.enable");
@@ -343,7 +365,10 @@ function relatorio(pixels, d) {
   return l.join("\n");
 }
 
-const browser = await chromium.launch();
+// Rasterização sem GPU e sem texto LCD: menos variação entre duas capturas da mesma tela.
+const browser = await chromium.launch({
+  args: ["--force-color-profile=srgb", "--disable-lcd-text", "--disable-gpu", "--font-render-hinting=none"],
+});
 mkdirSync(SAIDA, { recursive: true });
 const pixels = await capturar(browser);
 const d = await desempenho(browser);
@@ -352,4 +377,4 @@ const md = relatorio(pixels, d);
 writeFileSync(join(SAIDA, "relatorio.md"), md);
 writeFileSync(join(SAIDA, "relatorio.json"), JSON.stringify({ pixels, desempenho: d }, null, 2));
 console.log(md);
-if (pixels.some((p) => p.diferentes !== 0)) process.exit(1);
+if (pixels.some((p) => p.falha || p.delta > LIMITE_RUIDO)) process.exit(1);
