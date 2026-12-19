@@ -129,6 +129,7 @@ async function capturar(browser) {
       for (const [versao, base] of Object.entries(VERSOES)) {
         const { ctx, page } = await novaPagina(browser, tamanho);
         try {
+          await page.request.get(`${base}/teste/reiniciar`);
           await page.goto(`${base}/#/`);
           await page.waitForSelector(".vazio h1");
           await pronto(page);
@@ -165,10 +166,15 @@ async function capturar(browser) {
         diferentes = pixelmatch(a.data, b.data, diff.data, a.width, a.height, { threshold: 0, includeAA: true });
         if (diferentes) {
           let [x0, y0, x1, y1] = [a.width, a.height, -1, -1];
+          const amostra = [];
           for (let y = 0; y < a.height; y++)
             for (let x = 0; x < a.width; x++) {
               const i = (y * a.width + x) * 4;
               if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2]) {
+                if (amostra.length < 12)
+                  amostra.push(
+                    `${x},${y} ${[...a.data.slice(i, i + 3)].join("/")} x ${[...b.data.slice(i, i + 3)].join("/")}`,
+                  );
                 x0 = Math.min(x0, x);
                 y0 = Math.min(y0, y);
                 x1 = Math.max(x1, x);
@@ -176,6 +182,7 @@ async function capturar(browser) {
               }
             }
           console.log(`  região ${x0},${y0} a ${x1},${y1}; estado`, JSON.stringify(estado));
+          console.log(`  pixels (antigo x novo): ${amostra.join(" | ")}`);
           const dir = join(SAIDA, "diferencas", tamanho.nome);
           mkdirSync(dir, { recursive: true });
           writeFileSync(join(dir, `${cenario}.png`), PNG.sync.write(diff));

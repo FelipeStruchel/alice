@@ -7,6 +7,7 @@ sempre os mesmos, então as duas versões mostram exatamente o mesmo conteúdo.
 
 from __future__ import annotations
 
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -113,7 +114,20 @@ def main() -> None:
     casa = Path(tempfile.mkdtemp(prefix="alice-medicao-"))
     n = Nucleo.abrir(casa, ProvedorRoteiro())
     semear(n)
+    # Foto dos bancos logo depois de semear: cada cenário começa dela, nas duas versões.
+    vivos = [n.memoria.repo._con, n.conversas._con, n.cofre._con]
+    fotos = []
+    for v in vivos:
+        f = sqlite3.connect(":memory:", check_same_thread=False)
+        v.backup(f)
+        fotos.append(f)
     app: FastAPI = criar_app(n, telas)
+
+    @app.get("/teste/reiniciar")
+    def _reiniciar():
+        for f, v in zip(fotos, vivos, strict=True):
+            f.backup(v)
+        return {"ok": True}
 
     @app.get("/teste/soltar")
     def _soltar():
@@ -122,7 +136,8 @@ def main() -> None:
         soltar.clear()
         return {"ok": True}
 
-    # A rota de teste precisa vir antes dos arquivos estáticos montados em "/".
+    # As rotas de teste precisam vir antes dos arquivos estáticos montados em "/".
+    app.router.routes.insert(0, app.router.routes.pop())
     app.router.routes.insert(0, app.router.routes.pop())
     uvicorn.run(app, host="127.0.0.1", port=porta, log_level="warning")
 
