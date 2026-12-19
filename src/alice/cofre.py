@@ -1,0 +1,209 @@
+"""Cofre mínimo de segredos (fatia 2).
+
+- O valor fica cifrado (Fernet) em disco; a chave mestra fica num arquivo 0600 FORA do banco
+  (ou em ALICE_CHAVE_MESTRA). Quem tem só o banco não lê nada.
+- Quem enxerga metadados (nome, descrição, tipo, datas) é a API e o modelo. O valor só sai por
+  `usar`, que é método do núcleo: não existe rota HTTP nem ferramenta de modelo que o devolva.
+- Todo valor entra na lista de redação: `mascarar` o troca por [REDIGIDO:cofre:nome] antes de
+  qualquer texto chegar ao modelo, à memória ou ao log.
+Concessões por frente e a fila de aprovação ficam para a fatia do cofre completo.
+"""
+from __future__ import annotations
+
+import os
+import sqlite3
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from cryptography.fernet import Fernet, InvalidToken
+
+TIPOS = ("chave_api", "token", "senha", "outro")
+
+_ESQUEMA = """
+CREATE TABLE IF NOT EXISTS segredo(
+  nome TEXT PRIMARY KEY, descricao TEXT NOT NULL DEFAULT '', tipo TEXT NOT NULL,
+  valor_cifrado BLOB NOT NULL, criado_em TEXT NOT NULL, rotacionado_em TEXT NOT NULL,
+  validade TEXT);
+CREATE TABLE IF NOT EXISTS uso(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT NOT NULL, quem TEXT NOT NULL,
+  motivo TEXT NOT NULL, em TEXT NOT NULL);
+"""
+
+
+class SegredoInexistente(KeyError):
+    pass
+
+
+class ChaveMestraInvalida(RuntimeError):
+    pass
+
+
+def _agora() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _carregar_chave(arquivo: Path) -> bytes:
+    env = os.environ.get("ALICE_CHAVE_MESTRA")
+    if env:
+        return env.encode()
+    if arquivo.exists():
+        return arquivo.read_bytes().strip()
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
+    chave = Fernet.generate_key()
+    fd = os.open(arquivo, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(chave)
+    return chave
+
+
+class Cofre:
+    def __init__(self, db: str | Path, chave_arquivo: str | Path | None = None):
+        db = Path(db)
+        db.parent.mkdir(parents=True, exist_ok=True)
+        arq = Path(chave_arquivo) if chave_arquivo else db.parent / "cofre.key"
+        try:
+            self._fernet = Fernet(_carregar_chave(arq))
+        except ValueError as e:
+            raise ChaveMestraInvalida("chave mestra inválida") from e
+        self._lock = threading.RLock()
+        self._con = sqlite3.connect(str(db), check_same_thread=False, isolation_level=None)
+        self._con.row_factory = sqlite3.Row
+        self._con.execute("PRAGMA secure_delete=ON")
+        self._con.executescript(_ESQUEMA)
+        os.chmod(db, 0o600)
+
+    # --- gestão (UI) -------------------------------------------------------------------
+    def cadastrar(self, nome: str, valor: str, *, descricao: str = "", tipo: str = "outro",
+                  validade: str | None = None) -> dict[str, Any]:
+        nome = nome.strip()
+        if not nome or not valor:
+            raise ValueError("nome e valor são obrigatórios")
+        if tipo not in TIPOS:
+            raise ValueError(f"tipo deve ser um de {TIPOS}")
+        agora = _agora()
+        with self._lock:
+            try:
+                self._con.execute(
+                    "INSERT INTO segredo(nome,descricao,tipo,valor_cifrado,criado_em,rotacionado_em,validade)"
+                    " VALUES (?,?,?,?,?,?,?)",
+                    (nome, descricao, tipo, self._fernet.encrypt(valor.encode()), agora, agora, validade),
+                )
+            except sqlite3.IntegrityError as e:
+                raise ValueError(f"já existe um segredo chamado '{nome}'; use rotacionar") from e
+        return self.metadados(nome)
+
+    def rotacionar(self, nome: str, novo_valor: str) -> dict[str, Any]:
+        if not novo_valor:
+            raise ValueError("valor é obrigatório")
+        with self._lock:
+            n = self._con.execute(
+                "UPDATE segredo SET valor_cifrado=?, rotacionado_em=? WHERE nome=?",
+                (self._fernet.encrypt(novo_valor.encode()), _agora(), nome),
+            ).rowcount
+        if not n:
+            raise SegredoInexistente(nome)
+        return self.metadados(nome)
+
+    def editar(self, nome: str, *, descricao: str | None = None, validade: str | None = None) -> dict[str, Any]:
+        self.metadados(nome)
+        with self._lock:
+            if descricao is not None:
+                self._con.execute("UPDATE segredo SET descricao=? WHERE nome=?", (descricao, nome))
+            if validade is not None:
+                self._con.execute("UPDATE segredo SET validade=? WHERE nome=?", (validade or None, nome))
+        return self.metadados(nome)
+
+    def apagar(self, nome: str) -> None:
+        with self._lock:
+            n = self._con.execute("DELETE FROM segredo WHERE nome=?", (nome,)).rowcount
+            self._con.execute("VACUUM")
+        if not n:
+            raise SegredoInexistente(nome)
+
+    # --- o que a UI e o modelo podem ver -----------------------------------------------
+    _CAMPOS = "nome, descricao, tipo, criado_em, rotacionado_em, validade"
+
+    def listar(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._con.execute(f"SELECT {self._CAMPOS} FROM segredo ORDER BY nome").fetchall()
+        return [dict(r) for r in rows]
+
+    def metadados(self, nome: str) -> dict[str, Any]:
+        with self._lock:
+            r = self._con.execute(f"SELECT {self._CAMPOS} FROM segredo WHERE nome=?", (nome,)).fetchone()
+        if r is None:
+            raise SegredoInexistente(nome)
+        return dict(r)
+
+    def historico(self, nome: str | None = None, limite: int = 50) -> list[dict[str, Any]]:
+        sql, args = "SELECT nome, quem, motivo, em FROM uso", []
+        if nome:
+            sql += " WHERE nome=?"
+            args.append(nome)
+        sql += " ORDER BY id DESC LIMIT ?"
+        args.append(limite)
+        with self._lock:
+            return [dict(r) for r in self._con.execute(sql, args).fetchall()]
+
+    # --- uso pelo núcleo ---------------------------------------------------------------
+    def usar(self, nome: str, *, quem: str, motivo: str) -> str:
+        """Devolve o valor. Só código do núcleo chama isto; nunca encaminhe o retorno ao modelo."""
+        with self._lock:
+            r = self._con.execute("SELECT valor_cifrado FROM segredo WHERE nome=?", (nome,)).fetchone()
+            if r is None:
+                raise SegredoInexistente(nome)
+            self._con.execute("INSERT INTO uso(nome,quem,motivo,em) VALUES (?,?,?,?)", (nome, quem, motivo, _agora()))
+        try:
+            return self._fernet.decrypt(r["valor_cifrado"]).decode()
+        except InvalidToken as e:
+            raise ChaveMestraInvalida("a chave mestra não abre este cofre") from e
+
+    # --- redação -----------------------------------------------------------------------
+    def _valores(self) -> list[tuple[str, str]]:
+        with self._lock:
+            rows = self._con.execute("SELECT nome, valor_cifrado FROM segredo").fetchall()
+        out = []
+        for r in rows:
+            try:
+                out.append((r["nome"], self._fernet.decrypt(r["valor_cifrado"]).decode()))
+            except InvalidToken:
+                continue
+        # mais longos primeiro: um valor que contém outro é mascarado inteiro
+        return sorted(out, key=lambda t: -len(t[1]))
+
+    def mascarar(self, texto: str) -> str:
+        for nome, valor in self._valores():
+            texto = texto.replace(valor, f"[REDIGIDO:cofre:{nome}]")
+        return texto
+
+    def mascarador(self) -> "MascaradorFluxo":
+        return MascaradorFluxo(self)
+
+    def fechar(self) -> None:
+        with self._lock:
+            self._con.close()
+
+
+class MascaradorFluxo:
+    """Máscara em streaming: segura o final do texto até saber que não é o começo de um valor
+    cortado entre dois pedaços."""
+
+    def __init__(self, cofre: Cofre):
+        self._cofre = cofre
+        self._resto = ""
+
+    def alimentar(self, pedaco: str) -> str:
+        valores = [v for _, v in self._cofre._valores()]
+        retem = max((len(v) for v in valores), default=1) - 1
+        buf = self._cofre.mascarar(self._resto + pedaco)
+        if retem <= 0:
+            self._resto = ""
+            return buf
+        self._resto = buf[-retem:]
+        return buf[:-retem] if len(buf) > retem else ""
+
+    def terminar(self) -> str:
+        buf, self._resto = self._cofre.mascarar(self._resto), ""
+        return buf
