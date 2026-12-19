@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from ..busca import Busca, ResultadoBusca
@@ -23,10 +23,10 @@ from .roteador import Rota, classificar, usa_grafo
 SISTEMA_COM_GRAFO = (
     SISTEMA_SINTESE
     + """
-- Alguns itens são FATOS do grafo de memória, com validade no tempo: "vale desde X" (ainda vale) ou \
-"valeu de X até Y" (deixou de valer). Para o estado atual use os que ainda valem; se dois que ainda \
-valem se contradizem, vale o que começou depois, e diga que mudou. Para histórico, conte a sequência \
-pelas datas e horas."""
+- Alguns itens são FATOS do grafo de memória, em ordem do tempo, com validade: "vale desde X" (ainda vale) \
+ou "valeu de X até Y" (deixou de valer). Para o estado atual use os que ainda valem; se dois que ainda \
+valem se contradizem, vale o que começou depois, e diga que mudou. Se um fato e uma lembrança mais \
+recente discordam, vale a lembrança mais recente. Para histórico, conte a sequência pelas datas e horas."""
 )
 
 
@@ -83,6 +83,8 @@ class SintetizadorComGrafo(Sintetizador):
         rota = self.rotear(pergunta)
         res = busca_feita or self.busca.buscar(pergunta, limite=self.k, escopo=escopo)
         fatos, aviso = self.fatos(pergunta, rota)
+        # Em ordem do tempo (os sem data no fim): a linha do tempo fica legível e "o que começou depois" é o de baixo.
+        fatos = sorted(fatos, key=lambda f: (f.valido_em is None, f.valido_em or datetime.min.replace(tzinfo=UTC)))
         self.ultima_rota, self.ultimos_fatos = rota, fatos
         if aviso:
             res.cobertura.avisos.append(aviso)
@@ -94,12 +96,15 @@ class SintetizadorComGrafo(Sintetizador):
             if not res.itens:
                 return RespostaMemoria(NAO_CONSTA, True, [], res.cobertura, [])
         partes: list[str] = []
+        uso = None
         prompt = self.montar_prompt_grafo(pergunta, res.itens, fatos)
         for ev in self.llm.conversar(prompt, sistema=SISTEMA_COM_GRAFO):
             if ev.tipo == "texto":
                 partes.append(ev.texto)
             elif ev.tipo == "erro":
                 raise RuntimeError(f"síntese falhou: {ev.texto}")
+            elif ev.tipo == "fim" and isinstance(ev.dados, dict):
+                uso = ev.dados
         texto = "".join(partes).strip()
         nums = sorted({int(n) for n in re.findall(r"\[(\d{1,2})\]", texto)})
         fontes: list[str] = []
@@ -109,4 +114,4 @@ class SintetizadorComGrafo(Sintetizador):
             elif len(res.itens) < n <= len(res.itens) + len(fatos):
                 fontes.extend(fatos[n - len(res.itens) - 1].episodio_ids)
         nao = diz_nao_consta(texto)
-        return RespostaMemoria(texto, nao, [] if nao else list(dict.fromkeys(fontes)), res.cobertura, res.itens)
+        return RespostaMemoria(texto, nao, [] if nao else list(dict.fromkeys(fontes)), res.cobertura, res.itens, uso)

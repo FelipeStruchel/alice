@@ -39,6 +39,7 @@ class FatoGrafo:
     refs_motor: list[str]
     nota: float = 0.0
     episodio_ids: list[str] = field(default_factory=list)
+    inicio_pela_fonte: bool = False  # valido_em veio da data da fonte no log, não do modelo de extração
 
     @property
     def vigente(self) -> bool:
@@ -224,6 +225,16 @@ class Derivador:
             f.episodio_ids = [e for r in f.refs_motor for e in mapa.get(r, [])]
             if f.episodio_ids:
                 vivos.append(f)
+        # Fato sem data de início (o modelo de extração nem sempre põe) herda a da primeira fonte no log: sem
+        # data, "vale o que começou depois" não tem como decidir entre dois fatos que ainda valem.
+        sem_data = [f for f in vivos if f.valido_em is None]
+        if sem_data:
+            eps = self.repo.obter_episodios(sorted({e for f in sem_data for e in f.episodio_ids}))
+            for f in sem_data:
+                datas = [eps[e]["ocorreu_em"] for e in f.episodio_ids if e in eps]
+                if datas:
+                    f.valido_em = datetime.fromisoformat(min(datas))
+                    f.inicio_pela_fonte = True
         return vivos
 
 
