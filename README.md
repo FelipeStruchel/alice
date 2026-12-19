@@ -49,10 +49,11 @@ flowchart LR
 | Módulo | Papel |
 | --- | --- |
 | `alice.memoria` / `alice.sqlite_repo` | Episódios, fatos, entidades, regras e tombstones. SQLite (WAL, FTS5) é a fonte de verdade, atrás da interface `Repositorio`, trocável por Postgres. |
-| `alice.busca` | Busca híbrida: palavras (FTS5, OU entre palavras-chave, plural por radical) + vetor (cosseno), fusão por RRF, rerank (os 3 melhores sempre passam; o corte baixo só apara o resto) e top-K. Disjuntor: serviço fora, busca só por palavras com aviso. |
+| `alice.busca` | Busca híbrida: palavras (FTS5, OU entre palavras-chave, plural por radical) + vetor (cosseno), fusão por RRF, rerank (os 3 melhores sempre passam; o corte baixo só apara o resto; corte relativo opcional) e top-K. Saudações e perguntas à Alice ficam no log mas não voltam como lembrança. Disjuntor: serviço fora, busca só por palavras com aviso. |
 | `alice.vetorial` | Interface `ServicoVetorial`, cliente HTTP do serviço (token em arquivo 0600, timeout curto, uma nova tentativa) e um falso determinístico para testes. A instrução da consulta é da Alice e configurável. |
 | `alice.sintese` | Resposta curta (até 60 palavras) com fonte citada e cobertura; "Não consta" quando o que foi guardado não responde. Modelo sem ferramentas. |
-| `alice.avaliacao` | `alice-avaliar`: conjunto semente com positivas, negativas e vizinhas, num banco temporário. |
+| `alice.relevancia` | O que conta como lembrança (`sem_fato`: saudação e pergunta ao assistente não contam) e quais lembranças a resposta citou com `[[ ]]` (`citadas`): só essas aparecem ao lado dela e ficam ligadas a ela. |
+| `alice.avaliacao` | `alice-avaliar`: conjunto semente com positivas, negativas, vizinhas e ruído (perguntas antigas que nunca podem voltar como lembrança), num banco temporário. |
 | `alice.ids` | Ids determinísticos: reingerir o mesmo episódio não duplica. |
 | `alice.redacao` | Redação de segredos por padrões conhecidos e por entropia. |
 | `alice.cofre` | Valores cifrados com Fernet, chave mestra em arquivo 0600 fora do banco, só metadados fora do núcleo, máscara também no streaming. |
@@ -111,6 +112,7 @@ referência roda Qwen3-Embedding-0.6B e bge-reranker-v2-m3 numa GPU. Sem ele, tu
 export ALICE_SERVICO_TOKEN_ARQUIVO=~/.config/alice/token  # chmod 600; liga a busca por sentido
 # opcional: ALICE_SERVICO_URL (padrão http://127.0.0.1:8765; a alice-api fica na 8766 para não brigar)
 # opcionais: ALICE_RERANK_MODO=off, ALICE_INSTRUCAO_CONSULTA="...", ALICE_EMBED_MODELO=<rótulo>
+# opcional: ALICE_CORTE_RELATIVO=0.1 (o 2º e o 3º do rerank precisam de 10% da nota do 1º; padrão desligado)
 ```
 
 Os vetores ficam no mesmo SQLite, como derivação do log: são calculados aos poucos (os que faltam, a cada
@@ -150,8 +152,8 @@ como deixar o nó rodando como serviço no Linux, no Mac ou no Windows. O estado
 ### Avaliar
 
 ```bash
-.venv/bin/alice-avaliar --modelo haiku        # ponta a ponta: metas positivas >= 85%, negativas >= 90%
-.venv/bin/alice-avaliar --sem-llm             # só recuperação, sem chamar modelo
+.venv/bin/alice-avaliar --modelo haiku        # ponta a ponta: metas positivas >= 85%, negativas >= 90%, ruído 0
+.venv/bin/alice-avaliar --sem-llm             # só recuperação, sem chamar modelo (mostra o corte relativo seguro)
 .venv/bin/alice-avaliar --sem-llm --sem-vetor # linha de base só por palavras
 ```
 
