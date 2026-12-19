@@ -2,8 +2,8 @@
 // para a vitrine abrir direto numa tela ou estado (o celular não tem rotas na URL).
 const ALVOS = 'button, a, [role="button"], [role="tab"], [role="link"]';
 
-function achar(nome: string): HTMLElement | null {
-  const todos = [...document.querySelectorAll<HTMLElement>(ALVOS)].map((el) => ({
+function achar(raiz: ParentNode, nome: string): HTMLElement | null {
+  const todos = [...raiz.querySelectorAll<HTMLElement>(ALVOS)].map((el) => ({
     el,
     rotulo: (el.getAttribute("aria-label") ?? el.textContent ?? "").trim(),
   }));
@@ -14,13 +14,15 @@ function achar(nome: string): HTMLElement | null {
 
 const esperar = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
-export async function seguirPassos() {
-  const passos = new URLSearchParams(location.search).get("passos");
+export const seguirPassos = () => tocar(new URLSearchParams(location.search).get("passos"));
+
+/** Toca em cada nome de `passos` ("Mais|WhatsApp"), só dentro de `raiz`. */
+export async function tocar(passos: string | null, raiz: ParentNode = document) {
   if (!passos) return;
   for (const nome of passos.split("|")) {
     let el: HTMLElement | null = null;
     for (let i = 0; i < 50 && !el; i++) {
-      el = achar(nome);
+      el = achar(raiz, nome);
       if (!el) await esperar(100);
     }
     if (!el) return;

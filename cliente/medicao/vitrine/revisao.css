@@ -1,0 +1,95 @@
+/* Só a barra de cima da página de revisão; as telas usam o CSS delas. */
+#barra {
+  font-family: "InstrumentSans", system-ui, sans-serif;
+  background: #1b1f3b;
+  color: #f4f4fa;
+  padding: 18px 20px 14px;
+}
+#barra h1 {
+  font:
+    600 26px / 1.15 "Newsreader",
+    Georgia,
+    serif;
+  margin: 0 0 6px;
+}
+#barra .sub {
+  margin: 0 0 12px;
+  max-width: 80ch;
+  color: #c9cbe3;
+  font-size: 15px;
+}
+#barra nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+}
+#barra .grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#barra .grupo > span {
+  font-size: 13px;
+  color: #b5b8d3;
+}
+#barra .botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#barra button {
+  font: inherit;
+  font-size: 14px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #565b7d;
+  background: transparent;
+  color: #f4f4fa;
+  cursor: pointer;
+}
+#barra button[aria-pressed="true"] {
+  background: #fbe38e;
+  color: #1b1f3b;
+  border-color: #fbe38e;
+}
+#barra button:focus-visible {
+  outline: 3px solid #fbe38e;
+  outline-offset: 2px;
+}
+#barra .de {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: #e8e9f6;
+  max-width: 90ch;
+}
+#falta {
+  font-family: "InstrumentSans", system-ui, sans-serif;
+  max-width: 900px;
+  margin: 24px auto;
+  padding: 0 20px;
+  color: #1b1f3b;
+}
+#falta li {
+  margin: 10px 0;
+}
+#celular {
+  background: #e9e9f2;
+  padding: 28px 12px 40px;
+  display: flex;
+  justify-content: center;
+}
+#celular #raiz {
+  width: 390px;
+  height: 844px;
+  max-width: 100%;
+  display: flex;
+  border: 8px solid #1b1f3b;
+  border-radius: 44px;
+  overflow: hidden;
+  background: #f4f4fa;
+}
+#celular[hidden],
+#falta[hidden] {
+  display: none;
+}

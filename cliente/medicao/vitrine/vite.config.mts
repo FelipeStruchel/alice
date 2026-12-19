@@ -15,7 +15,7 @@ export default defineConfig({
     emptyOutDir: true,
     target: "es2022",
     rollupOptions: {
-      input: { celular: aqui("./celular.html"), pc: aqui("./pc.html") },
+      input: { celular: aqui("./celular.html"), pc: aqui("./pc.html"), revisao: aqui("./revisao.html") },
       // os "use client" do react-native-web não importam aqui
       onwarn: (aviso, avisar) => aviso.code !== "MODULE_LEVEL_DIRECTIVE" && avisar(aviso),
     },

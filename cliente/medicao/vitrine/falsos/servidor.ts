@@ -20,8 +20,9 @@ function qrDeEnfeite(): string[] {
   );
 }
 
-export function servidorDaUrl() {
-  const estado = new URLSearchParams(location.search).get("estado") ?? "conectado";
+export const servidorDaUrl = () => servidorPara(new URLSearchParams(location.search).get("estado") ?? "conectado");
+
+export function servidorPara(estado: string) {
   const conexao = (
     estado === "pausado" || estado === "sem-whatsapp" ? "conectado" : estado
   ) as ResumoWhatsApp["conexao"];

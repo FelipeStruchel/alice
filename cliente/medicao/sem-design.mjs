@@ -152,6 +152,30 @@ for (const [onde, q, texto] of VITRINE)
     await page.getByText(texto, { exact: false }).first().waitFor({ timeout: 10000 });
   });
 
+// ---------- a página de revisão: cada botão da barra, na ordem, até o texto esperado ----------
+const NA_REVISAO = [
+  "Frentes deste trecho",
+  "O WhatsApp não está ligado neste PC",
+  "Não vinculado",
+  "Vincular com o QR",
+  "Retomar a leitura",
+  "Reabrir como rascunho",
+  "Tentar religar agora",
+  "Retomar a leitura",
+  "Não vinculado",
+  "Cofre de segredos",
+  "ficaram de fora",
+];
+await tela("revisao", PC, async (page) => {
+  await page.goto(`${cel}/revisao.html`);
+  const botoes = page.locator("#barra nav button");
+  for (const [i, texto] of NA_REVISAO.entries()) {
+    await botoes.nth(i).click();
+    await page.getByText(texto, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 10000 });
+    await page.screenshot({ path: join(SAIDA, `revisao-${i + 1}.png`), fullPage: true, animations: "disabled" });
+  }
+});
+
 await browser.close();
 writeFileSync(join(SAIDA, "resultado.json"), JSON.stringify(resultado, null, 2));
 const falhas = resultado.filter((r) => r.erros.length);
