@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { estadoDoZap } from "../../nucleo/aprovacoes";
+import type { ResumoWhatsApp } from "../../nucleo/tipos";
 import { type Ajustes, guardarAjustes, lerAjustes } from "../armazenamento";
+import { Desenho } from "../componentes/aprov";
 import { estilos as base, T } from "../componentes/base";
 import { Cadeado, Digital, Fechar, Monitor, Servidor, Seta } from "../componentes/icones";
 import { Tela } from "../componentes/Tela";
@@ -42,11 +45,12 @@ function Item({
   );
 }
 
-export function Mais({ abrirCofre }: { abrirCofre: () => void }) {
+export function Mais({ abrirCofre, abrirWhatsApp }: { abrirCofre: () => void; abrirWhatsApp?: () => void }) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, aparelho, desparear } = conexao;
   const [segredos, setSegredos] = useState<number | null>(null);
+  const [zap, setZap] = useState<ResumoWhatsApp | null>(null);
   const [ajustes, setAjustes] = useState<Ajustes | null>(null);
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
 
@@ -59,6 +63,10 @@ export function Mais({ abrirCofre }: { abrirCofre: () => void }) {
       .segredos()
       .then((s) => setSegredos(s.length))
       .catch(() => setSegredos(null));
+    api
+      .whatsapp()
+      .then(setZap)
+      .catch(() => setZap(null));
   }, [api, pcLigado]);
 
   const mudarDigital = async (v: boolean) => {
@@ -107,8 +115,20 @@ export function Mais({ abrirCofre }: { abrirCofre: () => void }) {
             rotulo="Cofre de segredos"
             valor={segredos === null ? undefined : String(segredos)}
             onPress={abrirCofre}
-            ultimo
+            ultimo={!zap?.configurado || !abrirWhatsApp}
           />
+          {zap?.configurado && abrirWhatsApp && (
+            <Item
+              icone={<Desenho n="chat" t={22} c={cor.ultramar} />}
+              rotulo="WhatsApp"
+              valor={estadoDoZap({ configurado: true, conexao: zap.conexao, pausado: zap.pausado }).linha.replace(
+                /^WhatsApp:? ?/,
+                "",
+              )}
+              onPress={abrirWhatsApp}
+              ultimo
+            />
+          )}
         </View>
         <T style={estilos.secao}>Acesso</T>
         <View style={estilos.grupo}>
