@@ -91,7 +91,7 @@ export type PareamentoCelular = {
 
 // --- fila de aprovação e WhatsApp (etapa 5) --------------------------------------------------
 
-export type TipoPedido = "mensagem" | "ferramenta" | "segredo" | "frente";
+export type TipoPedido = "mensagem" | "ferramenta" | "segredo" | "frente" | "navegador";
 export type EstadoPedido =
   "pendente" | "aprovada" | "falhou" | "enviada" | "feita" | "recusada" | "cancelada" | "descartada" | "vencida";
 export type AbaAprovacoes = "pendentes" | "aprovadas" | "recusadas";
@@ -405,4 +405,66 @@ export type Conector = {
   atividade: { em: string; texto: string }[];
   pendentes: { id: string; resumo: string; vence_em: string }[];
   conexao: ConexaoConector;
+};
+
+// --- navegador da Alice (alice-navegador) ----------------------------------------------------
+
+export type ChaveLogin = "usuario" | "senha" | "codigo";
+/** Um campo de login que a Alice achou na página, numerado como o selo na foto da aba. */
+export type CampoLogin = { chave: ChaveLogin; numero: number; rotulo: string };
+
+/** Os dados de um pedido do tipo "navegador" na fila. Título, URL e elemento vêm da página: mostrar só como texto. */
+export type DadosNavegador = {
+  navegador_id: string;
+  pedido: "confirmacao" | "hand_off";
+  acao: string;
+  handoff: "login" | "senha" | "2fa" | "captcha" | "pagamento" | "outro" | null;
+  aba: string;
+  dominio: string | null;
+  url: string;
+  titulo: string;
+  elemento: string;
+  efeito: string;
+  motivo: string;
+  valores: string[];
+  campos: CampoLogin[];
+  enviar: { numero: number; rotulo: string } | null;
+  vence: string | null;
+  tem_imagem: boolean;
+  sensivel: boolean;
+  digital: boolean;
+  resumo: string;
+  dominio_atual?: string;
+  dominio_mudou?: boolean;
+};
+
+export type NivelSite = "livre" | "confirmar" | "leitura" | "bloqueado";
+export type LoginNoPerfil = { dominio: string; desde: string; ultimo: string };
+export type ConfigNavegador = {
+  modo: "cdp" | "extensao";
+  sites: Record<string, NivelSite>;
+  /** quantos domínios (bancos, corretoras, cofres de senha) ficam sempre bloqueados */
+  sempreBloqueados: number;
+  extensao: { perfil: string; cor: string; comToken: boolean };
+};
+
+export type ResumoNavegador =
+  | { instalado: false }
+  | {
+      instalado: true;
+      online: boolean;
+      parado?: boolean;
+      modo?: "cdp" | "extensao";
+      conexao: { estado: "desconhecido" | "conectando" | "conectado" | "desconectado"; motivo?: string | null };
+      logins?: LoginNoPerfil[];
+      config?: ConfigNavegador;
+    };
+
+export type FotoDaAba = { tipo: string; dados: string };
+
+/** O que volta de preencher um login pelo app. Nunca traz o que foi digitado. */
+export type RespostaPreencher = {
+  desfecho: "entrou" | "preenchido" | "proximo_passo" | "dominio_mudou";
+  pedido: Pedido;
+  proximo: Pedido | null;
 };

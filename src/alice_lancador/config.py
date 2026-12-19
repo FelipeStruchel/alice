@@ -46,6 +46,14 @@ porta = 8767
 numero = ""                     # opcional, com DDI, só para vincular com o código de 8 letras
 aparelho = "Alice · PC de casa" # nome do aparelho no seu WhatsApp
 espera_segundos = 60
+
+[navegador]
+# O navegador da Alice (repositório alice-navegador; uma vez: npm ci na pasta dele). Sobe antes da alice-api,
+# que liga os pedidos dele à fila de aprovação. Começa desligado.
+ativo = false
+pasta = ""                      # onde está o alice-navegador, ex.: "~/projetos/alice-navegador"
+controle = 7421                 # mesma porta de "controle" no config dele
+espera_segundos = 30
 """
 
 
@@ -110,12 +118,28 @@ class ConfigWhatsApp:
 
 
 @dataclass
+class ConfigNavegador:
+    ativo: bool = False
+    pasta: str = ""
+    controle: int = 7421
+    espera_segundos: float = 30
+
+    def caminho_pasta(self) -> Path | None:
+        return Path(self.pasta).expanduser() if self.pasta else None
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.controle}"
+
+
+@dataclass
 class Config:
     base: Path
     embedding: ConfigEmbedding
     api: ConfigApi
     no: ConfigNo
     whatsapp: ConfigWhatsApp = field(default_factory=ConfigWhatsApp)
+    navegador: ConfigNavegador = field(default_factory=ConfigNavegador)
 
     @property
     def arquivo(self) -> Path:
@@ -145,7 +169,7 @@ def carregar(base: Path | None = None, *, criar: bool = True) -> Config:
         base.mkdir(parents=True, exist_ok=True)
         arquivo.write_text(_MODELO.format(**_palpite_embedding()), encoding="utf-8")
     dados = tomllib.loads(arquivo.read_text(encoding="utf-8")) if arquivo.exists() else {}
-    sobra = set(dados) - {"embedding", "api", "no", "whatsapp"}
+    sobra = set(dados) - {"embedding", "api", "no", "whatsapp", "navegador"}
     if sobra:
         raise ValueError(f"seções desconhecidas em {arquivo}: {', '.join(sorted(sobra))}")
     api = dict(dados.get("api", {}))
@@ -156,4 +180,5 @@ def carregar(base: Path | None = None, *, criar: bool = True) -> Config:
         api=_secao(ConfigApi, api, "api"),
         no=_secao(ConfigNo, dados.get("no", {}), "no"),
         whatsapp=_secao(ConfigWhatsApp, dados.get("whatsapp", {}), "whatsapp"),
+        navegador=_secao(ConfigNavegador, dados.get("navegador", {}), "navegador"),
     )

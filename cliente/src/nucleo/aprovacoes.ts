@@ -1,6 +1,6 @@
 /** O que o PC e o celular dividem nas telas de Aprovações e WhatsApp: textos, agrupamentos e a comparação. */
 import { grupo } from "./formatos";
-import type { ConexaoWhatsApp, Pedido, ResumoWhatsApp } from "./tipos";
+import type { ConexaoWhatsApp, DadosNavegador, Pedido, ResumoWhatsApp } from "./tipos";
 
 const fmtHora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const fmtDiaMes = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" });
@@ -42,6 +42,7 @@ export const ROTULO_TIPO: Record<Pedido["tipo"], string> = {
   ferramenta: "Ação de ferramenta",
   segredo: "Pedido de segredo",
   frente: "Sugestão da Alice",
+  navegador: "Ação no navegador",
 };
 
 const GRUPO_TIPO: Record<Pedido["tipo"], string> = {
@@ -49,12 +50,69 @@ const GRUPO_TIPO: Record<Pedido["tipo"], string> = {
   ferramenta: "Ações de ferramenta",
   segredo: "Pedidos de segredo",
   frente: "Sugestões da Alice",
+  navegador: "Navegador",
 };
 
 const texto = (d: Record<string, unknown> | null, k: string) => (d && typeof d[k] === "string" ? (d[k] as string) : "");
 
+// --- navegador -------------------------------------------------------------------------------
+
+/** Os dados de um pedido do navegador (ou null, se não for um). */
+export const dadosNav = (p: Pedido): DadosNavegador | null =>
+  p.tipo === "navegador" && p.dados ? (p.dados as unknown as DadosNavegador) : null;
+
+/** Passo dele que o app preenche: login, senha ou código, com os campos que a Alice achou. */
+export const ehLogin = (d: DadosNavegador | null) =>
+  !!d && d.pedido === "hand_off" && ["login", "senha", "2fa"].includes(d.handoff ?? "") && d.campos.length > 0;
+
+/** "Ação no navegador", "Login no navegador" ou "Passo seu no navegador". */
+export function rotuloNav(d: DadosNavegador): string {
+  if (d.pedido === "confirmacao") return "Ação no navegador";
+  return ["login", "senha", "2fa"].includes(d.handoff ?? "") ? "Login no navegador" : "Passo seu no navegador";
+}
+
+/** O site sem o "www." do começo, como o design mostra na etiqueta ("amazon.com.br"). */
+export const siteCurto = (dominio: string | null) => (dominio ?? "").replace(/^www\./, "");
+
+/** "Ícone do app no celular" sem as aspas e o papel ("textbox"): o título da ação no cartão. */
+export function tituloDaAcao(d: DadosNavegador): string {
+  if (d.pedido === "hand_off") {
+    if (d.handoff === "captcha") return "Resolver o desafio “Não sou um robô”";
+    if (d.handoff === "2fa" || d.campos.every((c) => c.chave === "codigo")) return "Código de verificação";
+    return `Entrar na sua conta em ${d.dominio ?? "um site"}`;
+  }
+  const nome = /"([^"]+)"/.exec(d.elemento)?.[1];
+  if (d.acao === "click") return nome ? `Clicar em “${nome}”` : d.efeito;
+  if (d.acao === "type" || d.acao === "fill_form") return nome ? `Digitar em “${nome}”` : d.efeito;
+  if (d.acao === "select_option") return nome ? `Escolher em “${nome}”` : d.efeito;
+  return d.efeito;
+}
+
+/** Por que a ação pede o sim, em palavras do Felipe. */
+export function porQuePede(d: DadosNavegador): string {
+  if (d.sensivel) return "";
+  if (/confirmação para escrever/.test(d.motivo))
+    return `Pede o seu sim porque o ${d.dominio ?? "site"} está como confirmar na sua lista de sites.`;
+  return d.motivo;
+}
+
 /** A linha cinza ao lado do tipo: para quem, por onde e quando, conforme a situação. */
 export function metaDoPedido(p: Pedido, agora: Date = new Date(), curta = false): string {
+  const nav = dadosNav(p);
+  if (nav) {
+    const partes = [siteCurto(nav.dominio)];
+    if (!curta && nav.titulo && p.estado === "pendente" && nav.pedido === "confirmacao")
+      partes.push(`aba “${nav.titulo}”`);
+    const em = (iso: string | null) => (iso ? (curta ? hora(iso) : quando(iso, agora)) : "");
+    if (p.estado === "pendente") partes.push(em(p.criado_em));
+    else if (p.estado === "feita")
+      partes.push(`${nav.pedido === "hand_off" ? "feito" : "feita"} ${em(p.resolvido_em)}`);
+    else if (p.estado === "falhou") partes.push(`aprovada ${em(p.aprovado_em)}`);
+    else if (p.estado === "recusada") partes.push(`recusada por você ${em(p.resolvido_em)}`);
+    else if (p.estado === "vencida") partes.push(`venceu ${em(p.resolvido_em)}`);
+    else partes.push(`cancelado ${em(p.resolvido_em)}`);
+    return partes.filter(Boolean).join(" · ");
+  }
   const para = p.tipo === "mensagem" ? `Para ${p.destino}` : texto(p.dados, "ferramenta") || texto(p.dados, "quem");
   const partes: string[] = para ? [para] : [];
   const em = (iso: string | null) => (iso ? (curta ? hora(iso) : quando(iso, agora)) : "");
@@ -126,6 +184,15 @@ export const SEM_FRENTE = "sem-frente";
 function conta(itens: Pedido[]): string {
   const sugestoes = itens.every((p) => p.tipo === "frente");
   const n = itens.length;
+  if (itens.every((p) => p.tipo === "navegador")) {
+    // "2 ações e 1 passo seu", como no design
+    const passos = itens.filter((p) => dadosNav(p)?.pedido === "hand_off").length;
+    const acoes = n - passos;
+    const partes = [];
+    if (acoes) partes.push(acoes === 1 ? "1 ação" : `${acoes} ações`);
+    if (passos) partes.push(passos === 1 ? "1 passo seu" : `${passos} passos seus`);
+    return partes.join(" e ");
+  }
   if (sugestoes) return n === 1 ? "1 sugestão" : `${n} sugestões`;
   return n === 1 ? "1 pedido" : `${n} pedidos`;
 }
@@ -156,7 +223,7 @@ export function agrupar(itens: Pedido[], por: Agrupar, agora: Date = new Date())
   if (por === "frente")
     grupos.sort((a, b) => (a.chave === SEM_FRENTE ? 1 : b.chave === SEM_FRENTE ? -1 : b.itens.length - a.itens.length));
   if (por === "tipo") {
-    const ordem = ["mensagem", "ferramenta", "segredo", "frente"];
+    const ordem = ["navegador", "mensagem", "ferramenta", "segredo", "frente"];
     grupos.sort((a, b) => ordem.indexOf(a.chave) - ordem.indexOf(b.chave));
   }
   return grupos;

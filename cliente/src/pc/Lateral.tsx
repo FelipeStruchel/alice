@@ -5,11 +5,13 @@ import {
   grupo,
   type ResumoAprovacoes,
   type ResumoCelulares,
+  type ResumoNavegador,
 } from "../nucleo";
 import { Camadas, useEstiloFrentes } from "./frentes/comum";
 import { Cadeado, Celular, Logo, Tomada } from "./icones";
 import { Ic, useEstiloAprovacoes } from "./pecas";
 import { emFrentes, type Rota } from "./rotas";
+import { estadoDoNavegador, useEstiloNavegador } from "./TelaNavegador";
 
 type Props = {
   conversas: Conversa[] | null;
@@ -19,6 +21,8 @@ type Props = {
   /** true quando a alice-api respondeu /api/frentes: só então aparece Frentes em Áreas. */
   frentes?: boolean;
   conectores?: Conector[] | null;
+  /** Navegador da Alice: a linha do estado no rodapé só aparece com ele instalado neste PC. */
+  navegador?: ResumoNavegador | null;
 };
 
 /** `conversas` null = ainda não carregou (a lista fica vazia, como no frontend antigo). */
@@ -31,7 +35,7 @@ type Props = {
  * de aprovação ativa (etapa 5). Com a fila ativa ele fica em Áreas, como no design da etapa 5; sem ela, no rodapé,
  * como no design dos conectores. Nunca nos dois lugares.
  */
-export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = false, conectores }: Props) {
+export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = false, conectores, navegador }: Props) {
   const comConectores = (conectores?.length ?? 0) > 0;
   const comCelulares = celulares?.registrado === true;
   const emCelulares = rota?.tela === "celulares" || rota?.tela === "parear";
@@ -41,6 +45,8 @@ export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = fals
   const emConectores = ["conectores", "conector", "whatsapp", "conversasZap"].includes(rota?.tela ?? "");
   const hrefConectores = comConectores ? "#/conectores" : "#/whatsapp";
   const zap = aprovacoes?.whatsapp.configurado ? estadoDoZap(aprovacoes.whatsapp) : null;
+  const nav = estadoDoNavegador(navegador ?? null);
+  useEstiloNavegador(!!nav);
   return (
     <aside className="lateral">
       <a className="marca" href="#/" aria-label="Alice, início">
@@ -77,6 +83,16 @@ export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = fals
           <a href="#/celulares" id="link-celulares" aria-current={emCelulares ? "page" : undefined}>
             <Celular />
             Celulares
+          </a>
+        )}
+        {nav && (
+          <a
+            href="#/navegador"
+            className={`estado-nav-lateral ${nav.tom}`}
+            aria-current={["navegador", "entrar"].includes(rota?.tela ?? "") ? "page" : undefined}
+          >
+            <i aria-hidden="true" />
+            <span>{nav.linha}</span>
           </a>
         )}
         {zap && (

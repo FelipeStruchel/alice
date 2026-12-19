@@ -7,6 +7,7 @@ import {
   agrupar,
   comparar,
   type DetalhePedido,
+  dadosNav,
   diaMes,
   filtrar,
   filtroDeFrentes,
@@ -19,16 +20,24 @@ import {
   origemDoPedido,
   type Pedido,
   ROTULO_TIPO,
+  rotuloNav,
   SEM_FRENTE,
   semMarcas,
   trechoDaLembranca,
 } from "../nucleo";
 import { useConfirmar } from "./dialogo";
 import { Caixa, Etiqueta, Ic, Marcado, Origem, Selo, useEstiloAprovacoes } from "./pecas";
+import { HistoricoNavegador, PendenteNavegador, useEstiloNavegador } from "./TelaNavegador";
 
 type Props = { api: ApiAlice; anunciar: (t: string) => void; aoMudar: () => void };
 
-const ICONE_TIPO = { mensagem: "chat", ferramenta: "cal", segredo: "lock", frente: "frentes" } as const;
+const ICONE_TIPO = {
+  mensagem: "chat",
+  ferramenta: "cal",
+  segredo: "lock",
+  frente: "frentes",
+  navegador: "globe",
+} as const;
 const ABAS: { aba: AbaAprovacoes; rotulo: string; href: string }[] = [
   { aba: "pendentes", rotulo: "Pendentes", href: "#/aprovacoes" },
   { aba: "aprovadas", rotulo: "Aprovadas", href: "#/aprovacoes/aprovadas" },
@@ -110,7 +119,7 @@ function useAcoes({ api, anunciar, aoMudar }: Props, recarregar: () => Promise<v
     if (sim) await fazer(p, () => api.cancelarEnvio(p.id), "Envio cancelado.");
   };
 
-  return { fazer, recusar, outraVersao, cancelarEnvio, erro };
+  return { fazer, recusar, outraVersao, cancelarEnvio, erro, anunciar };
 }
 
 type Acoes = ReturnType<typeof useAcoes>;
@@ -119,6 +128,7 @@ type Acoes = ReturnType<typeof useAcoes>;
 
 export function TelaAprovacoes({ aba, ...props }: Props & { aba: AbaAprovacoes }) {
   useEstiloAprovacoes();
+  useEstiloNavegador();
   const { api } = props;
   const [lista, setLista] = useState<ListaAprovacoes | { erro: string } | null>(null);
   const [filtro, setFiltro] = useState("todas");
@@ -260,10 +270,21 @@ type PropsPedido = {
 function PedidoPc(props: PropsPedido) {
   const { p, acoes } = props;
   const erro = acoes.erro?.id === p.id ? acoes.erro.texto : null;
+  const nav = dadosNav(p);
   return (
     <article className="pedido">
-      <Etiqueta icone={ICONE_TIPO[p.tipo]} rotulo={ROTULO_TIPO[p.tipo]} meta={metaDoPedido(p)} />
-      {p.aba === "pendentes" ? (
+      <Etiqueta
+        icone={nav ? (nav.dominio_mudou ? "alert" : nav.pedido === "hand_off" ? "login" : "globe") : ICONE_TIPO[p.tipo]}
+        rotulo={nav ? rotuloNav(nav) : ROTULO_TIPO[p.tipo]}
+        meta={metaDoPedido(p)}
+      />
+      {nav ? (
+        p.aba === "pendentes" ? (
+          <PendenteNavegador p={p} api={props.api} fazer={acoes.fazer} anunciar={acoes.anunciar} />
+        ) : (
+          <HistoricoNavegador p={p} api={props.api} />
+        )
+      ) : p.aba === "pendentes" ? (
         <Pendente {...props} />
       ) : p.aba === "aprovadas" ? (
         <Aprovada {...props} />

@@ -2,6 +2,7 @@ import type {
   AbaAprovacoes,
   Conector,
   ConexaoConector,
+  ConfigNavegador,
   Conversa,
   ConversaZap,
   Demanda,
@@ -9,6 +10,7 @@ import type {
   DetalhePedido,
   EventoResposta,
   Finalizacao,
+  FotoDaAba,
   Frente,
   FrentesDaConversa,
   Lembranca,
@@ -18,8 +20,10 @@ import type {
   PareamentoCelular,
   Pedido,
   Relatorio,
+  RespostaPreencher,
   ResumoAprovacoes,
   ResumoCelulares,
+  ResumoNavegador,
   ResumoWhatsApp,
   Segredo,
   SugestaoFrente,
@@ -79,6 +83,23 @@ export class ApiAlice {
     this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/outra-versao`, { pedido });
   mudarPedido = (id: string, o: { texto?: string; nome?: string }) =>
     this.t.pedir<Pedido>("PATCH", `/api/aprovacoes/${encodeURIComponent(id)}`, o);
+
+  // navegador da Alice: os pedidos dele estão na fila; mudar modo e níveis por site é só no PC
+  navegador = () => this.t.pedir<ResumoNavegador>("GET", "/api/navegador");
+  pararNavegador = () => this.t.pedir<ResumoNavegador>("POST", "/api/navegador/parar");
+  retomarNavegador = () => this.t.pedir<ResumoNavegador>("POST", "/api/navegador/retomar");
+  entrarNoSite = (url: string) => this.t.pedir<Pedido>("POST", "/api/navegador/entrar", { url });
+  mudarNavegador = (m: {
+    modo?: ConfigNavegador["modo"];
+    sites?: Record<string, ConfigNavegador["sites"][string] | null>;
+  }) => this.t.pedir<ResumoNavegador>("PUT", "/api/navegador/config", m);
+  fotoDaAba = (id: string) => this.t.pedir<FotoDaAba>("GET", `/api/aprovacoes/${e(id)}/navegador/imagem`);
+  /** Login digitado no app: vai direto para o navegador no PC; nada é guardado. */
+  preencherLogin = (
+    id: string,
+    o: { usuario?: string; senha?: string; codigo?: string; enviar: boolean; confirmado_com?: "digital" | "pin" },
+  ) => this.t.pedir<RespostaPreencher>("POST", `/api/aprovacoes/${e(id)}/navegador/preencher`, o);
+  digitarNaJanela = (id: string) => this.t.pedir<{ ok: boolean }>("POST", `/api/aprovacoes/${e(id)}/navegador/janela`);
 
   // WhatsApp
   whatsapp = () => this.t.pedir<ResumoWhatsApp>("GET", "/api/whatsapp");

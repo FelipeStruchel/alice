@@ -233,3 +233,23 @@ def test_reconhece_so_alice_api(argv, e):
     from alice_lancador.processos import _e_alice_api
 
     assert _e_alice_api(argv) is e
+
+
+def test_navegador_comeca_desligado_e_ligado_sobe_antes_da_api(tmp_path, monkeypatch):
+    monkeypatch.setenv("ALICE_NAV_CONFIG", str(tmp_path / "nav"))
+    c = carregar(tmp_path)
+    assert not c.navegador.ativo
+    assert "navegador" not in [x.nome for x in Gerente(c).componentes]
+    pasta = tmp_path / "alice-navegador"
+    (pasta / "src").mkdir(parents=True)
+    (pasta / "src" / "servidor.ts").write_text("")
+    (tmp_path / "config.toml").write_text(f'[navegador]\nativo = true\npasta = "{pasta}"\ncontrole = 7499\n')
+    g = Gerente(carregar(tmp_path))
+    nomes = [x.nome for x in g.componentes]
+    assert nomes.index("navegador") < nomes.index("api")
+    n = g.componente("navegador")
+    assert n.comando == ["node", "src/servidor.ts", "--http"] and n.pasta == pasta
+    assert n.detalhe() == "http://127.0.0.1:7499"
+    from alice_lancador.cli import _navegador_pronto
+
+    assert not _navegador_pronto(n)  # sem node_modules: diz o que fazer e a Alice sobe sem o navegador

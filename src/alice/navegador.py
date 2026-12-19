@@ -17,6 +17,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -171,6 +172,10 @@ def _resumo(p: dict[str, Any]) -> str:
         if p.get("handoff") in ("login", "senha", "2fa"):
             return f"Entrar na sua conta em **{dom}**"
         return f"Um passo seu em **{dom}**: {p.get('motivo') or 'no navegador'}"
+    nome = re.search(r'"([^"]+)"', p.get("elemento") or "")
+    verbo = {"click": "Clicar em", "type": "Digitar em", "fill_form": "Digitar em", "select_option": "Escolher em"}
+    if nome and p.get("acao") in verbo:
+        return f"{verbo[p['acao']]} “{nome.group(1)}” em **{dom}**"
     return f"{p.get('efeito') or 'Uma ação'} em **{dom}**"
 
 
