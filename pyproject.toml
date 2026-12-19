@@ -7,7 +7,7 @@ license = {text = "PolyForm-Noncommercial-1.0.0"}
 dependencies = [
     "mcp>=1.2",
     "fastapi>=0.110",
-    "uvicorn>=0.29",
+    "uvicorn>=0.31",  # 0.31: forwarded_allow_ips aceita sub-rede (CIDR)
     "cryptography>=42",
     "numpy>=1.26",
     # relay, nó e cliente (etapa 4)
