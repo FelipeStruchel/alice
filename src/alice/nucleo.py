@@ -9,6 +9,10 @@ from pathlib import Path
 from .busca import Busca, palavras_chave  # noqa: F401 (palavras_chave: compatibilidade)
 from .cofre import Cofre
 from .conversas import Conversas
+from .grafo.alice_grafo import ligado as grafo_ligado
+from .grafo.consulta import ConsultaGrafo, SintetizadorComGrafo, validade
+from .grafo.derivador import FatoGrafo
+from .grafo.roteador import classificar, usa_grafo
 from .llm import Evento, ProvedorLLM
 from .memoria import Memoria
 from .redacao import redigir
@@ -32,6 +36,10 @@ consta, sem inventar.
 Gravação: tudo que o Felipe escreve já é gravado na memória automaticamente pelo núcleo, antes de \
 você responder. Você não grava nem apaga nada: se ele pedir "anota isso", confirme com naturalidade \
 que ficou guardado, sem falar de ferramentas.
+
+Fatos com data: às vezes vem também um bloco <fatos_com_data>, com fatos e a validade deles ("vale \
+desde", "valeu de ... até"). Para o que vale hoje, use os que ainda valem; se dois se contradizem, vale \
+o que começou depois.
 
 Marcação: quando usar na resposta uma informação vinda de <memorias> ou do recall, envolva só \
 esse trecho com [[ e ]], por exemplo: O almoço é [[na casa da Marina, ao meio-dia]]. Não use [[ ]] \
@@ -58,10 +66,12 @@ class Nucleo:
         llm: ProvedorLLM,
         busca: Busca | None = None,
         llm_sintese: ProvedorLLM | None = None,
+        grafo: ConsultaGrafo | None = None,
     ):
         self.memoria, self.cofre, self.conversas, self.llm = memoria, cofre, conversas, llm
         self.busca = busca or Busca(memoria.repo)
         self._llm_sintese = llm_sintese
+        self.grafo = grafo  # etapa 6: fatos com validade no tempo para perguntas de estado atual e histórico
 
     @classmethod
     def abrir(
@@ -75,14 +85,25 @@ class Nucleo:
         """`servico` padrão: o da configuração (ALICE_SERVICO_URL); sem ela, a busca fica só por palavras."""
         pasta = Path(pasta).expanduser()
         pasta.mkdir(parents=True, exist_ok=True)
+        servico = servico if servico is not None else criar_servico()
+        if grafo_ligado() and servico is None:
+            raise RuntimeError("ALICE_GRAFO ligado, mas o grafo precisa do serviço de embedding (ALICE_SERVICO_*)")
         repo = RepositorioSQLite(pasta / "memoria.db")
+        memoria = Memoria(repo)
+        grafo = None
+        if grafo_ligado() and servico is not None:  # só consulta e esquece aqui; derivar é com o alice-grafo
+            from .grafo.alice_grafo import GrafoAlice
+
+            grafo = GrafoAlice(repo, servico)
+            memoria.ao_esquecer.append(grafo.esquecer_agora)
         return cls(
-            memoria=Memoria(repo),
+            memoria=memoria,
             cofre=Cofre(pasta / "cofre.db", pasta / "cofre.key"),
             conversas=Conversas(pasta / "conversas.db"),
             llm=llm,
-            busca=Busca(repo, servico if servico is not None else criar_servico()),
+            busca=Busca(repo, servico),
             llm_sintese=llm_sintese,
+            grafo=grafo,
         )
 
     def lembrancas(self, texto: str, limite: int = 6) -> list[dict]:
@@ -95,9 +116,22 @@ class Nucleo:
             from .llm import criar_provedor_sintese
 
             self._llm_sintese = criar_provedor_sintese()
+        if self.grafo is not None:
+            return SintetizadorComGrafo(self.busca, self._llm_sintese, self.grafo).responder(pergunta)
         return Sintetizador(self.busca, self._llm_sintese).responder(pergunta)
 
-    def _prompt(self, texto: str, lembradas: list[dict], avisos: list[str] | None = None) -> str:
+    def fatos_do_grafo(self, texto: str) -> list[FatoGrafo]:
+        """Fatos datados do grafo, só para perguntas de estado atual, histórico ou relação."""
+        if self.grafo is None or not usa_grafo(classificar(texto)):
+            return []
+        try:
+            return self.grafo.buscar(texto, 6)
+        except Exception:  # noqa: BLE001 (grafo fora do ar: a conversa segue com o log)
+            return []
+
+    def _prompt(
+        self, texto: str, lembradas: list[dict], avisos: list[str] | None = None, fatos: list[FatoGrafo] | None = None
+    ) -> str:
         hoje = datetime.now().astimezone().strftime("%d/%m/%Y")
         partes = [f"[hoje é {hoje}]"]
         if avisos:  # a resposta precisa saber que a busca veio limitada
@@ -105,6 +139,9 @@ class Nucleo:
         if lembradas:
             linhas = "\n".join(f"- ({_data(r['ocorreu_em'])}) {r['texto']}" for r in lembradas)
             partes.append(f"<memorias>\n{linhas}\n</memorias>")
+        if fatos:  # com validade: para estado atual vale o que começou depois
+            linhas = "\n".join(f"- ({validade(f)}) {f.fato}" for f in fatos)
+            partes.append(f"<fatos_com_data>\n{linhas}\n</fatos_com_data>")
         partes.append(texto)
         return "\n\n".join(partes)
 
@@ -144,7 +181,7 @@ class Nucleo:
         mask = self.cofre.mascarador()
         resposta: list[str] = []
         sessao = conv["sessao_llm"]
-        prompt = self._prompt(seguro, lembradas, achado.cobertura.avisos)
+        prompt = self._prompt(seguro, lembradas, achado.cobertura.avisos, self.fatos_do_grafo(seguro))
         for ev in self.llm.conversar(prompt, sistema=SISTEMA, sessao_id=sessao):
             if ev.tipo == "texto":
                 limpo = mask.alimentar(ev.texto)
@@ -166,6 +203,8 @@ class Nucleo:
                 yield ev
 
     def fechar(self) -> None:
+        if self.grafo is not None and hasattr(self.grafo, "fechar"):
+            self.grafo.fechar()
         self.cofre.fechar()
         self.conversas.fechar()
         self.memoria.repo.fechar()
