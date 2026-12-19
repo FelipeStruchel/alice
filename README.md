@@ -28,7 +28,7 @@ num SQLite local, e o modelo de linguagem é uma peça trocável.
 
 ```mermaid
 flowchart LR
-    W[Frontend web] -- "HTTP + SSE (127.0.0.1)" --> A[API FastAPI]
+    W[App: PC e celular, Expo] -- "HTTP + SSE (127.0.0.1)" --> A[API FastAPI]
     A --> N[Núcleo]
     N --> R[Redação de segredos]
     N --> C[Cofre cifrado]
@@ -56,8 +56,8 @@ flowchart LR
 | `alice.nucleo` | Junta memória, cofre, conversas e LLM. Busca lembranças antes de cada resposta e grava cada mensagem como episódio. |
 | `alice.llm` | Interface `ProvedorLLM`, adaptador `claude-cli` (com limite de tempo que encerra o grupo de processos) e um provedor falso para testes. Escolha por `ALICE_LLM`. |
 | `alice.mcp_server` | Servidor MCP `alice-memoria` com `registrar`, `recall` (híbrido, com cobertura), `ver_fonte` e `esquecer`. |
-| `alice.api` | FastAPI em `127.0.0.1:8766` (`ALICE_PORTA`): conversa por SSE, memória e cofre (sem rota que leia o valor de um segredo). Serve o `web/`. |
-| `web/` | HTML, CSS e JS puros, sem build e com fontes locais: conversa com lembranças na margem, ver fonte, esquecer, tentar de novo, e o cofre. |
+| `alice.api` | FastAPI em `127.0.0.1:8766` (`ALICE_PORTA`): conversa por SSE, memória e cofre (sem rota que leia o valor de um segredo). Serve as telas do PC já compiladas (`cliente/dist`, ou `ALICE_WEB`), se existirem. |
+| `cliente/` | O app, em Expo e TypeScript. `src/nucleo` é o que o PC e o celular dividem: transporte (hoje HTTP local; o relay entra pela mesma interface), API, leitura do SSE, marcação das lembranças e formatos. `src/pc` são as telas do PC, em React DOM com o mesmo HTML e CSS aprovados, sem fontes externas. `src/celular` são as telas nativas. |
 
 ## Rodar
 
@@ -66,6 +66,7 @@ precisa estar instalado e logado.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'
+(cd cliente && npm ci && npm run build:pc)   # compila as telas do PC (Node 22 ou mais novo)
 .venv/bin/alice-api                     # abre http://localhost:8766 ; dados em ~/.alice (ALICE_HOME)
 ALICE_DB=~/.alice/memoria.db .venv/bin/alice-memoria   # só o servidor MCP da memória
 ```
@@ -96,19 +97,33 @@ busca), somem junto com o episódio no `esquecer` e são refeitos se `ALICE_EMBE
 Roda num banco temporário com o conjunto semente de `avaliacao/semente.json` (pessoa e fatos inventados):
 18 positivas escritas com outras palavras, 8 negativas e 6 vizinhas ("o meu gato?" quando só existe cachorro).
 
+### Celular
+
+```bash
+cd cliente && npm ci && npm run celular   # abre o Expo; leia o QR code com o Expo Go
+```
+
 ## Testes
 
 ```bash
-.venv/bin/pytest                                         # 139 testes, sem rede, sem GPU e sem modelo
+.venv/bin/pytest                                         # núcleo e API, sem rede, sem GPU e sem modelo
 ALICE_TEST_CLI=1 .venv/bin/pytest tests/test_llm.py      # inclui o claude-cli real
+cd cliente && npm run lint && npm run tipos && npm run teste   # app: Biome, TypeScript e Vitest
+cd cliente && PYTHON=../.venv/bin/python npm run medir         # PC: pixels e desempenho contra o aprovado
 ```
+
+`npm run teste` inclui a paridade do PC: o frontend aprovado da etapa 2 (guardado em `cliente/teste/referencia`)
+e o novo rodam lado a lado, com o mesmo servidor falso, e o DOM e o foco têm que sair iguais em cada tela e
+depois de cada ação. `npm run medir` faz a prova no Chromium: captura as duas versões em 5 tamanhos de janela
+e 13 cenários e compara pixel a pixel, além de medir download, tempo de abrir, de responder e memória.
 
 Os testes cobrem ids, redação (com segredos plantados que não podem sobreviver), memória e esquecimento,
 busca híbrida (com um serviço falso determinístico, inclusive fora do ar), síntese, avaliação, cofre,
 núcleo, servidor MCP e API.
 
-No GitHub Actions, todo pull request roda os testes em Python 3.11 e 3.13 e confere as mensagens de
-commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONTRIBUTING.md).
+No GitHub Actions, todo pull request roda os testes em Python 3.11 e 3.13, o lint, os tipos, os testes e o
+build do app, a comparação do PC com o aprovado (com as capturas guardadas no próprio job) e confere as
+mensagens de commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roteiro
 
