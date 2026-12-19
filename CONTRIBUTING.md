@@ -30,3 +30,14 @@ PR:
 ```bash
 npx --yes -p @commitlint/cli@21.3.0 -p @commitlint/config-conventional@21.3.0 commitlint --from origin/main --to HEAD
 ```
+
+## Lint e formatação
+
+O [Ruff](https://docs.astral.sh/ruff/) confere o código (pyflakes, pycodestyle, isort, pyupgrade,
+bugbear e as regras de segurança do bandit) e a formatação. Antes de abrir o PR:
+
+```bash
+.venv/bin/ruff check --fix . && .venv/bin/ruff format .
+```
+
+Um falso positivo se ignora na linha, com o motivo: `# noqa: S608 (_CAMPOS é constante)`.
