@@ -4,14 +4,19 @@ Roda num banco temporário (nunca toca a sua memória de verdade): grava as lemb
 calcula os vetores pelo serviço, e para cada pergunta mede
   - recuperação (sem LLM): em que posição a lembrança certa caiu entre os candidatos e no top-K;
   - ponta a ponta (com LLM): positiva certa = todos os termos na resposta; negativa e vizinha
-    certas = "Não consta"; fonte certa = citou uma das lembranças do gabarito.
-Metas herdadas da Ariadne: positivas >= 85%, negativas "Não consta" >= 90%.
+    certas = "Não consta"; fonte certa = citou uma das lembranças do gabarito;
+  - ruído (sem LLM): lembranças marcadas `ruido` (saudações e perguntas antigas à Alice, que ficam no log)
+    nunca podem chegar ao top-K. Uma pergunta antiga é a vizinha mais parecida da pergunta nova.
+Metas herdadas da Ariadne: positivas >= 85%, negativas "Não consta" >= 90%; e ruído no top-K = 0.
+O resumo também diz até onde dá para subir o corte relativo do rerank (ALICE_CORTE_RELATIVO) sem perder
+nenhuma lembrança certa, e quantos itens fracos das negativas esse corte tiraria.
 
 Uso no PC (com o serviço da GPU no ar):
     ALICE_SERVICO_TOKEN_ARQUIVO=~/caminho/do/token alice-avaliar --modelo haiku
 (o serviço é procurado em http://127.0.0.1:8765; ALICE_SERVICO_URL muda isso)
 Opções úteis: --sem-llm (só recuperação, sem gastar plano), --sem-vetor (linha de base só por
-palavras), --saida resultado.json. Sai com código 0 se bateu as metas, 1 se não, 2 se não rodou.
+palavras), --corte-relativo 0.1 (testa o corte relativo), --saida resultado.json. Sai com código 0 se
+bateu as metas, 1 se não, 2 se não rodou (com --sem-llm, só a meta de ruído conta).
 """
 
 from __future__ import annotations
@@ -39,7 +44,7 @@ SEMENTE_PADRAO = Path(__file__).resolve().parents[2] / "avaliacao" / "semente.js
 def carregar_semente(caminho: str | Path = SEMENTE_PADRAO) -> dict[str, Any]:
     with open(caminho, encoding="utf-8") as f:
         dados = json.load(f)
-    ids = {e["id"] for e in dados["lembrancas"]}
+    ids = {e["id"] for e in dados["lembrancas"] if not e.get("ruido")}
     for p in dados["perguntas"]:
         if p["tipo"] not in ("positiva", "negativa", "vizinha"):
             raise ValueError(f"{p['id']}: tipo inválido {p['tipo']!r}")
@@ -68,6 +73,7 @@ def avaliar(
     k: int = 6,
     k_minimo: int = 3,
     corte_rerank: float = 0.02,
+    corte_relativo: float = 0.0,
     progresso=None,
 ) -> Resultado:
     Path(pasta).mkdir(parents=True, exist_ok=True)
@@ -75,6 +81,7 @@ def avaliar(
     try:
         mem = Memoria(repo)
         para_ep: dict[str, str] = {}
+        ruido: set[str] = set()
         for e in semente["lembrancas"]:
             r = mem.registrar(
                 e["texto"],
@@ -84,7 +91,17 @@ def avaliar(
                 ocorreu_em=datetime.fromisoformat(e["em"]),
             )
             para_ep[e["id"]] = r.id
-        busca = Busca(repo, servico, k_final=k, k_minimo=k_minimo, corte_rerank=corte_rerank, pausa_apos_falha=0.0)
+            if e.get("ruido"):
+                ruido.add(r.id)
+        busca = Busca(
+            repo,
+            servico,
+            k_final=k,
+            k_minimo=k_minimo,
+            corte_rerank=corte_rerank,
+            corte_relativo=corte_relativo,
+            pausa_apos_falha=0.0,
+        )
         if servico is not None:
             t0 = time.time()
             feitos = busca.indexar_pendentes(limite=None)
@@ -106,12 +123,21 @@ def avaliar(
                 "pergunta": p["pergunta"],
                 "modo": b.cobertura.modo,
                 "itens_finais": len(finais),
+                "ruido_no_top_k": sum(1 for i in finais if i in ruido),
                 "segundos_busca": round(t_busca, 3),
             }
             if b.notas_rerank:  # para calibrar o corte com dado real
                 linha["notas_top"] = [round(n, 4) for n in sorted(b.notas_rerank.values(), reverse=True)[:3]]
+                topo = max(b.notas_rerank.values())
                 if ouro:
                     linha["nota_ouro"] = round(max((b.notas_rerank.get(i, 0.0) for i in ouro), default=0.0), 4)
+                    if topo > 0 and any(i in b.notas_rerank for i in ouro):
+                        linha["razao_ouro"] = round(linha["nota_ouro"] / topo, 4)
+                else:  # razões do 2º e 3º colocados de uma negativa: o que um corte relativo tiraria
+                    linha["razoes_extras"] = [
+                        round(n / topo, 4) if topo > 0 else 0.0
+                        for n in sorted(b.notas_rerank.values(), reverse=True)[1:k_minimo]
+                    ]
             if ouro:
                 linha["rank_candidatos"] = next((n for n, i in enumerate(b.candidatos, 1) if i in ouro), None)
                 linha["rank_final"] = next((n for n, i in enumerate(finais, 1) if i in ouro), None)
@@ -144,8 +170,18 @@ def resumir(linhas: list[dict[str, Any]], metas: dict[str, float], *, com_llm: b
         "ouro_nos_candidatos": sum(1 for x in pos if x.get("rank_candidatos")),
         "mrr_final": round(sum(1 / x["rank_final"] for x in pos if x.get("rank_final")) / max(1, len(pos)), 3),
         "negativas_sem_itens": sum(1 for x in neg if x["itens_finais"] == 0),
+        "ruido_no_top_k": sum(1 for x in linhas if x.get("ruido_no_top_k")),
+        "meta_ruido_no_top_k": metas.get("ruido_no_top_k", 0),
         "modos": sorted({x["modo"] for x in linhas}),
     }
+    s["bateu_meta_ruido"] = s["ruido_no_top_k"] <= s["meta_ruido_no_top_k"]
+    razoes = [x["razao_ouro"] for x in pos if "razao_ouro" in x]
+    if razoes:
+        # o maior corte relativo que não tira nenhuma lembrança certa, e quantos itens fracos de negativa ele tira
+        seguro = min(razoes)
+        s["corte_relativo_seguro"] = seguro
+        s["extras_de_negativa_que_ele_tira"] = sum(1 for x in neg for r in x.get("razoes_extras", []) if r < seguro)
+        s["extras_de_negativa"] = sum(len(x.get("razoes_extras", [])) for x in neg)
     notas_ouro = [x["nota_ouro"] for x in pos if "nota_ouro" in x]
     topo_neg = [x["notas_top"][0] for x in neg if x.get("notas_top")]
     if notas_ouro and topo_neg:
@@ -164,7 +200,7 @@ def resumir(linhas: list[dict[str, Any]], metas: dict[str, float], *, com_llm: b
                 "meta_negativas": metas.get("negativas", 0.90),
             }
         )
-        s["bateu_metas"] = tp >= s["meta_positivas"] and tn >= s["meta_negativas"]
+        s["bateu_metas"] = tp >= s["meta_positivas"] and tn >= s["meta_negativas"] and s["bateu_meta_ruido"]
     return s
 
 
@@ -179,7 +215,7 @@ def _linha_tabela(x: dict[str, Any]) -> str:
             notas += f" ouro={x['nota_ouro']:.3f}"
     return (
         f"{x['id']:4s} {x['tipo']:8s} certo={certo:3s} ouro(cand->final)={rank:7s} itens={x['itens_finais']}"
-        f"{notas} | {resp[:90]}"
+        f"{' RUÍDO=' + str(x['ruido_no_top_k']) if x.get('ruido_no_top_k') else ''}{notas} | {resp[:90]}"
     )
 
 
@@ -189,7 +225,15 @@ def _texto_resumo(s: dict[str, Any]) -> str:
         f"recuperação: ouro no top-K em {s['ouro_no_top_k']}/{s['positivas']} positivas "
         f"(nos candidatos: {s['ouro_nos_candidatos']}), MRR {s['mrr_final']}; "
         f"negativas/vizinhas sem nenhum item: {s['negativas_sem_itens']}/{s['negativas_e_vizinhas']}",
+        f"ruído (saudações e perguntas antigas) no top-K: em {s['ruido_no_top_k']} perguntas "
+        f"(meta {s['meta_ruido_no_top_k']}) -> {'ok' if s['bateu_meta_ruido'] else 'FALHOU'}",
     ]
+    if "corte_relativo_seguro" in s:
+        linhas.append(
+            f"corte relativo: até {s['corte_relativo_seguro']:.4f} da nota do 1º não perde lembrança certa; "
+            f"nesse valor tiraria {s['extras_de_negativa_que_ele_tira']} de {s['extras_de_negativa']} itens "
+            "fracos das negativas (ALICE_CORTE_RELATIVO liga)"
+        )
     if "menor_nota_ouro" in s:
         separa = s["menor_nota_ouro"] > s["maior_nota_negativa"]
         linhas.append(
@@ -222,6 +266,12 @@ def main(argv: list[str] | None = None) -> int:
         "--corte", type=float, default=0.02, help="nota mínima do rerank para passar do mínimo de itens (0 desliga)"
     )
     ap.add_argument("--minimo", type=int, default=3, help="itens que sempre chegam à síntese, se houver candidatos")
+    ap.add_argument(
+        "--corte-relativo",
+        type=float,
+        default=0.0,
+        help="fração da nota do 1º que o 2º e o 3º precisam ter para passar (0 desliga, o 1º sempre passa)",
+    )
     ap.add_argument("--saida", help="grava o resultado completo em JSON")
     a = ap.parse_args(argv)
 
@@ -260,6 +310,7 @@ def main(argv: list[str] | None = None) -> int:
                 k=a.k,
                 k_minimo=a.minimo,
                 corte_rerank=a.corte,
+                corte_relativo=a.corte_relativo,
                 progresso=lambda t: print(t, flush=True),
             )
     except ErroServico as e:
@@ -271,7 +322,7 @@ def main(argv: list[str] | None = None) -> int:
         with open(a.saida, "w", encoding="utf-8") as f:
             json.dump({"resumo": res.resumo, "perguntas": res.perguntas}, f, ensure_ascii=False, indent=2)
     if a.sem_llm:
-        return 0
+        return 0 if res.resumo["bateu_meta_ruido"] else 1
     return 0 if res.resumo.get("bateu_metas") else 1
 
 

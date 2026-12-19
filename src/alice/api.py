@@ -29,6 +29,7 @@ from .cofre import TIPOS, SegredoInexistente
 from .instancia import descrever, pasta_web, telas_geradas_em
 from .llm import ProvedorIndisponivel, criar_provedor
 from .nucleo import Nucleo
+from .relevancia import citadas
 from .whatsapp import RETENCOES, ConversaInexistente, WorkerIndisponivel, criar_worker, resumo_desligado
 
 log = logging.getLogger("alice.api")
@@ -204,11 +205,13 @@ def criar_app(
         for m in msgs:
             if m["papel"] != "alice":
                 continue
-            m["lembrancas"] = []
+            ligadas = []
             for eid in vinculos.get(m["id"], []):
                 ep = nucleo.memoria.ver_fonte(eid)  # esquecido some daqui junto com a memória
                 if ep:
-                    m["lembrancas"].append({"episodio_id": eid, "texto": ep["texto"], "ocorreu_em": ep["ocorreu_em"]})
+                    ligadas.append({"episodio_id": eid, "texto": ep["texto"], "ocorreu_em": ep["ocorreu_em"]})
+            # respostas antigas ficaram ligadas a tudo que a busca trouxe: mostra só o que o texto citou
+            m["lembrancas"] = citadas(m["texto"], ligadas)
         return msgs
 
     @app.delete("/api/conversas/{cid}", status_code=204)

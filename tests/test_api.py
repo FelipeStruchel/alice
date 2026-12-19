@@ -133,12 +133,13 @@ def test_erro_do_provedor_vira_evento(tmp_path, monkeypatch):
 
 
 def test_mensagens_trazem_lembrancas_e_esquecer_as_tira(ctx):
-    c, _, _ = ctx
+    c, n, _ = ctx
+    n.llm._resposta = "O nome dele é [[Thor, o seu cachorro]]."
     a = c.post("/api/conversas").json()["id"]
     c.post(f"/api/conversas/{a}/mensagens", json={"texto": "Meu cachorro se chama Thor."})
     b = c.post("/api/conversas").json()["id"]
     r = c.post(f"/api/conversas/{b}/mensagens", json={"texto": "Qual o nome do meu cachorro?"})
-    assert eventos(r)[0][0] == "lembrancas"
+    assert "lembrancas" in [nome for nome, _ in eventos(r)]
     alice = [m for m in c.get(f"/api/conversas/{b}/mensagens").json() if m["papel"] == "alice"][0]
     eid = alice["lembrancas"][0]["episodio_id"]
     c.delete(f"/api/memoria/{eid}")

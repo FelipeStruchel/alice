@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .aprovacoes import Aprovacoes
 from .assinatura import Assinador
-from .busca import Busca, palavras_chave  # noqa: F401 (palavras_chave: compatibilidade)
+from .busca import Busca, corte_relativo_do_ambiente, palavras_chave  # noqa: F401 (palavras_chave: compatibilidade)
 from .cofre import Cofre
 from .conversas import Conversas
 from .frentes import FrenteInexistente, Frentes, pedido_de_demanda
@@ -22,6 +22,7 @@ from .llm import Evento, ProvedorLLM
 from .memoria import Memoria
 from .redacao import redigir
 from .redator import Redator
+from .relevancia import citadas
 from .sintese import RespostaMemoria, Sintetizador
 from .sqlite_repo import RepositorioSQLite
 from .vetorial import ServicoVetorial, criar_servico
@@ -86,6 +87,13 @@ def _fator_finalizada() -> float:
     except ValueError:
         return 1.0
     return v if 0 < v <= 1 else 1.0
+
+
+def _evento_lembrancas(itens: list[dict]) -> Evento:
+    return Evento(
+        "lembrancas",
+        dados=[{"episodio_id": r["episodio_id"], "texto": r["texto"], "ocorreu_em": r["ocorreu_em"]} for r in itens],
+    )
 
 
 def _data(iso: str) -> str:
@@ -214,7 +222,7 @@ class Nucleo:
             cofre=Cofre(pasta / "cofre.db", pasta / "cofre.key"),
             conversas=Conversas(pasta / "conversas.db"),
             llm=llm,
-            busca=Busca(repo, servico),
+            busca=Busca(repo, servico, corte_relativo=corte_relativo_do_ambiente()),
             llm_sintese=llm_sintese,
             aprovacoes=Aprovacoes(pasta / "aprovacoes.db", Assinador(pasta / "aprovacao.key")),
             grafo=grafo,
@@ -290,17 +298,12 @@ class Nucleo:
                 yield Evento("texto", pronta)
                 yield Evento("fim", sessao_id=conv["sessao_llm"])
                 return
-        if lembradas:
-            yield Evento(
-                "lembrancas",
-                dados=[
-                    {"episodio_id": r["episodio_id"], "texto": r["texto"], "ocorreu_em": r["ocorreu_em"]}
-                    for r in lembradas
-                ],
-            )
-
+        # Ao lado da resposta vão só as lembranças que ela citou com [[ ]]; o resto foi só contexto. A lista
+        # sai (e é refeita) a cada trecho marcado que fecha, então a margem cresce junto com o texto.
         mask = self.cofre.mascarador()
         resposta: list[str] = []
+        usadas: list[dict] = []
+        fechados = 0
         sessao = conv["sessao_llm"]
         prompt = self._prompt(seguro, lembradas, achado.cobertura.avisos, self.fatos_do_grafo(seguro))
         for ev in self.llm.conversar(prompt, sistema=SISTEMA, sessao_id=sessao):
@@ -309,6 +312,14 @@ class Nucleo:
                 if limpo:
                     resposta.append(limpo)
                     yield Evento("texto", limpo)
+                    if lembradas and "]" in limpo:
+                        texto_ate_aqui = "".join(resposta)
+                        if texto_ate_aqui.count("]]") > fechados:
+                            fechados = texto_ate_aqui.count("]]")
+                            agora = citadas(texto_ate_aqui, lembradas)
+                            if [r["episodio_id"] for r in agora] != [r["episodio_id"] for r in usadas]:
+                                usadas = agora
+                                yield _evento_lembrancas(usadas)
             elif ev.tipo == "erro":
                 yield ev
                 return
@@ -317,10 +328,14 @@ class Nucleo:
                 if resto:
                     resposta.append(resto)
                     yield Evento("texto", resto)
+                final = citadas("".join(resposta), lembradas) if lembradas else []
+                if [r["episodio_id"] for r in final] != [r["episodio_id"] for r in usadas]:
+                    usadas = final
+                    yield _evento_lembrancas(usadas)
                 if ev.sessao_id:
                     self.conversas.definir_sessao(conversa_id, ev.sessao_id)
                 mid = self.conversas.adicionar(conversa_id, "alice", "".join(resposta))
-                self.conversas.vincular_lembrancas(mid, [r["episodio_id"] for r in lembradas])
+                self.conversas.vincular_lembrancas(mid, [r["episodio_id"] for r in usadas])
                 if self.aprovacoes is not None:  # rascunhos que ele pediu nesta resposta ("avisa o Dr. Paulo...")
                     self.aprovacoes.associar_conversa(conversa_id, inicio)
                 yield ev

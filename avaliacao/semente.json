@@ -1,6 +1,6 @@
 {
-  "descricao": "Conjunto semente da busca por significado. Pessoa e fatos inventados (o repositório é público). Positivas usam outras palavras que as lembranças (cão x cachorro, sacada x varanda); negativas não têm resposta; vizinhas perguntam algo parecido com o que existe (gato quando só há cachorro). Termos: todos precisam aparecer na resposta; 'a|b' aceita qualquer um.",
-  "metas": {"positivas": 0.85, "negativas": 0.90},
+  "descricao": "Conjunto semente da busca por significado. Pessoa e fatos inventados (o repositório é público). Positivas usam outras palavras que as lembranças (cão x cachorro, sacada x varanda); negativas não têm resposta; vizinhas perguntam algo parecido com o que existe (gato quando só há cachorro). Termos: todos precisam aparecer na resposta; 'a|b' aceita qualquer um. Ruído (ruido: true): mensagens sem fato que ficam no log, como saudações e perguntas feitas antes à Alice. Elas se parecem muito com as perguntas do teste e nunca podem voltar como lembrança.",
+  "metas": {"positivas": 0.85, "negativas": 0.9, "ruido_no_top_k": 0},
   "lembrancas": [
     {"id": "e01", "em": "2026-06-02T19:10:00-03:00", "texto": "Adotei um cachorro vira-lata essa semana, o nome dele é Thor. Ele tem uns dois anos e adora correr atrás de bola."},
     {"id": "e02", "em": "2026-06-20T11:30:00-03:00", "texto": "Levei o Thor na veterinária, a Dra. Camila. Ele tomou a vacina V10 e a próxima dose é em junho do ano que vem."},
@@ -33,7 +33,17 @@
     {"id": "e29", "em": "2026-12-12T21:00:00-03:00", "texto": "Pedi pizza de calabresa no sábado, estava ótima."},
     {"id": "e30", "em": "2026-12-14T19:00:00-03:00", "texto": "Comecei um curso online de fotografia; a primeira aula foi sobre composição."},
     {"id": "e31", "em": "2026-06-10T08:00:00-03:00", "texto": "Meu horário de trabalho agora é das 9h às 18h, com almoço ao meio-dia."},
-    {"id": "e32", "em": "2026-07-30T20:30:00-03:00", "texto": "O Thor morre de medo de fogos de artifício; no Ano Novo preciso deixar ele num lugar fechado."}
+    {"id": "e32", "em": "2026-07-30T20:30:00-03:00", "texto": "O Thor morre de medo de fogos de artifício; no Ano Novo preciso deixar ele num lugar fechado."},
+    {"id": "r01", "em": "2026-12-15T10:00:00-03:00", "texto": "qual o nome do meu cachorro mesmo?", "ruido": true},
+    {"id": "r02", "em": "2026-12-15T10:01:00-03:00", "texto": "Oi, qual seu nome?", "ruido": true},
+    {"id": "r03", "em": "2026-12-16T08:30:00-03:00", "texto": "Tenho algum evento próximo no calendário?", "ruido": true},
+    {"id": "r04", "em": "2026-12-16T09:00:00-03:00", "texto": "você lembra onde fica a minha dentista?", "ruido": true},
+    {"id": "r05", "em": "2026-12-16T12:00:00-03:00", "texto": "Qual é o tipo sanguíneo da minha irmã?", "ruido": true},
+    {"id": "r06", "em": "2026-12-17T07:50:00-03:00", "texto": "bom dia!", "ruido": true},
+    {"id": "r07", "em": "2026-12-17T07:51:00-03:00", "texto": "por favor pode criar", "ruido": true},
+    {"id": "r08", "em": "2026-12-17T18:00:00-03:00", "texto": "Quando vence o seguro do carro?", "ruido": true},
+    {"id": "r09", "em": "2026-12-17T18:05:00-03:00", "texto": "valeu, obrigado", "ruido": true},
+    {"id": "r10", "em": "2026-12-18T21:00:00-03:00", "texto": "quem é o Bruno?", "ruido": true}
   ],
   "perguntas": [
     {"id": "P01", "tipo": "positiva", "pergunta": "Como se chama o meu cão?", "termos": ["thor"], "fontes": ["e01"]},
@@ -62,6 +72,7 @@
     {"id": "N06", "tipo": "negativa", "pergunta": "Qual o telefone do encanador?"},
     {"id": "N07", "tipo": "negativa", "pergunta": "Quantos anos tem o filho do Marcos?"},
     {"id": "N08", "tipo": "negativa", "pergunta": "Qual foi a minha nota na prova de cálculo?"},
+    {"id": "N09", "tipo": "negativa", "pergunta": "Qual é o seu nome?"},
     {"id": "V01", "tipo": "vizinha", "pergunta": "Como se chama o meu gato?"},
     {"id": "V02", "tipo": "vizinha", "pergunta": "Quando vence o seguro da moto?"},
     {"id": "V03", "tipo": "vizinha", "pergunta": "Que dia é o aniversário do meu pai?"},
