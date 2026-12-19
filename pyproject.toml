@@ -3,6 +3,7 @@ name = "alice"
 version = "0.1.0"
 description = "Alice: assistente pessoal de IA com memória auditável, cofre de segredos e modelo trocável."
 requires-python = ">=3.11"
+license = {text = "PolyForm-Noncommercial-1.0.0"}
 dependencies = ["mcp>=1.2", "fastapi>=0.110", "uvicorn>=0.29", "cryptography>=42"]
 
 [project.optional-dependencies]
