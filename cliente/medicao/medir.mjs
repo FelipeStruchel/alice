@@ -76,7 +76,8 @@ const CENARIOS = {
   },
   respondendo: async (page, base) => {
     await enviar(page, "PAUSA quando é a vacina do Thor?");
-    await page.waitForFunction(() => document.querySelector(".alice-texto")?.textContent.includes("tem"));
+    // O cofre segura o fim do texto (máscara de segredos), então só o começo aparece antes da pausa.
+    await page.waitForFunction(() => document.querySelector(".alice-texto")?.textContent.includes("Anotado"));
     return async () => {
       await page.request.get(`${base}/teste/soltar`);
     };
@@ -123,19 +124,37 @@ async function capturar(browser) {
   for (const tamanho of TAMANHOS) {
     for (const [cenario, passos] of Object.entries(CENARIOS)) {
       const arquivos = {};
+      const estado = {};
+      let falha = null;
       for (const [versao, base] of Object.entries(VERSOES)) {
         const { ctx, page } = await novaPagina(browser, tamanho);
-        await page.goto(`${base}/#/`);
-        await page.waitForSelector(".vazio h1");
-        await pronto(page);
-        const depois = await passos(page, base);
-        await page.waitForTimeout(150);
-        const dir = join(SAIDA, versao, tamanho.nome);
-        mkdirSync(dir, { recursive: true });
-        arquivos[versao] = join(dir, `${cenario}.png`);
-        await page.screenshot({ path: arquivos[versao], animations: "disabled", caret: "hide" });
-        if (depois) await depois();
+        try {
+          await page.goto(`${base}/#/`);
+          await page.waitForSelector(".vazio h1");
+          await pronto(page);
+          const depois = await passos(page, base);
+          await page.waitForTimeout(150);
+          const dir = join(SAIDA, versao, tamanho.nome);
+          mkdirSync(dir, { recursive: true });
+          arquivos[versao] = join(dir, `${cenario}.png`);
+          await page.screenshot({ path: arquivos[versao], animations: "disabled", caret: "hide" });
+          estado[versao] = await page.evaluate(() => {
+            const f = document.getElementById("fio");
+            return {
+              fio: f ? [f.scrollTop, f.scrollHeight, f.clientHeight] : null,
+              foco: document.activeElement?.id || document.activeElement?.tagName,
+            };
+          });
+          if (depois) await depois();
+        } catch (e) {
+          falha = `${versao}: ${e.message.split("\n")[0]}`;
+        }
         await ctx.close();
+      }
+      if (falha) {
+        linhas.push({ tamanho: tamanho.nome, cenario, diferentes: Number.NaN, falha });
+        console.log(`${tamanho.nome} ${cenario}: FALHOU (${falha})`);
+        continue;
       }
       const a = PNG.sync.read(readFileSync(arquivos.antigo));
       const b = PNG.sync.read(readFileSync(arquivos.novo));
@@ -145,12 +164,24 @@ async function capturar(browser) {
         const diff = new PNG({ width: a.width, height: a.height });
         diferentes = pixelmatch(a.data, b.data, diff.data, a.width, a.height, { threshold: 0, includeAA: true });
         if (diferentes) {
+          let [x0, y0, x1, y1] = [a.width, a.height, -1, -1];
+          for (let y = 0; y < a.height; y++)
+            for (let x = 0; x < a.width; x++) {
+              const i = (y * a.width + x) * 4;
+              if (a.data[i] !== b.data[i] || a.data[i + 1] !== b.data[i + 1] || a.data[i + 2] !== b.data[i + 2]) {
+                x0 = Math.min(x0, x);
+                y0 = Math.min(y0, y);
+                x1 = Math.max(x1, x);
+                y1 = Math.max(y1, y);
+              }
+            }
+          console.log(`  região ${x0},${y0} a ${x1},${y1}; estado`, JSON.stringify(estado));
           const dir = join(SAIDA, "diferencas", tamanho.nome);
           mkdirSync(dir, { recursive: true });
           writeFileSync(join(dir, `${cenario}.png`), PNG.sync.write(diff));
         }
       }
-      linhas.push({ tamanho: tamanho.nome, cenario, diferentes });
+      linhas.push({ tamanho: tamanho.nome, cenario, diferentes, estado });
       console.log(`${tamanho.nome} ${cenario}: ${diferentes} pixels diferentes`);
     }
   }
@@ -286,7 +317,7 @@ function relatorio(pixels, d) {
   const dif = pixels.filter((p) => p.diferentes !== 0);
   if (dif.length) {
     l.push("| Tamanho | Cenário | Pixels diferentes |", "| --- | --- | --- |");
-    for (const p of dif) l.push(`| ${p.tamanho} | ${p.cenario} | ${p.diferentes} |`);
+    for (const p of dif) l.push(`| ${p.tamanho} | ${p.cenario} | ${p.falha ? `falhou: ${p.falha}` : p.diferentes} |`);
     l.push("");
   }
   l.push(`**Desempenho** (mediana de ${REPETICOES} aberturas sem cache, janela 1440x900):`, "");
