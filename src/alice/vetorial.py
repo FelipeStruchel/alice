@@ -1,0 +1,247 @@
+"""Serviço de embedding e rerank: interface, cliente HTTP e um falso determinístico para testes.
+
+O serviço roda na GPU do PC (fora deste repositório) e expõe:
+  POST /embed   {"textos": [...], "tipo": "documento"}       -> {"vetores": [[...], ...]}
+  POST /rerank  {"pergunta": "...", "passagens": [...]}       -> {"notas": [0..1, ...]}
+  GET  /saude                                                 -> 200 quando está de pé
+sempre com `Authorization: Bearer <token>`, token lido de um arquivo com modo 600.
+
+A instrução da consulta (o que faz a busca entender que é uma pergunta sobre a vida do usuário)
+é aplicada aqui, no formato do Qwen3-Embedding ("Instruct: ...\\nQuery:..."), e mandada como
+"documento" para o serviço não pôr a dele por cima. Assim ela é configurável sem mexer no serviço.
+
+Configuração (variáveis de ambiente):
+  ALICE_SERVICO_URL            base do serviço, por exemplo http://127.0.0.1:8770
+  ALICE_SERVICO_TOKEN_ARQUIVO  arquivo do token (modo 600; recusado se outros puderem ler)
+  ALICE_EMBED_MODO             api | off   (padrão: api se houver URL, senão off)
+  ALICE_RERANK_MODO            api | off   (padrão: api se houver URL, senão off)
+  ALICE_INSTRUCAO_CONSULTA     texto da instrução (padrão: INSTRUCAO_PADRAO)
+  ALICE_EMBED_MODELO           rótulo do modelo; trocar refaz os vetores (são derivação do log)
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import re
+import unicodedata
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from typing import Mapping, Protocol
+
+INSTRUCAO_PADRAO = (
+    "Dada uma pergunta ou mensagem do usuário, recupere as lembranças de conversas passadas "
+    "com ele que ajudam a responder"
+)
+MODELO_PADRAO = "Qwen3-Embedding-0.6B"
+
+
+class ErroServico(RuntimeError):
+    """Falha do serviço. A mensagem nunca carrega o token."""
+
+
+def formatar_consulta(consulta: str, instrucao: str) -> str:
+    """Formato de consulta do Qwen3-Embedding: a instrução vai só na consulta, nunca nos documentos."""
+    return f"Instruct: {instrucao}\nQuery:{consulta}"
+
+
+class ServicoVetorial(Protocol):
+    modelo: str
+    rerank_ligado: bool
+
+    def embed_documentos(self, textos: list[str]) -> list[list[float]]: ...
+
+    def embed_consulta(self, consulta: str) -> list[float]: ...
+
+    def rerank(self, pergunta: str, passagens: list[str]) -> list[float]:
+        """Uma nota por passagem, na mesma ordem (quanto maior, mais relevante)."""
+
+    def saude(self) -> bool: ...
+
+
+@dataclass(frozen=True)
+class Config:
+    url: str | None
+    token_arquivo: str | None
+    embed: bool
+    rerank: bool
+    instrucao: str
+    modelo: str
+
+
+def _modo(env: Mapping[str, str], var: str, tem_url: bool) -> bool:
+    bruto = (env.get(var) or "").strip().lower()
+    if not bruto:
+        return tem_url
+    if bruto not in ("api", "off"):
+        raise ErroServico(f"{var}={bruto!r} inválido; use api ou off")
+    if bruto == "api" and not tem_url:
+        raise ErroServico(f"{var}=api exige ALICE_SERVICO_URL")
+    return bruto == "api"
+
+
+def ler_config(env: Mapping[str, str] | None = None) -> Config:
+    env = os.environ if env is None else env
+    url = (env.get("ALICE_SERVICO_URL") or "").strip() or None
+    return Config(
+        url=url,
+        token_arquivo=(env.get("ALICE_SERVICO_TOKEN_ARQUIVO") or "").strip() or None,
+        embed=_modo(env, "ALICE_EMBED_MODO", bool(url)),
+        rerank=_modo(env, "ALICE_RERANK_MODO", bool(url)),
+        instrucao=(env.get("ALICE_INSTRUCAO_CONSULTA") or "").strip() or INSTRUCAO_PADRAO,
+        modelo=(env.get("ALICE_EMBED_MODELO") or "").strip() or MODELO_PADRAO,
+    )
+
+
+def criar_servico(env: Mapping[str, str] | None = None) -> "ServicoVetorial | None":
+    """None quando o embedding está desligado: a busca segue só por palavras."""
+    cfg = ler_config(env)
+    if not cfg.embed:
+        return None
+    return ServicoHTTP(cfg)
+
+
+class ServicoHTTP:
+    """Cliente do serviço na GPU. Timeout curto e uma nova tentativa; depois, ErroServico."""
+
+    def __init__(self, cfg: Config, *, timeout_consulta: float = 5.0, timeout_lote: float = 60.0,
+                 lote_embed: int = 32, lote_rerank: int = 64):
+        if not cfg.url:
+            raise ErroServico("ALICE_SERVICO_URL não configurada")
+        self.cfg = cfg
+        self.modelo = cfg.modelo
+        self.rerank_ligado = cfg.rerank
+        self.timeout_consulta, self.timeout_lote = timeout_consulta, timeout_lote
+        self.lote_embed, self.lote_rerank = lote_embed, lote_rerank
+
+    def _token(self) -> str:
+        caminho = self.cfg.token_arquivo
+        if not caminho:
+            raise ErroServico("falta ALICE_SERVICO_TOKEN_ARQUIVO: sem token não chamo o serviço")
+        try:
+            modo = os.stat(caminho).st_mode
+        except OSError:
+            raise ErroServico("arquivo de token não encontrado (ALICE_SERVICO_TOKEN_ARQUIVO)") from None
+        if os.name == "posix" and modo & 0o077:
+            raise ErroServico("o arquivo de token deve ter modo 600 (chmod 600)")
+        with open(caminho, encoding="utf-8") as f:
+            return f.read().strip()
+
+    def _pedir(self, metodo: str, caminho: str, corpo: dict | None, timeout: float) -> dict:
+        token = self._token()
+        dados = json.dumps(corpo).encode() if corpo is not None else None
+        ultimo = ""
+        for _ in range(2):  # uma nova tentativa, depois desiste
+            req = urllib.request.Request(
+                self.cfg.url.rstrip("/") + caminho, data=dados, method=metodo,
+                headers={"Content-Type": "application/json", "Authorization": "Bearer " + token})
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as r:
+                    bruto = r.read().decode("utf-8")
+                return json.loads(bruto) if bruto.strip() else {}
+            except urllib.error.HTTPError as e:
+                if 400 <= e.code < 500:  # token errado, pedido inválido: repetir não ajuda
+                    raise ErroServico(f"{caminho}: HTTP {e.code}") from None
+                ultimo = f"HTTP {e.code}"
+            except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+                ultimo = f"serviço inacessível ({type(e).__name__})"
+        raise ErroServico(f"{caminho}: {ultimo}")
+
+    def _embed(self, textos: list[str], timeout: float) -> list[list[float]]:
+        saida: list[list[float]] = []
+        for i in range(0, len(textos), self.lote_embed):
+            parte = textos[i:i + self.lote_embed]
+            v = self._pedir("POST", "/embed", {"textos": parte, "tipo": "documento"}, timeout).get("vetores")
+            if not isinstance(v, list) or len(v) != len(parte):
+                raise ErroServico(f"/embed devolveu {len(v) if isinstance(v, list) else 0} vetores para {len(parte)} textos")
+            saida += [normalizar([float(x) for x in vet]) for vet in v]
+        return saida
+
+    def embed_documentos(self, textos: list[str]) -> list[list[float]]:
+        return self._embed(textos, self.timeout_lote)
+
+    def embed_consulta(self, consulta: str) -> list[float]:
+        return self._embed([formatar_consulta(consulta, self.cfg.instrucao)], self.timeout_consulta)[0]
+
+    def rerank(self, pergunta: str, passagens: list[str]) -> list[float]:
+        saida: list[float] = []
+        for i in range(0, len(passagens), self.lote_rerank):
+            parte = passagens[i:i + self.lote_rerank]
+            n = self._pedir("POST", "/rerank", {"pergunta": pergunta, "passagens": parte},
+                            self.timeout_consulta).get("notas")
+            if not isinstance(n, list) or len(n) != len(parte):
+                raise ErroServico(f"/rerank devolveu {len(n) if isinstance(n, list) else 0} notas para {len(parte)} passagens")
+            saida += [float(x) for x in n]
+        return saida
+
+    def saude(self) -> bool:
+        try:
+            self._pedir("GET", "/saude", None, self.timeout_consulta)
+            return True
+        except ErroServico:
+            return False
+
+
+def normalizar(v: list[float]) -> list[float]:
+    n = math.sqrt(sum(x * x for x in v))
+    return [x / n for x in v] if n else v
+
+
+# ---------------------------------------------------------------- falso determinístico (testes)
+
+def _sem_acento(t: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
+
+
+def _trigramas(texto: str) -> list[str]:
+    grams: list[str] = []
+    for p in re.findall(r"\w+", _sem_acento(texto)):
+        if len(p) < 3:
+            continue
+        p = f"#{p}#"
+        grams += [p[i:i + 3] for i in range(len(p) - 2)]
+    return grams
+
+
+def vetor_falso(texto: str, dim: int = 256) -> list[float]:
+    v = [0.0] * dim
+    for g in _trigramas(texto):
+        h = int.from_bytes(hashlib.blake2b(g.encode(), digest_size=4).digest(), "big")
+        v[h % dim] += 1.0
+    return normalizar(v)
+
+
+class ServicoFalso:
+    """Sem rede e determinístico: vetores por trigramas de letras (pega plural, acento e parte da palavra),
+    rerank pela mesma semelhança. Sabe falhar de propósito para testar a volta ao modo só por palavras."""
+
+    def __init__(self, *, modelo: str = "falso-trigramas", rerank: bool = True, dim: int = 256):
+        self.modelo, self.rerank_ligado, self.dim = modelo, rerank, dim
+        self.falhar = False
+        self.falhar_rerank = False
+        self.chamadas: list[tuple[str, int]] = []
+
+    def _checar(self, nome: str, n: int) -> None:
+        self.chamadas.append((nome, n))
+        if self.falhar:
+            raise ErroServico(f"/{nome}: serviço inacessível (falso)")
+
+    def embed_documentos(self, textos: list[str]) -> list[list[float]]:
+        self._checar("embed", len(textos))
+        return [vetor_falso(t, self.dim) for t in textos]
+
+    def embed_consulta(self, consulta: str) -> list[float]:
+        self._checar("embed", 1)
+        return vetor_falso(consulta, self.dim)
+
+    def rerank(self, pergunta: str, passagens: list[str]) -> list[float]:
+        self._checar("rerank", len(passagens))
+        if self.falhar_rerank:
+            raise ErroServico("/rerank: serviço inacessível (falso)")
+        q = vetor_falso(pergunta, self.dim)
+        return [max(0.0, sum(a * b for a, b in zip(q, vetor_falso(p, self.dim)))) for p in passagens]
+
+    def saude(self) -> bool:
+        return not self.falhar
