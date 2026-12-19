@@ -18,7 +18,8 @@ import httpx
 _METODOS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
 _SEG = r"[^/?#\\]+"
 _ROTAS = re.compile(
-    rf"^/api/(saude|conversas(/{_SEG}(/mensagens)?)?|memoria(/perguntar|/{_SEG})?|cofre(/historico|/{_SEG}(/valor)?)?)$"
+    rf"^/api/(saude|conversas(/{_SEG}(/mensagens)?)?|memoria(/perguntar|/{_SEG})?|cofre(/historico|/{_SEG}(/valor)?)?"
+    rf"|frentes(/{_SEG}){{0,3}})$"
 )
 _CONVERSA_SSE = re.compile(rf"^/api/conversas/{_SEG}/mensagens$")
 LIMITE_CORPO = 64 * 1024
