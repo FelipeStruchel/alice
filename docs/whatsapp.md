@@ -1,8 +1,8 @@
 # WhatsApp e fila de aprovação (etapa 5)
 
 A Alice usa o seu número de WhatsApp vinculado como mais um aparelho, por um worker com
-[whatsapp-web.js](https://github.com/pedroslopez/whatsapp-web.js) (o mesmo do bot dos grupos, no repositório
-`comojaedia`, pasta `alice-worker/`). O worker só mantém a conexão e repassa eventos; quem decide
+[whatsapp-web.js](https://github.com/pedroslopez/whatsapp-web.js), na pasta [`whatsapp/`](../whatsapp/README.md)
+deste repositório: um processo só da Alice, que roda no PC. O worker só mantém a conexão e repassa eventos; quem decide
 o que entra na memória e o que sai em seu nome é a Alice, no PC.
 
 ```mermaid
@@ -36,15 +36,15 @@ flowchart LR
 ## Ligar no PC
 
 ```bash
-# worker de verdade (comojaedia, pasta alice-worker): npm run alice-worker, que ouve em 127.0.0.1:8767
-# a Alice: URL local e o arquivo com o token (0600, quem subir primeiro cria)
-export ALICE_WHATSAPP=http://127.0.0.1:8767
-export ALICE_WHATSAPP_TOKEN=~/.alice/whatsapp.token
-.venv/bin/alice-api
-
-# ou, para testar as telas sem WhatsApp nenhum:
-ALICE_WHATSAPP=falso .venv/bin/alice-api
+cd whatsapp && npm ci          # uma vez: instala o whatsapp-web.js (e o Chromium que ele usa)
 ```
+
+Em `~/.alice/config.toml`, `[whatsapp] ativo = true` (e `numero` com DDI, se quiser vincular com o código de 8
+letras). Depois `alice parar && alice iniciar`: o worker sobe antes da `alice-api`, que já vem com
+`ALICE_WHATSAPP` apontando para ele e o token em `~/.alice/whatsapp.token` (0600, quem subir primeiro cria).
+`alice logs whatsapp` mostra o log do worker.
+
+Para testar as telas sem WhatsApp nenhum: `ALICE_WHATSAPP=falso .venv/bin/alice-api`.
 
 Sem `ALICE_WHATSAPP`, a Alice sobe sem WhatsApp e a barra lateral fica como antes (Aprovações aparece quando
 houver algum pedido, por exemplo um rascunho pedido numa conversa).
@@ -78,11 +78,10 @@ Eventos:
 - Áudio chega como `mensagem` com o texto já transcrito pelo worker (transcrição na GPU do PC).
 - O worker não deve guardar conteúdo depois de entregar o evento: a memória é da Alice.
 
-O worker de verdade fica em `alice-worker/` do repositório `comojaedia` (Node, whatsapp-web.js), separado do
-bot dos grupos que roda na VPS: ele roda no PC, com sessão própria, e cumpre este contrato. Ele confere a
-aprovação de novo com a chave pública que a Alice grava em `~/.alice/aprovacao.pub` (a privada nunca sai de
-`aprovacao.key`) e recusa reusar uma aprovação. Sem o worker, `ALICE_WHATSAPP=falso` usa o `WorkerFalso`, que
-cumpre o mesmo contrato em memória.
+O worker (`whatsapp/`, Node, whatsapp-web.js portado do bot comojaedia) cumpre este contrato e tem também
+`GET /saude`, que o `alice status` usa. Ele confere a aprovação de novo com a chave pública que a Alice grava em
+`~/.alice/aprovacao.pub` (a privada nunca sai de `aprovacao.key`) e recusa reusar uma aprovação. Sem o worker,
+`ALICE_WHATSAPP=falso` usa o `WorkerFalso`, que cumpre o mesmo contrato em memória.
 
 ## API da Alice (local, também pelo relay)
 

@@ -6,7 +6,7 @@ num SQLite local, e o modelo de linguagem é uma peça trocável.
 
 > Em construção, em etapas. Hoje funcionam a memória (com busca por sentido), a conversa no navegador, o
 > cofre de segredos, o acesso de fora de casa por um relay, cifrado de ponta a ponta, e a fila de aprovação
-> com o WhatsApp (o lado da Alice; o worker ainda precisa ganhar o contrato de [docs/whatsapp.md](docs/whatsapp.md)).
+> com o WhatsApp (falta testar o worker com o seu número; veja [docs/whatsapp.md](docs/whatsapp.md)).
 
 ## O que a torna diferente
 
@@ -71,6 +71,7 @@ flowchart LR
 | `alice_relay` | `alice-relay`: relay multiusuário para a VPS. Contas, convites, nós, aparelhos, fila curta cifrada para quem está offline e push pela Expo com conteúdo cifrado. Um arquivo de configuração ([deploy/relay](deploy/relay)). |
 | `alice_no` | `alice-no`: roda no PC como serviço, conecta ao relay, pareia e revoga aparelhos e repassa os pedidos deles à `alice-api` local. `painel` faz o mesmo para a tela Celulares do PC: QR e código ao mesmo tempo, com conferência dos 6 dígitos nos dois casos. |
 | `alice_cliente` | `alice-cliente`: faz o papel do celular na linha de comando, para testar relay e nó sem o app. |
+| `whatsapp/` | O worker do WhatsApp, em Node (whatsapp-web.js): o seu número como mais um aparelho vinculado, só para a Alice, em `127.0.0.1` com token. Confere de novo cada aprovação assinada antes de enviar. O `alice iniciar` sobe junto com `[whatsapp] ativo = true`. Veja [whatsapp/README.md](whatsapp/README.md). |
 | `cliente/` | O app, em Expo e TypeScript. `src/nucleo` é o que o PC e o celular dividem: transporte (HTTP local; o relay entra pela mesma interface), API, leitura do SSE, marcação das lembranças e formatos. `src/pc` são as telas do PC, em React DOM com o mesmo HTML e CSS aprovados, sem fontes externas. `src/celular` são as telas nativas. |
 
 ## Rodar
@@ -192,8 +193,8 @@ mensagens de commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONT
 3. Busca por sentido: vetor, rerank, síntese curta e avaliação: feito (falta a rodada na GPU).
 4. Frentes: temas que juntam várias conversas, com estado próprio e trabalho assíncrono.
 5. App no celular: relay, nó, pareamento, criptografia de ponta a ponta e o app em Expo: feito.
-6. Fila de aprovação e WhatsApp: o lado da Alice feito (fila, ciclo de vida, assinatura, opt-in, telas no PC e
-   no celular); falta o worker falar o contrato de [docs/whatsapp.md](docs/whatsapp.md).
+6. Fila de aprovação e WhatsApp: fila, ciclo de vida, assinatura, opt-in, telas no PC e no celular e o worker
+   do WhatsApp feitos; falta testar com o seu número no PC.
 7. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
    e o cofre completo, com pedidos de segredo na fila.
 

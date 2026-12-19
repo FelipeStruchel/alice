@@ -2,7 +2,7 @@
 
 Divisão de trabalho:
 
-- O **worker** (processo à parte, em Node, em ``alice-worker/`` do repositório comojaedia) mantém a conexão,
+- O **worker** (processo à parte, em Node, na pasta ``whatsapp/`` deste repositório) mantém a conexão,
   entrega os eventos (mensagens, entregas, estado da conexão) e envia o que a Alice manda. Ele não decide
   nada. O contrato entre os dois está em ``docs/whatsapp.md``; ``WorkerHttp`` é o lado da Alice dele e
   ``WorkerFalso`` cumpre o mesmo contrato em memória (testes e demonstração).

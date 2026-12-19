@@ -22,6 +22,8 @@ import httpx
 from .config import Config
 
 _WINDOWS = sys.platform == "win32"
+# O worker do WhatsApp é Node e mora no repositório, ao lado do código Python (instalação editável).
+PASTA_WHATSAPP = Path(__file__).resolve().parents[2] / "whatsapp"
 
 
 @dataclass
@@ -105,7 +107,30 @@ class Gerente:
                     detalhe=lambda: e.url,
                 )
             )
+        z = cfg.whatsapp
+        if z.ativo:
+            out.append(
+                Componente(
+                    nome="whatsapp",
+                    titulo="worker do WhatsApp",
+                    comando=["node", str(PASTA_WHATSAPP / "index.js")],
+                    pasta=PASTA_WHATSAPP,
+                    ambiente={
+                        "ALICE_HOME": str(cfg.base),
+                        "ALICE_WHATSAPP_PORTA": str(z.porta),
+                        "ALICE_WHATSAPP_NUMERO": z.numero,
+                        "ALICE_WHATSAPP_APARELHO": z.aparelho,
+                    },
+                    saude=lambda: _http_ok(z.url + "/saude", cfg.base / "whatsapp.token"),
+                    espera_s=z.espera_segundos,
+                    marca="whatsapp/index.js",
+                    detalhe=lambda: z.url,
+                )
+            )
         amb = {"ALICE_PORTA": str(cfg.api.porta), "ALICE_HOME": str(cfg.base)}
+        if z.ativo:
+            amb["ALICE_WHATSAPP"] = z.url
+            amb["ALICE_WHATSAPP_TOKEN"] = str(cfg.base / "whatsapp.token")
         if e.token_arquivo:
             amb["ALICE_SERVICO_TOKEN_ARQUIVO"] = str(e.caminho_token())
             amb["ALICE_SERVICO_URL"] = e.url
