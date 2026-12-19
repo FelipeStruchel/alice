@@ -1,0 +1,229 @@
+/** O que o PC e o celular dividem nas telas de Aprovações e WhatsApp: textos, agrupamentos e a comparação. */
+import { grupo } from "./formatos";
+import type { ConexaoWhatsApp, Pedido, ResumoWhatsApp } from "./tipos";
+
+const fmtHora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const fmtDiaMes = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" });
+
+/** "21:14" */
+export const hora = (iso: string) => fmtHora.format(new Date(iso));
+/** "14/12" */
+export const diaMes = (iso: string) => fmtDiaMes.format(new Date(iso));
+
+/** "hoje 21:14", "ontem 18:03" ou "14/12 09:00" */
+export function quando(iso: string, agora: Date = new Date()): string {
+  const g = grupo(iso, agora);
+  if (g === "Hoje") return `hoje ${hora(iso)}`;
+  if (g === "Ontem") return `ontem ${hora(iso)}`;
+  return `${diaMes(iso)} ${hora(iso)}`;
+}
+
+/** O texto que sai de verdade: sem as marcas [[ ]] de memória. */
+export const semMarcas = (t: string) => t.replace(/\[\[([\s\S]+?)\]\]/g, "$1");
+
+export const ROTULO_TIPO: Record<Pedido["tipo"], string> = {
+  mensagem: "Mensagem em seu nome",
+  ferramenta: "Ação de ferramenta",
+  segredo: "Pedido de segredo",
+  frente: "Sugestão da Alice",
+};
+
+const GRUPO_TIPO: Record<Pedido["tipo"], string> = {
+  mensagem: "Mensagens em seu nome",
+  ferramenta: "Ações de ferramenta",
+  segredo: "Pedidos de segredo",
+  frente: "Sugestões da Alice",
+};
+
+const texto = (d: Record<string, unknown> | null, k: string) => (d && typeof d[k] === "string" ? (d[k] as string) : "");
+
+/** A linha cinza ao lado do tipo: para quem, por onde e quando, conforme a situação. */
+export function metaDoPedido(p: Pedido, agora: Date = new Date(), curta = false): string {
+  const para = p.tipo === "mensagem" ? `Para ${p.destino}` : texto(p.dados, "ferramenta") || texto(p.dados, "quem");
+  const partes: string[] = para ? [para] : [];
+  const em = (iso: string | null) => (iso ? (curta ? hora(iso) : quando(iso, agora)) : "");
+  switch (p.estado) {
+    case "pendente":
+      if (p.tipo === "mensagem" && !curta) partes.push("WhatsApp");
+      partes.push(em(p.criado_em));
+      break;
+    case "enviada":
+      partes.push(curta ? em(p.resolvido_em) : `enviada ${em(p.resolvido_em)}`);
+      break;
+    case "aprovada":
+    case "falhou":
+      if (!curta) partes.push(`aprovada ${em(p.aprovado_em)}`);
+      break;
+    case "feita":
+      partes.push(`feita ${em(p.resolvido_em)}`);
+      break;
+    case "recusada":
+      if (p.nota) partes.push(`envio cancelado por você ${em(p.resolvido_em)}`);
+      else partes.push(`${p.tipo === "segredo" ? "negado" : "recusada"} por você ${em(p.resolvido_em)}`);
+      break;
+    case "descartada":
+      partes.push(`descartada pela Alice ${em(p.resolvido_em)}`);
+      break;
+    case "cancelada":
+      partes.push(`aprovação cancelada ${em(p.resolvido_em)}`);
+      break;
+    case "vencida":
+      partes.push(`venceu ${em(p.resolvido_em)}`);
+      break;
+  }
+  return partes.filter(Boolean).join(" · ");
+}
+
+/** De onde veio o rascunho: a Alice sugeriu (alguém perguntou) ou ele pediu numa conversa. */
+export function origemDoPedido(p: Pedido): string | null {
+  if (p.tipo !== "mensagem") return null;
+  if (p.origem === "pedido") {
+    return p.conversa_origem_titulo
+      ? `Você pediu na conversa ${p.conversa_origem_titulo}.`
+      : "Você pediu numa conversa com a Alice.";
+  }
+  if (p.responde)
+    return `A Alice sugeriu: ${p.responde.nome} perguntou às ${hora(p.responde.em)} e você ainda não respondeu.`;
+  return p.por_que ? `A Alice sugeriu: ${p.por_que}` : "A Alice sugeriu.";
+}
+
+/** "Aprovada por você no celular, com a digital" ou "Aprovada no PC". */
+export function ondeAprovou(p: Pedido): string {
+  if (p.aprovado_onde === "celular") {
+    const com = p.confirmado_com === "pin" ? "com o PIN" : "com a digital";
+    return `Aprovada por você no celular, ${com}`;
+  }
+  return "Aprovada no PC";
+}
+
+export const nomesDasFrentes = (nomes: string[]) =>
+  nomes.length <= 1 ? (nomes[0] ?? "") : `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`;
+
+// --- agrupar --------------------------------------------------------------------------------
+
+export type Agrupar = "frente" | "tipo" | "data";
+export type GrupoPedidos = { chave: string; titulo: string; conta: string; itens: Pedido[] };
+export const SEM_FRENTE = "sem-frente";
+
+function conta(itens: Pedido[]): string {
+  const sugestoes = itens.every((p) => p.tipo === "frente");
+  const n = itens.length;
+  if (sugestoes) return n === 1 ? "1 sugestão" : `${n} sugestões`;
+  return n === 1 ? "1 pedido" : `${n} pedidos`;
+}
+
+export function agrupar(itens: Pedido[], por: Agrupar, agora: Date = new Date()): GrupoPedidos[] {
+  const mapa = new Map<string, GrupoPedidos>();
+  const pegar = (chave: string, titulo: string) => {
+    let g = mapa.get(chave);
+    if (!g) {
+      g = { chave, titulo, conta: "", itens: [] };
+      mapa.set(chave, g);
+    }
+    return g;
+  };
+  for (const p of itens) {
+    if (por === "frente") {
+      const f = p.frentes[0];
+      pegar(f ? f.id : SEM_FRENTE, f ? f.nome : "Sem frente").itens.push(p);
+    } else if (por === "tipo") {
+      pegar(p.tipo, GRUPO_TIPO[p.tipo]).itens.push(p);
+    } else {
+      const g = grupo(p.resolvido_em ?? p.atualizado_em, agora);
+      pegar(g, g).itens.push(p);
+    }
+  }
+  const grupos = [...mapa.values()];
+  for (const g of grupos) g.conta = conta(g.itens);
+  if (por === "frente")
+    grupos.sort((a, b) => (a.chave === SEM_FRENTE ? 1 : b.chave === SEM_FRENTE ? -1 : b.itens.length - a.itens.length));
+  if (por === "tipo") {
+    const ordem = ["mensagem", "ferramenta", "segredo", "frente"];
+    grupos.sort((a, b) => ordem.indexOf(a.chave) - ordem.indexOf(b.chave));
+  }
+  return grupos;
+}
+
+/** As linhas do filtro por frente: Todas, cada frente com pedidos e Sem frente. */
+export function filtroDeFrentes(itens: Pedido[]): { chave: string; nome: string; n: number }[] {
+  const linhas = new Map<string, { chave: string; nome: string; n: number }>();
+  let sem = 0;
+  for (const p of itens) {
+    if (!p.frentes.length) sem++;
+    for (const f of p.frentes) {
+      const l = linhas.get(f.id) ?? { chave: f.id, nome: f.nome, n: 0 };
+      l.n++;
+      linhas.set(f.id, l);
+    }
+  }
+  const lista = [...linhas.values()].sort((a, b) => b.n - a.n || a.nome.localeCompare(b.nome, "pt-BR"));
+  return [
+    { chave: "todas", nome: "Todas", n: itens.length },
+    ...lista,
+    ...(sem ? [{ chave: SEM_FRENTE, nome: "Sem frente", n: sem }] : []),
+  ];
+}
+
+export function filtrar(itens: Pedido[], chave: string): Pedido[] {
+  if (chave === "todas") return itens;
+  if (chave === SEM_FRENTE) return itens.filter((p) => !p.frentes.length);
+  return itens.filter((p) => p.frentes.some((f) => f.id === chave));
+}
+
+// --- o que ele mudou ------------------------------------------------------------------------
+
+export type Trecho = { tipo: "igual" | "tirou" | "pos"; texto: string };
+
+/** Comparação por palavras entre o que a Alice escreveu e o que saiu (para "Editada por você"). */
+export function comparar(antes: string, depois: string): Trecho[] {
+  const a = antes.split(/(\s+)/).filter(Boolean);
+  const b = depois.split(/(\s+)/).filter(Boolean);
+  const n = a.length;
+  const m = b.length;
+  if (n * m > 250_000) return [{ tipo: "pos", texto: depois }];
+  const t: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--) t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  const saida: Trecho[] = [];
+  const por = (tipo: Trecho["tipo"], s: string) => {
+    const u = saida[saida.length - 1];
+    if (u && u.tipo === tipo) u.texto += s;
+    else saida.push({ tipo, texto: s });
+  };
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) {
+      por("igual", a[i]);
+      i++;
+      j++;
+    } else if (t[i + 1][j] >= t[i][j + 1]) por("tirou", a[i++]);
+    else por("pos", b[j++]);
+  }
+  while (i < n) por("tirou", a[i++]);
+  while (j < m) por("pos", b[j++]);
+  // espaço sozinho entre duas mudanças fica neutro, para a leitura não picotar
+  return saida.map((s) => (s.tipo !== "igual" && !s.texto.trim() ? { tipo: "igual", texto: s.texto } : s));
+}
+
+// --- WhatsApp -------------------------------------------------------------------------------
+
+export type Tom = "ok" | "warn" | "bad" | "neutro";
+
+export function estadoDoZap(r: { configurado: boolean; conexao: ConexaoWhatsApp; pausado?: boolean }): {
+  tom: Tom;
+  linha: string;
+} {
+  if (!r.configurado) return { tom: "neutro", linha: "WhatsApp não configurado" };
+  if (r.conexao === "conectado")
+    return { tom: r.pausado ? "warn" : "ok", linha: r.pausado ? "WhatsApp: leitura pausada" : "WhatsApp conectado" };
+  if (r.conexao === "vincular") return { tom: "warn", linha: "WhatsApp: vincular de novo" };
+  if (r.conexao === "parado") return { tom: "bad", linha: "WhatsApp parado" };
+  return { tom: "neutro", linha: "WhatsApp desvinculado" };
+}
+
+/** Quantos segundos faltam até `iso` (para o "muda sozinho em 18 s"). */
+export const segundosAte = (iso: string | null | undefined, agora = Date.now()) =>
+  iso ? Math.max(0, Math.round((new Date(iso).getTime() - agora) / 1000)) : 0;
+
+export const esperandoSair = (r: ResumoWhatsApp) => r.esperando ?? [];

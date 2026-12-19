@@ -1,7 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-/** Pedido de confirmação. Com `campo`, o diálogo pede um valor (senha) e devolve o texto digitado. */
+/**
+ * Pedido de confirmação. Com `campo`, o diálogo pede um valor (senha, por padrão) e devolve o texto digitado.
+ * `campo.texto`: campo de texto comum; `campo.opcional`: pode confirmar vazio (devolve "").
+ */
+export type Campo = { rotulo: string; texto?: boolean; opcional?: boolean; dica?: string };
+
 export type PedidoConfirmacao = {
   titulo: string;
   trecho?: string;
@@ -9,11 +14,11 @@ export type PedidoConfirmacao = {
   rotuloSim: string;
   rotuloNao?: string;
   perigo?: boolean;
-  campo?: { rotulo: string };
+  campo?: Campo;
 };
 
 type Confirmar = {
-  (p: PedidoConfirmacao & { campo: { rotulo: string } }): Promise<string | false>;
+  (p: PedidoConfirmacao & { campo: Campo }): Promise<string | false>;
   (p: PedidoConfirmacao): Promise<boolean>;
 };
 
@@ -81,7 +86,15 @@ function Dialogo({ pedido, aoFechar }: { pedido: Aberto; aoFechar: () => void })
       {campo && (
         <div className="campo dentro-dialogo">
           <label htmlFor="dlg-campo">{campo.rotulo}</label>
-          <input ref={entrada} id="dlg-campo" type="password" autoComplete="off" required />
+          <input
+            ref={entrada}
+            id="dlg-campo"
+            type={campo.texto ? "text" : "password"}
+            autoComplete="off"
+            required={!campo.opcional}
+            placeholder={campo.dica}
+            maxLength={campo.texto ? 500 : undefined}
+          />
         </div>
       )}
       <div className="acoes">
@@ -92,7 +105,7 @@ function Dialogo({ pedido, aoFechar }: { pedido: Aberto; aoFechar: () => void })
           className={`btn${perigo ? " perigo" : ""}`}
           type="button"
           onClick={() => {
-            if (entrada.current && !entrada.current.value) {
+            if (entrada.current && !entrada.current.value && !campo?.opcional) {
               entrada.current.focus();
               return;
             }

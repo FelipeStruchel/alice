@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { ApiAlice, Conversa, Mensagem, ResumoCelulares } from "../nucleo";
+import type { ApiAlice, Conversa, Mensagem, ResumoAprovacoes, ResumoCelulares } from "../nucleo";
 import { ProvedorDeDialogo } from "./dialogo";
 import { Lateral } from "./Lateral";
 import { hashDaConversa, lerRota, type Rota } from "./rotas";
+import { TelaAprovacoes, TelaProposta } from "./TelaAprovacoes";
 import { TelaCelulares, TelaParear } from "./TelaCelulares";
 import { TelaCofre } from "./TelaCofre";
 import { TelaConversa } from "./TelaConversa";
+import { TelaConversasZap, TelaWhatsApp } from "./TelaWhatsApp";
 
 type Tela =
   | { tela: "conversa"; id: string | null; mensagens: Mensagem[]; visita: number }
-  | { tela: "cofre" | "celulares" | "parear"; visita: number };
+  | (Exclude<Rota, { tela: "conversa" }> & { visita: number });
 
 /** A casca do PC: barra lateral, área principal e o anúncio para leitores de tela. */
 export function AppPC({ api }: { api: ApiAlice }) {
@@ -19,6 +21,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
   const [tela, setTela] = useState<Tela | null>(null);
   const [anuncio, setAnuncio] = useState("");
   const [celulares, setCelulares] = useState<ResumoCelulares | null>(null);
+  const [aprovacoes, setAprovacoes] = useState<ResumoAprovacoes | null>(null);
   const envio = useRef(false);
   const rotaAtual = useRef<Rota | null>(null);
   const visitas = useRef(0);
@@ -47,7 +50,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
     const visita = visitas.current;
     definirRota(r);
     if (r.tela !== "conversa") {
-      setTela({ tela: r.tela, visita });
+      setTela({ ...r, visita });
       return;
     }
     let mensagens: Mensagem[] = [];
@@ -62,6 +65,18 @@ export function AppPC({ api }: { api: ApiAlice }) {
     }
     setTela({ tela: "conversa", id: r.id, mensagens, visita });
   }, [api, definirRota]);
+
+  // Etapa 5: a barra só ganha Aprovações e Conectores quando a fila está ativa (WhatsApp ligado ou algum pedido).
+  const carregarAprovacoes = useCallback(() => {
+    api.resumoAprovacoes().then(setAprovacoes, () => {});
+  }, [api]);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") carregarAprovacoes();
+    }, 20000);
+    return () => clearInterval(t);
+  }, [carregarAprovacoes]);
 
   useEffect(() => {
     const aoMudarHash = () => {
@@ -78,13 +93,14 @@ export function AppPC({ api }: { api: ApiAlice }) {
       .then(rotear)
       // Depois da primeira tela: só para saber se mostra o link Celulares (sem servidor de passagem, não mostra).
       .then(() => api.celulares())
-      .then(setCelulares, () => {});
+      .then(setCelulares, () => {})
+      .then(carregarAprovacoes);
     return () => window.removeEventListener("hashchange", aoMudarHash);
-  }, [api, carregarConversas, rotear]);
+  }, [api, carregarConversas, rotear, carregarAprovacoes]);
 
   return (
     <ProvedorDeDialogo>
-      <Lateral conversas={conversas} rota={rota} celulares={celulares} />
+      <Lateral conversas={conversas} rota={rota} celulares={celulares} aprovacoes={aprovacoes} />
       <main className="principal" id="principal" tabIndex={-1}>
         {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
         {tela?.tela === "celulares" && (
@@ -92,6 +108,18 @@ export function AppPC({ api }: { api: ApiAlice }) {
         )}
         {tela?.tela === "parear" && (
           <TelaParear key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
+        )}
+        {tela?.tela === "aprovacoes" && (
+          <TelaAprovacoes key={tela.visita} api={api} aba={tela.aba} anunciar={anunciar} aoMudar={carregarAprovacoes} />
+        )}
+        {tela?.tela === "proposta" && (
+          <TelaProposta key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
+        )}
+        {tela?.tela === "whatsapp" && (
+          <TelaWhatsApp key={tela.visita} api={api} anunciar={anunciar} aoMudar={carregarAprovacoes} />
+        )}
+        {tela?.tela === "conversasZap" && (
+          <TelaConversasZap key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
         )}
         {tela?.tela === "conversa" && (
           <TelaConversa

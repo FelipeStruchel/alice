@@ -1,17 +1,29 @@
-import { type Conversa, grupo, type ResumoCelulares } from "../nucleo";
+import { type Conversa, estadoDoZap, grupo, type ResumoAprovacoes, type ResumoCelulares } from "../nucleo";
 import { Cadeado, Celular, Logo } from "./icones";
+import { Ic, useEstiloAprovacoes } from "./pecas";
 import type { Rota } from "./rotas";
 
-type Props = { conversas: Conversa[] | null; rota: Rota | null; celulares?: ResumoCelulares | null };
+type Props = {
+  conversas: Conversa[] | null;
+  rota: Rota | null;
+  celulares?: ResumoCelulares | null;
+  aprovacoes?: ResumoAprovacoes | null;
+};
 
 /** `conversas` null = ainda não carregou (a lista fica vazia, como no frontend antigo). */
 /**
  * `celulares`: o link para Celulares e a frase do acesso pelo celular só aparecem quando este PC está ligado a um
  * servidor de passagem. Sem isso a barra fica exatamente como a aprovada na etapa 2.
  */
-export function Lateral({ conversas, rota, celulares }: Props) {
+export function Lateral({ conversas, rota, celulares, aprovacoes }: Props) {
   const comCelulares = celulares?.registrado === true;
   const emCelulares = rota?.tela === "celulares" || rota?.tela === "parear";
+  // Etapa 5: Aprovações e Conectores entram só com a fila ativa; sem ela a barra fica como a aprovada na etapa 2.
+  const comFila = aprovacoes?.ativo === true;
+  useEstiloAprovacoes(comFila);
+  const emAprovacoes = rota?.tela === "aprovacoes" || rota?.tela === "proposta";
+  const emConectores = rota?.tela === "whatsapp" || rota?.tela === "conversasZap";
+  const zap = aprovacoes?.whatsapp.configurado ? estadoDoZap(aprovacoes.whatsapp) : null;
   return (
     <aside className="lateral">
       <a className="marca" href="#/" aria-label="Alice, início">
@@ -21,6 +33,19 @@ export function Lateral({ conversas, rota, celulares }: Props) {
       <a className="btn-nova" href="#/">
         Nova conversa
       </a>
+      {comFila && (
+        <nav className="areas" aria-label="Áreas">
+          <a href="#/aprovacoes" aria-current={emAprovacoes ? "page" : undefined}>
+            <Ic n="check" t={18} />
+            Aprovações
+            {aprovacoes.pendentes > 0 && <span className="conta-lateral">{aprovacoes.pendentes}</span>}
+          </a>
+          <a href="#/whatsapp" aria-current={emConectores ? "page" : undefined}>
+            <Ic n="plug" t={18} />
+            Conectores
+          </a>
+        </nav>
+      )}
       <nav className="lista" id="lista" aria-label="Conversas">
         {conversas && <Lista conversas={conversas} rota={rota} />}
       </nav>
@@ -33,6 +58,12 @@ export function Lateral({ conversas, rota, celulares }: Props) {
           <a href="#/celulares" id="link-celulares" aria-current={emCelulares ? "page" : undefined}>
             <Celular />
             Celulares
+          </a>
+        )}
+        {zap && (
+          <a href="#/whatsapp" className={`estado-zap-lateral ${zap.tom}`}>
+            <i aria-hidden="true" />
+            <span>{zap.linha}</span>
           </a>
         )}
         <div className="estado-local">
