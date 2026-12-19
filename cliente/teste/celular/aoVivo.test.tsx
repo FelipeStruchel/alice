@@ -31,6 +31,7 @@ const buscar = async (url: string, init: RequestInit = {}) => {
 };
 const mandar = (ev: string, d: unknown) => fluxo?.enqueue(enc.encode(`event: ${ev}\ndata: ${JSON.stringify(d)}\n\n`));
 
+// Os mocks abaixo são os mesmos de telas.test.tsx: mantenha os dois iguais.
 const conexao = {
   fase: "pareado" as const,
   api: new ApiAlice(transporteLocal("", buscar)),
@@ -62,8 +63,10 @@ vi.mock("expo-secure-store", () => {
 });
 vi.mock("expo-local-authentication", () => ({
   hasHardwareAsync: async () => true,
+  isEnrolledAsync: async () => true,
   authenticateAsync: async () => ({ success: true }),
 }));
+vi.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
 vi.mock("expo-camera", () => ({ CameraView: () => null, useCameraPermissions: () => [{ granted: false }, vi.fn()] }));
 vi.mock("react-native-safe-area-context", () => ({
   SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
