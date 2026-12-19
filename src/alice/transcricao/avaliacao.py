@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import gc
+import importlib.util
 import json
 import sys
 import time
@@ -30,7 +31,7 @@ from typing import Any, Protocol
 from . import gpu
 from .amostras import PASTA_PADRAO, Amostra, baixar_fleurs, listar, sem_referencia
 from .wer import Erros, contar
-from .whisper import Opcoes, Resultado
+from .whisper import Opcoes, Resultado, tem_vad
 
 MODELOS_GPU = ("small", "medium", "large-v3-turbo", "large-v3")
 MODELOS_CPU = ("base", "small", "large-v3-turbo")
@@ -59,6 +60,9 @@ class Config:
 
 def fabrica_whisper(threads: int = 0) -> Fabrica:
     from .whisper import Transcritor
+
+    if importlib.util.find_spec("faster_whisper") is None:
+        raise SystemExit("falta o faster-whisper: pip install --no-deps faster-whisper==1.2.1 (docs/transcricao.md)")
 
     return lambda modelo, dispositivo, precisao: Transcritor(modelo, dispositivo, precisao, threads)
 
@@ -194,7 +198,9 @@ def sugerir(resumo: list[dict[str, Any]], formato: str = "opus") -> dict[str, st
 def tabela(resultado: dict[str, Any]) -> str:
     cab = f"{'modelo':<16}{'disp':<6}{'precisão':<14}{'formato':<8}{'WER':>7}{'s/acento':>10}{'CER':>7}"
     cab += f"{'s/min':>8}{'carga s':>9}{'VRAM MB':>9}{'áudios':>8}"
-    linhas = [cab, "-" * len(cab)]
+    o = resultado.get("opcoes", {})
+    linhas = [f"idioma {o.get('idioma') or 'auto'}, feixe {o.get('feixe')}, VAD {'sim' if o.get('vad') else 'não'}"]
+    linhas += [cab, "-" * len(cab)]
     ordem = sorted(resultado["resumo"], key=lambda r: (r["dispositivo"], r["formato"], r["wer"]))
     for r in ordem:
         vram = "" if r["vram_mb"] is None else str(r["vram_mb"])
@@ -317,7 +323,11 @@ def main(argv: list[str] | None = None) -> int:
         cuda = gpu.tem_cuda()
     lista = configs(args, cuda)
     print(f"{len(amostras)} áudios, {len(lista)} combinações de modelo: {', '.join(c.nome for c in lista)}")
-    opcoes = Opcoes(idioma=None if args.idioma == "auto" else args.idioma, feixe=args.feixe, vad=not args.sem_vad)
+    vad = not args.sem_vad
+    if vad and not tem_vad():
+        print("sem onnxruntime (ainda não há versão para o Python 3.15): rodando sem VAD", file=sys.stderr)
+        vad = False
+    opcoes = Opcoes(idioma=None if args.idioma == "auto" else args.idioma, feixe=args.feixe, vad=vad)
     resultado = avaliar(amostras, lista, fabrica_whisper(args.threads), opcoes, ignorar_vram=args.ignorar_vram)
     if args.saida:
         saida = args.saida.expanduser()

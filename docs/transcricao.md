@@ -36,14 +36,21 @@ Evite usar a Alice enquanto o teste roda: as duas coisas dividem a GPU e o tempo
 
 ## Rodar no PC
 
-No WSL, no clone do repositório (por exemplo `~/projetos/alice`), no branch do PR:
+No WSL, no clone do repositório (por exemplo `~/projetos/alice`), com a `main` atualizada e no branch do PR:
 
 ```bash
 cd ~/projetos/alice
-git fetch origin
+git switch main && git pull
+git fetch origin claude/project-thread-u7x4lt
 git switch claude/project-thread-u7x4lt
+.venv/bin/pip install --no-deps faster-whisper==1.2.1
 .venv/bin/pip install -e '.[transcricao-gpu]'
 ```
+
+O faster-whisper entra à parte, com `--no-deps`, porque ele exige o onnxruntime, que ainda não tem versão para o
+Python 3.15. O resto do que ele usa vem no extra. O onnxruntime só serve para o VAD, que corta os silêncios antes de
+transcrever: no Python 3.15 o teste roda sem VAD e avisa. O pip pode reclamar que o faster-whisper pede o
+onnxruntime; nesse caso é só aviso.
 
 O extra `transcricao-gpu` traz o cuBLAS 12 pelo pip; o driver da NVIDIA do Windows já serve ao WSL, não precisa
 instalar CUDA. Sem GPU, use `'.[transcricao]'`.
@@ -99,6 +106,8 @@ Os áudios e as transcrições ficam só no PC, fora do repositório.
 
 ## Se der erro
 
+- `No matching distribution found for onnxruntime`: o faster-whisper foi instalado sem o `--no-deps`. Rode os
+  dois comandos de instalação acima.
 - `Library libcublas.so.12 is not found`: o extra `transcricao-gpu` não foi instalado no venv que está rodando.
 - "sem GPU com CUDA visível": confira `nvidia-smi` no WSL. Se ele não mostra a placa, o teste roda só na CPU.
 - `metadata_errors` ao abrir áudio: o PyAV foi atualizado para o 19, que o faster-whisper 1.2.1 não aceita. O extra

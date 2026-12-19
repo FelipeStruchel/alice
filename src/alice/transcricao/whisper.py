@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .gpu import carregar_cublas
+
+
+def tem_vad() -> bool:
+    """O VAD do faster-whisper precisa do onnxruntime, que ainda não tem versão para o Python 3.15."""
+    return importlib.util.find_spec("onnxruntime") is not None
 
 
 @dataclass
@@ -51,7 +57,7 @@ class Transcritor:
             str(audio),
             language=o.idioma,
             beam_size=o.feixe,
-            vad_filter=o.vad,
+            vad_filter=o.vad and tem_vad(),
             condition_on_previous_text=o.contexto,
             **o.extras,
         )

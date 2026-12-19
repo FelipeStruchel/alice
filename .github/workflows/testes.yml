@@ -52,7 +52,9 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - name: Instalar
-        run: python -m pip install -e '.[dev,grafo-gemini,transcricao]'
+        run: |
+          python -m pip install --no-deps faster-whisper==1.2.1
+          python -m pip install -e '.[dev,grafo-gemini,transcricao]'
       # O teste que usa o login real do claude-cli só roda com ALICE_TEST_CLI=1,
       # então fica pulado aqui. Nada de GPU nem serviço de embedding no CI.
       # Os testes do grafo falham (em vez de pular) se o Neo4j não estiver de pé.

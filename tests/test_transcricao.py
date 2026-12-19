@@ -225,3 +225,22 @@ def test_faster_whisper_le_o_opus(tmp_path):
     _wav(tmp_path / "x.wav", segundos=1.5, taxa=48000)
     amostras.para_opus_whatsapp(tmp_path / "x.wav", tmp_path / "x.ogg")
     assert len(audio.decode_audio(str(tmp_path / "x.ogg"))) / 16000 == pytest.approx(1.5, abs=0.1)
+
+
+def test_sem_onnxruntime_roda_sem_vad(monkeypatch):
+    from alice.transcricao import whisper
+
+    monkeypatch.setattr(whisper.importlib.util, "find_spec", lambda nome: None)
+    assert whisper.tem_vad() is False
+    chamadas = {}
+
+    class _Modelo:
+        def transcribe(self, audio, **kw):
+            chamadas.update(kw)
+            info = type("I", (), {"duration": 1.0, "language": "pt", "language_probability": 1.0})
+            return iter([type("S", (), {"text": " oi "})]), info
+
+    t = whisper.Transcritor.__new__(whisper.Transcritor)
+    t.modelo = _Modelo()
+    assert t.transcrever("x.ogg", Opcoes(vad=True)).texto == "oi"
+    assert chamadas["vad_filter"] is False

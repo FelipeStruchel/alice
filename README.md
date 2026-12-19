@@ -176,6 +176,7 @@ Configuração do Neo4j, da chave e da trava de custo em [docs/grafo.md](docs/gr
 ### Transcrição de áudio (opcional)
 
 ```bash
+.venv/bin/pip install --no-deps faster-whisper==1.2.1   # à parte: ele exige o onnxruntime, sem versão no 3.15
 .venv/bin/pip install -e '.[transcricao-gpu]'       # ou '.[transcricao]' só para CPU
 .venv/bin/alice-avaliar-transcricao baixar           # 40 frases do FLEURS pt_br, em WAV e em Opus
 .venv/bin/alice-avaliar-transcricao rodar --saida ~/.alice/transcricao/resultado.json
