@@ -232,34 +232,38 @@ async function carregar(browser, base) {
   await page.addInitScript(ESPIAO);
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Performance.enable");
+  // Bytes pelo próprio Playwright (corpo de cada resposta, como veio pela rede).
+  const pedidos = [];
+  page.on("requestfinished", (r) => pedidos.push(r));
   await page.goto(`${base}/#/`, { waitUntil: "load" });
   await page.waitForFunction(() => window.__pronto !== undefined);
   await pronto(page);
   const m = await page.evaluate(() => {
-    const nav = performance.getEntriesByType("navigation")[0];
-    const res = performance.getEntriesByType("resource");
+    const t = performance.timing;
     const pintura = performance.getEntriesByName("first-contentful-paint")[0];
-    const porTipo = {};
-    for (const r of res) {
-      const tipo = r.name.endsWith(".js")
-        ? "js"
-        : r.name.endsWith(".css")
-          ? "css"
-          : r.name.endsWith(".woff2")
-            ? "fontes"
-            : "outros";
-      porTipo[tipo] = (porTipo[tipo] ?? 0) + r.encodedBodySize;
-    }
-    porTipo.html = nav.encodedBodySize;
     return {
-      bytes: Object.values(porTipo).reduce((a, b) => a + b, 0),
-      porTipo,
       pintura: pintura?.startTime ?? null,
-      domPronto: nav.domContentLoadedEventEnd,
-      load: nav.loadEventEnd,
+      domPronto: t.domContentLoadedEventEnd - t.navigationStart,
+      load: t.loadEventEnd - t.navigationStart,
       pronto: window.__pronto,
     };
   });
+  m.porTipo = {};
+  for (const r of pedidos) {
+    const u = r.url();
+    if (u.includes("/api/")) continue;
+    const tipo = u.endsWith(".js")
+      ? "js"
+      : u.endsWith(".css")
+        ? "css"
+        : u.endsWith(".woff2")
+          ? "fontes"
+          : u.endsWith(".svg")
+            ? "outros"
+            : "html";
+    m.porTipo[tipo] = (m.porTipo[tipo] ?? 0) + (await r.sizes()).responseBodySize;
+  }
+  m.bytes = Object.values(m.porTipo).reduce((a, b) => a + b, 0);
   const { metrics } = await cdp.send("Performance.getMetrics");
   m.heap = metrics.find((x) => x.name === "JSHeapUsedSize").value;
 
