@@ -15,6 +15,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
+from alice_no.painel import PainelCelulares, PainelIndisponivel
+
 from .cofre import TIPOS, SegredoInexistente
 from .llm import ProvedorIndisponivel, criar_provedor
 from .nucleo import Nucleo
@@ -39,6 +41,10 @@ class EdicaoSegredo(BaseModel):
     validade: str | None = None
 
 
+class Conferencia(BaseModel):
+    igual: bool
+
+
 class Mensagem(BaseModel):
     texto: str = Field(default="", max_length=20000)
     reenviar: bool = False  # tentar de novo a última mensagem sem resposta
@@ -54,7 +60,7 @@ def _sse(evento: str, dados: dict) -> str:
     return f"event: {evento}\ndata: {json.dumps(dados, ensure_ascii=False)}\n\n"
 
 
-def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None) -> FastAPI:
+def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None, celulares: PainelCelulares | None = None) -> FastAPI:
     app = FastAPI(title="Alice", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -210,6 +216,55 @@ def criar_app(nucleo: Nucleo, web_dir: str | Path | None = None) -> FastAPI:
         except SegredoInexistente:
             raise HTTPException(404, "segredo não existe") from None
 
+    # --- celulares (só daqui do PC: o nó não repassa estas rotas aos aparelhos) -------------
+    def _indisponivel(e: PainelIndisponivel) -> JSONResponse:
+        return JSONResponse({"erro": str(e)}, status_code=409)
+
+    @app.get("/api/celulares")
+    async def celulares_resumo():
+        return await celulares.resumo() if celulares else {"registrado": False}
+
+    @app.post("/api/celulares/pareamento", status_code=201)
+    async def celulares_parear():
+        if celulares is None:
+            raise HTTPException(404, "acesso pelo celular não configurado")
+        try:
+            return await celulares.iniciar()
+        except PainelIndisponivel as e:
+            return _indisponivel(e)
+
+    @app.get("/api/celulares/pareamento")
+    def celulares_pareamento():
+        p = celulares.pareamento() if celulares else None
+        if p is None:
+            raise HTTPException(404, "nenhum pareamento aberto")
+        return p
+
+    @app.post("/api/celulares/pareamento/{pareamento_id}/conferencia")
+    def celulares_conferir(pareamento_id: str, c: Conferencia):
+        if celulares is None:
+            raise HTTPException(404, "nenhum pareamento aberto")
+        try:
+            return celulares.conferir(pareamento_id, c.igual)
+        except PainelIndisponivel as e:
+            return _indisponivel(e)
+
+    @app.delete("/api/celulares/pareamento", status_code=204)
+    async def celulares_cancelar():
+        if celulares:
+            await celulares.cancelar()
+
+    # Depois das rotas de pareamento, para /api/celulares/pareamento não cair aqui.
+    @app.delete("/api/celulares/{dispositivo_id}", status_code=204)
+    async def celulares_revogar(dispositivo_id: str):
+        if celulares is None:
+            raise HTTPException(404, "acesso pelo celular não configurado")
+        try:
+            if not await celulares.revogar(dispositivo_id):
+                raise HTTPException(404, "esse celular não existe")
+        except PainelIndisponivel as e:
+            return _indisponivel(e)
+
     web = Path(web_dir) if web_dir else None
     if web and web.is_dir():
         app.mount("/", StaticFiles(directory=web, html=True), name="web")
@@ -224,7 +279,9 @@ def main() -> None:
     nucleo = Nucleo.abrir(pasta, criar_provedor())
     # O app (cliente/, Expo) é compilado com `npm run build:pc`; sem a pasta, a API sobe sem servir telas.
     web = Path(os.environ.get("ALICE_WEB", Path(__file__).resolve().parents[2] / "cliente" / "dist"))
-    uvicorn.run(criar_app(nucleo, web), host="127.0.0.1", port=int(os.environ.get("ALICE_PORTA", "8766")))
+    uvicorn.run(
+        criar_app(nucleo, web, PainelCelulares()), host="127.0.0.1", port=int(os.environ.get("ALICE_PORTA", "8766"))
+    )
 
 
 if __name__ == "__main__":

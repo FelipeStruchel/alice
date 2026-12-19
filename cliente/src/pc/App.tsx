@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { ApiAlice, Conversa, Mensagem } from "../nucleo";
+import type { ApiAlice, Conversa, Mensagem, ResumoCelulares } from "../nucleo";
 import { ProvedorDeDialogo } from "./dialogo";
 import { Lateral } from "./Lateral";
 import { hashDaConversa, lerRota, type Rota } from "./rotas";
 import { TelaCofre } from "./TelaCofre";
 import { TelaConversa } from "./TelaConversa";
 
+// As telas de celulares só baixam quando abrem: o resto do PC não carrega o gerador de QR.
+const TelaCelulares = lazy(() => import("./TelaCelulares").then((m) => ({ default: m.TelaCelulares })));
+const TelaParear = lazy(() => import("./TelaCelulares").then((m) => ({ default: m.TelaParear })));
+
 type Tela =
-  { tela: "conversa"; id: string | null; mensagens: Mensagem[]; visita: number } | { tela: "cofre"; visita: number };
+  | { tela: "conversa"; id: string | null; mensagens: Mensagem[]; visita: number }
+  | { tela: "cofre" | "celulares" | "parear"; visita: number };
 
 /** A casca do PC: barra lateral, área principal e o anúncio para leitores de tela. */
 export function AppPC({ api }: { api: ApiAlice }) {
@@ -16,6 +21,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
   const [rota, setRota] = useState<Rota | null>(null);
   const [tela, setTela] = useState<Tela | null>(null);
   const [anuncio, setAnuncio] = useState("");
+  const [celulares, setCelulares] = useState<ResumoCelulares | null>(null);
   const envio = useRef(false);
   const rotaAtual = useRef<Rota | null>(null);
   const visitas = useRef(0);
@@ -43,8 +49,8 @@ export function AppPC({ api }: { api: ApiAlice }) {
     visitas.current += 1;
     const visita = visitas.current;
     definirRota(r);
-    if (r.tela === "cofre") {
-      setTela({ tela: "cofre", visita });
+    if (r.tela !== "conversa") {
+      setTela({ tela: r.tela, visita });
       return;
     }
     let mensagens: Mensagem[] = [];
@@ -71,15 +77,28 @@ export function AppPC({ api }: { api: ApiAlice }) {
       history.replaceState(null, "", r?.tela === "conversa" ? hashDaConversa(r.id) : "#/");
     };
     window.addEventListener("hashchange", aoMudarHash);
-    carregarConversas().then(rotear);
+    carregarConversas()
+      .then(rotear)
+      // Depois da primeira tela: só para saber se mostra o link Celulares (sem servidor de passagem, não mostra).
+      .then(() => api.celulares())
+      .then(setCelulares, () => {});
     return () => window.removeEventListener("hashchange", aoMudarHash);
-  }, [carregarConversas, rotear]);
+  }, [api, carregarConversas, rotear]);
 
   return (
     <ProvedorDeDialogo>
-      <Lateral conversas={conversas} rota={rota} />
+      <Lateral conversas={conversas} rota={rota} celulares={celulares} />
       <main className="principal" id="principal" tabIndex={-1}>
         {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
+        {(tela?.tela === "celulares" || tela?.tela === "parear") && (
+          <Suspense fallback={null}>
+            {tela.tela === "celulares" ? (
+              <TelaCelulares key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
+            ) : (
+              <TelaParear key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
+            )}
+          </Suspense>
+        )}
         {tela?.tela === "conversa" && (
           <TelaConversa
             key={tela.visita}

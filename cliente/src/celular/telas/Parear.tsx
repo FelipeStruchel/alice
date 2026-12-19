@@ -77,11 +77,11 @@ function Inicio({ erro, lerQr, digitar }: { erro: string | null; lerQr: () => vo
           Sua Alice mora no seu computador.
         </T>
         <T style={estilos.p}>
-          {
-            "Este app conversa com ela de qualquer lugar. Para ligar os dois, abra a Alice no computador e peça um pareamento (hoje, no terminal: "
-          }
-          <T style={{ fontFamily: fonte.sansForte, color: cor.tinta }}>alice-no parear</T>
-          {")."}
+          {"Este app conversa com ela de qualquer lugar. Para ligar os dois, abra a Alice no computador, vá em "}
+          <T style={{ fontFamily: fonte.sansForte, color: cor.tinta }}>Celulares</T>
+          {" e toque em "}
+          <T style={{ fontFamily: fonte.sansForte, color: cor.tinta }}>Parear um celular</T>
+          {"."}
         </T>
         <View style={{ marginTop: 28, gap: 14 }}>
           <View style={estilos.ponto}>

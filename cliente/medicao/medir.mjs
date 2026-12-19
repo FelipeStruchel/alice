@@ -173,6 +173,47 @@ async function capturarUma(browser, tamanho, passos, versao, base, nome) {
   }
 }
 
+// ---------- telas novas (Celulares e Parear um celular): não há versão antiga, então só foto e checagem ----------
+async function fotografarCelulares(browser, base) {
+  const telas = [
+    { nome: "celulares", hash: "#/celulares", espera: "text=Celulares pareados" },
+    { nome: "parear", hash: "#/celulares/parear", espera: "text=Confira o código de segurança" },
+  ];
+  const tamanhos = [{ nome: "1360x1000", width: 1360, height: 1000 }, TAMANHOS[4]];
+  const res = [];
+  for (const tamanho of tamanhos)
+    for (const t of telas) {
+      const { ctx, page } = await novaPagina(browser, tamanho, { relogio: false });
+      const erros = [];
+      page.on("console", (m) => m.type() === "error" && erros.push(m.text()));
+      page.on("pageerror", (e) => erros.push(String(e)));
+      page.on("requestfailed", (r) => erros.push(`falhou: ${r.url()}`));
+      try {
+        await page.goto(`${base}/${t.hash}`);
+        await page.waitForSelector(t.espera, { timeout: 15000 });
+        if (t.nome === "parear") await page.getByRole("img", { name: "QR de pareamento" }).waitFor();
+        await page.waitForFunction(() => document.fonts.status === "loaded");
+        await page.waitForTimeout(200);
+        const dir = join(SAIDA, "telas-novas", tamanho.nome);
+        mkdirSync(dir, { recursive: true });
+        await page.screenshot({ path: join(dir, `${t.nome}.png`), fullPage: true, animations: "disabled" });
+      } catch (e) {
+        erros.push(String(e));
+      } finally {
+        await ctx.close();
+      }
+      console.log(`telas novas ${tamanho.nome} ${t.nome}: ${erros.length ? erros.join("; ") : "ok"}`);
+      res.push({ tamanho: tamanho.nome, tela: t.nome, erros: [...erros] });
+    }
+  return res;
+}
+
+function relatorioCelulares(telas) {
+  if (!telas.length) return "";
+  const ok = telas.filter((t) => !t.erros.length).length;
+  return `\n\n**Telas novas (Celulares e Parear um celular):** ${ok} de ${telas.length} abriram sem erro no navegador (CSP e carregamento sob demanda incluídos). Fotos em telas-novas/.\n`;
+}
+
 // Até 3 tentativas: o ruído de suavização muda de uma captura para outra; uma diferença de verdade não muda.
 const TENTATIVAS = 3;
 
@@ -399,11 +440,13 @@ const browser = await chromium.launch({
   ],
 });
 mkdirSync(SAIDA, { recursive: true });
+const telasNovas = args.celulares ? await fotografarCelulares(browser, args.celulares) : [];
 const pixels = await capturar(browser);
 const d = await desempenho(browser);
 await browser.close();
-const md = relatorio(pixels, d);
+const md = relatorio(pixels, d) + relatorioCelulares(telasNovas);
 writeFileSync(join(SAIDA, "relatorio.md"), md);
 writeFileSync(join(SAIDA, "relatorio.json"), JSON.stringify({ pixels, desempenho: d }, null, 2));
 console.log(md);
 if (pixels.some((p) => p.falha || p.delta > LIMITE_RUIDO)) process.exit(1);
+if (telasNovas.some((t) => t.erros.length)) process.exit(1);

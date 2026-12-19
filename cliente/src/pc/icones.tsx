@@ -33,3 +33,60 @@ export function Cadeado() {
     </svg>
   );
 }
+
+type Tracado = { tamanho: number; espessura?: string; children: React.ReactNode };
+
+function Tracado({ tamanho, espessura = "1.8", children }: Tracado) {
+  return (
+    <svg
+      width={tamanho}
+      height={tamanho}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={espessura}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function Celular({ tamanho = 18 }: { tamanho?: number }) {
+  return (
+    <Tracado tamanho={tamanho}>
+      <rect x="7" y="2.5" width="10" height="19" rx="2.2" />
+      <path d="M11 18.5h2" />
+    </Tracado>
+  );
+}
+
+export function Computador() {
+  return (
+    <Tracado tamanho={24}>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4" />
+    </Tracado>
+  );
+}
+
+export function IconeQr() {
+  return (
+    <Tracado tamanho={20} espessura="2">
+      <rect x="4" y="4" width="6" height="6" rx="1" />
+      <rect x="14" y="4" width="6" height="6" rx="1" />
+      <rect x="4" y="14" width="6" height="6" rx="1" />
+      <path d="M14 14h2v2M20 14v6h-6M17 17h3" />
+    </Tracado>
+  );
+}
+
+export function Voltar() {
+  return (
+    <Tracado tamanho={20} espessura="2">
+      <path d="M15 5l-7 7 7 7" />
+    </Tracado>
+  );
+}

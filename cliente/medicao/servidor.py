@@ -109,6 +109,76 @@ def semear(n: Nucleo) -> None:
     cf._con.execute("UPDATE uso SET em=? WHERE nome='github'", ("2026-12-17T08:02:00-03:00",))
 
 
+class PainelDeMedicao:
+    """Celulares com dados fixos, para fotografar as telas novas (o relay de verdade é testado em tests/)."""
+
+    QR = "alice://parear?r=https%3A%2F%2Falice.exemplo.com&c=K7M4QX2P&k=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&s=AAAA"
+
+    def __init__(self):
+        self.p = None
+
+    async def resumo(self):
+        hoje = 1797650000000  # 19 dez 2026
+        return {
+            "registrado": True,
+            "nome": "PC de casa",
+            "relay": "https://alice.exemplo.com",
+            "impressao": "4F2A 91C0 7B3E D815",
+            "ligado": True,
+            "desde": hoje,
+            "relay_respondeu": True,
+            "aparelhos": [
+                {
+                    "id": "ap_1",
+                    "nome": "Pixel 8",
+                    "criado_em": hoje - 3600000,
+                    "visto_em": None,
+                    "online": True,
+                    "push": True,
+                    "chaves_aqui": True,
+                },
+                {
+                    "id": "ap_2",
+                    "nome": "Moto G antigo",
+                    "criado_em": hoje - 47 * 86400000,
+                    "visto_em": hoje - 21 * 86400000,
+                    "online": False,
+                    "push": False,
+                    "chaves_aqui": True,
+                },
+            ],
+        }
+
+    async def revogar(self, _id):
+        return True
+
+    async def iniciar(self):
+        import time as _t
+
+        self.p = {
+            "id": "pa_1",
+            "fase": "conferir",
+            "qr": self.QR,
+            "codigo": "K7M4-QX2P",
+            "expira_em": int((_t.time() + 300) * 1000),
+            "aparelho": "Pixel 8",
+            "sas": "418207",
+            "dispositivo_id": None,
+            "motivo": None,
+        }
+        return self.p
+
+    def pareamento(self):
+        return self.p
+
+    def conferir(self, _id, igual):
+        self.p = {**self.p, "fase": "pareado" if igual else "recusado", "sas": None}
+        return self.p
+
+    async def cancelar(self):
+        self.p = None
+
+
 def main() -> None:
     telas, porta = Path(sys.argv[1]).resolve(), int(sys.argv[2])
     casa = Path(tempfile.mkdtemp(prefix="alice-medicao-"))
@@ -121,7 +191,9 @@ def main() -> None:
         f = sqlite3.connect(":memory:", check_same_thread=False)
         v.backup(f)
         fotos.append(f)
-    app: FastAPI = criar_app(n, telas)
+    # Terceiro argumento "celulares": sobe com o painel de medição (só para fotografar as telas novas).
+    painel = PainelDeMedicao() if sys.argv[3:4] == ["celulares"] else None
+    app: FastAPI = criar_app(n, telas, painel)
 
     @app.get("/teste/reiniciar")
     def _reiniciar():

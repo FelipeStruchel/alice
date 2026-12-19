@@ -103,7 +103,10 @@ class Soquete {
   }
 }
 
-/** Pareia este aparelho pelo relay. No modo código, `aoConferir` recebe os 6 dígitos para mostrar. */
+/**
+ * Pareia este aparelho pelo relay. `aoConferir` recebe os 6 dígitos para mostrar: no modo código o PC sempre
+ * confere; no QR, as telas do PC conferem também (o `alice-no parear` no terminal não pede).
+ */
 export async function parear(
   convite: Convite,
   nome: string,
@@ -117,6 +120,7 @@ export async function parear(
     const ok = await s.receber();
     if (ok.t !== "ok") throw new PareamentoInvalido(String(ok.motivo ?? "o relay recusou o código"));
     s.mandar({ t: "dados", dados: pa.inicio() });
+    if (pa.modo === "qr") opcoes.aoConferir?.(pa.sas); // no QR, os números já saem do primeiro passo
     let no: NoPareado | null = null;
     for (;;) {
       const q = await s.receber(10 * 60 * 1000); // a pessoa pode demorar para confirmar no PC
@@ -127,7 +131,7 @@ export async function parear(
           continue;
         }
         s.mandar({ t: "dados", dados: r });
-        if (pa.modo === "codigo") opcoes.aoConferir?.(pa.sas);
+        opcoes.aoConferir?.(pa.sas);
       } else if (q.t === "fim" && no && q.dispositivo_id === no.dispositivo_id) {
         return { relay: normalizarRelay(convite.relay), ident, dispositivoId: no.dispositivo_id, no };
       } else if (q.t === "erro" || q.t === "fim") {

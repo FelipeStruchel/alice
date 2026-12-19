@@ -1,0 +1,49 @@
+/* Celulares e acesso: telas do PC para parear e revogar celulares. Carregado só quando a tela abre. */
+.pagina-celulares{max-width:1000px;margin:0 auto}
+.pagina-celulares.larga{max-width:1040px}
+.cab-celulares{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;justify-content:space-between}
+.cab-celulares > div{flex:1 1 420px}
+.pagina-celulares .lide{margin:12px 0 0;max-width:620px}
+a.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.voltar{display:inline-flex;align-items:center;gap:4px;color:var(--ultramar);font-size:15px;font-weight:500;text-decoration:none;min-height:36px;margin-left:-6px}
+.voltar + h1{margin-top:8px}
+.este-pc{margin-top:32px;background:var(--branco);border:1px solid var(--linha);border-radius:16px;padding:22px 24px;display:flex;flex-wrap:wrap;gap:16px 24px;align-items:center}
+.este-pc .icone{width:48px;height:48px;border-radius:12px;background:var(--tinta);color:var(--papel);display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px}
+.este-pc .info{flex:1 1 320px;min-width:0}
+.este-pc h2{margin:0;font-size:17px;font-weight:600}
+.situacao{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:14px;color:var(--apoio)}
+.situacao i{width:8px;height:8px;border-radius:50%;background:#1E7B4B;flex:0 0 8px}
+.situacao.desligado i{background:var(--linha-forte)}
+.tab{font-variant-numeric:tabular-nums}
+.impressao{font-size:13px;color:var(--nevoa);margin-top:4px}
+.secao-celulares{margin:36px 0 0;font-size:19px;font-weight:600;border-bottom:1px solid var(--linha-forte);padding-bottom:8px}
+.celulares{list-style:none;margin:0;padding:0}
+.celulares li{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;padding:18px 0;border-bottom:1px solid var(--linha)}
+.celulares .icone{width:44px;height:44px;border-radius:12px;background:#ECEDF6;color:var(--ultramar);display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px}
+.celulares .info{flex:1 1 260px;min-width:0}
+.celulares .nome{font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.celulares .meta{font-size:14px;color:var(--nevoa);margin-top:2px}
+.celulares .meta.pequeno{font-size:13px}
+.celulares .meta.ruim{color:var(--apagar)}
+.celulares .vazio-lista{color:var(--apoio);line-height:1.6;display:block}
+.passos{margin-top:32px;display:flex;flex-wrap:wrap;gap:24px;align-items:stretch}
+.passo{background:var(--branco);border:1px solid var(--linha);border-radius:16px;padding:28px;display:flex;flex-direction:column}
+.passo h2{margin:0;font-size:14px;font-weight:500;color:var(--nevoa)}
+.passo.qr{flex:0 1 400px;min-width:300px;align-items:center;text-align:center}
+.passo.qr h2{align-self:flex-start;text-align:left}
+.passo.conferir{flex:1 1 380px;min-width:300px}
+.quadro-qr{margin-top:20px;padding:12px;border:1px solid var(--linha);border-radius:12px;line-height:0}
+.quadro-qr.apagado{opacity:.25}
+.sem-camera{margin-top:20px;font-size:14px;color:var(--nevoa)}
+.codigo-curto{margin-top:6px;font-size:34px;font-weight:600;letter-spacing:.1em}
+.validade{margin-top:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;font-size:14px;color:var(--apoio)}
+.passo h3{margin:16px 0 0;font-size:20px;font-weight:600}
+.passo p{margin:8px 0 0;font-size:16px;line-height:1.55;color:var(--apoio)}
+.passo p strong{font-weight:600;color:var(--tinta)}
+.passo .ajuda{margin-top:16px;font-size:14px;color:var(--nevoa)}
+.sas{margin-top:20px;background:var(--papel);border-radius:12px;padding:20px;text-align:center;font-size:46px;font-weight:600;letter-spacing:.08em;line-height:1}
+.acoes-passo{margin-top:20px;display:flex;flex-wrap:wrap;gap:8px}
+.por-tras{margin-top:36px;max-width:760px}
+.por-tras h2{margin:0 0 10px;font-size:16px;font-weight:600}
+.por-tras ul{margin:0;padding-left:20px;font-size:15px;line-height:1.75;color:var(--apoio)}
+@media (max-width:820px){.passo.qr,.passo.conferir{min-width:0;flex-basis:100%}}

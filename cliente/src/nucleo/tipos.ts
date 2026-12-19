@@ -46,3 +46,43 @@ export type EventoResposta =
   | { tipo: "texto"; texto: string }
   | { tipo: "erro"; mensagem: string }
   | { tipo: "fim" };
+
+/** Um celular pareado, visto do PC (rota /api/celulares). Datas em milissegundos. */
+export type Celular = {
+  id: string;
+  nome: string;
+  criado_em: number;
+  visto_em: number | null;
+  /** null quando o servidor de passagem não respondeu */
+  online: boolean | null;
+  push: boolean | null;
+  /** false: o servidor conhece o celular, mas as chaves dele não estão neste PC */
+  chaves_aqui: boolean;
+};
+
+export type ResumoCelulares =
+  | { registrado: false }
+  | {
+      registrado: true;
+      nome: string;
+      relay: string;
+      impressao: string;
+      ligado: boolean;
+      desde: number | null;
+      relay_respondeu: boolean;
+      aparelhos: Celular[];
+    };
+
+export type FasePareamento = "abrindo" | "aguardando" | "conferir" | "pareado" | "recusado" | "vencido" | "erro";
+
+export type PareamentoCelular = {
+  id: string;
+  fase: FasePareamento;
+  qr: string | null;
+  codigo: string | null;
+  expira_em: number | null;
+  aparelho: string | null;
+  sas: string | null;
+  dispositivo_id: string | null;
+  motivo: string | null;
+};

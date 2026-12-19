@@ -175,7 +175,7 @@ def test_frontend_real_nao_usa_recursos_externos():
     from pathlib import Path
 
     cliente = Path(__file__).resolve().parents[1] / "cliente"
-    arquivos = [cliente / "public" / "index.html", cliente / "public" / "app.css"]
+    arquivos = [cliente / "public" / f for f in ("index.html", "app.css", "celulares.css")]
     # O que o PC carrega: as telas do PC e o núcleo. src/nucleo/relay e as telas do celular lidam com o endereço
     # do relay (vem do QR ou é digitado): ali "https://" é texto, não recurso carregado pela página.
     fora = [cliente / "src" / "nucleo" / "relay", cliente / "src" / "celular"]
