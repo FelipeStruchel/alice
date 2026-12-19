@@ -9,11 +9,16 @@ Fluxo de uma busca:
      respondem é a síntese, que diz "Não consta"); o corte do rerank só apara o que vem depois deles.
      Sem piso fixo de similaridade no vetor: no spike da Ariadne ele não generalizou, e na primeira
      rodada real um corte de 0,02 derrubou positivas com a lembrança certa em 1º lugar.
+     `corte_relativo` (desligado por padrão) tira do mínimo o que ficar muito abaixo do 1º colocado;
+     `alice-avaliar` mostra até onde dá para subir sem perder lembrança certa.
+Mensagens sem fato (saudação, pergunta ao assistente; ver `alice.relevancia.sem_fato`) ficam no log mas
+não voltam como lembrança: uma pergunta antiga é a vizinha mais parecida da pergunta nova e não responde nada.
 Se o serviço cair, a busca segue só por palavras e a cobertura avisa, para a resposta dizer isso.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import threading
 import time
@@ -23,6 +28,7 @@ from typing import Any
 
 import numpy as np
 
+from .relevancia import sem_fato
 from .repositorio import Repositorio
 from .vetorial import ErroServico, ServicoVetorial
 
@@ -86,6 +92,7 @@ class Busca:
         k_final: int = 6,
         k_minimo: int = 3,
         corte_rerank: float = 0.02,
+        corte_relativo: float = 0.0,
         rrf_k: int = 60,
         peso_item: PesoItem | None = None,
         reordenar: Reordenar | None = None,
@@ -95,6 +102,8 @@ class Busca:
         self.repo, self.servico = repo, servico
         self.n_candidatos, self.k_final, self.corte_rerank, self.rrf_k = n_candidatos, k_final, corte_rerank, rrf_k
         self.k_minimo = k_minimo
+        # Fração da nota do 1º colocado que os outros do mínimo precisam ter (0 = desligado). O 1º sempre passa.
+        self.corte_relativo = corte_relativo
         # Gancho para o status da frente (ativa/pausada/finalizada) e o bônus leve de escopo: um
         # multiplicador sobre a nota do RRF, 1.0 = neutro. Nunca filtra, só reordena.
         self.peso_item = peso_item
@@ -214,6 +223,7 @@ class Busca:
                 if eid not in excluir:
                     fundida[eid] = fundida.get(eid, 0.0) + 1.0 / (self.rrf_k + pos)
         eps = self.repo.obter_episodios(list(fundida))
+        eps = {i: e for i, e in eps.items() if not sem_fato(e["texto"])}
         if escopo is not None:
             eps = {i: e for i, e in eps.items() if e["escopo"] == escopo}
         if self.peso_item:
@@ -230,7 +240,9 @@ class Busca:
                 notas = dict(zip(candidatos, (float(n) for n in notas_rr), strict=True))
                 ordem = sorted(notas.items(), key=lambda x: -x[1])
                 minimo = min(self.k_minimo, k)
-                final = ordem[:minimo] + [(i, n) for i, n in ordem[minimo:] if n >= self.corte_rerank]
+                piso = ordem[0][1] * self.corte_relativo if ordem else 0.0
+                final = ordem[:1] + [(i, n) for i, n in ordem[1:minimo] if n >= piso]
+                final += [(i, n) for i, n in ordem[minimo:] if n >= max(self.corte_rerank, piso)]
                 usou_rerank = True
             except ErroServico:
                 self._falhou()
@@ -260,6 +272,15 @@ class Busca:
             ordem_palavras=ordem_palavras,
             notas_rerank=notas,
         )
+
+
+def corte_relativo_do_ambiente() -> float:
+    """ALICE_CORTE_RELATIVO (0 a 1). Padrão 0, desligado, até a avaliação no PC dizer um valor seguro."""
+    try:
+        v = float(os.environ.get("ALICE_CORTE_RELATIVO", "0"))
+    except ValueError:
+        return 0.0
+    return v if 0 <= v < 1 else 0.0
 
 
 def _inverso(iso: str) -> str:

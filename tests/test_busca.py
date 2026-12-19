@@ -175,3 +175,47 @@ def test_matriz_cresce_com_vetores_novos_e_reler_apos_esquecer(repo):
     Memoria(repo).esquecer([a])
     assert a not in [i["episodio_id"] for i in b.buscar("Thor").itens]
     assert a not in b._cache[1]
+
+
+class RerankFixo(ServicoFalso):
+    """Notas de rerank escolhidas pelo teste, pela primeira palavra de cada passagem."""
+
+    def __init__(self, notas):
+        super().__init__()
+        self.notas = notas
+
+    def rerank(self, pergunta, passagens):
+        return [self.notas.get(p.split()[0], 0.0) for p in passagens]
+
+
+def test_corte_relativo_tira_do_minimo_o_que_fica_muito_abaixo_do_primeiro(repo):
+    gravar(repo, "Alfa Thor bola.", "Beta Thor bola.", "Gama Thor bola.")
+    s = RerankFixo({"Alfa": 0.80, "Beta": 0.40, "Gama": 0.01})
+    assert len(Busca(repo, s).buscar("Thor bola").itens) == 3  # desligado: o mínimo de 3 passa inteiro
+    r = Busca(repo, s, corte_relativo=0.1).buscar("Thor bola")
+    assert [i["texto"].split()[0] for i in r.itens] == ["Alfa", "Beta"]
+
+
+def test_corte_relativo_nunca_tira_o_primeiro(repo):
+    gravar(repo, "Alfa Thor bola.", "Beta Thor bola.")
+    s = RerankFixo({"Alfa": 0.0004, "Beta": 0.0})
+    r = Busca(repo, s, corte_relativo=0.5).buscar("Thor bola")
+    assert [i["texto"].split()[0] for i in r.itens] == ["Alfa"]
+
+
+def test_pergunta_e_saudacao_ficam_no_log_mas_nao_voltam_como_lembranca(repo):
+    pergunta, oi, fato = gravar(repo, "qual o nome do meu cachorro?", "oi, bom dia", "Meu cachorro se chama Thor.")
+    for servico in (None, ServicoFalso()):
+        r = Busca(repo, servico).buscar("Qual é o nome do meu cachorro?")
+        assert [i["episodio_id"] for i in r.itens] == [fato]
+    assert repo.obter_episodio(pergunta) and repo.obter_episodio(oi)  # o log continua inteiro
+
+
+def test_corte_relativo_do_ambiente(monkeypatch):
+    from alice.busca import corte_relativo_do_ambiente
+
+    for valor, esperado in (("0.2", 0.2), ("abc", 0.0), ("1.5", 0.0), ("-1", 0.0)):
+        monkeypatch.setenv("ALICE_CORTE_RELATIVO", valor)
+        assert corte_relativo_do_ambiente() == esperado
+    monkeypatch.delenv("ALICE_CORTE_RELATIVO")
+    assert corte_relativo_do_ambiente() == 0.0

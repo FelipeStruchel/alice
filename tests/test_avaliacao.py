@@ -44,11 +44,12 @@ def test_avaliacao_ponta_a_ponta_com_falsos(tmp_path):
     msgs = []
     res = avaliar(carregar_semente(), ServicoFalso(), ProvedorFalso(_oraculo), pasta=tmp_path, progresso=msgs.append)
     s = res.resumo
-    assert s["positivas"] == 18 and s["negativas_e_vizinhas"] == 14
+    assert s["positivas"] == 18 and s["negativas_e_vizinhas"] == 15
     assert s["modos"] == ["palavras+vetor+rerank"]
     assert 0 <= s["positivas_certas"] <= 1 and isinstance(s["bateu_metas"], bool)
     assert all("certo" in p for p in res.perguntas)
-    assert msgs[0].startswith("vetores: 32")
+    assert msgs[0].startswith("vetores: 42")
+    assert s["ruido_no_top_k"] == 0 and s["bateu_meta_ruido"]
 
 
 def test_cli_so_recuperacao_sem_gpu(tmp_path, capsys):
@@ -79,3 +80,35 @@ def test_saida_traz_as_notas_do_rerank_para_calibrar(tmp_path, capsys):
     assert main(["--sem-llm", "--servico-falso"]) == 0
     out = capsys.readouterr().out
     assert "rerank top=" in out and "notas do rerank: pior lembrança certa" in out
+
+
+def test_ruido_e_pego_se_a_busca_voltar_a_tratar_pergunta_como_lembranca(tmp_path, monkeypatch, capsys):
+    """O erro do print: "qual seu nome?" voltando como lembrança. Sem o filtro, a avaliação tem que falhar."""
+    import alice.busca
+
+    monkeypatch.setattr(alice.busca, "sem_fato", lambda texto: False)
+    res = avaliar(carregar_semente(), ServicoFalso(), None, pasta=tmp_path)
+    assert res.resumo["ruido_no_top_k"] > 0 and not res.resumo["bateu_meta_ruido"]
+    p01 = next(x for x in res.perguntas if x["id"] == "P01")
+    assert p01["ruido_no_top_k"] >= 1  # "qual o nome do meu cachorro mesmo?" ao lado de "Thor"
+    assert main(["--sem-llm", "--servico-falso"]) == 1
+    assert "FALHOU" in capsys.readouterr().out
+
+
+def test_ruido_nao_pode_ser_fonte(tmp_path):
+    s = json.loads(SEMENTE_PADRAO.read_text(encoding="utf-8"))
+    s["perguntas"][0]["fontes"] = ["r01"]
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps(s), encoding="utf-8")
+    with pytest.raises(ValueError, match="fontes"):
+        carregar_semente(p)
+
+
+def test_resumo_diz_ate_onde_vai_o_corte_relativo(tmp_path, capsys):
+    res = avaliar(carregar_semente(), ServicoFalso(), None, pasta=tmp_path)
+    seguro = res.resumo["corte_relativo_seguro"]
+    assert 0 < seguro <= 1 and res.resumo["extras_de_negativa"] > 0
+    com_corte = avaliar(carregar_semente(), ServicoFalso(), None, pasta=tmp_path / "b", corte_relativo=seguro)
+    assert com_corte.resumo["ouro_no_top_k"] == res.resumo["ouro_no_top_k"]  # o corte seguro não perde ouro
+    assert main(["--sem-llm", "--servico-falso", "--corte-relativo", "0.5"]) == 0
+    assert "corte relativo: até" in capsys.readouterr().out

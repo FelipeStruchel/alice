@@ -144,13 +144,69 @@ def test_reenviar_nao_duplica_memoria_nem_log(tmp_path, monkeypatch):
 
 
 def test_lembrancas_ficam_ligadas_a_resposta(nucleo):
+    nucleo.llm._resposta = "O nome dele é [[Thor, o seu cachorro]]."
     c1 = nucleo.conversas.criar()["id"]
     conversar(nucleo, c1, "Meu cachorro se chama Thor.")
     c2 = nucleo.conversas.criar()["id"]
     evs = list(nucleo.responder(c2, "Qual o nome do meu cachorro?"))
-    assert evs[0].tipo == "lembrancas" and "Thor" in evs[0].dados[0]["texto"]
+    lemb = [e for e in evs if e.tipo == "lembrancas"]
+    assert len(lemb) == 1 and "Thor" in lemb[0].dados[0]["texto"]
     alice = [m for m in nucleo.conversas.mensagens(c2) if m["papel"] == "alice"][0]
     assert len(nucleo.conversas.lembrancas(c2)[alice["id"]]) == 1
+
+
+def test_resposta_sem_marca_nao_mostra_nem_liga_lembranca(nucleo):
+    conversar(nucleo, nucleo.conversas.criar()["id"], "Meu cachorro se chama Thor.")
+    c2 = nucleo.conversas.criar()["id"]
+    evs = list(nucleo.responder(c2, "Qual o nome do meu cachorro?"))
+    assert "Thor" in nucleo.llm.chamadas[-1]["prompt"]  # chegou ao modelo como contexto
+    assert not [e for e in evs if e.tipo == "lembrancas"]  # mas a resposta não usou: nada na margem
+    alice = [m for m in nucleo.conversas.mensagens(c2) if m["papel"] == "alice"][0]
+    assert nucleo.conversas.lembrancas(c2).get(alice["id"], []) == []
+
+
+def test_pergunta_de_agenda_so_mostra_a_lembranca_citada(tmp_path, monkeypatch):
+    """O caso do print: agenda vazia, a lembrança da folga citada e "qual seu nome?" ao lado."""
+    from alice.vetorial import ServicoFalso
+
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    resposta = (
+        "Não, sua agenda está vazia. Você disse que precisa [[lembrar sua chefe no dia 30 de marcar a folga do "
+        "dia 31]]. Quer que eu crie um lembrete?"
+    )
+    n = Nucleo.abrir(tmp_path, ProvedorFalso(resposta), servico=ServicoFalso())
+    try:
+        c = n.conversas.criar()["id"]
+        for t in (
+            "qual seu nome?",
+            "Oi qual seu nome?",
+            "Fim do ano agora dia 30 eu preciso lembrar minha "
+            "chefe de marcar minha folga dia 31 e confirmar se ta tudo certo",
+        ):
+            conversar(n, c, t)
+        evs = list(n.responder(c, "Tenho algum evento proximo no calendario?"))
+        prompt = n.llm.chamadas[-1]["prompt"]
+        assert "folga dia 31" in prompt and "qual seu nome" not in prompt  # pergunta não volta como lembrança
+        lemb = [e for e in evs if e.tipo == "lembrancas"]
+        assert [len(e.dados) for e in lemb] == [1] and "folga" in lemb[0].dados[0]["texto"]
+        # a margem só aparece quando o trecho marcado fecha, nunca antes do texto
+        assert evs.index(lemb[0]) > next(i for i, e in enumerate(evs) if e.tipo == "texto")
+    finally:
+        n.fechar()
+
+
+def test_varias_lembrancas_citadas_na_ordem(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    n = Nucleo.abrir(tmp_path, ProvedorFalso("O [[Thor é vira-lata]] e a [[vacina V10 foi na Dra. Camila]]."))
+    try:
+        conversar(n, n.conversas.criar()["id"], "Levei o Thor na Dra. Camila, tomou a vacina V10.")
+        conversar(n, n.conversas.criar()["id"], "Adotei o Thor, um cachorro vira-lata.")
+        c = n.conversas.criar()["id"]
+        evs = list(n.responder(c, "O que você sabe do Thor?"))
+        ultima = [e for e in evs if e.tipo == "lembrancas"][-1]
+        assert [d["texto"][:6] for d in ultima.dados] == ["Adotei", "Levei "]
+    finally:
+        n.fechar()
 
 
 # ---- fatia 3: busca por significado no núcleo
