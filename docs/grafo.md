@@ -64,8 +64,15 @@ ou o preço vem de `ALICE_GRAFO_PRECO="entrada,saida"` (US$ por milhão de token
 
 Outros Gemini na tabela, para comparar: `gemini-3.5-flash-lite` (0,30 / 2,50), `gemini-3.1-flash-lite`
 (0,25 / 1,50) e `gemini-2.5-flash-lite` (0,10 / 0,40). No Gemini, a saída inclui os tokens de "pensamento";
-a Alice pede o pensamento mínimo (`ALICE_GRAFO_PENSAR=minimal`) e conta esses tokens no gasto real, porque o
-cliente do Graphiti não conta. A camada gratuita do Gemini usa os dados para treinar; use a paga.
+a Alice pede pensamento baixo (`ALICE_GRAFO_PENSAR=low`; o `gemini-3.8-flash` recusa `minimal`) e conta esses
+tokens no gasto real, porque o cliente do Graphiti não conta. A camada gratuita do Gemini usa os dados para
+treinar; use a paga.
+
+**Provedor ocupado.** Limite de uso (429) e servidor ocupado (503 e afins) não derrubam a janela: a chamada
+espera e tenta de novo, com espera crescente (4, 8, 16... até 90 s, com sorteio) ou o tempo que o provedor
+pedir, até `ALICE_GRAFO_TENTATIVAS` vezes (padrão 6). Tentar de novo não conta como outra chamada na trava.
+Só `ALICE_GRAFO_CONCORRENCIA` chamadas saem ao mesmo tempo (padrão 2). Erro de configuração, como um nível de
+pensamento que o modelo recusa, para na hora com a explicação.
 
 `openai-compativel` serve para qualquer API no formato da OpenAI (OpenRouter, por exemplo):
 `ALICE_GRAFO_URL_BASE`, `ALICE_GRAFO_MODELO`, `ALICE_GRAFO_PRECO` e a chave em `ALICE_GRAFO_API_KEY`.
@@ -98,7 +105,9 @@ gasto medido por caractere em vez do número do spike.
    alice-avaliar-grafo --provedor gemini --modelo-sintese haiku --sim-gastar --limite-usd 1 \
      --saida grafo-gemini.json
    ```
-   O conjunto tem 18 lembranças inventadas. A estimativa com `gemini-3.8-flash` fica em ~US$ 0,44 (pelo
+   Se a extração não cobrir as 18 janelas (provedor fora do ar depois de todas as tentativas, trava de custo),
+   a avaliação não compara nada: mostra quantas janelas entraram, o último erro e sai com o código 4, "sem
+   veredito". O conjunto tem 18 lembranças inventadas. A estimativa com `gemini-3.8-flash` fica em ~US$ 0,44 (pelo
    multiplicador do spike, que tende a exagerar); `--limite-usd 1` é a trava desta rodada, por execução e em
    24 horas. A síntese das respostas usa o claude-cli (haiku), como na etapa 3. A tabela final mostra etapa 3
    contra grafo por tipo de pergunta, chamadas, custo real e a taxa de esquema válido. Para comparar com um
