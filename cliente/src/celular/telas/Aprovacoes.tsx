@@ -7,6 +7,7 @@ import {
   type AbaAprovacoes,
   agrupar,
   comparar,
+  dadosNav,
   filtrar,
   filtroDeFrentes,
   hora,
@@ -17,6 +18,7 @@ import {
   type Pedido,
   ROTULO_TIPO,
   semMarcas,
+  tituloDaAcao,
 } from "../../nucleo";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { Btn, Citacao, Desenho, Etiqueta, e, Ficha, Pilula, Rascunho } from "../componentes/aprov";
@@ -24,16 +26,23 @@ import { T } from "../componentes/base";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { cor, fonte } from "../tema";
+import { CartaoNavegador } from "./Navegador";
 
-const ICONE_TIPO = { mensagem: "chat", ferramenta: "cal", segredo: "lock", frente: "frentes" } as const;
+const ICONE_TIPO = {
+  mensagem: "chat",
+  ferramenta: "cal",
+  segredo: "lock",
+  frente: "frentes",
+  navegador: "globe",
+} as const;
 const ENTREGA = { enviada: "Enviada", entregue: "Entregue", lida: "Lida" } as const;
 
-type Props = { editar: (p: Pedido) => void; aoMudar: () => void; recarregar: number };
+type Props = { editar: (p: Pedido) => void; abrirNav: (p: Pedido) => void; aoMudar: () => void; recarregar: number };
 
 /** Para quem a mensagem vai, na folha da digital. */
 export type Confirmacao = { pedido: Pedido; texto?: string };
 
-export function Aprovacoes({ editar, aoMudar, recarregar }: Props) {
+export function Aprovacoes({ editar, abrirNav, aoMudar, recarregar }: Props) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, canal } = conexao;
@@ -162,16 +171,20 @@ export function Aprovacoes({ editar, aoMudar, recarregar }: Props) {
               <T accessibilityRole="header" style={e.h2}>
                 {aba === "pendentes" ? `${g.titulo} · ${g.conta}` : g.titulo}
               </T>
-              {g.itens.map((p) => (
-                <Cartao
-                  key={`${p.id}-${p.atualizado_em}`}
-                  p={p}
-                  aprovar={() => aprovar(p)}
-                  editar={() => editar(p)}
-                  fazer={fazer}
-                  aoMesmoAssim={() => setConfirmando({ pedido: p })}
-                />
-              ))}
+              {g.itens.map((p) =>
+                p.tipo === "navegador" && p.aba === "pendentes" ? (
+                  <CartaoNavegador key={`${p.id}-${p.atualizado_em}`} p={p} abrir={() => abrirNav(p)} fazer={fazer} />
+                ) : (
+                  <Cartao
+                    key={`${p.id}-${p.atualizado_em}`}
+                    p={p}
+                    aprovar={() => aprovar(p)}
+                    editar={() => editar(p)}
+                    fazer={fazer}
+                    aoMesmoAssim={() => setConfirmando({ pedido: p })}
+                  />
+                ),
+              )}
             </View>
           ))}
         </ScrollView>
@@ -308,7 +321,7 @@ function Cartao({
           ) : (
             p.nota && <T style={e.pequeno}>{p.nota}</T>
           )}
-          {p.estado !== "descartada" && p.tipo !== "segredo" && (
+          {p.estado !== "descartada" && p.tipo !== "segredo" && p.tipo !== "navegador" && (
             <Btn rotulo="Reabrir como rascunho" tipo="secundario" onPress={() => fazer(() => api.reabrir(p.id))} />
           )}
         </>
@@ -318,6 +331,11 @@ function Cartao({
 }
 
 const resumo = (p: Pedido) => {
+  const nav = dadosNav(p);
+  if (nav)
+    return nav.pedido === "hand_off"
+      ? `Entrar na sua conta em **${nav.dominio}**`
+      : `${tituloDaAcao(nav)} em **${nav.dominio}**`;
   const r = typeof p.dados?.resumo === "string" ? p.dados.resumo : "";
   if (r) return r;
   if (p.tipo === "frente") return `Criar a frente ${typeof p.dados?.nome === "string" ? p.dados.nome : p.texto}.`;

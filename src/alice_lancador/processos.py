@@ -128,6 +128,24 @@ class Gerente:
                     detalhe=lambda: z.url,
                 )
             )
+        n = cfg.navegador
+        if n.ativo and n.caminho_pasta():
+            pasta_nav = n.caminho_pasta()
+            token_nav = Path(os.environ.get("ALICE_NAV_CONFIG", "~/.config/alice-navegador")).expanduser()
+            out.append(
+                Componente(
+                    nome="navegador",
+                    titulo="navegador da Alice",
+                    # MCP por HTTP local e o canal de controle; o Chrome da Alice só abre quando ela precisa
+                    comando=["node", "src/servidor.ts", "--http"],
+                    pasta=pasta_nav,
+                    ambiente={},
+                    saude=lambda: _http_ok(n.url + "/estado", token_nav / "admin.token"),
+                    espera_s=n.espera_segundos,
+                    marca="src/servidor.ts",
+                    detalhe=lambda: n.url,
+                )
+            )
         amb = {"ALICE_PORTA": str(cfg.api.porta), "ALICE_HOME": str(cfg.base)}
         if z.ativo:
             amb["ALICE_WHATSAPP"] = z.url

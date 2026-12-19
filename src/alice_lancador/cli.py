@@ -87,6 +87,28 @@ def _whatsapp_pronto(c) -> bool:  # noqa: ANN001
     return True
 
 
+def _navegador_pronto(c) -> bool:  # noqa: ANN001
+    """O navegador também é Node (22.18 ou mais novo, roda TypeScript direto); sem ele, a Alice sobe sem navegador."""
+    if shutil.which("node") is None:
+        print("  navegador: falta o Node.js (22.18 ou mais novo) neste PC; a Alice sobe sem o navegador")
+        return False
+    if c.pasta is None or not (c.pasta / "src" / "servidor.ts").is_file():
+        print(f"  navegador: não achei o alice-navegador em {c.pasta}; confira [navegador] pasta no config")
+        return False
+    if not (c.pasta / "node_modules").is_dir():
+        print(f"  navegador: falta instalar uma vez: cd {c.pasta} && npm ci")
+        return False
+    return True
+
+
+def _pronto(c) -> bool:  # noqa: ANN001
+    if c.nome == "whatsapp":
+        return _whatsapp_pronto(c)
+    if c.nome == "navegador":
+        return _navegador_pronto(c)
+    return True
+
+
 def iniciar(cfg: Config, *, parear: bool = True) -> int:
     g = Gerente(cfg)
     print(f"Subindo a Alice (configuração em {cfg.arquivo})")
@@ -96,7 +118,7 @@ def iniciar(cfg: Config, *, parear: bool = True) -> int:
             print("  nó (relay): este PC ainda não foi registrado num relay; sem ele, só o acesso local funciona")
             print("              registre com: alice-no registrar --relay https://SEU_RELAY --convite TOKEN")
             continue
-        if c.nome == "whatsapp" and not _whatsapp_pronto(c):
+        if not _pronto(c):
             continue
         subiu = g.iniciar(c)
         if not subiu and c.nome == "api":
@@ -143,11 +165,7 @@ def rodar(cfg: Config) -> None:
 
     signal.signal(signal.SIGTERM, _sair)
     signal.signal(signal.SIGINT, _sair)
-    ativos = [
-        c
-        for c in g.componentes
-        if (c.nome != "no" or g.no_registrado()) and (c.nome != "whatsapp" or _whatsapp_pronto(c))
-    ]
+    ativos = [c for c in g.componentes if (c.nome != "no" or g.no_registrado()) and _pronto(c)]
     for c in ativos:
         g.iniciar(c)
     espera: dict[str, float] = {}

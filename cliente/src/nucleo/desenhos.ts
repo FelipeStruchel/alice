@@ -285,6 +285,29 @@ export const DESENHOS = {
       },
     ],
   ],
+  // navegador (globe, login, stop, tabs, send, plus, pc)
+  globe: [
+    ["circle", { cx: "12", cy: "12", r: "8.5" }],
+    [
+      "path",
+      { d: "M3.5 12h17M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5s-1.1 5.9-3.6 8.5c-2.5-2.6-3.6-5.4-3.6-8.5s1.1-5.9 3.6-8.5z" },
+    ],
+  ],
+  login: [
+    ["path", { d: "M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" }],
+    ["path", { d: "M10 16l4-4-4-4M14 12H4" }],
+  ],
+  stop: [["rect", { x: "6", y: "6", width: "12", height: "12", rx: "2" }]],
+  tabs: [
+    ["rect", { x: "3", y: "6", width: "18", height: "14", rx: "2" }],
+    ["path", { d: "M3 10h18M7 6V4h6v2" }],
+  ],
+  send: [["path", { d: "M4 12l16-8-6 16-2.5-6.5z" }]],
+  plus: [["path", { d: "M12 5v14M5 12h14" }]],
+  pc: [
+    ["rect", { x: "3", y: "4", width: "18", height: "12", rx: "2" }],
+    ["path", { d: "M8 20h8M12 16v4" }],
+  ],
 } as const satisfies Record<string, readonly (readonly [string, Record<string, string>])[]>;
 
 export type NomeDesenho = keyof typeof DESENHOS;

@@ -15,6 +15,7 @@ import { EditarRascunho } from "./telas/EditarRascunho";
 import { Frente } from "./telas/Frente";
 import { Frentes } from "./telas/Frentes";
 import { Mais } from "./telas/Mais";
+import { NavegadorCel, PedidoNavegador } from "./telas/Navegador";
 import { NovaConversa } from "./telas/NovaConversa";
 import { NovaDemanda } from "./telas/NovaDemanda";
 import { NovaFrente } from "./telas/NovaFrente";
@@ -34,6 +35,8 @@ type Tela =
   | { nome: "novoSegredo" }
   | { nome: "aprovacoes" }
   | { nome: "editar"; pedido: Pedido }
+  | { nome: "pedidoNav"; pedido: Pedido; chave: number }
+  | { nome: "navegador" }
   | { nome: "whatsapp" }
   | { nome: "conversasZap" }
   | { nome: "frentes" }
@@ -57,6 +60,7 @@ const SEM_ABAS: Tela["nome"][] = [
   "conversa",
   "novoSegredo",
   "editar",
+  "pedidoNav",
   "demanda",
   "relatorio",
   "sugestao",
@@ -185,6 +189,7 @@ function Navegacao() {
           abrirCofre={() => ir({ nome: "cofre" })}
           abrirConectores={() => ir({ nome: "conectores" })}
           abrirWhatsApp={() => ir({ nome: "whatsapp" })}
+          abrirNavegador={() => ir({ nome: "navegador" })}
         />
       );
       break;
@@ -192,6 +197,7 @@ function Navegacao() {
       tela = (
         <Aprovacoes
           editar={(p) => ir({ nome: "editar", pedido: p })}
+          abrirNav={(p) => ir({ nome: "pedidoNav", pedido: p, chave: chave++ })}
           aoMudar={carregarResumo}
           recarregar={filaVersao}
         />
@@ -209,6 +215,23 @@ function Navegacao() {
           }}
         />
       );
+      break;
+    case "pedidoNav":
+      tela = (
+        <PedidoNavegador
+          key={atual.chave}
+          p={atual.pedido}
+          voltar={voltar}
+          pronto={() => {
+            setFilaVersao((v) => v + 1);
+            carregarResumo();
+            voltar();
+          }}
+        />
+      );
+      break;
+    case "navegador":
+      tela = <NavegadorCel voltar={voltar} abrirPedido={(p) => ir({ nome: "pedidoNav", pedido: p, chave: chave++ })} />;
       break;
     case "whatsapp":
       tela = <WhatsApp voltar={voltar} abrirConversas={() => ir({ nome: "conversasZap" })} />;

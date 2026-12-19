@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { estadoDoZap } from "../../nucleo/aprovacoes";
-import type { ResumoWhatsApp } from "../../nucleo/tipos";
+import type { ResumoNavegador, ResumoWhatsApp } from "../../nucleo/tipos";
 import { type Ajustes, guardarAjustes, lerAjustes } from "../armazenamento";
 import { Desenho } from "../componentes/aprov";
 import { estilos as base, T } from "../componentes/base";
@@ -49,16 +49,19 @@ export function Mais({
   abrirCofre,
   abrirConectores,
   abrirWhatsApp,
+  abrirNavegador,
 }: {
   abrirCofre: () => void;
   abrirConectores: () => void;
   abrirWhatsApp?: () => void;
+  abrirNavegador?: () => void;
 }) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, aparelho, desparear } = conexao;
   const [segredos, setSegredos] = useState<number | null>(null);
   const [zap, setZap] = useState<ResumoWhatsApp | null>(null);
+  const [nav, setNav] = useState<ResumoNavegador | null>(null);
   // Conectores só aparece com um conector instalado no PC (como o link do PC).
   const [conectores, setConectores] = useState(0);
   const [ajustes, setAjustes] = useState<Ajustes | null>(null);
@@ -77,6 +80,7 @@ export function Mais({
       .whatsapp()
       .then(setZap)
       .catch(() => setZap(null));
+    api.navegador().then(setNav, () => setNav(null));
     api.conectores().then(
       (l) => setConectores(l.length),
       () => setConectores(0),
@@ -108,6 +112,8 @@ export function Mais({
       ],
     );
 
+  const comNav = !!abrirNavegador && !!nav?.instalado;
+
   const host = (() => {
     try {
       return new URL(aparelho.relay).host;
@@ -129,7 +135,7 @@ export function Mais({
             rotulo="Cofre de segredos"
             valor={segredos === null ? undefined : String(segredos)}
             onPress={abrirCofre}
-            ultimo={!(zap?.configurado && abrirWhatsApp) && !conectores}
+            ultimo={!(zap?.configurado && abrirWhatsApp) && !comNav && !conectores}
           />
           {zap?.configurado && abrirWhatsApp && (
             <Item
@@ -140,6 +146,15 @@ export function Mais({
                 "",
               )}
               onPress={abrirWhatsApp}
+              ultimo={!comNav && !conectores}
+            />
+          )}
+          {comNav && nav?.instalado && (
+            <Item
+              icone={<Desenho n="globe" t={22} c={cor.ultramar} />}
+              rotulo="Navegador"
+              valor={!nav.online ? "Desligado" : nav.parado ? "Parado" : "Conectado"}
+              onPress={abrirNavegador}
               ultimo={!conectores}
             />
           )}

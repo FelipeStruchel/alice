@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { ApiAlice, Conector, Conversa, Mensagem, ResumoAprovacoes, ResumoCelulares } from "../nucleo";
+import type {
+  ApiAlice,
+  Conector,
+  Conversa,
+  Mensagem,
+  ResumoAprovacoes,
+  ResumoCelulares,
+  ResumoNavegador,
+} from "../nucleo";
 import { ProvedorDeDialogo } from "./dialogo";
 import { TelaFinalizar } from "./frentes/TelaFinalizar";
 import { TelaFrente } from "./frentes/TelaFrente";
@@ -14,6 +22,7 @@ import { TelaCelulares, TelaParear } from "./TelaCelulares";
 import { TelaCofre } from "./TelaCofre";
 import { TelaConectores, TelaGoogleAgenda } from "./TelaConectores";
 import { TelaConversa } from "./TelaConversa";
+import { TelaEntrar, TelaNavegador, TelaPedidoNav } from "./TelaNavegador";
 import { TelaConversasZap, TelaWhatsApp } from "./TelaWhatsApp";
 
 type Tela =
@@ -30,6 +39,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
   const [aprovacoes, setAprovacoes] = useState<ResumoAprovacoes | null>(null);
   const [comFrentes, setComFrentes] = useState(false);
   const [conectores, setConectores] = useState<Conector[] | null>(null);
+  const [navegador, setNavegador] = useState<ResumoNavegador | null>(null);
   const envio = useRef(false);
   const rotaAtual = useRef<Rota | null>(null);
   const visitas = useRef(0);
@@ -77,6 +87,8 @@ export function AppPC({ api }: { api: ApiAlice }) {
   // Etapa 5: a barra só ganha Aprovações e Conectores quando a fila está ativa (WhatsApp ligado ou algum pedido).
   const carregarAprovacoes = useCallback(() => {
     api.resumoAprovacoes().then(setAprovacoes, () => {});
+    // O estado do navegador no rodapé da barra (só aparece com o navegador instalado neste PC).
+    api.navegador().then(setNavegador, () => {});
   }, [api]);
 
   useEffect(() => {
@@ -122,6 +134,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
         aprovacoes={aprovacoes}
         frentes={comFrentes}
         conectores={conectores}
+        navegador={navegador}
       />
       <main className="principal" id="principal" tabIndex={-1}>
         {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
@@ -136,6 +149,15 @@ export function AppPC({ api }: { api: ApiAlice }) {
         )}
         {tela?.tela === "proposta" && (
           <TelaProposta key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
+        )}
+        {tela?.tela === "pedidoNav" && (
+          <TelaPedidoNav key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
+        )}
+        {tela?.tela === "navegador" && (
+          <TelaNavegador key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setNavegador} />
+        )}
+        {tela?.tela === "entrar" && (
+          <TelaEntrar key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
         )}
         {tela?.tela === "whatsapp" && (
           <TelaWhatsApp key={tela.visita} api={api} anunciar={anunciar} aoMudar={carregarAprovacoes} />

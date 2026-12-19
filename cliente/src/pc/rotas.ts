@@ -3,6 +3,7 @@ import type { AbaAprovacoes } from "../nucleo";
 /**
  * As rotas do PC moram no hash, como no frontend antigo: #/, #/c/<id>, #/cofre, #/celulares, #/celulares/parear,
  * e as da etapa 5: #/aprovacoes(/aprovadas|/recusadas), #/aprovacoes/p/<id>, #/whatsapp, #/whatsapp/conversas(/<id>),
+ * as do navegador: #/aprovacoes/n/<id> (detalhe de uma ação), #/navegador e #/navegador/entrar/<id>,
  * as dos conectores: #/conectores e #/conectores/<nome>, e as das frentes: #/frentes, #/frentes/<id>,
  * #/frentes/relatorios/<id>, #/frentes/nova, #/frentes/sugestoes/<id> e #/frentes/<id>/finalizar.
  */
@@ -21,6 +22,9 @@ export type Rota =
   | { tela: "nova-frente" }
   | { tela: "sugestao"; id: string }
   | { tela: "finalizar"; id: string }
+  | { tela: "pedidoNav"; id: string }
+  | { tela: "navegador" }
+  | { tela: "entrar"; id: string }
   | { tela: "conectores" }
   | { tela: "conector"; nome: string };
 
@@ -33,6 +37,9 @@ export function lerRota(hash: string): Rota {
   if (h === "/aprovacoes/aprovadas") return { tela: "aprovacoes", aba: "aprovadas" };
   if (h === "/aprovacoes/recusadas") return { tela: "aprovacoes", aba: "recusadas" };
   if (h.startsWith("/aprovacoes/p/")) return { tela: "proposta", id: decodeURIComponent(h.slice(14)) };
+  if (h.startsWith("/aprovacoes/n/")) return { tela: "pedidoNav", id: decodeURIComponent(h.slice(14)) };
+  if (h === "/navegador") return { tela: "navegador" };
+  if (h.startsWith("/navegador/entrar/")) return { tela: "entrar", id: decodeURIComponent(h.slice(18)) };
   if (h === "/whatsapp") return { tela: "whatsapp" };
   if (h === "/whatsapp/conversas") return { tela: "conversasZap", id: null };
   if (h.startsWith("/whatsapp/conversas/"))

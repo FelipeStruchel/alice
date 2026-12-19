@@ -17,6 +17,7 @@ vínculo de trecho). O ciclo de vida de um pedido:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -30,7 +31,7 @@ from typing import Any
 
 from .assinatura import Assinador, canonico, resumo_texto
 
-TIPOS = ("mensagem", "ferramenta", "segredo", "frente")
+TIPOS = ("mensagem", "ferramenta", "segredo", "frente", "navegador")
 PENDENTE, APROVADA, FALHOU, ENVIADA, FEITA = "pendente", "aprovada", "falhou", "enviada", "feita"
 RECUSADA, CANCELADA, DESCARTADA, VENCIDA = "recusada", "cancelada", "descartada", "vencida"
 ABAS = {
@@ -41,8 +42,10 @@ ABAS = {
 VALIDADE = timedelta(minutes=30)
 VENCIMENTO = timedelta(hours=24)
 JANELA_HISTORICO = timedelta(days=30)
-# Tipos que, aprovados pelo celular, pedem a digital (ou o PIN do aparelho).
+# Tipos que, aprovados pelo celular, pedem a digital (ou o PIN do aparelho). Outros pedem quando os dados dizem
+# (``digital``: uma ação do navegador que envia, compra, posta ou exclui).
 PEDEM_DIGITAL = ("mensagem", "segredo")
+_SEM_VENCIMENTO = object()
 _JSON = ("responde", "lembrancas", "dados", "desatualizado", "aprovacao")
 _MARCA = re.compile(r"\[\[(.+?)\]\]", re.S)
 
@@ -151,6 +154,8 @@ class Aprovacoes:
         self.executores: dict[str, Callable[[dict[str, Any]], None]] = {}
         # Chamado depois de cada mudança (por exemplo, para a tela atualizar o número na barra).
         self.ao_mudar: Callable[[], None] | None = None
+        # Avisado quando ele recusa um pedido de um tipo (o navegador desiste da ação do lado de lá).
+        self.ao_recusar: dict[str, Callable[[dict[str, Any]], None]] = {}
 
     # --- leitura -------------------------------------------------------------------------
     def _linha(self, r: sqlite3.Row | None) -> dict[str, Any] | None:
@@ -245,7 +250,9 @@ class Aprovacoes:
         lembrancas: list[dict[str, Any]] | None = None,
         dados: dict[str, Any] | None = None,
         avisar: bool = True,
+        vence_em: Any = _SEM_VENCIMENTO,
     ) -> dict[str, Any]:
+        """``vence_em``: quando o pendente vence (padrão: 24 h). ``None`` = não vence (um passo dele no navegador)."""
         if tipo not in TIPOS:
             raise ValueError("tipo inválido")
         agora = self.agora()
@@ -268,7 +275,7 @@ class Aprovacoes:
             "texto": texto,
             "lembrancas": json.dumps(lembrancas or [], ensure_ascii=False),
             "dados": json.dumps(dados, ensure_ascii=False) if dados else None,
-            "vence_em": _iso(agora + self.vencimento),
+            "vence_em": _iso(agora + self.vencimento) if vence_em is _SEM_VENCIMENTO else vence_em,
         }
         cols = ",".join(linha)
         with self._lock:
@@ -282,7 +289,11 @@ class Aprovacoes:
         return p
 
     def avisar_pedido(self, p: dict[str, Any]) -> None:
-        if p["tipo"] == "mensagem":
+        if p["tipo"] == "navegador":
+            d = p["dados"] or {}
+            titulo = "Login no navegador" if d.get("pedido") == "hand_off" else "Ação no navegador"
+            self.avisar(f"{titulo}: {d.get('dominio') or 'site'}", resumo_pedido(p), f"aprovacoes/{p['id']}")
+        elif p["tipo"] == "mensagem":
             self.avisar(f"Aprovar mensagem para {p['destino']}?", sem_marcas(p["texto"]), f"aprovacoes/{p['id']}")
         else:
             self.avisar("Um pedido espera a sua aprovação", resumo_pedido(p), f"aprovacoes/{p['id']}")
@@ -338,7 +349,8 @@ class Aprovacoes:
             raise Conflito("este pedido já foi resolvido")
         if p["desatualizado"] and not mesmo_assim:
             raise Conflito("a conversa andou depois deste rascunho")
-        if origem.onde == "celular" and p["tipo"] in PEDEM_DIGITAL and origem.confirmado_com not in ("digital", "pin"):
+        digital = p["tipo"] in PEDEM_DIGITAL or bool((p["dados"] or {}).get("digital"))
+        if origem.onde == "celular" and digital and origem.confirmado_com not in ("digital", "pin"):
             raise ConfirmacaoNecessaria("confirme com a digital ou o PIN do celular")
         if p["tipo"] != "mensagem" and p["tipo"] not in self.executores:
             raise Conflito("ainda não há quem faça este tipo de pedido neste PC")
@@ -388,6 +400,8 @@ class Aprovacoes:
         p = self._exigir(pid)
         if p["estado"] != FALHOU:
             raise Conflito("este envio não está parado")
+        if p["tipo"] == "navegador":
+            raise Conflito("a ação do navegador já acabou do lado de lá; peça de novo na conversa")
         expira = _dt(p["expira_em"])
         if expira is None or self.agora() >= expira:
             self._reabrir_vencida(p)
@@ -396,7 +410,7 @@ class Aprovacoes:
 
     def tentar_parados(self) -> list[dict[str, Any]]:
         """O WhatsApp voltou: tenta sair com o que foi aprovado e ainda vale."""
-        return [self.tentar(p["id"]) for p in self.listar_estado(FALHOU) if self._vale(p)]
+        return [self.tentar(p["id"]) for p in self.listar_estado(FALHOU) if self._vale(p) and p["tipo"] != "navegador"]
 
     def listar_estado(self, estado: str) -> list[dict[str, Any]]:
         with self._lock:
@@ -423,12 +437,41 @@ class Aprovacoes:
         p = self._exigir(pid)
         if p["estado"] != PENDENTE:
             raise Conflito("este pedido já foi resolvido")
-        return self._gravar(pid, estado=RECUSADA, motivo=motivo.strip()[:300] or None, resolvido_em=_iso(self.agora()))
+        p = self._gravar(pid, estado=RECUSADA, motivo=motivo.strip()[:300] or None, resolvido_em=_iso(self.agora()))
+        avisar = self.ao_recusar.get(p["tipo"])
+        if avisar:
+            # do lado de lá o pedido vence ou cai sozinho; nada é feito
+            with contextlib.suppress(Exception):
+                avisar(p)
+        return p
+
+    def encerrar(self, pid: str, estado: str, nota: str, *, dados: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Algo de fora resolveu o pedido (o navegador venceu, cancelou ou outro caminho fez). Só mexe em pendente."""
+        if estado not in (FEITA, RECUSADA, CANCELADA, VENCIDA):
+            raise ValueError("estado inválido")
+        p = self._exigir(pid)
+        if p["estado"] != PENDENTE:
+            return p
+        extra: dict[str, Any] = {"dados": {**(p["dados"] or {}), **dados}} if dados else {}
+        return self._gravar(pid, estado=estado, nota=nota, resolvido_em=_iso(self.agora()), **extra)
+
+    def por_dado(self, tipo: str, chave: str, valor: str) -> dict[str, Any] | None:
+        """O pedido de um tipo com ``dados[chave] == valor`` (o id do pedido no navegador, por exemplo)."""
+        if not re.fullmatch(r"[a-z_]+", chave):
+            raise ValueError("chave inválida")
+        with self._lock:
+            r = self._con.execute(
+                f"SELECT * FROM pedido WHERE tipo=? AND json_extract(dados, '$.{chave}')=? ORDER BY rowid DESC LIMIT 1",  # noqa: S608
+                (tipo, valor),
+            ).fetchone()
+        return self._linha(r)
 
     def reabrir(self, pid: str) -> dict[str, Any]:
         p = self._exigir(pid)
         if p["estado"] not in ABAS["recusadas"]:
             raise Conflito("só dá para reabrir o que saiu da fila sem ser feito")
+        if p["tipo"] == "navegador":
+            raise Conflito("a ação do navegador já acabou do lado de lá; peça de novo na conversa")
         return self._gravar(
             pid,
             estado=PENDENTE,
@@ -543,7 +586,9 @@ class Aprovacoes:
                 self._gravar(
                     p["id"],
                     estado=VENCIDA,
-                    nota="Ficou 24 horas sem resposta e venceu. Nada foi enviado.",
+                    nota="Ficou 24 horas sem resposta e venceu. Nada foi enviado."
+                    if p["tipo"] != "navegador"
+                    else "Ficou sem resposta até o prazo e venceu. Nada foi feito no navegador.",
                     resolvido_em=_iso(agora),
                 )
         for estado in (APROVADA, FALHOU):

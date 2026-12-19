@@ -21,6 +21,7 @@ from .grafo.derivador import FatoGrafo
 from .grafo.roteador import classificar, usa_grafo
 from .llm import Evento, ProvedorLLM
 from .memoria import Memoria
+from .navegador import ControleNavegador, Navegador
 from .redacao import redigir
 from .redator import Redator
 from .relevancia import citadas
@@ -147,6 +148,7 @@ class Nucleo:
             )
         self.aprovacoes = aprovacoes
         self.whatsapp: WhatsApp | None = None
+        self.navegador: Navegador | None = None
         if aprovacoes is not None and frentes is not None:
             aprovacoes.executores["frente"] = self._executar_frente
 
@@ -196,6 +198,13 @@ class Nucleo:
             em_segundo_plano=em_segundo_plano,
         )
         return self.whatsapp
+
+    def ligar_navegador(self, controle: ControleNavegador) -> Navegador:
+        """Liga o navegador da Alice: os pedidos dele (ação para aprovar, login) entram na fila."""
+        if self.aprovacoes is None:
+            raise RuntimeError("o navegador precisa da fila de aprovação")
+        self.navegador = Navegador(controle, self.aprovacoes)
+        return self.navegador
 
     def _provedor_sintese(self) -> ProvedorLLM:
         if self._llm_sintese is None:
