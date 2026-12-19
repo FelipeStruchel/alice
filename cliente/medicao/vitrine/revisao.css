@@ -93,3 +93,10 @@
 #falta[hidden] {
   display: none;
 }
+body.sozinha #barra {
+  display: none;
+}
+body.sozinha #celular {
+  padding: 0;
+  background: none;
+}

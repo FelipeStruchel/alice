@@ -79,11 +79,6 @@ ins.pos{background:#E3F4EA;color:#14532F;border-radius:3px;padding:0 2px;text-de
 .caixa.bad a{color:#7A1A14;font-weight:600}
 .assinatura-nota{margin:40px 0 0;display:flex;gap:10px;align-items:flex-start;max-width:640px;font-size:14px;line-height:1.55;color:var(--nevoa)}
 .vazio-fila{margin:36px 0 0;font-size:16px;line-height:1.6;color:var(--apoio)}
-.escolher-frentes{max-width:580px;background:var(--branco);border:1px solid var(--linha);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
-.escolher-frentes fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px}
-.escolher-frentes legend{font-size:14px;font-weight:600;margin-bottom:6px;padding:0}
-.escolher-frentes label{display:inline-flex;align-items:center;gap:6px;font-size:15px;min-height:32px}
-.escolher-frentes .campo input{min-height:40px}
 
 /* rascunho na conversa */
 .voltar-aprov{display:inline-flex;align-items:center;gap:4px;color:var(--ultramar);font-size:15px;font-weight:500;text-decoration:none;min-height:36px;margin-left:-6px}

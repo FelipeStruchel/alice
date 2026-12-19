@@ -8,7 +8,6 @@ import {
   comparar,
   type DetalhePedido,
   diaMes,
-  type Frente,
   filtrar,
   filtroDeFrentes,
   hora,
@@ -212,7 +211,6 @@ export function TelaAprovacoes({ aba, ...props }: Props & { aba: AbaAprovacoes }
                   p={p}
                   api={api}
                   acoes={acoes}
-                  frentes={lista && "frentes" in lista ? lista.frentes : []}
                   aoEditar={(e) => {
                     ocupado.current = e;
                   }}
@@ -247,7 +245,6 @@ type PropsPedido = {
   p: Pedido;
   api: ApiAlice;
   acoes: Acoes;
-  frentes: Frente[];
   aoEditar: (editando: boolean) => void;
   semVerConversa?: boolean;
 };
@@ -316,9 +313,8 @@ function Paragrafo({ p }: { p: Pedido }) {
   return <p className="paragrafo">{resumo || p.texto}</p>;
 }
 
-function Pendente({ p, api, acoes, frentes, aoEditar, semVerConversa }: PropsPedido) {
+function Pendente({ p, api, acoes, aoEditar, semVerConversa }: PropsPedido) {
   const [editando, setEditando] = useState(false);
-  const [escolhendo, setEscolhendo] = useState(false);
   const [texto, setTexto] = useState(semMarcas(p.texto));
   const editar = (e: boolean) => {
     setEditando(e);
@@ -401,25 +397,10 @@ function Pendente({ p, api, acoes, frentes, aoEditar, semVerConversa }: PropsPed
   return (
     <>
       {origem && <Origem icone={p.origem === "pedido" ? "chat" : "info"}>{origem}</Origem>}
-      {p.trecho && (
+      {p.trecho && p.frentes.length > 0 && (
         <Origem icone="frentes">
-          {p.frentes.length
-            ? `Este trecho da conversa entrou na frente ${nomesDasFrentes(p.frentes.map((f) => f.nome))}. `
-            : "Este trecho da conversa ainda não entrou em nenhuma frente. "}
-          <button type="button" className="link" onClick={() => setEscolhendo((v) => !v)} aria-expanded={escolhendo}>
-            {p.frentes.length ? "Trocar ou somar outra frente" : "Ligar a uma frente"}
-          </button>
+          {`Este trecho da conversa entrou na frente ${nomesDasFrentes(p.frentes.map((f) => f.nome))}.`}
         </Origem>
-      )}
-      {escolhendo && (
-        <EscolherFrentes
-          p={p}
-          frentes={frentes}
-          aoFechar={() => setEscolhendo(false)}
-          salvar={(ids, nova) =>
-            acoes.fazer(p, () => api.frentesDoTrecho(p.id, ids, nova), "Frentes do trecho salvas.")
-          }
-        />
       )}
       {p.desatualizado && !editando && (
         <Caixa>
@@ -506,65 +487,6 @@ function Pendente({ p, api, acoes, frentes, aoEditar, semVerConversa }: PropsPed
         </>
       )}
     </>
-  );
-}
-
-function EscolherFrentes({
-  p,
-  frentes,
-  salvar,
-  aoFechar,
-}: {
-  p: Pedido;
-  frentes: Frente[];
-  salvar: (ids: string[], nova?: string) => Promise<void>;
-  aoFechar: () => void;
-}) {
-  const [marcadas, setMarcadas] = useState(() => new Set(p.frentes.map((f) => f.id)));
-  const [nova, setNova] = useState("");
-  const ativas = frentes.filter((f) => f.estado !== "finalizada" || marcadas.has(f.id));
-  return (
-    <div className="escolher-frentes">
-      {ativas.length > 0 && (
-        <fieldset>
-          <legend>Frentes deste trecho</legend>
-          {ativas.map((f) => (
-            <label key={f.id}>
-              <input
-                type="checkbox"
-                checked={marcadas.has(f.id)}
-                onChange={(e) => {
-                  const s = new Set(marcadas);
-                  if (e.target.checked) s.add(f.id);
-                  else s.delete(f.id);
-                  setMarcadas(s);
-                }}
-              />
-              {f.nome}
-            </label>
-          ))}
-        </fieldset>
-      )}
-      <div className="campo">
-        <label htmlFor={`nova-${p.id}`}>Frente nova (opcional)</label>
-        <input id={`nova-${p.id}`} value={nova} maxLength={60} onChange={(e) => setNova(e.target.value)} />
-      </div>
-      <div className="acoes-pedido">
-        <button
-          type="button"
-          className="btn"
-          onClick={async () => {
-            aoFechar();
-            await salvar([...marcadas], nova.trim() || undefined);
-          }}
-        >
-          Salvar
-        </button>
-        <button type="button" className="btn sec" onClick={aoFechar}>
-          Cancelar
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -822,7 +744,7 @@ export function TelaProposta({ id, ...props }: Props & { id: string }) {
                 </p>
               </div>
               {p.aba === "pendentes" ? (
-                <PropostaAcoes p={p} api={api} acoes={acoes} frentes={[]} aoEditar={() => {}} />
+                <PropostaAcoes p={p} api={api} acoes={acoes} aoEditar={() => {}} />
               ) : (
                 <p className="vazio-espelho">{metaDoPedido(p)}</p>
               )}

@@ -70,8 +70,6 @@ export class ApiAlice {
     this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/outra-versao`, { pedido });
   mudarPedido = (id: string, o: { texto?: string; nome?: string }) =>
     this.t.pedir<Pedido>("PATCH", `/api/aprovacoes/${encodeURIComponent(id)}`, o);
-  frentesDoTrecho = (id: string, frentes: string[], nova?: string) =>
-    this.t.pedir<Pedido>("PUT", `/api/aprovacoes/${encodeURIComponent(id)}/frentes`, { frentes, nova });
   frentes = () => this.t.pedir<Frente[]>("GET", "/api/frentes");
 
   // WhatsApp

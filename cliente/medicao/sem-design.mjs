@@ -57,14 +57,6 @@ const post = (page, url, corpo) => page.request.post(url, { data: corpo ?? {} })
 
 // ---------- PC ----------
 const com = args.com;
-await tela("pc-escolher-frente", PC, async (page) => {
-  await page.goto(`${com}/#/aprovacoes`);
-  await page
-    .getByRole("button", { name: /Trocar ou somar outra frente/ })
-    .first()
-    .click();
-  await page.waitForTimeout(300);
-});
 await tela("pc-leitura-pausada", PC, async (page) => {
   await post(page, `${com}/api/whatsapp/pausar`, { pausar: true });
   await page.goto(`${com}/#/whatsapp`);
@@ -135,7 +127,6 @@ await tela("cel-vincular-design", CEL, async (page) => {
 const vit = (q) => `${cel}/${q}`;
 const p = (t) => encodeURIComponent(t);
 const VITRINE = [
-  ["pc", `pc.html?passos=${p("Trocar ou somar outra frente")}#/aprovacoes`, "Frentes deste trecho"],
   ["pc", "pc.html?estado=sem-whatsapp#/whatsapp", "O WhatsApp não está ligado neste PC"],
   ["pc", "pc.html?estado=desvinculado#/whatsapp", "Não vinculado"],
   ["pc", `pc.html?estado=desvinculado&passos=${p("Vincular com código em vez do QR")}#/whatsapp`, "Vincular com o QR"],
@@ -154,7 +145,6 @@ for (const [onde, q, texto] of VITRINE)
 
 // ---------- a página de revisão: cada botão da barra, na ordem, até o texto esperado ----------
 const NA_REVISAO = [
-  "Frentes deste trecho",
   "O WhatsApp não está ligado neste PC",
   "Não vinculado",
   "Vincular com o QR",
@@ -175,6 +165,32 @@ await tela("revisao", PC, async (page) => {
     await page.screenshot({ path: join(SAIDA, `revisao-${i + 1}.png`), fullPage: true, animations: "disabled" });
   }
 });
+
+// Temporário: as fotos de cada tela no log do CI, para conferir com o design aprovado.
+if (process.env.FOTOS_NO_LOG) {
+  const IDS = (
+    "pc-fila pc-rascunho pc-aprovadas pc-recusadas pc-conversas pc-zap pc-vincular pc-parado " +
+    "cel-fila cel-editar cel-digital cel-aprovadas cel-conversas cel-zap cel-vincular " +
+    "pc-sem-whatsapp pc-desvinculado pc-codigo pc-pausado cel-recusadas cel-parado cel-pausado cel-desvinculado cel-sem-whatsapp"
+  ).split(" ");
+  for (const id of IDS) {
+    const cel_ = id.startsWith("cel");
+    const ctx = await browser.newContext({
+      viewport: cel_ ? { width: 410, height: 864 } : { width: 1360, height: 1000 },
+      locale: "pt-BR",
+      timezoneId: "America/Sao_Paulo",
+    });
+    const page = await ctx.newPage();
+    await page.goto(`${cel}/revisao.html#${id}`);
+    await page.waitForTimeout(3000);
+    const img = await page.screenshot({ type: "jpeg", quality: 60, fullPage: !cel_ });
+    const b64 = img.toString("base64");
+    console.log(`FOTO-INICIO ${id}`);
+    for (let i = 0; i < b64.length; i += 4000) console.log(`FOTO ${id} ${b64.slice(i, i + 4000)}`);
+    console.log(`FOTO-FIM ${id}`);
+    await ctx.close();
+  }
+}
 
 await browser.close();
 writeFileSync(join(SAIDA, "resultado.json"), JSON.stringify(resultado, null, 2));

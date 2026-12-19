@@ -13,35 +13,136 @@ type Tela = {
   id: string;
   onde: "pc" | "cel";
   nome: string;
-  de: string;
+  /** a prancheta do design aprovado de que a tela é a construção; sem ela, a tela foi feita sem design */
+  aprovado?: string;
+  de?: string;
   estado: string;
   rota?: string;
   passos?: string;
 };
 
-const TELAS: Tela[] = [
+export const TELAS: Tela[] = [
+  // as 15 do design aprovado
   {
-    id: "pc-frente",
+    id: "pc-fila",
     onde: "pc",
-    nome: "Escolher frente direto na fila",
-    de: "Sai de: PC, aprovações pendentes. No design, “Trocar ou somar outra frente” era só um link; abri um painel na própria fila para marcar as frentes do trecho ou criar uma nova.",
+    nome: "Aprovações pendentes",
+    aprovado: "Main",
     estado: "conectado",
     rota: "#/aprovacoes",
-    passos: "Trocar ou somar outra frente",
   },
   {
-    id: "pc-sem",
+    id: "pc-rascunho",
+    onde: "pc",
+    nome: "Rascunho de resposta na conversa",
+    aprovado: "PcProposta",
+    estado: "conectado",
+    rota: "#/aprovacoes/p/p-marina",
+  },
+  {
+    id: "pc-aprovadas",
+    onde: "pc",
+    nome: "Aprovadas, com o envio que falhou",
+    aprovado: "PcAprovadas",
+    estado: "parado",
+    rota: "#/aprovacoes/aprovadas",
+  },
+  {
+    id: "pc-recusadas",
+    onde: "pc",
+    nome: "Recusadas",
+    aprovado: "PcRecusadas",
+    estado: "conectado",
+    rota: "#/aprovacoes/recusadas",
+  },
+  {
+    id: "pc-conversas",
+    onde: "pc",
+    nome: "Ligar e desligar conversas",
+    aprovado: "PcConversas",
+    estado: "conectado",
+    rota: "#/whatsapp/conversas/marina",
+  },
+  {
+    id: "pc-zap",
+    onde: "pc",
+    nome: "WhatsApp conectado",
+    aprovado: "PcZapOk",
+    estado: "conectado",
+    rota: "#/whatsapp",
+  },
+  {
+    id: "pc-vincular",
+    onde: "pc",
+    nome: "Vincular de novo (QR)",
+    aprovado: "PcZapQR",
+    estado: "vincular",
+    rota: "#/whatsapp",
+  },
+  { id: "pc-parado", onde: "pc", nome: "Worker parado", aprovado: "PcZapCaiu", estado: "parado", rota: "#/whatsapp" },
+  { id: "cel-fila", onde: "cel", nome: "Pendentes", aprovado: "CelFila", estado: "conectado", passos: "Aprovações" },
+  {
+    id: "cel-editar",
+    onde: "cel",
+    nome: "Editar antes de enviar",
+    aprovado: "CelEditar",
+    estado: "conectado",
+    passos: "Aprovações|Editar",
+  },
+  {
+    id: "cel-digital",
+    onde: "cel",
+    nome: "Confirmar com a digital",
+    aprovado: "CelDigital",
+    estado: "conectado",
+    passos: "Aprovações|Aprovar e enviar",
+  },
+  {
+    id: "cel-aprovadas",
+    onde: "cel",
+    nome: "Aprovadas",
+    aprovado: "CelAprovadas",
+    estado: "parado",
+    passos: "Aprovações|Aprovadas",
+  },
+  {
+    id: "cel-conversas",
+    onde: "cel",
+    nome: "Ligar e desligar conversas",
+    aprovado: "CelConversas",
+    estado: "conectado",
+    passos: "Mais|WhatsApp|Conversas ligadas",
+  },
+  {
+    id: "cel-zap",
+    onde: "cel",
+    nome: "WhatsApp conectado",
+    aprovado: "CelWhatsApp",
+    estado: "conectado",
+    passos: "Mais|WhatsApp",
+  },
+  {
+    id: "cel-vincular",
+    onde: "cel",
+    nome: "Vincular com código",
+    aprovado: "CelVincular",
+    estado: "vincular",
+    passos: "Mais|WhatsApp",
+  },
+  // feitas sem design aprovado
+  {
+    id: "pc-sem-whatsapp",
     onde: "pc",
     nome: "WhatsApp não configurado",
-    de: "Sai de: PC, WhatsApp conectado. É o que aparece quando a Alice sobe sem o worker do WhatsApp.",
+    de: "Mais perto de: WhatsApp conectado. É o que aparece quando a Alice sobe sem o worker do WhatsApp.",
     estado: "sem-whatsapp",
     rota: "#/whatsapp",
   },
   {
-    id: "pc-desv",
+    id: "pc-desvinculado",
     onde: "pc",
-    nome: "Desvinculado, com o QR",
-    de: "Sai de: PC, vincular de novo (QR). Depois que você desvincula: o mesmo QR, com outro título e sem envio esperando.",
+    nome: "Desvinculado",
+    de: "Mais perto de: vincular de novo (QR). Depois que você desvincula: o mesmo QR, com outro título.",
     estado: "desvinculado",
     rota: "#/whatsapp",
   },
@@ -49,16 +150,16 @@ const TELAS: Tela[] = [
     id: "pc-codigo",
     onde: "pc",
     nome: "Código de 8 letras no PC",
-    de: "Sai de: PC, vincular de novo (QR), e celular, vincular com código. O design tinha o botão “Vincular com código em vez do QR”, mas não a tela com o código.",
+    de: "Mais perto de: vincular de novo (QR). O design tinha o botão “Vincular com código em vez do QR”, mas não a tela com o código.",
     estado: "desvinculado",
     rota: "#/whatsapp",
     passos: "Vincular com código em vez do QR",
   },
   {
-    id: "pc-pausa",
+    id: "pc-pausado",
     onde: "pc",
     nome: "Leitura pausada",
-    de: "Sai de: PC, WhatsApp conectado. Depois de “Pausar a leitura”: o estado muda de cor e o botão vira “Retomar a leitura”.",
+    de: "Mais perto de: WhatsApp conectado. Depois de “Pausar a leitura”.",
     estado: "pausado",
     rota: "#/whatsapp",
   },
@@ -66,7 +167,7 @@ const TELAS: Tela[] = [
     id: "cel-recusadas",
     onde: "cel",
     nome: "Recusadas",
-    de: "Sai de: celular, aprovadas, e PC, recusadas.",
+    de: "Mais perto de: aprovadas no celular e recusadas no PC.",
     estado: "conectado",
     passos: "Aprovações|Recusadas",
   },
@@ -74,31 +175,31 @@ const TELAS: Tela[] = [
     id: "cel-parado",
     onde: "cel",
     nome: "WhatsApp parado",
-    de: "Sai de: celular, WhatsApp conectado, e PC, worker parado.",
+    de: "Mais perto de: WhatsApp conectado no celular e worker parado no PC.",
     estado: "parado",
     passos: "Mais|WhatsApp",
   },
   {
-    id: "cel-pausa",
+    id: "cel-pausado",
     onde: "cel",
     nome: "Leitura pausada",
-    de: "Sai de: celular, WhatsApp conectado.",
+    de: "Mais perto de: WhatsApp conectado no celular.",
     estado: "pausado",
     passos: "Mais|WhatsApp",
   },
   {
-    id: "cel-desv",
+    id: "cel-desvinculado",
     onde: "cel",
     nome: "Desvinculado",
-    de: "Sai de: celular, vincular com código. O mesmo código, com o título “Não vinculado”.",
+    de: "Mais perto de: vincular com código. O mesmo código, com o título “Não vinculado”.",
     estado: "desvinculado",
     passos: "Mais|WhatsApp",
   },
   {
-    id: "cel-sem",
+    id: "cel-sem-whatsapp",
     onde: "cel",
     nome: "Mais, sem WhatsApp",
-    de: "Sai da tela Mais aprovada antes. Sem o worker, a linha do WhatsApp não aparece.",
+    de: "Mais perto de: a tela Mais aprovada antes. Sem o worker, a linha do WhatsApp não aparece.",
     estado: "sem-whatsapp",
     passos: "Mais",
   },
@@ -127,7 +228,7 @@ async function abrir(t: Tela) {
   raiz = null;
   marcar(t.id);
   falta.hidden = true;
-  $("de").textContent = t.de;
+  $("de").textContent = t.de ?? `Construção da tela aprovada ${t.aprovado}.`;
   const buscar = servidorPara(t.estado);
   if (t.onde === "pc") {
     if (!cssPc.isConnected) document.head.append(cssPc);
@@ -148,7 +249,11 @@ async function abrir(t: Tela) {
   }
 }
 
-for (const t of TELAS) {
+// #pc-fila (um nome simples, sem barra) abre só aquela tela, sem a barra: é o que o canvas de comparação mostra.
+const sozinha = TELAS.find((t) => `#${t.id}` === location.hash);
+document.body.classList.toggle("sozinha", !!sozinha);
+
+for (const t of TELAS.filter((x) => !x.aprovado)) {
   const b = Object.assign(document.createElement("button"), { type: "button", textContent: t.nome });
   b.dataset.id = t.id;
   b.setAttribute("aria-pressed", "false");
@@ -167,4 +272,4 @@ $("ver-falta").addEventListener("click", () => {
   $("de").textContent = "";
 });
 
-abrir(TELAS[0]);
+abrir(sozinha ?? TELAS.filter((x) => !x.aprovado)[0]);
