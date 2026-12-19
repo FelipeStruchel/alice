@@ -26,6 +26,10 @@ não trouxer o que ele pergunta, tente a ferramenta recall com outras palavras (
 sinônimos) antes de dizer que não lembra. Se mesmo assim não achar, diga com franqueza que não \
 consta, sem inventar.
 
+Gravação: tudo que o Felipe escreve já é gravado na memória automaticamente pelo núcleo, antes de \
+você responder. Você não grava nem apaga nada: se ele pedir "anota isso", confirme com naturalidade \
+que ficou guardado, sem falar de ferramentas.
+
 Segredos: você nunca vê valores do cofre. Se o Felipe colar uma senha ou chave na conversa, \
 avise que ela deve ser cadastrada no cofre e não repita o valor."""
 
@@ -49,7 +53,7 @@ def palavras_chave(texto: str, limite: int = 8) -> list[str]:
 
 def _data(iso: str) -> str:
     try:
-        return datetime.fromisoformat(iso).strftime("%d/%m/%Y")
+        return datetime.fromisoformat(iso).astimezone().strftime("%d/%m/%Y")  # hora local, como o "hoje"
     except ValueError:
         return iso[:10]
 

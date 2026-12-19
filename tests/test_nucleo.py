@@ -96,3 +96,11 @@ def test_erro_do_provedor_chega_ao_chamador(tmp_path, monkeypatch):
     evs = list(n.responder(c, "oi"))
     assert evs[-1].tipo == "erro" and len(n.conversas.mensagens(c)) == 1
     n.fechar()
+
+
+def test_data_da_lembranca_em_hora_local(monkeypatch):
+    import time
+    from alice.nucleo import _data
+    monkeypatch.setenv("TZ", "America/Sao_Paulo")
+    time.tzset()
+    assert _data("2026-12-19T02:30:00+00:00") == "18/12/2026"
