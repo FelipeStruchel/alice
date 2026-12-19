@@ -37,6 +37,7 @@ class RespostaMemoria:
     fontes: list[str]  # episodio_ids citados
     cobertura: Cobertura
     itens: list[dict[str, Any]] = field(default_factory=list)
+    uso: dict[str, Any] | None = None  # tokens e custo da chamada ao modelo, se o provedor disser
 
     def como_dict(self) -> dict[str, Any]:
         return {
@@ -85,13 +86,16 @@ class Sintetizador:
         if not res.itens:  # nada passou na busca: não gasta modelo
             return RespostaMemoria(NAO_CONSTA, True, [], res.cobertura, [])
         partes: list[str] = []
+        uso = None
         for ev in self.llm.conversar(self.montar_prompt(pergunta, res.itens), sistema=SISTEMA_SINTESE):
             if ev.tipo == "texto":
                 partes.append(ev.texto)
             elif ev.tipo == "erro":
                 raise RuntimeError(f"síntese falhou: {ev.texto}")
+            elif ev.tipo == "fim" and isinstance(ev.dados, dict):
+                uso = ev.dados
         texto = "".join(partes).strip()
         nums = {int(n) for n in re.findall(r"\[(\d{1,2})\]", texto)}
         fontes = [res.itens[n - 1]["episodio_id"] for n in sorted(nums) if 1 <= n <= len(res.itens)]
         nao = diz_nao_consta(texto)
-        return RespostaMemoria(texto, nao, [] if nao else fontes, res.cobertura, res.itens)
+        return RespostaMemoria(texto, nao, [] if nao else fontes, res.cobertura, res.itens, uso)

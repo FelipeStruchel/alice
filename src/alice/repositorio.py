@@ -60,3 +60,51 @@ class Repositorio(Protocol):
     def fato_existe(self, fato_id: str) -> bool: ...
 
     def fechar(self) -> None: ...
+
+
+class EstadoDerivacao(Protocol):
+    """O que um derivador (grafo, etapa 6) precisa do log. O RepositorioSQLite cumpre isto também."""
+
+    def pendentes_derivacao(self, derivador: str, origens: list[str] | None = None) -> list[dict[str, Any]]: ...
+
+    def marcar_derivada(
+        self,
+        derivador: str,
+        *,
+        janela_id: str,
+        ref_motor: str,
+        conversa: str,
+        inicio: str,
+        fim: str,
+        caracteres: int,
+        episodio_ids: list[str],
+    ) -> None: ...
+
+    def janelas_derivadas(self, derivador: str) -> list[dict[str, Any]]: ...
+
+    def janelas_com_esquecidos(self, derivador: str) -> list[dict[str, Any]]: ...
+
+    def episodios_por_ref(self, derivador: str, refs: list[str]) -> dict[str, list[str]]: ...
+
+    def desmarcar_janela(self, derivador: str, janela_id: str) -> None: ...
+
+    def limpar_derivacao(self, derivador: str) -> int: ...
+
+    def registrar_gasto(
+        self,
+        *,
+        uso: str,
+        modelo: str,
+        chamadas: int,
+        tokens_entrada: int,
+        tokens_saida: int,
+        usd: float,
+        estimado: bool,
+        ref: str | None,
+    ) -> None: ...
+
+    def gasto_desde(self, quando_iso: str, uso: str) -> float: ...
+
+    def gastos(self, uso: str, limite: int = 1000) -> list[dict[str, Any]]: ...
+
+    def obter_episodios(self, ids: list[str]) -> dict[str, dict[str, Any]]: ...
