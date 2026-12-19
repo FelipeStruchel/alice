@@ -126,6 +126,33 @@ Variações úteis:
 O JSON guarda cada transcrição ao lado da referência, e o resumo guarda os 3 piores áudios de cada modelo, para ler
 onde ele errou.
 
+## Comparar com o Gemini
+
+O mesmo teste roda pela API do Gemini, nos mesmos áudios, com a mesma nota. Este é o único modo que gasta dinheiro:
+ele cobra por token, do seu crédito do Gemini. Os 40 áudios em dois formatos (~16 minutos) saem por alguns
+centavos de dólar.
+
+A chave é a mesma do grafo: `GEMINI_API_KEY` em `~/.alice/segredos.env` (modo 600) ou no ambiente. Ela vai só no
+cabeçalho do pedido, nunca no log nem no JSON.
+
+```bash
+# mostra a estimativa de custo e para
+.venv/bin/alice-avaliar-transcricao rodar --dispositivo api
+# roda de verdade (para sozinho se o gasto passar de US$ 1; --limite-usd muda isso)
+.venv/bin/alice-avaliar-transcricao rodar --dispositivo api --sim-gastar --saida ~/.alice/transcricao/gemini.json
+# Whisper e Gemini na mesma tabela
+.venv/bin/alice-avaliar-transcricao tabela ~/.alice/transcricao/resultado.json ~/.alice/transcricao/gemini.json
+```
+
+- O modelo padrão é o `gemini-3.5-flash-lite`; outro entra com `--gemini gemini-3.1-flash-lite`.
+- O pedido diz para transcrever palavra por palavra, só o texto, sem comentários. A nota é a mesma do Whisper.
+- A coluna **US$/h** é o custo por hora de áudio, pelos tokens que a própria resposta informa.
+- Limite de uso (429) e servidor ocupado (5xx) esperam e tentam de novo, até 6 vezes. Um áudio que ainda assim
+  falha fica fora da nota, e a tabela avisa.
+- O "pensamento" é cobrado como saída e fica em `low`. Se o modelo recusar esse nível, use
+  `--gemini-pensar minimal` ou `--gemini-pensar nenhum`.
+- O tempo (s/min) inclui a ida e a volta pela internet.
+
 ## Os seus próprios áudios
 
 O FLEURS é fala lida, limpa. Áudio de WhatsApp é fala solta, com barulho, gíria e nomes próprios, e costuma errar

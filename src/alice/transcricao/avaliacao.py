@@ -10,9 +10,11 @@ Uso no PC (veja docs/transcricao.md):
     alice-avaliar-transcricao baixar                 # 40 frases do FLEURS pt_br em ~/.alice/transcricao/audios
     alice-avaliar-transcricao rodar --saida ~/.alice/transcricao/resultado.json
     alice-avaliar-transcricao rascunho --pasta ~/.alice/transcricao/meus   # transcrição inicial para você corrigir
-    alice-avaliar-transcricao tabela ~/.alice/transcricao/resultado.json   # mostra de novo um resultado salvo
-Tudo roda no PC, de graça: os modelos vêm do Hugging Face na primeira vez e ficam em ~/.cache/huggingface.
-Sai com 0 se rodou, 2 se nenhum modelo rodou.
+    alice-avaliar-transcricao rodar --dispositivo api --sim-gastar --saida ~/.alice/transcricao/gemini.json  # Gemini
+    alice-avaliar-transcricao tabela ~/.alice/transcricao/resultado.json ~/.alice/transcricao/gemini.json
+O Whisper roda no PC, de graça: os modelos vêm do Hugging Face na primeira vez e ficam em ~/.cache/huggingface.
+O Gemini cobra por token: sem --sim-gastar, só mostra a estimativa.
+Sai com 0 se rodou, 2 se nenhum modelo rodou, 3 se faltou o --sim-gastar.
 """
 
 from __future__ import annotations
@@ -30,11 +32,13 @@ from typing import Any, Protocol
 
 from . import gpu
 from .amostras import PASTA_PADRAO, Amostra, baixar_fleurs, listar, sem_referencia
+from .gemini import MODELO_PADRAO as MODELO_GEMINI
 from .wer import Erros, contar
 from .whisper import Opcoes, Resultado, tem_vad
 
 MODELOS_GPU = ("small", "medium", "large-v3-turbo", "large-v3")
 MODELOS_CPU = ("base", "small", "large-v3-turbo")
+ROTULO = {"cuda": "GPU", "cpu": "CPU", "api": "API"}
 EMPATE = 0.01  # diferença de WER (1 ponto) que 40 frases não separam com segurança
 
 
@@ -90,6 +94,7 @@ def avaliar(
     opcoes: Opcoes,
     progresso: Callable[[str], None] = print,
     ignorar_vram: bool = False,
+    limite_usd: float | None = None,
 ) -> dict[str, Any]:
     linhas: list[dict[str, Any]] = []
     modelos: list[dict[str, Any]] = []
@@ -103,7 +108,8 @@ def avaliar(
         progresso(f"{c.nome}: carregando")
         try:
             m = fabrica(c.modelo, c.dispositivo, c.precisao)
-            m.transcrever(amostras[0].audio, opcoes)  # aquecimento: a primeira chamada paga a inicialização
+            if getattr(m, "aquecer", True):
+                m.transcrever(amostras[0].audio, opcoes)  # aquecimento: a primeira chamada paga a inicialização
         except Exception as e:  # noqa: BLE001 (modelo que não carrega vira linha de erro, o teste segue)
             progresso(f"  {c.nome} não rodou: {e}")
             modelos.append({**c.__dict__, "erro": str(e)})
@@ -112,31 +118,48 @@ def avaliar(
         if c.dispositivo == "cuda" and usada_antes is not None:
             depois = gpu.memoria_mb()
             vram = depois[1] - usada_antes if depois else None
-        modelos.append({**c.__dict__, "carga_s": round(m.segundos_carga, 2), "vram_mb": vram})
+        info: dict[str, Any] = {**c.__dict__, "carga_s": round(m.segundos_carga, 2), "vram_mb": vram, "falhas": []}
+        modelos.append(info)
+        usd = 0.0
         inicio = time.perf_counter()
         for i, a in enumerate(amostras, 1):
-            r = m.transcrever(a.audio, opcoes)
+            if limite_usd is not None and usd >= limite_usd:
+                info["erro"] = f"parou no limite de US$ {limite_usd:.2f}"
+                progresso(f"  {info['erro']}")
+                break
+            try:
+                r = m.transcrever(a.audio, opcoes)
+            except Exception as e:  # noqa: BLE001 (um áudio que falha fica de fora da nota e aparece na tabela)
+                info["falhas"].append({"id": a.id, "formato": a.formato, "erro": str(e)[:300]})
+                progresso(f"  {a.id} ({a.formato}) falhou: {str(e)[:200]}")
+                continue
+            usd += r.usd or 0.0
             e = contar(a.referencia, r.texto)
-            linhas.append(
-                {
-                    **c.__dict__,
-                    "id": a.id,
-                    "formato": a.formato,
-                    "duracao_s": round(r.duracao, 3),
-                    "segundos": round(r.segundos, 3),
-                    "idioma": r.idioma,
-                    "palavras": e.palavras,
-                    "erros_palavra": e.erros_palavra,
-                    "erros_palavra_sem_acento": e.erros_palavra_sem_acento,
-                    "caracteres": e.caracteres,
-                    "erros_caractere": e.erros_caractere,
-                    "referencia": a.referencia,
-                    "transcricao": r.texto,
-                }
-            )
+            linha = {
+                **c.__dict__,
+                "id": a.id,
+                "formato": a.formato,
+                "duracao_s": round(r.duracao, 3),
+                "segundos": round(r.segundos, 3),
+                "idioma": r.idioma,
+                "palavras": e.palavras,
+                "erros_palavra": e.erros_palavra,
+                "erros_palavra_sem_acento": e.erros_palavra_sem_acento,
+                "caracteres": e.caracteres,
+                "erros_caractere": e.erros_caractere,
+                "referencia": a.referencia,
+                "transcricao": r.texto,
+            }
+            if r.usd is not None:
+                linha["usd"] = round(r.usd, 6)
+                linha["tokens"] = r.tokens
+            linhas.append(linha)
             if i % 10 == 0:
-                progresso(f"  {i}/{len(amostras)}")
-        progresso(f"  pronto em {time.perf_counter() - inicio:.0f} s")
+                progresso(f"  {i}/{len(amostras)}" + (f" (US$ {usd:.4f})" if usd else ""))
+        if usd:
+            info["usd"] = round(usd, 6)
+            info["novas_tentativas"] = getattr(m, "novas_tentativas", 0)
+        progresso(f"  pronto em {time.perf_counter() - inicio:.0f} s" + (f", US$ {usd:.4f}" if usd else ""))
         del m
         gc.collect()  # solta a memória (de vídeo também) antes do próximo modelo
     return {"opcoes": opcoes.__dict__, "modelos": modelos, "linhas": linhas, "resumo": resumir(linhas, modelos)}
@@ -156,6 +179,7 @@ def resumir(linhas: list[dict[str, Any]], modelos: list[dict[str, Any]]) -> list
             )
         duracao = sum(x["duracao_s"] for x in xs)
         segundos = sum(x["segundos"] for x in xs)
+        usd = sum(x.get("usd", 0.0) for x in xs)
         m = info.get((modelo, disp, prec), {})
         piores = sorted(xs, key=lambda x: x["erros_palavra"], reverse=True)[:3]
         resumo.append(
@@ -172,6 +196,7 @@ def resumir(linhas: list[dict[str, Any]], modelos: list[dict[str, Any]]) -> list
                 "s_por_min": round(60 * segundos / duracao, 2) if duracao else None,
                 "carga_s": m.get("carga_s"),
                 "vram_mb": m.get("vram_mb"),
+                "usd_por_hora": round(3600 * usd / duracao, 4) if usd and duracao else None,
                 "piores": [{k: p[k] for k in ("id", "referencia", "transcricao")} for p in piores],
             }
         )
@@ -181,7 +206,7 @@ def resumir(linhas: list[dict[str, Any]], modelos: list[dict[str, Any]]) -> list
 def sugerir(resumo: list[dict[str, Any]], formato: str = "opus") -> dict[str, str]:
     """Por dispositivo: o mais rápido entre os que ficam a até 1 ponto de WER do melhor, no formato do WhatsApp."""
     sugestoes = {}
-    for disp in ("cuda", "cpu"):
+    for disp in ("cuda", "cpu", "api"):
         xs = [r for r in resumo if r["dispositivo"] == disp and r["formato"] == formato and r["s_por_min"] is not None]
         if not xs:
             continue
@@ -195,9 +220,21 @@ def sugerir(resumo: list[dict[str, Any]], formato: str = "opus") -> dict[str, st
     return sugestoes
 
 
+def juntar(resultados: list[dict[str, Any]]) -> dict[str, Any]:
+    """Vários resultados salvos numa tabela só (por exemplo, a rodada do Whisper e a do Gemini)."""
+    if len(resultados) == 1:
+        return resultados[0]
+    return {
+        "opcoes": resultados[0].get("opcoes", {}),
+        "modelos": [m for r in resultados for m in r["modelos"]],
+        "linhas": [x for r in resultados for x in r.get("linhas", [])],
+        "resumo": [x for r in resultados for x in r["resumo"]],
+    }
+
+
 def tabela(resultado: dict[str, Any]) -> str:
-    cab = f"{'modelo':<16}{'disp':<6}{'precisão':<14}{'formato':<8}{'WER':>7}{'s/acento':>10}{'CER':>7}"
-    cab += f"{'s/min':>8}{'carga s':>9}{'VRAM MB':>9}{'áudios':>8}"
+    cab = f"{'modelo':<22}{'disp':<6}{'precisão':<14}{'formato':<8}{'WER':>7}{'s/acento':>10}{'CER':>7}"
+    cab += f"{'s/min':>8}{'carga s':>9}{'VRAM MB':>9}{'US$/h':>8}{'áudios':>8}"
     o = resultado.get("opcoes", {})
     linhas = [f"idioma {o.get('idioma') or 'auto'}, feixe {o.get('feixe')}, VAD {'sim' if o.get('vad') else 'não'}"]
     linhas += [cab, "-" * len(cab)]
@@ -205,13 +242,21 @@ def tabela(resultado: dict[str, Any]) -> str:
     for r in ordem:
         vram = "" if r["vram_mb"] is None else str(r["vram_mb"])
         carga = "" if r["carga_s"] is None else f"{r['carga_s']:.1f}"
+        custo = "" if r.get("usd_por_hora") is None else f"{r['usd_por_hora']:.3f}"
         linhas.append(
-            f"{r['modelo']:<16}{r['dispositivo']:<6}{r['precisao']:<14}{r['formato']:<8}{r['wer']:>7.1%}"
-            f"{r['wer_sem_acento']:>10.1%}{r['cer']:>7.1%}{r['s_por_min']:>8.1f}{carga:>9}{vram:>9}{r['audios']:>8}"
+            f"{r['modelo']:<22}{r['dispositivo']:<6}{r['precisao']:<14}{r['formato']:<8}{r['wer']:>7.1%}"
+            f"{r['wer_sem_acento']:>10.1%}{r['cer']:>7.1%}{r['s_por_min']:>8.1f}{carga:>9}{vram:>9}{custo:>8}"
+            f"{r['audios']:>8}"
         )
     for m in resultado["modelos"]:
         if "erro" in m:
             linhas.append(f"{m['modelo']} {m['dispositivo']} {m['precisao']}: não rodou ({m['erro']})")
+        if m.get("falhas"):
+            linhas.append(f"{m['modelo']}: {len(m['falhas'])} áudio(s) falharam e ficaram fora da nota")
+        if m.get("usd"):
+            tentativas = m.get("novas_tentativas") or 0
+            extra = f", {tentativas} nova(s) tentativa(s) por limite ou servidor ocupado" if tentativas else ""
+            linhas.append(f"{m['modelo']}: gasto de US$ {m['usd']:.4f}{extra}")
     formatos = {r["formato"] for r in resultado["resumo"]}
     fmt = "opus" if "opus" in formatos else next(iter(sorted(formatos)), "opus")
     sug = sugerir(resultado["resumo"], fmt)
@@ -219,7 +264,7 @@ def tabela(resultado: dict[str, Any]) -> str:
         linhas.append("")
         linhas.append(f"Mais rápido sem perder qualidade (formato {fmt}, empate = até 1 ponto de WER):")
         for disp, texto in sug.items():
-            linhas.append(f"  {'GPU' if disp == 'cuda' else 'CPU'}: {texto}")
+            linhas.append(f"  {ROTULO[disp]}: {texto}")
     return "\n".join(linhas)
 
 
@@ -227,13 +272,31 @@ def configs(args: argparse.Namespace, cuda: bool) -> list[Config]:
     disps = ["cuda", "cpu"] if args.dispositivo == "auto" else args.dispositivo.split(",")
     saida = []
     for d in disps:
+        if d == "api":
+            continue
         if d == "cuda" and not cuda:
             print("sem GPU com CUDA visível: pulando a GPU (veja docs/transcricao.md)", file=sys.stderr)
             continue
         modelos = args.modelos or (MODELOS_GPU if d == "cuda" else MODELOS_CPU)
         precisao = args.precisao_gpu if d == "cuda" else args.precisao_cpu
         saida += [Config(m, d, precisao) for m in modelos]
-    return saida
+    gemini = args.gemini or ([MODELO_GEMINI] if "api" in disps else [])
+    return saida + [Config(m, "api", "-") for m in gemini]
+
+
+def fabrica_geral(threads: int, pensar: str | None) -> Fabrica:
+    local: Fabrica | None = None
+
+    def criar(modelo: str, dispositivo: str, precisao: str) -> Modelo:
+        nonlocal local
+        if dispositivo == "api":
+            from .gemini import TranscritorGemini
+
+            return TranscritorGemini(modelo, pensar=pensar)
+        local = local or fabrica_whisper(threads)
+        return local(modelo, dispositivo, precisao)
+
+    return criar
 
 
 def _lista(texto: str) -> list[str]:
@@ -250,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
 
     r = sub.add_parser("rodar", help="transcreve os áudios da pasta com cada modelo e compara")
     r.add_argument("--pasta", type=Path, default=PASTA_PADRAO)
-    r.add_argument("--dispositivo", default="auto", help="auto (GPU e CPU) | cuda | cpu | cuda,cpu")
+    r.add_argument("--dispositivo", default="auto", help="auto (GPU e CPU) | cuda | cpu | api (só Gemini) | cuda,cpu")
     r.add_argument("--modelos", type=_lista, help=f"padrão GPU: {','.join(MODELOS_GPU)}; CPU: {','.join(MODELOS_CPU)}")
     r.add_argument("--precisao-gpu", default="float16", help="float16 | int8_float16")
     r.add_argument("--precisao-cpu", default="int8", help="int8 | float32")
@@ -262,6 +325,10 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--threads", type=int, default=0, help="threads na CPU (padrão: todas)")
     r.add_argument("--ignorar-vram", action="store_true", help="carrega na GPU mesmo com pouca memória livre")
     r.add_argument("--saida", type=Path, help="grava o resultado completo (com cada transcrição) em JSON")
+    r.add_argument("--gemini", type=_lista, help=f"modelos do Gemini (padrão com --dispositivo api: {MODELO_GEMINI})")
+    r.add_argument("--gemini-pensar", default="low", help="pensamento do Gemini: minimal, low, medium, high, nenhum")
+    r.add_argument("--sim-gastar", action="store_true", help="confirma o gasto (sem isso, só a estimativa)")
+    r.add_argument("--limite-usd", type=float, default=1.0, help="para o Gemini quando o gasto passar deste valor")
 
     s = sub.add_parser("rascunho", help="transcreve os áudios sem .txt e grava nome.rascunho.txt para corrigir")
     s.add_argument("--pasta", type=Path, required=True)
@@ -269,8 +336,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--dispositivo", default="cuda")
     s.add_argument("--precisao", default=None)
 
-    t = sub.add_parser("tabela", help="mostra de novo a tabela de um resultado salvo")
-    t.add_argument("json", type=Path)
+    t = sub.add_parser("tabela", help="mostra de novo a tabela de um ou mais resultados salvos, juntos")
+    t.add_argument("json", type=Path, nargs="+")
 
     args = ap.parse_args(argv)
 
@@ -280,7 +347,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if n else 2
 
     if args.comando == "tabela":
-        print(tabela(json.loads(args.json.expanduser().read_text(encoding="utf-8"))))
+        print(tabela(juntar([json.loads(j.expanduser().read_text(encoding="utf-8")) for j in args.json])))
         return 0
 
     if args.comando == "rascunho":
@@ -318,17 +385,39 @@ def main(argv: list[str] | None = None) -> int:
         print(f"nenhum áudio com .txt ao lado em {pasta}", file=sys.stderr)
         return 2
     cuda = False
-    if args.dispositivo != "cpu":
+    if args.dispositivo not in ("cpu", "api"):
         gpu.carregar_cublas()
         cuda = gpu.tem_cuda()
     lista = configs(args, cuda)
     print(f"{len(amostras)} áudios, {len(lista)} combinações de modelo: {', '.join(c.nome for c in lista)}")
     vad = not args.sem_vad
-    if vad and not tem_vad():
+    if vad and args.dispositivo != "api" and not tem_vad():
         print("sem onnxruntime (ainda não há versão para o Python 3.15): rodando sem VAD", file=sys.stderr)
         vad = False
     opcoes = Opcoes(idioma=None if args.idioma == "auto" else args.idioma, feixe=args.feixe, vad=vad)
-    resultado = avaliar(amostras, lista, fabrica_whisper(args.threads), opcoes, ignorar_vram=args.ignorar_vram)
+    pagos = [c for c in lista if c.dispositivo == "api"]
+    if pagos:
+        from .gemini import duracao_audio, estimar
+
+        segundos = sum(duracao_audio(a.audio) for a in amostras)
+        for c in pagos:
+            normal, pior = estimar(segundos, len(amostras), c.modelo)
+            print(
+                f"{c.modelo}: {len(amostras)} áudios, {segundos / 60:.1f} min. Estimativa US$ {normal:.3f} "
+                f"(pior caso US$ {pior:.3f}); para em US$ {args.limite_usd:.2f}"
+            )
+        if not args.sim_gastar:
+            print("o Gemini cobra por token: rode de novo com --sim-gastar para seguir", file=sys.stderr)
+            return 3
+    pensar = None if args.gemini_pensar == "nenhum" else args.gemini_pensar
+    resultado = avaliar(
+        amostras,
+        lista,
+        fabrica_geral(args.threads, pensar),
+        opcoes,
+        ignorar_vram=args.ignorar_vram,
+        limite_usd=args.limite_usd,
+    )
     if args.saida:
         saida = args.saida.expanduser()
         saida.parent.mkdir(parents=True, exist_ok=True)

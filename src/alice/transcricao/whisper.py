@@ -32,6 +32,8 @@ class Resultado:
     segundos: float  # tempo de transcrição
     idioma: str
     prob_idioma: float
+    tokens: dict | None = None  # só nas APIs pagas: tokens de áudio, texto e saída
+    usd: float | None = None
 
 
 class Transcritor:

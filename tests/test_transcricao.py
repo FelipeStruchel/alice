@@ -244,3 +244,157 @@ def test_sem_onnxruntime_roda_sem_vad(monkeypatch):
     t.modelo = _Modelo()
     assert t.transcrever("x.ogg", Opcoes(vad=True)).texto == "oi"
     assert chamadas["vad_filter"] is False
+
+
+# --- Gemini, sem rede ---
+
+
+def _resposta_gemini(texto="O gato subiu no telhado.", pensar=True):
+    partes = [{"text": "vou transcrever", "thought": True}] if pensar else []
+    partes.append({"text": texto + "\n"})
+    return {
+        "candidates": [{"content": {"parts": partes}}],
+        "usageMetadata": {
+            "promptTokenCount": 400,
+            "promptTokensDetails": [{"modality": "TEXT", "tokenCount": 80}, {"modality": "AUDIO", "tokenCount": 320}],
+            "candidatesTokenCount": 10,
+            "thoughtsTokenCount": 50,
+        },
+    }
+
+
+def _cliente(respostas, pedidos):
+    import httpx
+
+    fila = list(respostas)
+
+    def responder(req):
+        pedidos.append(req)
+        codigo, corpo = fila.pop(0)
+        return httpx.Response(codigo, json=corpo)
+
+    return httpx.Client(transport=httpx.MockTransport(responder))
+
+
+def test_gemini_transcreve_conta_tokens_e_nao_vaza_a_chave(tmp_path):
+    from alice.transcricao import gemini
+
+    (tmp_path / "a.ogg").write_bytes(b"OggS-de-mentira")
+    pedidos = []
+    t = gemini.TranscritorGemini(
+        chave="CHAVE-SECRETA",
+        cliente=_cliente([(200, _resposta_gemini())], pedidos),
+        duracao=lambda _: 10.0,
+    )
+    r = t.transcrever(tmp_path / "a.ogg")
+    assert r.texto == "O gato subiu no telhado."  # sem a parte de pensamento
+    assert r.tokens == {"audio": 320, "texto": 80, "saida": 60}
+    assert r.usd == pytest.approx((320 * 0.30 + 80 * 0.30 + 60 * 2.50) / 1e6)
+    req = pedidos[0]
+    assert req.headers["x-goog-api-key"] == "CHAVE-SECRETA"
+    assert "CHAVE" not in str(req.url)
+    corpo = json.loads(req.content)
+    parte = corpo["contents"][0]["parts"][1]["inline_data"]
+    assert parte["mime_type"] == "audio/ogg" and parte["data"]
+    assert corpo["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "low"
+    assert "CHAVE" not in repr(t)
+
+
+def test_gemini_tenta_de_novo_quando_ocupado_e_para_no_erro_de_pedido(tmp_path):
+    from alice.transcricao import gemini
+
+    (tmp_path / "a.wav").write_bytes(b"RIFF")
+    esperas, pedidos = [], []
+    erro = {"error": {"message": "The model is overloaded"}}
+    t = gemini.TranscritorGemini(
+        chave="CHAVE-SECRETA",
+        cliente=_cliente([(503, erro), (429, erro), (200, _resposta_gemini(pensar=False))], pedidos),
+        esperar=esperas.append,
+        duracao=lambda _: 1.0,
+    )
+    assert t.transcrever(tmp_path / "a.wav").texto == "O gato subiu no telhado."
+    assert esperas == [2.0, 4.0] and t.novas_tentativas == 2
+    assert json.loads(pedidos[0].content)["contents"][0]["parts"][1]["inline_data"]["mime_type"] == "audio/wav"
+
+    ruim = gemini.TranscritorGemini(
+        chave="CHAVE-SECRETA",
+        cliente=_cliente([(400, {"error": {"message": "thinking level not supported"}})], []),
+        esperar=esperas.append,
+        duracao=lambda _: 1.0,
+    )
+    with pytest.raises(gemini.ErroGemini) as e:
+        ruim.transcrever(tmp_path / "a.wav")
+    assert "400" in str(e.value) and "CHAVE" not in str(e.value)
+
+
+def test_gemini_chave_do_segredos_env(tmp_path):
+    from alice.transcricao import gemini
+
+    seg = tmp_path / "segredos.env"
+    seg.write_text("# comentário\nexport GEMINI_API_KEY='abc123'\n", encoding="utf-8")
+    seg.chmod(0o600)
+    assert gemini.ler_chave({"ALICE_HOME": str(tmp_path)}) == "abc123"
+    assert gemini.ler_chave({"ALICE_HOME": str(tmp_path), "GOOGLE_API_KEY": "do-ambiente"}) == "do-ambiente"
+    seg.chmod(0o644)
+    with pytest.raises(gemini.ErroGemini, match="600"):
+        gemini.ler_chave({"ALICE_HOME": str(tmp_path)})
+    with pytest.raises(gemini.ErroGemini, match="sem chave"):
+        gemini.ler_chave({"ALICE_HOME": str(tmp_path / "nada")})
+
+
+def test_gemini_estimativa_e_pior_caso():
+    from alice.transcricao import gemini
+
+    normal, pior = gemini.estimar(16 * 60, 80, "gemini-3.5-flash-lite")
+    assert 0 < normal < pior < 0.5
+    with pytest.raises(gemini.ErroGemini):
+        gemini.estimar(60, 1, "modelo-sem-preco")
+
+
+def test_falha_de_um_audio_fica_fora_da_nota_e_custo_soma():
+    class _Pago:
+        aquecer = False
+        segundos_carga = 0.0
+        novas_tentativas = 1
+
+        def transcrever(self, audio, opcoes=None):
+            if Path(audio).stem == "b":
+                raise RuntimeError("desisti depois de 6 tentativas")
+            return Resultado("oi", duracao=60.0, segundos=2.0, idioma="pt", prob_idioma=1.0, usd=0.001)
+
+    lista = [Amostra("a", Path("a.ogg"), "oi"), Amostra("b", Path("b.ogg"), "tchau")]
+    r = avaliar(lista, [Config("gemini-x", "api", "-")], lambda *a: _Pago(), Opcoes(), progresso=lambda _: None)
+    m = r["modelos"][0]
+    assert m["usd"] == pytest.approx(0.001) and [f["id"] for f in m["falhas"]] == ["b"]
+    assert r["resumo"][0]["audios"] == 1 and r["resumo"][0]["usd_por_hora"] == pytest.approx(0.06)
+    texto = tabela(avaliacao.juntar([r, r]))
+    assert "falharam" in texto and "US$ 0.0010" in texto and "API:" in texto
+
+
+def test_avaliar_para_no_limite_de_gasto():
+    class _Caro:
+        aquecer = False
+        segundos_carga = 0.0
+
+        def transcrever(self, audio, opcoes=None):
+            return Resultado("oi", duracao=1.0, segundos=1.0, idioma="pt", prob_idioma=1.0, usd=0.6)
+
+    lista = [Amostra(str(i), Path(f"{i}.ogg"), "oi") for i in range(5)]
+    r = avaliar(
+        lista, [Config("g", "api", "-")], lambda *a: _Caro(), Opcoes(), progresso=lambda _: None, limite_usd=1.0
+    )
+    assert len(r["linhas"]) == 2 and "limite" in r["modelos"][0]["erro"]
+
+
+def test_cli_gemini_sem_sim_gastar_so_estima(tmp_path, capsys, monkeypatch):
+    pytest.importorskip("av")
+    _wav(tmp_path / "a.wav", segundos=2.0)
+    (tmp_path / "a.txt").write_text("oi", encoding="utf-8")
+
+    def nao_chamar(*a, **kw):
+        raise AssertionError("não devia criar o transcritor")
+
+    monkeypatch.setattr(avaliacao, "fabrica_geral", nao_chamar)
+    assert avaliacao.main(["rodar", "--pasta", str(tmp_path), "--dispositivo", "api"]) == 3
+    saida = capsys.readouterr()
+    assert "gemini-3.5-flash-lite" in saida.out and "Estimativa US$" in saida.out and "--sim-gastar" in saida.err
