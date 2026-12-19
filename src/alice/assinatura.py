@@ -48,6 +48,10 @@ class Assinador:
             fd = os.open(arquivo, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="ascii") as f:
                 f.write(_b64(bytes(self._chave)))
+        # A pública ao lado (aprovacao.pub), para o worker do WhatsApp conferir sem nunca ver a privada.
+        publica = arquivo.with_suffix(".pub")
+        if not publica.exists() or publica.read_text(encoding="ascii").strip() != self.publica:
+            publica.write_text(self.publica + "\n", encoding="ascii")
 
     @property
     def publica(self) -> str:

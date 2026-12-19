@@ -1,8 +1,8 @@
-"""WhatsApp da Alice: o número do Felipe, vinculado como mais um aparelho por um worker Baileys.
+"""WhatsApp da Alice: o número do Felipe, vinculado como mais um aparelho por um worker com whatsapp-web.js.
 
 Divisão de trabalho:
 
-- O **worker** (processo à parte, em TypeScript com Baileys, no repositório do worker) mantém a conexão,
+- O **worker** (processo à parte, em Node, em ``alice-worker/`` do repositório comojaedia) mantém a conexão,
   entrega os eventos (mensagens, entregas, estado da conexão) e envia o que a Alice manda. Ele não decide
   nada. O contrato entre os dois está em ``docs/whatsapp.md``; ``WorkerHttp`` é o lado da Alice dele e
   ``WorkerFalso`` cumpre o mesmo contrato em memória (testes e demonstração).
@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
+import secrets
 import sqlite3
 import threading
 from collections.abc import Callable
@@ -742,8 +744,15 @@ def criar_worker(config: str | None, token_arquivo: str | Path | None = None) ->
         return WorkerFalso()
     token = ""
     if token_arquivo:
+        arquivo = Path(token_arquivo).expanduser()
+        if not arquivo.exists():  # quem sobe primeiro, a Alice ou o worker, cria o token (o mesmo arquivo)
+            arquivo.parent.mkdir(parents=True, exist_ok=True)
+            with contextlib.suppress(FileExistsError):
+                fd = os.open(arquivo, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(secrets.token_hex(32))
         with contextlib.suppress(OSError):
-            token = Path(token_arquivo).expanduser().read_text(encoding="utf-8").strip()
+            token = arquivo.read_text(encoding="utf-8").strip()
     return WorkerHttp(config, token)
 
 

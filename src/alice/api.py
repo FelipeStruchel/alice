@@ -569,7 +569,9 @@ def main() -> None:
     pasta = Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
     os.environ.setdefault("ALICE_DB", str(pasta / "memoria.db"))  # o CLI usa o mesmo banco
     nucleo = Nucleo.abrir(pasta, criar_provedor())
-    worker = criar_worker(os.environ.get("ALICE_WHATSAPP"), os.environ.get("ALICE_WHATSAPP_TOKEN"))
+    worker = criar_worker(
+        os.environ.get("ALICE_WHATSAPP"), os.environ.get("ALICE_WHATSAPP_TOKEN", str(pasta / "whatsapp.token"))
+    )
     if worker is not None:
         # Rascunhos são escritos num fio à parte, um de cada vez, para não segurar a chegada das mensagens.
         fio = ThreadPoolExecutor(max_workers=1, thread_name_prefix="redator")

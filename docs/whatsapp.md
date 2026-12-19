@@ -1,12 +1,13 @@
 # WhatsApp e fila de aprovação (etapa 5)
 
 A Alice usa o seu número de WhatsApp vinculado como mais um aparelho, por um worker com
-[Baileys](https://github.com/WhiskeySockets/Baileys). O worker só mantém a conexão e repassa eventos; quem decide
+[whatsapp-web.js](https://github.com/pedroslopez/whatsapp-web.js) (o mesmo do bot dos grupos, no repositório
+`comojaedia`, pasta `alice-worker/`). O worker só mantém a conexão e repassa eventos; quem decide
 o que entra na memória e o que sai em seu nome é a Alice, no PC.
 
 ```mermaid
 flowchart LR
-    W[Worker Baileys] -- "eventos (mensagens, entregas, conexão)" --> A[alice-api: WhatsApp]
+    W[Worker WhatsApp] -- "eventos (mensagens, entregas, conexão)" --> A[alice-api: WhatsApp]
     A -- "opt-in por conversa" --> M[Memória]
     A -- "rascunho" --> F[Fila de aprovação]
     F -- "sim assinado (Ed25519, 30 min)" --> P[Porta de envio]
@@ -35,7 +36,8 @@ flowchart LR
 ## Ligar no PC
 
 ```bash
-# worker de verdade: URL local e o arquivo com o token (0600)
+# worker de verdade (comojaedia, pasta alice-worker): npm run alice-worker, que ouve em 127.0.0.1:8767
+# a Alice: URL local e o arquivo com o token (0600, quem subir primeiro cria)
 export ALICE_WHATSAPP=http://127.0.0.1:8767
 export ALICE_WHATSAPP_TOKEN=~/.alice/whatsapp.token
 .venv/bin/alice-api
@@ -76,9 +78,11 @@ Eventos:
 - Áudio chega como `mensagem` com o texto já transcrito pelo worker (transcrição na GPU do PC).
 - O worker não deve guardar conteúdo depois de entregar o evento: a memória é da Alice.
 
-O worker atual vive no repositório `comojaedia` (TypeScript, Baileys). Ele ainda precisa ganhar este contrato:
-as rotas acima, o token, o `seq` dos eventos e rodar no PC (hoje roda na VPS). Até lá, `ALICE_WHATSAPP=falso` usa
-o `WorkerFalso`, que cumpre o mesmo contrato em memória.
+O worker de verdade fica em `alice-worker/` do repositório `comojaedia` (Node, whatsapp-web.js), separado do
+bot dos grupos que roda na VPS: ele roda no PC, com sessão própria, e cumpre este contrato. Ele confere a
+aprovação de novo com a chave pública que a Alice grava em `~/.alice/aprovacao.pub` (a privada nunca sai de
+`aprovacao.key`) e recusa reusar uma aprovação. Sem o worker, `ALICE_WHATSAPP=falso` usa o `WorkerFalso`, que
+cumpre o mesmo contrato em memória.
 
 ## API da Alice (local, também pelo relay)
 
