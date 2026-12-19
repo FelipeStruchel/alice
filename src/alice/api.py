@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from alice_no.painel import PainelCelulares, PainelIndisponivel
 
+from .api_frentes import rotas_frentes
 from .cofre import TIPOS, SegredoInexistente
 from .llm import ProvedorIndisponivel, criar_provedor
 from .nucleo import Nucleo
@@ -196,6 +197,9 @@ def criar_app(
     def esquecer(episodio_id: str, motivo: str = ""):
         return nucleo.memoria.esquecer([episodio_id], motivo)
 
+    # --- frentes (ver api_frentes) ------------------------------------------------------------
+    rotas_frentes(app, nucleo)
+
     # --- cofre: a API nunca devolve valor ------------------------------------------------
     @app.get("/api/cofre")
     def cofre_listar():
@@ -358,6 +362,8 @@ def main() -> None:
     from .conectores import carregar, paineis
     from .conexoes import Conexoes
 
+    if nucleo.trabalhador and os.environ.get("ALICE_FRENTES_TRABALHO", "1") != "0":
+        nucleo.trabalhador.iniciar()  # demandas e resumos das frentes, em segundo plano
     # O app (cliente/, Expo) é compilado com `npm run build:pc`; sem a pasta, a API sobe sem servir telas.
     web = Path(os.environ.get("ALICE_WEB", Path(__file__).resolve().parents[2] / "cliente" / "dist"))
     uvicorn.run(

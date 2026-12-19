@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ApiAlice, Conector, Conversa, Mensagem, ResumoCelulares } from "../nucleo";
 import { ProvedorDeDialogo } from "./dialogo";
+import { TelaFinalizar } from "./frentes/TelaFinalizar";
+import { TelaFrente } from "./frentes/TelaFrente";
+import { TelaFrentes } from "./frentes/TelaFrentes";
+import { TelaRelatorio } from "./frentes/TelaRelatorio";
+import { TelaSugestao } from "./frentes/TelaSugestao";
 import { Lateral } from "./Lateral";
 import { hashDaConversa, lerRota, type Rota } from "./rotas";
 import { TelaCelulares, TelaParear } from "./TelaCelulares";
@@ -11,8 +16,7 @@ import { TelaConversa } from "./TelaConversa";
 
 type Tela =
   | { tela: "conversa"; id: string | null; mensagens: Mensagem[]; visita: number }
-  | { tela: "cofre" | "celulares" | "parear" | "conectores"; visita: number }
-  | { tela: "conector"; nome: string; visita: number };
+  | (Exclude<Rota, { tela: "conversa" }> & { visita: number });
 
 /** A casca do PC: barra lateral, área principal e o anúncio para leitores de tela. */
 export function AppPC({ api }: { api: ApiAlice }) {
@@ -21,6 +25,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
   const [tela, setTela] = useState<Tela | null>(null);
   const [anuncio, setAnuncio] = useState("");
   const [celulares, setCelulares] = useState<ResumoCelulares | null>(null);
+  const [comFrentes, setComFrentes] = useState(false);
   const [conectores, setConectores] = useState<Conector[] | null>(null);
   const envio = useRef(false);
   const rotaAtual = useRef<Rota | null>(null);
@@ -49,12 +54,8 @@ export function AppPC({ api }: { api: ApiAlice }) {
     visitas.current += 1;
     const visita = visitas.current;
     definirRota(r);
-    if (r.tela === "conector") {
-      setTela({ tela: "conector", nome: r.nome, visita });
-      return;
-    }
     if (r.tela !== "conversa") {
-      setTela({ tela: r.tela, visita });
+      setTela({ ...r, visita });
       return;
     }
     let mensagens: Mensagem[] = [];
@@ -81,20 +82,24 @@ export function AppPC({ api }: { api: ApiAlice }) {
       history.replaceState(null, "", r?.tela === "conversa" ? hashDaConversa(r.id) : "#/");
     };
     window.addEventListener("hashchange", aoMudarHash);
-    carregarConversas()
-      .then(rotear)
-      // Depois da primeira tela: só para saber se mostra o link Celulares (sem servidor de passagem, não mostra).
-      .then(() => {
-        api.celulares().then(setCelulares, () => {});
-        // Idem para Conectores: o link só aparece com um plugin de conector instalado.
-        api.conectores().then(setConectores, () => {});
-      });
+    const primeira = carregarConversas().then(rotear);
+    // Depois da primeira tela: só para saber se mostra o link Celulares (sem servidor de passagem, não mostra).
+    primeira.then(() => api.celulares()).then(setCelulares, () => {});
+    // Idem para Conectores: o link só aparece com um plugin de conector instalado.
+    primeira.then(() => api.conectores()).then(setConectores, () => {});
+    // E o link Frentes, só quando a alice-api tem frentes (sem elas, a barra fica como a aprovada).
+    primeira
+      .then(() => api.frentes())
+      .then(
+        () => setComFrentes(true),
+        () => {},
+      );
     return () => window.removeEventListener("hashchange", aoMudarHash);
   }, [api, carregarConversas, rotear]);
 
   return (
     <ProvedorDeDialogo>
-      <Lateral conversas={conversas} rota={rota} celulares={celulares} conectores={conectores} />
+      <Lateral conversas={conversas} rota={rota} celulares={celulares} frentes={comFrentes} conectores={conectores} />
       <main className="principal" id="principal" tabIndex={-1}>
         {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
         {tela?.tela === "celulares" && (
@@ -103,6 +108,12 @@ export function AppPC({ api }: { api: ApiAlice }) {
         {tela?.tela === "parear" && (
           <TelaParear key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
         )}
+        {tela?.tela === "frentes" && <TelaFrentes key={tela.visita} api={api} anunciar={anunciar} />}
+        {tela?.tela === "frente" && <TelaFrente key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
+        {tela?.tela === "relatorio" && <TelaRelatorio key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
+        {tela?.tela === "nova-frente" && <TelaSugestao key={tela.visita} api={api} id={null} anunciar={anunciar} />}
+        {tela?.tela === "sugestao" && <TelaSugestao key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
+        {tela?.tela === "finalizar" && <TelaFinalizar key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
         {tela?.tela === "conectores" && (
           <TelaConectores key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setConectores} />
         )}

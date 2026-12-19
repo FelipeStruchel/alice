@@ -19,6 +19,7 @@ _METODOS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
 _SEG = r"[^/?#\\]+"
 _ROTAS = re.compile(
     rf"^/api/(saude|conversas(/{_SEG}(/mensagens)?)?|memoria(/perguntar|/{_SEG})?|cofre(/historico|/{_SEG}(/valor)?)?"
+    rf"|frentes(/{_SEG}){{0,3}}"
     # conectores: o celular vê, muda o aviso e desconecta; conectar e aprovar convite ficam no PC
     rf"|conectores(/{_SEG}(/preferencias)?)?)$"
 )

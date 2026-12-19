@@ -89,6 +89,189 @@ export type PareamentoCelular = {
   motivo: string | null;
 };
 
+// ---------------------------------------------------------------- frentes (rotas /api/frentes)
+
+export type CorFrente = "laranja" | "verde" | "indigo" | "azul" | "rosa";
+export type StatusFrente = "ativa" | "pausada" | "finalizada";
+
+export type ContagensFrente = {
+  /** demandas em aberto (propostas, na fila, em andamento ou esperando resposta) */
+  demandas: number;
+  propostas: number;
+  esperam_voce: number;
+  tarefas: number;
+  relatorios_novos: number;
+  /** nada em aberto e o último relatório ainda não lido */
+  relatorio_pronto: boolean;
+  chats: number;
+};
+
+export type Frente = {
+  id: string;
+  nome: string;
+  inicial: string;
+  cor: CorFrente;
+  para_que_serve: string;
+  status: StatusFrente;
+  /** "Como está": texto com [[ ]] no que veio da memória */
+  resumo: string;
+  resumo_em: string | null;
+  criada_em: string;
+  atualizada_em: string;
+  pausada_em: string | null;
+  finalizada_em: string | null;
+  relatorio_final_id: string | null;
+  contagens: ContagensFrente;
+};
+
+export type FrenteCurta = { id: string; nome: string; inicial: string; cor: CorFrente; status?: StatusFrente };
+
+export type StatusDemanda = "proposta" | "na_fila" | "em_andamento" | "pergunta" | "concluida" | "parada" | "recusada";
+
+export type Demanda = {
+  id: string;
+  frente_id: string;
+  texto: string;
+  origem: "voce" | "alice";
+  status: StatusDemanda;
+  /** "sem", "hoje", "amanha-cedo" ou uma data dita por ele */
+  prazo: string;
+  avisar: boolean;
+  /** proposta: o que mudou e levou a Alice a propor */
+  motivo: string;
+  /** proposta: variações do sim (botões "Aprovar, ...") */
+  opcoes: { id: string; rotulo: string }[];
+  pergunta: { texto: string; opcoes: string[] } | null;
+  progresso: string;
+  criada_em: string;
+  iniciada_em: string | null;
+  concluida_em: string | null;
+  relatorio_id: string | null;
+};
+
+export type ItemRelatorio = { titulo: string; preco: string; onde: string; nota: string };
+
+export type Relatorio = {
+  id: string;
+  frente_id: string;
+  demanda_id: string | null;
+  tipo: "demanda" | "tarefa" | "final";
+  titulo: string;
+  conteudo: {
+    o_que_fiz?: string;
+    o_que_falta?: string;
+    itens?: ItemRelatorio[];
+    itens_nota?: string;
+    como_chegou?: string[];
+    /** relatório final */
+    aconteceu?: string;
+    lembrar?: string;
+    aberto?: string;
+  };
+  criado_em: string;
+  duracao_s: number | null;
+  lido: boolean;
+  arquivado: boolean;
+  novo: boolean;
+  ajuste: string | null;
+  guardado_episodio: string | null;
+  /** só no GET de um relatório */
+  pedido?: string;
+  pedido_em?: string;
+  demanda_status?: StatusDemanda;
+  historico?: { id: string; criado_em: string; ajuste: string | null }[];
+  frente?: FrenteCurta;
+};
+
+export type ChatDaFrente = { conversa_id: string; origem: string; titulo: string; trechos: number };
+export type Tarefa = {
+  id: string;
+  frente_id: string;
+  titulo: string;
+  quando: string;
+  status: string;
+  criada_em: string;
+};
+export type Espera = { tipo: "proposta" | "pergunta" | "relatorio"; titulo: string; ref: string };
+
+export type DetalheFrente = Frente & {
+  desde_visita: { desde: string; eventos: { texto: string; fonte: string; em: string }[] };
+  demandas: Demanda[];
+  concluidas: number;
+  relatorios: Relatorio[];
+  esperam_voce: Espera[];
+  chats: ChatDaFrente[];
+  tarefas: Tarefa[];
+  /** nomes dos segredos liberados para esta frente */
+  segredos: string[];
+  memoria: { lembrancas: number };
+};
+
+export type TrechoSugerido = {
+  episodio_id: string;
+  conversa_id?: string | null;
+  mensagem_id?: number | null;
+  chat: string;
+  origem?: string;
+  quem: string;
+  em: string;
+  texto: string;
+  marcado: boolean;
+  nota?: string;
+};
+
+export type SugestaoFrente = {
+  id: string;
+  tipo: "criar_frente";
+  titulo: string;
+  nome: string;
+  motivo: string;
+  para_que_serve: string;
+  trechos: TrechoSugerido[];
+  tarefa: { titulo: string; quando: string } | null;
+  status: string;
+  criada_em: string;
+};
+
+export type SugestaoMover = {
+  id: string;
+  tipo: "mover_trecho";
+  titulo: string;
+  de: string;
+  para: string;
+  para_nome: string;
+  conversa_id: string;
+  mensagem_ids: number[];
+  motivo: string;
+  criada_em: string;
+};
+
+export type ListaFrentes = { frentes: Frente[]; sugestoes: SugestaoFrente[]; cores: CorFrente[] };
+
+export type CartaoDemanda = {
+  id: string;
+  texto: string;
+  status: StatusDemanda;
+  relatorio_id: string | null;
+  frente: FrenteCurta;
+};
+
+/** O que a conversa mostra das frentes. Chaves dos mapas: id da mensagem DO FELIPE (como texto). */
+export type FrentesDaConversa = {
+  alimenta: (FrenteCurta & { trechos: number })[];
+  trechos: Record<string, FrenteCurta[]>;
+  demandas: Record<string, CartaoDemanda>;
+  sugestoes: SugestaoMover[];
+};
+
+export type Finalizacao = {
+  frente: Frente;
+  relatorio_final: Relatorio | null;
+  tarefas: Tarefa[];
+  chats: number;
+  segredos: string[];
+};
+
 /** Um conector (plugin com tela de conexão), como o Google Agenda. Rota /api/conectores. */
 export type FaseConexaoConector = "nenhuma" | "aguardando" | "conectado" | "erro";
 

@@ -1,4 +1,5 @@
 import type { Conversa, Lembranca, Mensagem, Segredo, UsoSegredo } from "../src/nucleo";
+import { type DadosFrentes, rotasDeFrentes } from "./frentesFalso";
 
 /**
  * Uma alice-api de mentira, em memória, com as mesmas rotas e formatos. Serve aos dois frontends
@@ -141,13 +142,21 @@ function roteiro(texto: string): [string, unknown][] {
   ];
 }
 
-export function servidorFalso(dados: Dados = dadosIniciais()) {
+/** `frentes`: liga as rotas /api/frentes (sem isso dão 404, como numa alice-api sem frentes). */
+export function servidorFalso(dados: Dados = dadosIniciais(), opcoes: { frentes?: DadosFrentes } = {}) {
   let n = 0;
+  const frentes = opcoes.frentes ? rotasDeFrentes(opcoes.frentes, AGORA) : null;
   return async (url: string, init: RequestInit = {}): Promise<Response> => {
     const metodo = init.method ?? "GET";
-    const caminho = new URL(url, "http://127.0.0.1:8766").pathname;
+    const u = new URL(url, "http://127.0.0.1:8766");
+    const caminho = u.pathname;
     const corpo = init.body ? JSON.parse(String(init.body)) : undefined;
     const casa = (re: RegExp) => re.exec(caminho);
+
+    if (frentes && caminho.startsWith("/api/frentes")) {
+      const r = frentes(metodo, caminho, u.searchParams, corpo);
+      if (r) return r;
+    }
 
     if (caminho === "/api/conversas" && metodo === "GET")
       return json(dados.conversas.filter((c) => dados.mensagens[c.id]?.length));
