@@ -24,6 +24,52 @@ A diferença entre as duas linhas de um modelo é o quanto a compressão do What
 No fim, a tabela sugere, para a GPU e para a CPU, o modelo mais rápido entre os que ficam a até 1 ponto de WER do
 melhor no formato Opus. Com 40 frases, diferenças menores que isso são ruído.
 
+## Resultado e recomendação
+
+Rodada de 19/12/2026 no PC (RTX 5080 de 16 GB, Python 3.15, então sem VAD), com 40 frases do FLEURS pt_br:
+
+| modelo | onde | WER (Opus) | s por minuto de áudio | VRAM |
+| --- | --- | --- | --- | --- |
+| large-v3 | GPU float16 | 3,4% | 2,2 | 3,1 GB |
+| **large-v3-turbo** | **GPU float16** | **3,7%** | **0,7** | **1,7 GB** |
+| medium | GPU float16 | 5,1% | 1,7 | 1,6 GB |
+| small | GPU float16 | 7,3% | 1,0 | 0,8 GB |
+| **large-v3-turbo** | **CPU int8** | **3,7%** | **26,2** | |
+| small | CPU int8 | 7,6% | 47,6 | |
+| base | CPU int8 | 13,4% | 24,6 | |
+
+**Modelo da Alice: `large-v3-turbo`**, em float16 na GPU e int8 na CPU.
+
+- Na GPU, erra quase o mesmo que o large-v3 (0,3 ponto, dentro do ruído de 40 frases) e é 3 vezes mais rápido, com
+  metade da memória de vídeo: um áudio de 1 minuto sai em menos de 1 s, e cabe ao lado do servidor de embedding.
+- Na CPU, é o melhor e também o mais rápido (o small sai mais lento porque o decodificador do turbo tem 4 camadas,
+  o do small 12). 26 s por minuto de áudio serve para o WhatsApp, que é assíncrono: a mensagem chega, a transcrição
+  vem depois, sem ninguém esperando na tela.
+- A compressão do WhatsApp não atrapalha: Opus e WAV deram o mesmo erro em todos os modelos.
+
+Os tempos de carga dessa rodada incluíram o download de cada modelo; desde então o teste baixa antes de medir.
+
+Cuidado: o FLEURS é fala lida e limpa. Áudio de WhatsApp tem barulho, gíria e nomes, e deve errar mais. A rodada com
+áudios seus (seção "Os seus próprios áudios") confirma a escolha, mas não precisa vir antes de ligar a transcrição.
+
+### O que fica para depois
+
+Para ligar a transcrição aos áudios do WhatsApp (pendência da etapa 5):
+
+- transcrever quando o áudio chega, fora da conversa, e gravar o texto no log marcado como transcrição, com o áudio
+  de origem guardado para conferir; até lá, a mensagem segue como `[áudio]`;
+- idioma `pt` fixo por padrão, com detecção para quem manda áudio em outra língua;
+- áudio longo: com `condition_on_previous_text` desligado (já é o padrão aqui) e, quando houver onnxruntime para o
+  Python 3.15, o VAD ligado, para silêncio longo não virar texto inventado;
+- GPU dividida: carregar só se houver memória livre com folga, senão usar a CPU.
+
+Para a peça instalável de transcrição (Linux, Windows e Mac sem WSL):
+
+- escolher GPU ou CPU sozinha, sem configuração à mão;
+- no Windows, o cuBLAS do pip é `cublas64_12.dll`: `carregar_cublas` hoje só procura os `.so` do Linux;
+- no Mac não há CUDA: o CTranslate2 roda na CPU (int8), e o tempo lá precisa ser medido;
+- baixar o modelo (~1,6 GB) na instalação, mostrando o progresso, e não na primeira mensagem.
+
 ## A GPU é dividida com o servidor de embedding
 
 O servidor de embedding e rerank (porta 8765) usa a mesma GPU. Para não apertar a memória dele:
@@ -43,6 +89,7 @@ cd ~/projetos/alice
 git switch main && git pull
 git fetch origin claude/project-thread-u7x4lt
 git switch claude/project-thread-u7x4lt
+git pull --ff-only    # se o branch já existia no PC, traz a versão nova
 .venv/bin/pip install --no-deps faster-whisper==1.2.1
 .venv/bin/pip install -e '.[transcricao-gpu]'
 ```

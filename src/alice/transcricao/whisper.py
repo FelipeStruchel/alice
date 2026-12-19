@@ -39,11 +39,14 @@ class Transcritor:
         if dispositivo == "cuda":
             carregar_cublas()
         from faster_whisper import WhisperModel
+        from faster_whisper.utils import download_model
 
         self.nome = modelo
+        # baixa antes de medir: o tempo de carga é o de cada vez que a Alice sobe, não o do primeiro download
+        caminho = modelo if Path(modelo).is_dir() else download_model(modelo)
         inicio = time.perf_counter()
         self.modelo = WhisperModel(
-            modelo,
+            caminho,
             device=dispositivo,
             compute_type=precisao,
             cpu_threads=threads or (os.cpu_count() or 4),
