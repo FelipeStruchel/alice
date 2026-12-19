@@ -91,7 +91,7 @@ jobs:
       - name: Build do PC
         run: npm run build:pc
       - name: Comparar com o PC aprovado
-        run: PYTHON=python FOTOS_NO_LOG=1 medicao/medir.sh
+        run: PYTHON=python medicao/medir.sh
       - name: Relatório no resumo
         if: always()
         run: cat medicao/saida/relatorio.md >> "$GITHUB_STEP_SUMMARY" || true
