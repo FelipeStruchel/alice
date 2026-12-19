@@ -89,7 +89,8 @@ def _mostrar(o_que: str, texto: str) -> None:
         print(f"  {texto}\n")
     else:
         print(f"\nNo app da Alice, digite o código:  {texto}\n")
-    print("Esperando o aparelho... (Ctrl+C cancela)")
+    print("Deixe este comando rodando até o aparelho terminar de parear (Ctrl+C cancela o código).")
+    print("Em outro terminal, rode o alice-cliente parear com o texto acima.")
 
 
 def _confirmar(nome: str, sas: str) -> bool:

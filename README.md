@@ -94,6 +94,15 @@ busca), somem junto com o episódio no `esquecer` e são refeitos se `ALICE_EMBE
 
 ### Fora de casa: relay e nó
 
+Com a `alice-api` no ar, um comando mostra o caminho inteiro (relay, nó, pareamento por QR e conversa)
+funcionando no próprio PC, tudo temporário:
+
+```bash
+.venv/bin/alice-demo
+```
+
+Passo a passo, como vai ser com a VPS:
+
 ```bash
 # relay local de teste (em produção ele fica na VPS: deploy/relay/README.md)
 printf 'url_publica = "http://127.0.0.1:8770"\nbanco = "/tmp/relay.db"\n' > /tmp/relay.toml
@@ -102,10 +111,10 @@ TOKEN=$(.venv/bin/alice-relay convite --config /tmp/relay.toml)
 
 # no PC: registra o nó, pareia e deixa rodando (com a alice-api no ar)
 .venv/bin/alice-no registrar --relay http://127.0.0.1:8770 --convite "$TOKEN"
-.venv/bin/alice-no parear            # mostra o QR e o texto dele; --codigo usa o código curto
-.venv/bin/alice-no rodar
+.venv/bin/alice-no rodar &
+.venv/bin/alice-no parear            # mostra o QR e o texto dele e fica esperando; --codigo usa o código curto
 
-# no lugar do celular
+# em outro terminal, no lugar do celular (o alice-no parear precisa continuar rodando)
 .venv/bin/alice-cliente parear "alice://parear?..."   # o texto que o alice-no parear mostrou
 .venv/bin/alice-cliente conversar
 ```
@@ -128,7 +137,7 @@ Roda num banco temporário com o conjunto semente de `avaliacao/semente.json` (p
 ## Testes
 
 ```bash
-.venv/bin/pytest                                         # 170 testes, sem GPU e sem modelo
+.venv/bin/pytest                                         # 171 testes, sem GPU e sem modelo
 ALICE_TEST_CLI=1 .venv/bin/pytest tests/test_llm.py      # inclui o claude-cli real
 ```
 

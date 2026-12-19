@@ -348,3 +348,10 @@ def test_rotas_fora_da_api_nao_passam(relay, nucleo, tmp_path):
             assert (await canal.chamar("GET", "/api/conversas"))["status"] == 200
 
     asyncio.run(corpo())
+
+
+def test_demo_avisa_quando_a_alice_api_nao_esta_no_ar():
+    from alice_cliente.demo import main
+
+    with pytest.raises(SystemExit, match="alice-api"):
+        main(["--api", f"http://127.0.0.1:{_porta_livre()}"])

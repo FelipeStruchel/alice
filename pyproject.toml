@@ -27,6 +27,7 @@ alice-avaliar = "alice.avaliacao:main"
 alice-relay = "alice_relay.cli:main"
 alice-no = "alice_no.cli:main"
 alice-cliente = "alice_cliente.cli:main"
+alice-demo = "alice_cliente.demo:main"
 
 [build-system]
 requires = ["setuptools>=68"]

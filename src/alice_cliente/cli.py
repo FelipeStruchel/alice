@@ -50,36 +50,41 @@ def comando_parear(qr: str | None, codigo: str | None, relay: str | None, nome: 
 
 async def _conversar(conversa: str | None) -> None:
     async with Canal(_carregar()) as c:
-        if not c.no_online:
-            print("(o PC está offline: as mensagens ficam guardadas no relay por alguns minutos)")
-        if conversa is None:
-            r = await c.chamar("POST", "/api/conversas")
-            if r["status"] != 201:
-                sys.exit(f"Não consegui abrir uma conversa: {r}")
-            conversa = r["corpo"]["id"]
-        print(f"Conversa {conversa}. Escreva e tecle Enter (Ctrl+D sai).")
-        while True:
-            try:
-                texto = await asyncio.to_thread(input, "\nvocê> ")
-            except EOFError:
-                return
-            if not texto.strip():
+        await conversar_no_terminal(c, conversa)
+
+
+async def conversar_no_terminal(c: Canal, conversa: str | None = None) -> None:
+    """Laço de conversa no terminal, por um canal já aberto (usado também pelo alice-demo)."""
+    if not c.no_online:
+        print("(o PC está offline: as mensagens ficam guardadas no relay por alguns minutos)")
+    if conversa is None:
+        r = await c.chamar("POST", "/api/conversas")
+        if r["status"] != 201:
+            sys.exit(f"Não consegui abrir uma conversa: {r}")
+        conversa = r["corpo"]["id"]
+    print(f"Conversa {conversa}. Escreva e tecle Enter (Ctrl+D sai).")
+    while True:
+        try:
+            texto = await asyncio.to_thread(input, "\nvocê> ")
+        except EOFError:
+            return
+        if not texto.strip():
+            continue
+        print("alice> ", end="", flush=True)
+        async for item in c.pedir("POST", f"/api/conversas/{conversa}/mensagens", {"texto": texto}):
+            if isinstance(item, dict):
+                if item.get("t") == "guardado":
+                    print("[PC offline; guardado no relay] ", end="", flush=True)
+                elif item.get("t") == "erro":
+                    print(f"[erro: {item.get('motivo')}]")
                 continue
-            print("alice> ", end="", flush=True)
-            async for item in c.pedir("POST", f"/api/conversas/{conversa}/mensagens", {"texto": texto}):
-                if isinstance(item, dict):
-                    if item.get("t") == "guardado":
-                        print("[PC offline; guardado no relay] ", end="", flush=True)
-                    elif item.get("t") == "erro":
-                        print(f"[erro: {item.get('motivo')}]")
-                    continue
-                if item.tipo == "evento" and item.corpo["evento"] == "texto":
-                    print(item.corpo["dados"].get("texto", ""), end="", flush=True)
-                elif item.tipo == "evento" and item.corpo["evento"] == "erro":
-                    print(f"[erro: {item.corpo['dados'].get('mensagem')}]", end="")
-                elif item.tipo == "resposta" and item.corpo.get("status") != 200:
-                    print(f"[{item.corpo.get('status')}: {item.corpo.get('corpo')}]", end="")
-            print()
+            if item.tipo == "evento" and item.corpo["evento"] == "texto":
+                print(item.corpo["dados"].get("texto", ""), end="", flush=True)
+            elif item.tipo == "evento" and item.corpo["evento"] == "erro":
+                print(f"[erro: {item.corpo['dados'].get('mensagem')}]", end="")
+            elif item.tipo == "resposta" and item.corpo.get("status") != 200:
+                print(f"[{item.corpo.get('status')}: {item.corpo.get('corpo')}]", end="")
+        print()
 
 
 async def _pedir(metodo: str, caminho: str, corpo: str | None) -> None:
