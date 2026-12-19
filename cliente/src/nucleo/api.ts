@@ -4,17 +4,26 @@ import type {
   ConexaoConector,
   Conversa,
   ConversaZap,
+  Demanda,
+  DetalheFrente,
   DetalhePedido,
   EventoResposta,
+  Finalizacao,
   Frente,
+  FrentesDaConversa,
+  Lembranca,
   ListaAprovacoes,
+  ListaFrentes,
   Mensagem,
   PareamentoCelular,
   Pedido,
+  Relatorio,
   ResumoAprovacoes,
   ResumoCelulares,
   ResumoWhatsApp,
   Segredo,
+  SugestaoFrente,
+  Tarefa,
   UsoSegredo,
 } from "./tipos";
 import type { Transporte } from "./transporte";
@@ -70,7 +79,6 @@ export class ApiAlice {
     this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/outra-versao`, { pedido });
   mudarPedido = (id: string, o: { texto?: string; nome?: string }) =>
     this.t.pedir<Pedido>("PATCH", `/api/aprovacoes/${encodeURIComponent(id)}`, o);
-  frentes = () => this.t.pedir<Frente[]>("GET", "/api/frentes");
 
   // WhatsApp
   whatsapp = () => this.t.pedir<ResumoWhatsApp>("GET", "/api/whatsapp");
@@ -84,6 +92,70 @@ export class ApiAlice {
     this.t.pedir<ConversaZap>("PATCH", `/api/whatsapp/conversas/${encodeURIComponent(id)}`, o);
   esquecerConversa = (id: string) =>
     this.t.pedir<{ esquecidas: number }>("DELETE", `/api/whatsapp/conversas/${encodeURIComponent(id)}/memoria`);
+
+  // frentes (o nó repassa todas aos celulares)
+  frentes = () => this.t.pedir<ListaFrentes>("GET", "/api/frentes");
+  frente = (id: string) => this.t.pedir<DetalheFrente>("GET", `/api/frentes/${e(id)}`);
+  criarFrente = (f: { nome: string; para_que_serve?: string; cor?: string }) =>
+    this.t.pedir<Frente>("POST", "/api/frentes", f);
+  editarFrente = (id: string, f: { nome?: string; para_que_serve?: string; cor?: string }) =>
+    this.t.pedir<Frente>("PATCH", `/api/frentes/${e(id)}`, f);
+  visitarFrente = (id: string) => this.t.pedir<null>("POST", `/api/frentes/${e(id)}/visita`);
+  mudarSituacao = (id: string, status: "ativa" | "pausada") =>
+    this.t.pedir<Frente>("POST", `/api/frentes/${e(id)}/situacao`, { status });
+  finalizacao = (id: string) => this.t.pedir<Finalizacao>("GET", `/api/frentes/${e(id)}/finalizacao`);
+  guardarRelatorioFinal = (id: string, r: { aconteceu: string; lembrar: string; aberto: string }) =>
+    this.t.pedir<Relatorio>("PUT", `/api/frentes/${e(id)}/relatorio-final`, r);
+  finalizar = (
+    id: string,
+    relatorio: { aconteceu: string; lembrar: string; aberto: string },
+    destinos: Record<string, string>,
+  ) => this.t.pedir<Frente>("POST", `/api/frentes/${e(id)}/finalizar`, { relatorio, destinos });
+  demandasConcluidas = (id: string) => this.t.pedir<Demanda[]>("GET", `/api/frentes/${e(id)}/demandas?concluidas=true`);
+  deixarDemanda = (id: string, d: { texto: string; prazo: string; avisar: boolean }) =>
+    this.t.pedir<Demanda>("POST", `/api/frentes/${e(id)}/demandas`, d);
+  aprovarDemanda = (id: string, a: { opcao?: string; texto?: string }) =>
+    this.t.pedir<Demanda>("POST", `/api/frentes/demandas/${e(id)}/aprovar`, a);
+  recusarDemanda = (id: string) => this.t.pedir<Demanda>("POST", `/api/frentes/demandas/${e(id)}/recusar`);
+  pararDemanda = (id: string) => this.t.pedir<Demanda>("POST", `/api/frentes/demandas/${e(id)}/parar`);
+  responderDemanda = (id: string, opcao: string) =>
+    this.t.pedir<Demanda>("POST", `/api/frentes/demandas/${e(id)}/responder`, { opcao });
+  relatorios = (id: string, arquivados = false) =>
+    this.t.pedir<Relatorio[]>("GET", `/api/frentes/${e(id)}/relatorios${arquivados ? "?arquivados=true" : ""}`);
+  relatorio = (id: string) => this.t.pedir<Relatorio>("GET", `/api/frentes/relatorios/${e(id)}`);
+  marcarLido = (id: string) => this.t.pedir<Relatorio>("POST", `/api/frentes/relatorios/${e(id)}/lido`);
+  arquivarRelatorio = (id: string) => this.t.pedir<Relatorio>("POST", `/api/frentes/relatorios/${e(id)}/arquivar`);
+  pedirAjuste = (id: string, texto: string) =>
+    this.t.pedir<Demanda>("POST", `/api/frentes/relatorios/${e(id)}/ajuste`, { texto });
+  guardarNaMemoria = (id: string) => this.t.pedir<Relatorio>("POST", `/api/frentes/relatorios/${e(id)}/guardar`);
+  agendar = (id: string, t: { titulo: string; quando: string }) =>
+    this.t.pedir<Tarefa>("POST", `/api/frentes/${e(id)}/tarefas`, t);
+  cancelarTarefa = (id: string) => this.t.pedir<null>("DELETE", `/api/frentes/tarefas/${e(id)}`);
+  ligarChat = (id: string, conversaId: string) =>
+    this.t.pedir<{ trechos: number }>("POST", `/api/frentes/${e(id)}/chats`, { conversa_id: conversaId });
+  desligarChat = (id: string, conversaId: string) =>
+    this.t.pedir<null>("DELETE", `/api/frentes/${e(id)}/chats/${e(conversaId)}`);
+  memoriaDaFrente = (id: string) => this.t.pedir<Lembranca[]>("GET", `/api/frentes/${e(id)}/memoria`);
+  frentesDaConversa = (conversaId: string) =>
+    this.t.pedir<FrentesDaConversa>("GET", `/api/frentes/conversa/${e(conversaId)}`);
+  ligarTrecho = (frenteId: string, conversaId: string, mensagemId: number) =>
+    this.t.pedir<FrentesDaConversa>("POST", `/api/frentes/${e(frenteId)}/trechos`, {
+      conversa_id: conversaId,
+      mensagem_id: mensagemId,
+    });
+  desligarTrecho = (frenteId: string, conversaId: string, mensagemId: number) =>
+    this.t.pedir<FrentesDaConversa>(
+      "DELETE",
+      `/api/frentes/${e(frenteId)}/trechos?conversa_id=${e(conversaId)}&mensagem_id=${mensagemId}`,
+    );
+  sugestao = (id: string) => this.t.pedir<SugestaoFrente>("GET", `/api/frentes/sugestoes/${e(id)}`);
+  aceitarSugestao = (
+    id: string,
+    a: { nome?: string; cor?: string; para_que_serve?: string; trechos?: string[]; com_tarefa?: boolean } = {},
+  ) => this.t.pedir<Frente>("POST", `/api/frentes/sugestoes/${e(id)}/aceitar`, a);
+  recusarSugestao = (id: string, naoSugerir = false) =>
+    this.t.pedir<null>("POST", `/api/frentes/sugestoes/${e(id)}/recusar`, { nao_sugerir: naoSugerir });
+  adiarSugestao = (id: string) => this.t.pedir<null>("POST", `/api/frentes/sugestoes/${e(id)}/adiar`);
   // conectores: o celular vê, muda o aviso e desconecta; conectar começa só no PC
   conectores = () => this.t.pedir<Conector[]>("GET", "/api/conectores");
   conector = (nome: string) => this.t.pedir<Conector>("GET", `/api/conectores/${encodeURIComponent(nome)}`);
@@ -98,3 +170,5 @@ export class ApiAlice {
   preferenciasConector = (nome: string, p: { lembrete_minutos: number }) =>
     this.t.pedir<Conector>("PUT", `/api/conectores/${encodeURIComponent(nome)}/preferencias`, p);
 }
+
+const e = encodeURIComponent;

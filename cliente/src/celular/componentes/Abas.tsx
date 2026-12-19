@@ -3,18 +3,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cor, fonte } from "../tema";
 import { Desenho } from "./aprov";
 import { T } from "./base";
-import { Balao, Pontos } from "./icones";
+import { Balao, Camadas, Pontos } from "./icones";
 
-export type Aba = "conversas" | "aprovacoes" | "mais";
+export type Aba = "conversas" | "frentes" | "aprovacoes" | "mais";
 
 /**
- * Barra de abas do design. Aprovações entra quando a fila está ativa no PC (etapa 5), com o número de
- * pendentes; Frentes entra na etapa própria. Até lá a barra mostra só o que funciona.
+ * Barra de abas do design: Conversas, Frentes, Aprovações e Mais. Aprovações entra quando a fila está ativa
+ * no PC (etapa 5), com o número de pendentes; até lá a barra mostra só o que funciona.
  */
 export function Abas({ atual, ir, pendentes }: { atual: Aba; ir: (a: Aba) => void; pendentes?: number | null }) {
   const baixo = useSafeAreaInsets().bottom;
   const itens: { aba: Aba; rotulo: string; icone: (c: string) => React.ReactNode }[] = [
     { aba: "conversas", rotulo: "Conversas", icone: (c) => <Balao cor={c} /> },
+    { aba: "frentes", rotulo: "Frentes", icone: (c) => <Camadas cor={c} /> },
     ...(pendentes === null || pendentes === undefined
       ? []
       : [

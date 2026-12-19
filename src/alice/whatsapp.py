@@ -335,7 +335,8 @@ class WhatsApp:
                 0
             ]
         d["frentes"] = [
-            {"id": f["id"], "nome": f["nome"], "trechos": f["trechos"]} for f in self.frentes.da_conversa(d["id"])
+            {"id": f["id"], "nome": f["nome"], "trechos": f["trechos"]}
+            for f in self.frentes.da_conversa_whatsapp(d["id"])
         ]
         return d
 
@@ -402,7 +403,7 @@ class WhatsApp:
             self._con.execute("DELETE FROM mensagem WHERE conversa=?", (cid,))
         if ids:
             self.memoria.esquecer(ids, "esquecer a conversa do WhatsApp")
-        self.frentes.esquecer_conversa(cid)
+        self.frentes.esquecer_conversa_whatsapp(cid)
         c = self.conversa(cid)
         self.registrar_evento(f"Você esqueceu {n} mensagens da conversa {c['nome'] if c else ''}.")
         return n

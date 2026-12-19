@@ -111,6 +111,45 @@ export function Logo({ largura = 40 }: { largura?: number }) {
     </Svg>
   );
 }
+
+export const Camadas = (p: P) => (
+  <Base {...p}>
+    <Path d="M12 4l8 4-8 4-8-4z" />
+    <Path d="M4 12l8 4 8-4M4 16l8 4 8-4" />
+  </Base>
+);
+export const Sino = (p: P) => (
+  <Base {...p}>
+    <Path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z" />
+    <Path d="M10 21h4" />
+  </Base>
+);
+export const Abaixo = (p: P) => (
+  <Base {...p}>
+    <Path d="M19 9l-7 7-7-7" />
+  </Base>
+);
+export const Enviar = (p: P) => (
+  <Base {...p}>
+    <Path d="M4 12l16-8-6 16-2.5-6.5z" />
+  </Base>
+);
+export const Responder = (p: P) => (
+  <Base {...p}>
+    <Path d="M10 8L4 13l6 5" />
+    <Path d="M4 13h10a6 6 0 0 1 6 6" />
+  </Base>
+);
+export const Brilho = (p: P) => (
+  <Base {...p}>
+    <Path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18" />
+  </Base>
+);
+export const Certo = (p: P) => (
+  <Base {...p}>
+    <Path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Base>
+);
 export const Tomada = (p: P) => (
   <Base {...p}>
     <Path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" />

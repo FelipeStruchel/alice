@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 
+from .api_frentes import rotas_frentes
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente
 from .cofre import TIPOS, SegredoInexistente
 from .llm import ProvedorIndisponivel, criar_provedor
@@ -260,6 +261,9 @@ def criar_app(
     def esquecer(episodio_id: str, motivo: str = ""):
         return nucleo.memoria.esquecer([episodio_id], motivo)
 
+    # --- frentes (ver api_frentes) ------------------------------------------------------------
+    rotas_frentes(app, nucleo)
+
     # --- cofre: a API nunca devolve valor ------------------------------------------------
     @app.get("/api/cofre")
     def cofre_listar():
@@ -398,7 +402,9 @@ def criar_app(
         f = _fila()
         return {
             "itens": [_enriquecer(p) for p in f.listar(aba)],
-            "frentes": nucleo.frentes.listar() if nucleo.frentes else [],
+            "frentes": [{"id": f["id"], "nome": f["nome"], "estado": f["status"]} for f in nucleo.frentes.listar()]
+            if nucleo.frentes
+            else [],
             "pendentes": f.contar("pendentes"),
             "resolvidas_hoje": f.resolvidas_hoje(),
         }
@@ -467,10 +473,6 @@ def criar_app(
         except KeyError:
             raise HTTPException(400, "essa frente não existe") from None
         return _enriquecer(fila.obter(pid))  # type: ignore[arg-type]
-
-    @app.get("/api/frentes")
-    def frentes_listar():
-        return nucleo.frentes.listar() if nucleo.frentes else []
 
     # --- WhatsApp -------------------------------------------------------------------------------
     def _zap():
@@ -652,6 +654,8 @@ def main() -> None:
     from .conectores import carregar, paineis
     from .conexoes import Conexoes
 
+    if nucleo.trabalhador and os.environ.get("ALICE_FRENTES_TRABALHO", "1") != "0":
+        nucleo.trabalhador.iniciar()  # demandas e resumos das frentes, em segundo plano
     # O app (cliente/, Expo) é compilado com `npm run build:pc`; sem a pasta, a API sobe sem servir telas.
     web = Path(os.environ.get("ALICE_WEB", Path(__file__).resolve().parents[2] / "cliente" / "dist"))
     uvicorn.run(

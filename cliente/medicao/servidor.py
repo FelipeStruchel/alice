@@ -192,9 +192,11 @@ def semear_fila(n: Nucleo, casa: Path) -> None:
     z = n.ligar_whatsapp(worker, casa)
     z.verificar_conexao()
     f, fila = n.frentes, n.aprovacoes
+    if f is None:
+        raise RuntimeError("alice-api sem frentes")
     agora = datetime.now(UTC)
-    natal = f.criar("Natal 2026")
-    rotina = f.criar("Rotina")
+    natal = f.criar_ou_obter("Natal 2026")
+    rotina = f.criar_ou_obter("Rotina")
 
     def chegar(conversa, nome, texto, minutos, de_mim=False, grupo=False, participantes=2):
         mid = worker.chegar(
@@ -292,11 +294,88 @@ def semear_fila(n: Nucleo, casa: Path) -> None:
     del pb
 
 
+def semear_frentes(n: Nucleo) -> dict[str, str]:
+    """Frentes com os exemplos do design aprovado (Alice: frentes), para fotografar as telas novas."""
+    fr = n.frentes
+    if fr is None:
+        raise RuntimeError("alice-api sem frentes")
+    natal = fr.criar("Natal 2026", para_que_serve="Almoço de Natal, amigo secreto e presentes da família.")
+    fr.resumo_definir(
+        natal["id"],
+        "O almoço é na casa da Marina, dia 24 às 12h, para 14 pessoas. Você leva o [[pavê de jabuticaba]], que "
+        "ainda precisa da fruta. No amigo secreto você tirou o Pedro, e o presente ainda não foi comprado.",
+    )
+    pedido = fr.deixar_demanda(natal["id"], "Ideias de presente para o Pedro, até R$ 150")
+    fr.proxima_na_fila()
+    fr.concluir(
+        pedido["id"],
+        {
+            "titulo": "Ideias de presente para o Pedro, até R$ 150",
+            "o_que_fiz": "achei três ideias que chegam até 23/12. A melhor é um fone sem fio de R$ 139.",
+            "o_que_falta": "escolher uma. Nada foi comprado.",
+            "itens": [
+                {"titulo": "Fone de ouvido sem fio", "preco": "R$ 139", "onde": "Loja online, vista hoje 10:35."},
+                {"titulo": "Livro de receitas de churrasco", "preco": "R$ 89", "onde": "Livraria online."},
+            ],
+            "itens_nota": "preços vistos hoje entre 10:35 e 10:38",
+            "como_chegou": ["Buscou na memória o que o Pedro gosta.", "Comparou preço e prazo de entrega."],
+        },
+        duracao_s=38 * 60,
+    )
+    fr.deixar_demanda(natal["id"], "Comparar a jabuticaba congelada em 3 mercados")
+    fr.proxima_na_fila()
+    fr.propor_demanda(
+        natal["id"],
+        "Ajustar a lista de compras para 14 pessoas",
+        "A lista de hoje cedo era para 8 pessoas. Quer que eu refaça para 14?",
+        ["Aprovar, dobrando", "Aprovar, uma e meia"],
+    )
+    fr.agendar(natal["id"], "Conferir no grupo quem confirmou", "Todo dia às 19h, até 23/12")
+    fr.agendar(natal["id"], "Lembrar de tirar o pavê do congelador", "23/12 às 20h")
+    thor = fr.criar("Thor")
+    fr.resumo_definir(thor["id"], "Retorno com o Dr. Paulo para remarcar. A vacina V10 vence em 10/01.")
+    internet = fr.criar("Troca da internet")
+    fr.resumo_definir(internet["id"], "Plano novo instalado no dia 16. Falta só cancelar o antigo até 30/12.")
+    fr.agendar(internet["id"], "Ligar para cancelar o plano antigo", "29/12 às 10h")
+    varanda = fr.criar("Reforma da varanda")
+    fr.pausar(varanda["id"])
+    ir = fr.criar("Imposto de renda 2026")
+    fr.finalizar(ir["id"], {"aconteceu": "Declaração entregue em 28/05; restituição caiu em 12/07."})
+    trechos = [
+        {"episodio_id": f"e-c{i}", "chat": "Oficina do Rogério", "origem": "whatsapp", "quem": q, "em": em,
+         "texto": t, "marcado": True}
+        for i, (q, em, t) in enumerate(
+            [
+                ("Rogério", "2026-12-16T08:12:00-03:00", "A revisão dos 60 mil fica R$ 780, já com as pastilhas."),
+                ("Você", "2026-12-17T18:40:00-03:00", "Pode ser sexta às 8h? Deixo a chave com você."),
+                ("Rogério", "2026-12-18T09:03:00-03:00", "Fechado, sexta 8h."),
+            ],
+            1,
+        )
+    ]  # fmt: skip
+    sug = fr.sugerir_frente(
+        "Carro",
+        motivo="Você falou da revisão com a Oficina do Rogério três vezes esta semana.",
+        para_que_serve="Revisão dos 60 mil km com a Oficina do Rogério e o IPVA de janeiro.",
+        trechos=trechos,
+        tarefa={"titulo": "Lembrar de pagar o IPVA em cota única.", "quando": "12/01 às 9h"},
+    )
+    rel = fr.relatorios(natal["id"])[0]["id"]
+    return {"natal": natal["id"], "internet": internet["id"], "relatorio": rel, "sugestao": sug["id"] if sug else ""}
+
+
 def main() -> None:
     telas, porta = Path(sys.argv[1]).resolve(), int(sys.argv[2])
     casa = Path(tempfile.mkdtemp(prefix="alice-medicao-"))
     n = Nucleo.abrir(casa, ProvedorRoteiro())
     semear(n)
+    telas_novas = sys.argv[3:4] == ["celulares"]
+    if telas_novas:
+        ids = semear_frentes(n)
+    else:
+        # A comparação com o PC aprovado da etapa 2 roda numa alice-api sem frentes: com elas, a barra lateral
+        # ganha o bloco "Áreas" (aprovado no design das frentes, 19/12) e o resto tem que continuar igual.
+        n.frentes, n.trabalhador, ids = None, None, {}
     # Foto dos bancos logo depois de semear: cada cenário começa dela, nas duas versões.
     vivos = [n.memoria.repo._con, n.conversas._con, n.cofre._con]
     fotos = []
@@ -309,6 +388,10 @@ def main() -> None:
     if painel is not None:  # e a fila de aprovação com o WhatsApp de mentira (etapa 5)
         semear_fila(n, casa)
     app: FastAPI = criar_app(n, telas, painel)
+
+    @app.get("/teste/frentes")
+    def _frentes_ids():
+        return ids
 
     @app.get("/teste/reiniciar")
     def _reiniciar():
@@ -324,8 +407,8 @@ def main() -> None:
         return {"ok": True}
 
     # As rotas de teste precisam vir antes dos arquivos estáticos montados em "/".
-    app.router.routes.insert(0, app.router.routes.pop())
-    app.router.routes.insert(0, app.router.routes.pop())
+    for _ in range(3):  # /teste/frentes, /teste/reiniciar e /teste/soltar
+        app.router.routes.insert(0, app.router.routes.pop())
     uvicorn.run(app, host="127.0.0.1", port=porta, log_level="warning")
 
 

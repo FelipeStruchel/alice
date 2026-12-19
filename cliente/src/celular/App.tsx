@@ -3,7 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, BackHandler, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import type { Pedido, ResumoAprovacoes, Conversa as TipoConversa } from "../nucleo/tipos";
+import type { CorFrente, FrenteCurta, Pedido, ResumoAprovacoes, Conversa as TipoConversa } from "../nucleo/tipos";
 import { type Aba, Abas } from "./componentes/Abas";
 import { ProvedorDeConexao, useConexao } from "./conexao";
 import { Aprovacoes } from "./telas/Aprovacoes";
@@ -12,10 +12,16 @@ import { ConectorAgenda, Conectores } from "./telas/Conectores";
 import { Conversa } from "./telas/Conversa";
 import { Conversas } from "./telas/Conversas";
 import { EditarRascunho } from "./telas/EditarRascunho";
+import { Frente } from "./telas/Frente";
+import { Frentes } from "./telas/Frentes";
 import { Mais } from "./telas/Mais";
 import { NovaConversa } from "./telas/NovaConversa";
+import { NovaDemanda } from "./telas/NovaDemanda";
+import { NovaFrente } from "./telas/NovaFrente";
 import { NovoSegredo } from "./telas/NovoSegredo";
 import { Parear } from "./telas/Parear";
+import { Relatorio } from "./telas/Relatorio";
+import { Sugestao } from "./telas/Sugestao";
 import { ConversasZap, WhatsApp } from "./telas/WhatsApp";
 import { ARQUIVOS_DE_FONTE, cor } from "./tema";
 
@@ -30,14 +36,32 @@ type Tela =
   | { nome: "editar"; pedido: Pedido }
   | { nome: "whatsapp" }
   | { nome: "conversasZap" }
+  | { nome: "frentes" }
+  | { nome: "frente"; id: string }
+  | { nome: "demanda"; frente: FrenteCurta }
+  | { nome: "relatorio"; id: string }
+  | { nome: "sugestao"; id: string; cor: CorFrente }
+  | { nome: "novaFrente"; cor: CorFrente }
   | { nome: "conectores" }
   | { nome: "conector"; conector: string };
 
 const RAIZ: Record<Aba, Tela> = {
   conversas: { nome: "nova" },
+  frentes: { nome: "frentes" },
   aprovacoes: { nome: "aprovacoes" },
   mais: { nome: "mais" },
 };
+
+/** Telas de tela cheia, sem a barra de abas (como no design). */
+const SEM_ABAS: Tela["nome"][] = [
+  "conversa",
+  "novoSegredo",
+  "editar",
+  "demanda",
+  "relatorio",
+  "sugestao",
+  "novaFrente",
+];
 
 export function AppCelular() {
   const [fontes] = useFonts(ARQUIVOS_DE_FONTE);
@@ -65,6 +89,7 @@ function Navegacao() {
   // Uma pilha por aba; o app abre na conversa nova (sem teclado aberto).
   const [pilhas, setPilhas] = useState<Record<Aba, Tela[]>>({
     conversas: [RAIZ.conversas],
+    frentes: [RAIZ.frentes],
     aprovacoes: [RAIZ.aprovacoes],
     mais: [RAIZ.mais],
   });
@@ -115,6 +140,15 @@ function Navegacao() {
     );
 
   const abrirConversa = (c: TipoConversa) => ir({ nome: "conversa", id: c.id, titulo: c.titulo, chave: chave++ });
+  // Da frente para um chat ligado: abre a conversa na aba Conversas (a seta de lá volta à lista de conversas).
+  const conversaDaFrente = (id: string, titulo: string) => {
+    setPilhas((p) => ({
+      ...p,
+      conversas: [RAIZ.conversas, { nome: "lista" }, { nome: "conversa", id, titulo, chave: chave++ }],
+    }));
+    setAba("conversas");
+  };
+  const irParaFrente = (id: string) => setPilhas((p) => ({ ...p, frentes: [RAIZ.frentes, { nome: "frente", id }] }));
 
   let tela: React.ReactNode;
   switch (atual.nome) {
@@ -202,9 +236,48 @@ function Navegacao() {
         />
       );
       break;
+    case "frentes":
+      tela = (
+        <Frentes
+          abrir={(f) => ir({ nome: "frente", id: f.id })}
+          abrirSugestao={(s, c) => ir({ nome: "sugestao", id: s.id, cor: c })}
+          nova={(c) => ir({ nome: "novaFrente", cor: c })}
+        />
+      );
+      break;
+    case "frente":
+      tela = (
+        <Frente
+          key={atual.id}
+          id={atual.id}
+          voltar={voltar}
+          deixarDemanda={(f) => ir({ nome: "demanda", frente: f })}
+          abrirRelatorio={(id) => ir({ nome: "relatorio", id })}
+          abrirConversa={(c) => conversaDaFrente(c.conversa_id, c.titulo)}
+        />
+      );
+      break;
+    case "demanda":
+      tela = (
+        <NovaDemanda
+          frente={atual.frente}
+          voltar={voltar}
+          pronto={(id) => (id === atual.frente.id ? voltar() : irParaFrente(id))}
+        />
+      );
+      break;
+    case "relatorio":
+      tela = <Relatorio key={atual.id} id={atual.id} voltar={voltar} />;
+      break;
+    case "sugestao":
+      tela = <Sugestao id={atual.id} cor={atual.cor} voltar={voltar} criada={(f) => irParaFrente(f.id)} />;
+      break;
+    case "novaFrente":
+      tela = <NovaFrente cor={atual.cor} voltar={voltar} criada={(f) => irParaFrente(f.id)} />;
+      break;
   }
 
-  const comAbas = atual.nome !== "conversa" && atual.nome !== "novoSegredo" && atual.nome !== "editar";
+  const comAbas = !SEM_ABAS.includes(atual.nome);
   const pendentes = resumo?.ativo ? resumo.pendentes : null;
   return (
     <View style={{ flex: 1, backgroundColor: cor.papel }}>

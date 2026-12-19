@@ -6,15 +6,18 @@ import {
   type ResumoAprovacoes,
   type ResumoCelulares,
 } from "../nucleo";
+import { Camadas, useEstiloFrentes } from "./frentes/comum";
 import { Cadeado, Celular, Logo, Tomada } from "./icones";
 import { Ic, useEstiloAprovacoes } from "./pecas";
-import type { Rota } from "./rotas";
+import { emFrentes, type Rota } from "./rotas";
 
 type Props = {
   conversas: Conversa[] | null;
   rota: Rota | null;
   celulares?: ResumoCelulares | null;
   aprovacoes?: ResumoAprovacoes | null;
+  /** true quando a alice-api respondeu /api/frentes: só então aparece Frentes em Áreas. */
+  frentes?: boolean;
   conectores?: Conector[] | null;
 };
 
@@ -28,14 +31,13 @@ type Props = {
  * de aprovação ativa (etapa 5). Com a fila ativa ele fica em Áreas, como no design da etapa 5; sem ela, no rodapé,
  * como no design dos conectores. Nunca nos dois lugares.
  */
-export function Lateral({ conversas, rota, celulares, aprovacoes, conectores }: Props) {
+export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = false, conectores }: Props) {
   const comConectores = (conectores?.length ?? 0) > 0;
   const comCelulares = celulares?.registrado === true;
   const emCelulares = rota?.tela === "celulares" || rota?.tela === "parear";
   // Etapa 5: Aprovações e Conectores entram só com a fila ativa; sem ela a barra fica como a aprovada na etapa 2.
   const comFila = aprovacoes?.ativo === true;
   useEstiloAprovacoes(comFila);
-  const emAprovacoes = rota?.tela === "aprovacoes" || rota?.tela === "proposta";
   const emConectores = ["conectores", "conector", "whatsapp", "conversasZap"].includes(rota?.tela ?? "");
   const hrefConectores = comConectores ? "#/conectores" : "#/whatsapp";
   const zap = aprovacoes?.whatsapp.configurado ? estadoDoZap(aprovacoes.whatsapp) : null;
@@ -48,18 +50,14 @@ export function Lateral({ conversas, rota, celulares, aprovacoes, conectores }: 
       <a className="btn-nova" href="#/">
         Nova conversa
       </a>
-      {comFila && (
-        <nav className="areas" aria-label="Áreas">
-          <a href="#/aprovacoes" aria-current={emAprovacoes ? "page" : undefined}>
-            <Ic n="check" t={18} />
-            Aprovações
-            {aprovacoes.pendentes > 0 && <span className="conta-lateral">{aprovacoes.pendentes}</span>}
-          </a>
-          <a href={hrefConectores} aria-current={emConectores ? "page" : undefined}>
-            <Ic n="plug" t={18} />
-            Conectores
-          </a>
-        </nav>
+      {(frentes || comFila) && (
+        <Areas
+          rota={rota}
+          frentes={frentes}
+          aprovacoes={comFila ? aprovacoes : null}
+          hrefConectores={hrefConectores}
+          emConectores={emConectores}
+        />
       )}
       <nav className="lista" id="lista" aria-label="Conversas">
         {conversas && <Lista conversas={conversas} rota={rota} />}
@@ -97,6 +95,47 @@ export function Lateral({ conversas, rota, celulares, aprovacoes, conectores }: 
         </div>
       </div>
     </aside>
+  );
+}
+
+/** Bloco "Áreas" do design: Frentes (com as frentes), Aprovações e Conectores (com a fila ativa). */
+function Areas({
+  rota,
+  frentes,
+  aprovacoes,
+  hrefConectores,
+  emConectores,
+}: {
+  rota: Rota | null;
+  frentes: boolean;
+  aprovacoes: ResumoAprovacoes | null;
+  hrefConectores: string;
+  emConectores: boolean;
+}) {
+  useEstiloFrentes();
+  const emAprovacoes = rota?.tela === "aprovacoes" || rota?.tela === "proposta";
+  return (
+    <nav className="areas" aria-label="Áreas">
+      {frentes && (
+        <a href="#/frentes" id="link-frentes" aria-current={emFrentes(rota) ? "page" : undefined}>
+          <Camadas />
+          Frentes
+        </a>
+      )}
+      {aprovacoes && (
+        <a href="#/aprovacoes" aria-current={emAprovacoes ? "page" : undefined}>
+          <Ic n="check" t={18} />
+          Aprovações
+          {aprovacoes.pendentes > 0 && <span className="conta-lateral">{aprovacoes.pendentes}</span>}
+        </a>
+      )}
+      {aprovacoes && (
+        <a href={hrefConectores} aria-current={emConectores ? "page" : undefined}>
+          <Ic n="plug" t={18} />
+          Conectores
+        </a>
+      )}
+    </nav>
   );
 }
 
