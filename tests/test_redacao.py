@@ -48,7 +48,7 @@ def test_contexto(frase, segredo):
     "Marcar dentista dia 12/03 às 14h30 com a Dra. Paula",
     "O pedido 2024 chegou, são 3 itens por R$ 49,90",
     "Veja https://example.com/artigos/memoria-e-grafos-temporais",
-    "caminho /home/acerola/projetos/alice/src/alice/redacao.py",
+    "caminho /home/usuario/projetos/alice/src/alice/redacao.py",
     "Telefone da Ana: 11 98765-4321",
     "Cartão inválido 1234 5678 9012 3456 não é cartão",
 ])
