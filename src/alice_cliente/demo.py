@@ -61,15 +61,24 @@ def _subir_relay(pasta: Path):
     return cfg, banco, servidor
 
 
-async def _principal(api_url: str, pasta: Path) -> None:
-    print("1/4 subindo um relay local...")
-    cfg, banco, servidor = _subir_relay(pasta)
+async def _principal(api_url: str, pasta: Path, relay_externo: str | None = None) -> None:
+    banco = servidor = None
+    if relay_externo:
+        print(f"1/4 usando o relay publicado em {relay_externo}")
+        url = relay_externo.rstrip("/")
+        convite = os.environ.get("ALICE_RELAY_CONVITE") or sys.exit(
+            "Com --relay, passe o convite na variável ALICE_RELAY_CONVITE (alice-relay convite, na VPS)."
+        )
+    else:
+        print("1/4 subindo um relay local...")
+        cfg, banco, servidor = _subir_relay(pasta)
+        url, convite = cfg.url_publica, banco.criar_convite(None, 600)
     try:
-        print(f"    relay em {cfg.url_publica}")
+        print(f"    relay em {url}")
         print("2/4 registrando este PC como nó...")
         estado = Estado(pasta / "no")
         try:
-            await asyncio.to_thread(registrar_no, estado, cfg.url_publica, banco.criar_convite(None, 600), "PC (demo)")
+            await asyncio.to_thread(registrar_no, estado, url, convite, "PC (demo)")
         except RegistroFalhou as e:
             sys.exit(f"Registro falhou: {e}")
 
@@ -100,8 +109,10 @@ async def _principal(api_url: str, pasta: Path) -> None:
                 with contextlib.suppress(Exception):
                     await asyncio.wait_for(servico, 5)
     finally:
-        servidor.should_exit = True
-        banco.fechar()
+        if servidor:
+            servidor.should_exit = True
+        if banco:
+            banco.fechar()
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -110,13 +121,18 @@ def main(argv: list[str] | None = None) -> None:
     )
     porta = os.environ.get("ALICE_PORTA", "8766")
     ap.add_argument("--api", default=f"http://127.0.0.1:{porta}", help="endereço da alice-api local")
+    ap.add_argument(
+        "--relay",
+        help="usa um relay já publicado (ex.: https://alice.seudominio.com) em vez de subir um local; "
+        "o convite vai em ALICE_RELAY_CONVITE",
+    )
     a = ap.parse_args(argv)
     try:
         httpx.get(f"{a.api}/api/saude", timeout=5).raise_for_status()
     except httpx.HTTPError:
         sys.exit(f"A alice-api não respondeu em {a.api}. Suba ela antes, em outro terminal: .venv/bin/alice-api")
     with tempfile.TemporaryDirectory(prefix="alice-demo-") as pasta, contextlib.suppress(KeyboardInterrupt):
-        asyncio.run(_principal(a.api, Path(pasta)))
+        asyncio.run(_principal(a.api, Path(pasta), a.relay))
     print("\nFim da demonstração. Nada ficou guardado (relay, nó e cliente eram temporários).")
 
 
