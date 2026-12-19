@@ -23,6 +23,7 @@ from .estado import Aparelho, Estado
 log = logging.getLogger("alice_no")
 
 RESUMO_PUSH = 140
+INTERVALO_AVISOS = 5.0  # segundos entre uma leitura e outra dos avisos da alice-api
 
 
 class No:
@@ -41,6 +42,8 @@ class No:
     async def rodar(self, *, parar: asyncio.Event | None = None) -> None:
         espera = 1.0
         parar = parar or asyncio.Event()
+        avisos = asyncio.create_task(self._avisos(parar))
+        self._tarefas.add(avisos)
         while not parar.is_set():
             try:
                 async with Sessao(self.estado.relay, "no", self.estado.no_id, self.ident, servico=True) as s:
@@ -92,6 +95,26 @@ class No:
         finally:
             fim.cancel()
 
+    # --- avisos (rascunho para aprovar, aprovação cancelada, WhatsApp parado) ---------------
+    async def _avisos(self, parar: asyncio.Event) -> None:
+        """Lê os avisos da alice-api e manda a cada celular pareado, com push cifrado. Só avança quando está
+        ligado ao relay; na primeira leitura começa do aviso mais novo (não repete o que já passou)."""
+        desde: int | None = None
+        while not parar.is_set():
+            with contextlib.suppress(httpx.HTTPError, ValueError, KeyError, TypeError):
+                if desde is None:
+                    r = await self.api.get("/api/avisos", params={"desde": 1 << 62})
+                    desde = int(r.json()["ultimo"])
+                elif self.sessao is not None:
+                    r = await self.api.get("/api/avisos", params={"desde": desde})
+                    for a in r.json()["avisos"]:
+                        corpo = {"titulo": a["titulo"], "texto": a["texto"], "caminho": a["caminho"]}
+                        for ap in self.estado.aparelhos().values():
+                            await self.enviar(ap, "aviso", corpo, push=corpo)
+                        desde = int(a["seq"])
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(parar.wait(), INTERVALO_AVISOS)
+
     # --- envelopes ----------------------------------------------------------------------
     def _aparelho(self, env: Any) -> Aparelho | None:
         try:
@@ -138,7 +161,7 @@ class No:
             await self.enviar(ap, "resposta", {"ref": msg.id, "status": 400, "corpo": {"erro": str(e)}})
             return
         texto: list[str] = []
-        async for tipo, corpo in proxy.executar(self.api, pedido):
+        async for tipo, corpo in proxy.executar(self.api, pedido, ap.nome or ap.id):
             corpo["ref"] = msg.id
             if tipo == "evento" and corpo["evento"] == "texto":
                 texto.append(str(corpo["dados"].get("texto", "")))

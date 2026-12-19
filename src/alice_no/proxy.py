@@ -11,15 +11,20 @@ import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import httpx
 
 _METODOS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
 _SEG = r"[^/?#\\]+"
+_ACOES_PEDIDO = r"aprovar|recusar|reabrir|tentar|cancelar|outra-versao|frentes"
+# /api/celulares (parear e revogar) e /api/avisos ficam de fora: só o próprio PC usa.
 _ROTAS = re.compile(
-    rf"^/api/(saude|conversas(/{_SEG}(/mensagens)?)?|memoria(/perguntar|/{_SEG})?|cofre(/historico|/{_SEG}(/valor)?)?)$"
+    rf"^/api/(saude|conversas(/{_SEG}(/mensagens)?)?|memoria(/perguntar|/{_SEG})?|cofre(/historico|/{_SEG}(/valor)?)?"
+    rf"|aprovacoes(/resumo|/{_SEG}(/({_ACOES_PEDIDO}))?)?|frentes"
+    rf"|whatsapp(/(pausar|desvincular|religar|vincular|conversas(/{_SEG}(/mensagens|/memoria)?)?))?)$"
 )
+CABECALHO_APARELHO = "X-Alice-Aparelho"
 _CONVERSA_SSE = re.compile(rf"^/api/conversas/{_SEG}/mensagens$")
 LIMITE_CORPO = 64 * 1024
 
@@ -67,10 +72,15 @@ def _json_ou_nada(r: httpx.Response) -> Any:
         return None
 
 
-async def executar(api: httpx.AsyncClient, p: Pedido) -> AsyncIterator[tuple[str, dict]]:
-    """Gera ("evento", {"evento", "dados"}) para cada evento SSE e por último ("resposta", {"status", "corpo"})."""
+async def executar(api: httpx.AsyncClient, p: Pedido, aparelho: str | None = None) -> AsyncIterator[tuple[str, dict]]:
+    """Gera ("evento", {"evento", "dados"}) para cada evento SSE e por último ("resposta", {"status", "corpo"}).
+
+    `aparelho`: nome do celular que pediu. Vai num header que só o nó escreve, para a alice-api registrar de onde
+    veio uma aprovação (e exigir a digital nas mensagens em nome do Felipe)."""
     alvo = p.caminho + (f"?{p.consulta}" if p.consulta else "")
     kw: dict[str, Any] = {"json": p.corpo} if p.corpo is not None else {}
+    if aparelho:
+        kw["headers"] = {CABECALHO_APARELHO: quote(aparelho, safe=" ")}
     try:
         if not p.em_fluxo:
             r = await api.request(p.metodo, alvo, **kw)
