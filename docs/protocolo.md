@@ -11,7 +11,8 @@ Python está em `src/alice_ponte` (o cliente de teste em `src/alice_cliente` faz
 | Relay (`alice-relay`) | VPS, atrás de TLS | contas, nós, aparelhos (só chaves públicas de assinatura), tokens de push, fila curta cifrada |
 | Aparelho (app) | celular, no armazenamento seguro | chaves do aparelho e as chaves públicas do nó |
 
-Ninguém abre porta em casa: o nó e o app abrem conexões de saída (WebSocket com TLS) para o relay.
+Ninguém abre porta em casa: o nó e o app abrem conexões de saída (WebSocket com TLS) para o relay. A UI web
+servida pela VPS, e como conferir que o código dela não foi trocado, está em [ui-pela-vps.md](ui-pela-vps.md).
 
 ## Criptografia
 
