@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type ApiAlice, type Conector, dia } from "../nucleo";
 import { useConfirmar } from "./dialogo";
 import { Calendario, Confere, Escudo, IconeGoogle, Info, Olho, Pessoas, Voltar } from "./icones";
@@ -7,7 +7,7 @@ type Props = { api: ApiAlice; anunciar: (t: string) => void; aoAtualizar: (c: Co
 
 /** O CSS destas telas fica num arquivo à parte, carregado só quando uma delas abre (o app.css aprovado não muda). */
 function useEstiloConectores() {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (document.querySelector('link[data-estilo="conectores"]')) return;
     const l = document.createElement("link");
     l.rel = "stylesheet";

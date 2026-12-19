@@ -1,13 +1,22 @@
-import { type Conector, type Conversa, grupo, type ResumoCelulares } from "../nucleo";
+import {
+  type Conector,
+  type Conversa,
+  estadoDoZap,
+  grupo,
+  type ResumoAprovacoes,
+  type ResumoCelulares,
+} from "../nucleo";
 import { Camadas, useEstiloFrentes } from "./frentes/comum";
 import { Cadeado, Celular, Logo, Tomada } from "./icones";
+import { Ic, useEstiloAprovacoes } from "./pecas";
 import { emFrentes, type Rota } from "./rotas";
 
 type Props = {
   conversas: Conversa[] | null;
   rota: Rota | null;
   celulares?: ResumoCelulares | null;
-  /** true quando a alice-api respondeu /api/frentes: só então aparece o bloco Áreas. */
+  aprovacoes?: ResumoAprovacoes | null;
+  /** true quando a alice-api respondeu /api/frentes: só então aparece Frentes em Áreas. */
   frentes?: boolean;
   conectores?: Conector[] | null;
 };
@@ -17,12 +26,21 @@ type Props = {
  * `celulares`: o link para Celulares e a frase do acesso pelo celular só aparecem quando este PC está ligado a um
  * servidor de passagem. Sem isso a barra fica exatamente como a aprovada na etapa 2.
  */
-/** `conectores`: o link Conectores só aparece com um plugin de conector instalado (ex.: Google Agenda). */
-export function Lateral({ conversas, rota, celulares, frentes = false, conectores }: Props) {
+/**
+ * `conectores`: o link Conectores só aparece com um plugin de conector instalado (ex.: Google Agenda) ou com a fila
+ * de aprovação ativa (etapa 5). Com a fila ativa ele fica em Áreas, como no design da etapa 5; sem ela, no rodapé,
+ * como no design dos conectores. Nunca nos dois lugares.
+ */
+export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = false, conectores }: Props) {
   const comConectores = (conectores?.length ?? 0) > 0;
-  const emConectores = rota?.tela === "conectores" || rota?.tela === "conector";
   const comCelulares = celulares?.registrado === true;
   const emCelulares = rota?.tela === "celulares" || rota?.tela === "parear";
+  // Etapa 5: Aprovações e Conectores entram só com a fila ativa; sem ela a barra fica como a aprovada na etapa 2.
+  const comFila = aprovacoes?.ativo === true;
+  useEstiloAprovacoes(comFila);
+  const emConectores = ["conectores", "conector", "whatsapp", "conversasZap"].includes(rota?.tela ?? "");
+  const hrefConectores = comConectores ? "#/conectores" : "#/whatsapp";
+  const zap = aprovacoes?.whatsapp.configurado ? estadoDoZap(aprovacoes.whatsapp) : null;
   return (
     <aside className="lateral">
       <a className="marca" href="#/" aria-label="Alice, início">
@@ -32,7 +50,15 @@ export function Lateral({ conversas, rota, celulares, frentes = false, conectore
       <a className="btn-nova" href="#/">
         Nova conversa
       </a>
-      {frentes && <Areas rota={rota} />}
+      {(frentes || comFila) && (
+        <Areas
+          rota={rota}
+          frentes={frentes}
+          aprovacoes={comFila ? aprovacoes : null}
+          hrefConectores={hrefConectores}
+          emConectores={emConectores}
+        />
+      )}
       <nav className="lista" id="lista" aria-label="Conversas">
         {conversas && <Lista conversas={conversas} rota={rota} />}
       </nav>
@@ -41,7 +67,7 @@ export function Lateral({ conversas, rota, celulares, frentes = false, conectore
           <Cadeado />
           Cofre de segredos
         </a>
-        {comConectores && (
+        {comConectores && !comFila && (
           <a href="#/conectores" id="link-conectores" aria-current={emConectores ? "page" : undefined}>
             <Tomada />
             Conectores
@@ -51,6 +77,12 @@ export function Lateral({ conversas, rota, celulares, frentes = false, conectore
           <a href="#/celulares" id="link-celulares" aria-current={emCelulares ? "page" : undefined}>
             <Celular />
             Celulares
+          </a>
+        )}
+        {zap && (
+          <a href="#/whatsapp" className={`estado-zap-lateral ${zap.tom}`}>
+            <i aria-hidden="true" />
+            <span>{zap.linha}</span>
           </a>
         )}
         <div className="estado-local">
@@ -66,15 +98,43 @@ export function Lateral({ conversas, rota, celulares, frentes = false, conectore
   );
 }
 
-/** Bloco "Áreas" do design. Por enquanto só Frentes; os outros itens entram quando existirem. */
-function Areas({ rota }: { rota: Rota | null }) {
+/** Bloco "Áreas" do design: Frentes (com as frentes), Aprovações e Conectores (com a fila ativa). */
+function Areas({
+  rota,
+  frentes,
+  aprovacoes,
+  hrefConectores,
+  emConectores,
+}: {
+  rota: Rota | null;
+  frentes: boolean;
+  aprovacoes: ResumoAprovacoes | null;
+  hrefConectores: string;
+  emConectores: boolean;
+}) {
   useEstiloFrentes();
+  const emAprovacoes = rota?.tela === "aprovacoes" || rota?.tela === "proposta";
   return (
     <nav className="areas" aria-label="Áreas">
-      <a href="#/frentes" id="link-frentes" aria-current={emFrentes(rota) ? "page" : undefined}>
-        <Camadas />
-        Frentes
-      </a>
+      {frentes && (
+        <a href="#/frentes" id="link-frentes" aria-current={emFrentes(rota) ? "page" : undefined}>
+          <Camadas />
+          Frentes
+        </a>
+      )}
+      {aprovacoes && (
+        <a href="#/aprovacoes" aria-current={emAprovacoes ? "page" : undefined}>
+          <Ic n="check" t={18} />
+          Aprovações
+          {aprovacoes.pendentes > 0 && <span className="conta-lateral">{aprovacoes.pendentes}</span>}
+        </a>
+      )}
+      {aprovacoes && (
+        <a href={hrefConectores} aria-current={emConectores ? "page" : undefined}>
+          <Ic n="plug" t={18} />
+          Conectores
+        </a>
+      )}
     </nav>
   );
 }

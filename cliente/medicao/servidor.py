@@ -182,6 +182,118 @@ class PainelDeMedicao:
         self.p = None
 
 
+def semear_fila(n: Nucleo, casa: Path) -> None:
+    """Etapa 5: WhatsApp de mentira e a fila com os exemplos do design (para fotografar as telas novas)."""
+    from datetime import UTC, timedelta
+
+    from alice.whatsapp import WorkerFalso
+
+    worker = WorkerFalso()
+    z = n.ligar_whatsapp(worker, casa)
+    z.verificar_conexao()
+    f, fila = n.frentes, n.aprovacoes
+    if f is None:
+        raise RuntimeError("alice-api sem frentes")
+    agora = datetime.now(UTC)
+    natal = f.criar_ou_obter("Natal 2026")
+    rotina = f.criar_ou_obter("Rotina")
+
+    def chegar(conversa, nome, texto, minutos, de_mim=False, grupo=False, participantes=2):
+        mid = worker.chegar(
+            conversa,
+            texto,
+            nome=nome,
+            autor=nome,
+            de_mim=de_mim,
+            grupo=grupo,
+            participantes=participantes,
+            em=agora - timedelta(minutes=minutos),
+        )
+        z.sincronizar()
+        return mid
+
+    for conv, nome in (("marina", "Marina"), ("bia", "Bia"), ("rogerio", "Oficina do Rogério")):
+        chegar(conv, nome, "oi", 300)
+        z.configurar(conv, memoria=True, sugerir=False)
+    chegar("pedro", "Pedro", "e aí", 200)
+    chegar("condo", "Condomínio Jardim", "portão quebrado", 100, grupo=True, participantes=214)
+    chegar("marina", "Marina", "Fechamos então aqui em casa no dia 24, umas 12h", 22)
+    chegar("marina", "Marina", "Perfeito! Levo o quê?", 19, de_mim=True)
+    pergunta = chegar("marina", "Marina", "E aí, consegue levar a sobremesa no dia 24?", 4)
+    f.definir_trecho(pergunta, "marina", [natal["id"]])
+    ep = n.memoria.registrar("Vou levar o pavê de jabuticaba no almoço de Natal.", origem="conversa", escopo="pessoal")
+    p = fila.criar(
+        "mensagem",
+        texto="Oi, Marina! Consigo sim: levo o [[pavê de jabuticaba]]. Precisa de mais alguma coisa?",
+        destino="Marina",
+        conversa_ext="marina",
+        trecho=pergunta,
+        responde={
+            "nome": "Marina",
+            "em": (agora - timedelta(minutes=4)).isoformat(),
+            "texto": "E aí, consegue levar a sobremesa no dia 24?",
+        },
+        base_em=(agora - timedelta(minutes=4)).isoformat(),
+        lembrancas=[
+            {
+                "episodio_id": ep.id,
+                "texto": "Vou levar o pavê de jabuticaba no almoço de Natal.",
+                "ocorreu_em": ep.ocorreu_em,
+                "fonte": "Você contou na conversa Almoço de Natal",
+            }
+        ],
+        avisar=False,
+    )
+    fila._con.execute("UPDATE pedido SET id='p-marina' WHERE id=?", (p["id"],))
+    b = chegar("bia", "Bia", "Consegue pegar minha encomenda amanhã?", 40)
+    f.definir_trecho(b, "bia", [rotina["id"]])
+    pb = fila.criar(
+        "mensagem",
+        texto="Pode deixar, Bia: amanhã cedo eu pego a sua encomenda na portaria.",
+        destino="Bia",
+        conversa_ext="bia",
+        trecho=b,
+        base_em=(agora - timedelta(minutes=40)).isoformat(),
+        avisar=False,
+    )
+    chegar("bia", "Bia", "Ah, esquece, já peguei!", 20)
+    fila.criar(
+        "frente",
+        texto="Carro",
+        dados={
+            "nome": "Carro",
+            "resumo": (
+                "Criar a frente Carro e ligar a ela os trechos sobre revisão e orçamento da conversa com a "
+                "Oficina do Rogério."
+            ),
+        },
+        avisar=False,
+    )
+    pr = fila.criar(
+        "mensagem",
+        texto="Pode ser sexta às 8h, Rogério. Levo o carro e deixo a chave com você.",
+        destino="Oficina do Rogério",
+        conversa_ext="rogerio",
+        avisar=False,
+    )
+    worker.conexao = "parado"
+    fila.aprovar(pr["id"])
+    worker.conexao = "conectado"
+    pe = fila.criar(
+        "mensagem",
+        texto="Fechado, Pedro! Te encontro às 19h na frente do cinema.",
+        destino="Pedro",
+        conversa_ext="pedro",
+        base_em=(agora - timedelta(minutes=5)).isoformat(),
+        avisar=False,
+    )
+    worker.conexao = "parado"
+    fila.aprovar(pe["id"])
+    worker.conexao = "conectado"
+    chegar("pedro", "Pedro", "Mudou, pode ser às 20h?", 1)
+    del pb
+
+
 def semear_frentes(n: Nucleo) -> dict[str, str]:
     """Frentes com os exemplos do design aprovado (Alice: frentes), para fotografar as telas novas."""
     fr = n.frentes
@@ -273,6 +385,8 @@ def main() -> None:
         fotos.append(f)
     # Terceiro argumento "celulares": sobe com o painel de medição (só para fotografar as telas novas).
     painel = PainelDeMedicao() if sys.argv[3:4] == ["celulares"] else None
+    if painel is not None:  # e a fila de aprovação com o WhatsApp de mentira (etapa 5)
+        semear_fila(n, casa)
     app: FastAPI = criar_app(n, telas, painel)
 
     @app.get("/teste/frentes")

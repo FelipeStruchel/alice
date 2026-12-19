@@ -1,9 +1,9 @@
 """``alice``: sobe tudo o que a Alice precisa no PC com um comando.
 
-    alice iniciar      # embedding (se configurado) → alice-api → nó; espera cada um responder
+    alice iniciar      # embedding (se configurado) → WhatsApp (se ligado) → alice-api → nó; espera cada um responder
     alice status       # o que está de pé
     alice parar        # para o que o alice subiu (e qualquer alice-api antiga na porta)
-    alice logs [api|no|embedding] [-f]
+    alice logs [api|no|embedding|whatsapp] [-f]
     alice rodar        # igual ao iniciar, mas fica em primeiro plano e reergue o que cair (para systemd)
     alice servico      # unidade systemd de usuário para subir a Alice com o PC
 
@@ -76,6 +76,17 @@ def _parear_agora(cfg: Config) -> None:
         print("\nPareamento pulado. Quando quiser: alice-no parear")
 
 
+def _whatsapp_pronto(c) -> bool:  # noqa: ANN001
+    """O worker é Node: sem o node ou sem as dependências instaladas, diz o que fazer e segue sem ele."""
+    if shutil.which("node") is None:
+        print("  WhatsApp: falta o Node.js (20 ou mais novo) neste PC; a Alice sobe sem o WhatsApp")
+        return False
+    if not (c.pasta / "node_modules").is_dir():
+        print(f"  WhatsApp: falta instalar o worker uma vez: cd {c.pasta} && npm ci")
+        return False
+    return True
+
+
 def iniciar(cfg: Config, *, parear: bool = True) -> int:
     g = Gerente(cfg)
     print(f"Subindo a Alice (configuração em {cfg.arquivo})")
@@ -84,6 +95,8 @@ def iniciar(cfg: Config, *, parear: bool = True) -> int:
         if c.nome == "no" and not g.no_registrado():
             print("  nó (relay): este PC ainda não foi registrado num relay; sem ele, só o acesso local funciona")
             print("              registre com: alice-no registrar --relay https://SEU_RELAY --convite TOKEN")
+            continue
+        if c.nome == "whatsapp" and not _whatsapp_pronto(c):
             continue
         subiu = g.iniciar(c)
         if not subiu and c.nome == "api":
@@ -130,7 +143,11 @@ def rodar(cfg: Config) -> None:
 
     signal.signal(signal.SIGTERM, _sair)
     signal.signal(signal.SIGINT, _sair)
-    ativos = [c for c in g.componentes if c.nome != "no" or g.no_registrado()]
+    ativos = [
+        c
+        for c in g.componentes
+        if (c.nome != "no" or g.no_registrado()) and (c.nome != "whatsapp" or _whatsapp_pronto(c))
+    ]
     for c in ativos:
         g.iniciar(c)
     espera: dict[str, float] = {}
@@ -148,7 +165,7 @@ def rodar(cfg: Config) -> None:
 
 
 _UNIDADE = """[Unit]
-Description=Alice (embedding, alice-api e nó)
+Description=Alice (embedding, WhatsApp, alice-api e nó)
 After=network-online.target
 
 [Service]
@@ -180,7 +197,7 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("parar", help="para o que o alice subiu e qualquer alice-api antiga nesta porta")
     sub.add_parser("status", help="mostra o que está de pé")
     lg = sub.add_parser("logs", help="mostra o log de uma parte")
-    lg.add_argument("parte", nargs="?", default="api", choices=["api", "no", "embedding"])
+    lg.add_argument("parte", nargs="?", default="api", choices=["api", "no", "embedding", "whatsapp"])
     lg.add_argument("-f", action="store_true", help="acompanhar")
     sub.add_parser("rodar", help="primeiro plano, para virar serviço do sistema")
     sub.add_parser("servico", help="como deixar a Alice subindo com o PC")

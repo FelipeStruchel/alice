@@ -1,20 +1,39 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cor, fonte } from "../tema";
+import { Desenho } from "./aprov";
 import { T } from "./base";
 import { Balao, Camadas, Pontos } from "./icones";
 
-export type Aba = "conversas" | "frentes" | "mais";
+export type Aba = "conversas" | "frentes" | "aprovacoes" | "mais";
 
 /**
- * Barra de abas do design. Aprovações entra quando existir no PC (etapa própria); até lá a barra mostra só
- * o que funciona.
+ * Barra de abas do design: Conversas, Frentes, Aprovações e Mais. Aprovações entra quando a fila está ativa
+ * no PC (etapa 5), com o número de pendentes; até lá a barra mostra só o que funciona.
  */
-export function Abas({ atual, ir }: { atual: Aba; ir: (a: Aba) => void }) {
+export function Abas({ atual, ir, pendentes }: { atual: Aba; ir: (a: Aba) => void; pendentes?: number | null }) {
   const baixo = useSafeAreaInsets().bottom;
   const itens: { aba: Aba; rotulo: string; icone: (c: string) => React.ReactNode }[] = [
     { aba: "conversas", rotulo: "Conversas", icone: (c) => <Balao cor={c} /> },
     { aba: "frentes", rotulo: "Frentes", icone: (c) => <Camadas cor={c} /> },
+    ...(pendentes === null || pendentes === undefined
+      ? []
+      : [
+          {
+            aba: "aprovacoes" as const,
+            rotulo: "Aprovações",
+            icone: (c: string) => (
+              <View>
+                <Desenho n="check" t={24} c={c} />
+                {pendentes > 0 && (
+                  <View style={estilos.conta}>
+                    <T style={estilos.contaTexto}>{String(pendentes)}</T>
+                  </View>
+                )}
+              </View>
+            ),
+          },
+        ]),
     { aba: "mais", rotulo: "Mais", icone: (c) => <Pontos cor={c} /> },
   ];
   return (
@@ -27,6 +46,7 @@ export function Abas({ atual, ir }: { atual: Aba; ir: (a: Aba) => void }) {
             key={aba}
             accessibilityRole="tab"
             accessibilityState={{ selected: ativa }}
+            accessibilityLabel={aba === "aprovacoes" && pendentes ? `${rotulo}, ${pendentes} pendentes` : rotulo}
             onPress={() => ir(aba)}
             style={estilos.item}
           >
@@ -51,4 +71,19 @@ const estilos = StyleSheet.create({
   },
   item: { flex: 1, alignItems: "center", justifyContent: "center", gap: 3, minHeight: 44 },
   rotulo: { fontSize: 12 },
+  conta: {
+    position: "absolute",
+    top: -4,
+    left: 14,
+    backgroundColor: cor.ultramar,
+    borderColor: cor.branco,
+    borderWidth: 2,
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  contaTexto: { color: cor.branco, fontSize: 11, lineHeight: 14, fontFamily: fonte.sansForte },
 });

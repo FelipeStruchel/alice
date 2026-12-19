@@ -2,13 +2,13 @@
  * Peças comuns das telas de frentes do PC (lista, uma frente, relatório): CSS próprio (frentes.css), inicial
  * colorida, selos, ícones do design, datas em pt-BR e um diálogo simples para as ações sem design próprio.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { type CorFrente, pedacos, type StatusFrente } from "../../nucleo";
 
 /** Carrega frentes.css uma vez (o app.css aprovado não muda). */
 export function useEstiloFrentes(ativo = true) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ativo || document.querySelector('link[data-estilo="frentes"]')) return;
     const l = document.createElement("link");
     l.rel = "stylesheet";

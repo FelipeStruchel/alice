@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type ApiAlice, type Celular as CelularT, dia, type PareamentoCelular, type ResumoCelulares } from "../nucleo";
 import { useConfirmar } from "./dialogo";
 import { Celular, Computador, IconeQr, Voltar } from "./icones";
@@ -7,7 +7,7 @@ type Props = { api: ApiAlice; anunciar: (t: string) => void; aoAtualizar: (r: Re
 
 /** O CSS destas telas fica num arquivo à parte, carregado só quando uma delas abre (o app.css aprovado não muda). */
 function useEstiloCelulares() {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (document.querySelector('link[data-estilo="celulares"]')) return;
     const l = document.createElement("link");
     l.rel = "stylesheet";

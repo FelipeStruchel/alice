@@ -38,6 +38,14 @@ espera_segundos = 30
 [no]
 # O nó só sobe se este PC já foi registrado num relay (alice-no registrar --relay URL --convite TOKEN).
 ativo = true
+
+[whatsapp]
+# O worker do WhatsApp (pasta whatsapp/ do repositório; uma vez: cd whatsapp && npm ci). Começa desligado.
+ativo = false
+porta = 8767
+numero = ""                     # opcional, com DDI, só para vincular com o código de 8 letras
+aparelho = "Alice · PC de casa" # nome do aparelho no seu WhatsApp
+espera_segundos = 60
 """
 
 
@@ -89,11 +97,25 @@ class ConfigNo:
 
 
 @dataclass
+class ConfigWhatsApp:
+    ativo: bool = False
+    porta: int = 8767
+    numero: str = ""
+    aparelho: str = "Alice · PC de casa"
+    espera_segundos: float = 60
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.porta}"
+
+
+@dataclass
 class Config:
     base: Path
     embedding: ConfigEmbedding
     api: ConfigApi
     no: ConfigNo
+    whatsapp: ConfigWhatsApp = field(default_factory=ConfigWhatsApp)
 
     @property
     def arquivo(self) -> Path:
@@ -123,7 +145,7 @@ def carregar(base: Path | None = None, *, criar: bool = True) -> Config:
         base.mkdir(parents=True, exist_ok=True)
         arquivo.write_text(_MODELO.format(**_palpite_embedding()), encoding="utf-8")
     dados = tomllib.loads(arquivo.read_text(encoding="utf-8")) if arquivo.exists() else {}
-    sobra = set(dados) - {"embedding", "api", "no"}
+    sobra = set(dados) - {"embedding", "api", "no", "whatsapp"}
     if sobra:
         raise ValueError(f"seções desconhecidas em {arquivo}: {', '.join(sorted(sobra))}")
     api = dict(dados.get("api", {}))
@@ -133,4 +155,5 @@ def carregar(base: Path | None = None, *, criar: bool = True) -> Config:
         embedding=_secao(ConfigEmbedding, dados.get("embedding", {}), "embedding"),
         api=_secao(ConfigApi, api, "api"),
         no=_secao(ConfigNo, dados.get("no", {}), "no"),
+        whatsapp=_secao(ConfigWhatsApp, dados.get("whatsapp", {}), "whatsapp"),
     )

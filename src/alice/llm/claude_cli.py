@@ -24,7 +24,12 @@ from ..conectores import Conector, instrucoes
 from . import Evento, ProvedorIndisponivel
 
 # Só leitura: gravar vem do núcleo e esquecer é decisão do Felipe pela interface.
-FERRAMENTAS_PERMITIDAS = ("mcp__alice-memoria__recall", "mcp__alice-memoria__ver_fonte")
+# propor_mensagem_whatsapp só deixa um rascunho na fila de aprovação; nada sai sem o sim dele.
+FERRAMENTAS_PERMITIDAS = (
+    "mcp__alice-memoria__recall",
+    "mcp__alice-memoria__ver_fonte",
+    "mcp__alice-memoria__propor_mensagem_whatsapp",
+)
 
 
 def interpretar_linha(linha: str) -> tuple[list[Evento], str | None]:
