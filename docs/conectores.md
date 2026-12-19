@@ -109,6 +109,7 @@ flowchart LR
 | `login` | `tipo` (`oauth`, `nenhum`…), `provedor` e `escopos`, cada um com o `porque` que a tela mostra. |
 | `ferramentas` | O risco de cada uma: `leitura`, `escrita_local`, `escrita_conta`, `age_fora`, `gasta_dinheiro`. Ferramenta fora da lista fica desligada. |
 | `confirmacao_no_conector` | As `age_fora` que o próprio conector transforma em pedido de aprovação (não executam; devolvem `precisa_aprovacao`). |
+| `frases` | Opcional. Por ferramenta, `{"agora": ..., "depois": ...}`: o que a conversa mostra enquanto ela roda ("Olhando sua agenda") e a linha que fica sob a resposta ("Olhou sua agenda"). Sem frase, aparece "Usando <título>" e "Usou <título>". |
 | `rede`, `rotinas`, `dados` | Domínios que o conector usa, se pode rodar sem ninguém olhando (`so_leitura`) e a sensibilidade. |
 | `config` | Campos simples com padrão e, quando for o caso, `opcoes` (o aviso antes do evento). Nunca segredo. |
 | `execucao` | Como rodar o servidor no PC até o instalador existir (`python -m <modulo>`). |

@@ -3,6 +3,7 @@ vive na memória (episódios); aqui só ficam as telas e o id da sessão do prov
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import uuid
@@ -25,6 +26,14 @@ CREATE INDEX IF NOT EXISTS mensagem_conversa ON mensagem(conversa_id, id);
 """
 
 
+def _trilha(bruto: str | None) -> list[str]:
+    try:
+        v = json.loads(bruto) if bruto else []
+    except ValueError:
+        return []
+    return [str(x) for x in v] if isinstance(v, list) else []
+
+
 def _agora() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
@@ -39,6 +48,9 @@ class Conversas:
         self._con.execute("PRAGMA foreign_keys=ON")
         self._con.execute("PRAGMA journal_mode=WAL")
         self._con.executescript(_ESQUEMA)
+        colunas = {r["name"] for r in self._con.execute("PRAGMA table_info(mensagem)")}
+        if "trilha" not in colunas:  # o que a Alice usou para responder ("Olhou sua agenda"), em JSON
+            self._con.execute("ALTER TABLE mensagem ADD COLUMN trilha TEXT")
 
     def criar(self) -> dict[str, Any]:
         cid, agora = uuid.uuid4().hex, _agora()
@@ -66,16 +78,24 @@ class Conversas:
     def mensagens(self, cid: str) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._con.execute(
-                "SELECT id, papel, texto, episodio_id, em FROM mensagem WHERE conversa_id=? ORDER BY id", (cid,)
+                "SELECT id, papel, texto, episodio_id, em, trilha FROM mensagem WHERE conversa_id=? ORDER BY id",
+                (cid,),
             ).fetchall()
-        return [dict(r) for r in rows]
+        out = []
+        for r in rows:
+            m = dict(r)
+            m["trilha"] = _trilha(m.pop("trilha"))
+            out.append(m)
+        return out
 
-    def adicionar(self, cid: str, papel: str, texto: str, episodio_id: str | None = None) -> int:
+    def adicionar(
+        self, cid: str, papel: str, texto: str, episodio_id: str | None = None, *, trilha: list[str] | None = None
+    ) -> int:
         agora = _agora()
         with self._lock:
             cur = self._con.execute(
-                "INSERT INTO mensagem(conversa_id,papel,texto,episodio_id,em) VALUES (?,?,?,?,?)",
-                (cid, papel, texto, episodio_id, agora),
+                "INSERT INTO mensagem(conversa_id,papel,texto,episodio_id,em,trilha) VALUES (?,?,?,?,?,?)",
+                (cid, papel, texto, episodio_id, agora, json.dumps(trilha, ensure_ascii=False) if trilha else None),
             )
             self._con.execute("UPDATE conversa SET atualizada_em=? WHERE id=?", (agora, cid))
             if papel == "felipe":

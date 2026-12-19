@@ -16,7 +16,7 @@ import subprocess
 import sys
 import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +32,26 @@ FERRAMENTAS_PERMITIDAS = (
 )
 
 
-def interpretar_linha(linha: str) -> tuple[list[Evento], str | None]:
+# O que a tela mostra enquanto cada ferramenta da memória roda: (agora, depois). Sem "depois", não entra na
+# linha que fica sob a resposta: a memória já aparece no amarelo e nas notas.
+FRASES_MEMORIA: dict[str, tuple[str, str | None]] = {
+    "mcp__alice-memoria__recall": ("Relendo o que você contou", None),
+    "mcp__alice-memoria__ver_fonte": ("Conferindo de onde veio uma lembrança", None),
+    "mcp__alice-memoria__propor_mensagem_whatsapp": (
+        "Deixando o rascunho do WhatsApp em Aprovações",
+        "Deixou um rascunho do WhatsApp em Aprovações",
+    ),
+}
+FRASE_GENERICA = ("Usando uma ferramenta", None)
+
+Frase = Callable[[str], tuple[str, str | None]]
+
+
+def frase_padrao(ferramenta: str) -> tuple[str, str | None]:
+    return FRASES_MEMORIA.get(ferramenta, FRASE_GENERICA)
+
+
+def interpretar_linha(linha: str, frase: Frase = frase_padrao) -> tuple[list[Evento], str | None]:
     """Uma linha do stream-json -> (eventos, session_id visto na linha)."""
     try:
         d = json.loads(linha)
@@ -41,7 +60,12 @@ def interpretar_linha(linha: str) -> tuple[list[Evento], str | None]:
     tipo = d.get("type")
     sessao = d.get("session_id")
     if tipo == "stream_event":
-        delta = (d.get("event") or {}).get("delta") or {}
+        ev = d.get("event") or {}
+        bloco = ev.get("content_block") or {}
+        if ev.get("type") == "content_block_start" and bloco.get("type") == "tool_use" and bloco.get("name"):
+            agora, depois = frase(str(bloco["name"]))
+            return [Evento("etapa", agora, dados={"depois": depois})], sessao
+        delta = ev.get("delta") or {}
         if delta.get("type") == "text_delta" and delta.get("text"):
             return [Evento("texto", delta["text"])], sessao
     elif tipo == "result" and d.get("is_error"):
@@ -146,7 +170,24 @@ class ClaudeCLI:
             cmd += ["--model", self.modelo]
         return cmd
 
-    def conversar(self, prompt: str, *, sistema: str, sessao_id: str | None = None) -> Iterator[Evento]:
+    def frase(self, ferramenta: str) -> tuple[str, str | None]:
+        """A frase da etapa: a da memória, a que o conector declara no manifesto ou o nome do conector."""
+        if ferramenta in FRASES_MEMORIA:
+            return FRASES_MEMORIA[ferramenta]
+        for c in self.conectores:
+            prefixo = f"mcp__{c.id}__"
+            if ferramenta.startswith(prefixo):
+                return c.frase(ferramenta[len(prefixo) :])
+        return FRASE_GENERICA
+
+    def conversar(
+        self,
+        prompt: str,
+        *,
+        sistema: str,
+        sessao_id: str | None = None,
+        cancelar: threading.Event | None = None,
+    ) -> Iterator[Evento]:
         self.pasta.mkdir(parents=True, exist_ok=True)
         cmd = self.montar_comando(prompt, sistema, sessao_id)
         try:
@@ -174,10 +215,22 @@ class ClaudeCLI:
 
         relogio = threading.Timer(self.timeout, estourar)
         relogio.start()
+        terminou = threading.Event()
+        parou = threading.Event()
+
+        def vigiar() -> None:  # o Felipe apertou Parar: encerra o claude e os filhos, sem esperar a próxima linha
+            while not terminou.wait(0.1):
+                if cancelar is not None and cancelar.is_set():
+                    parou.set()
+                    _matar_grupo(proc)
+                    return
+
+        if cancelar is not None:
+            threading.Thread(target=vigiar, daemon=True).start()
         try:
             assert proc.stdout is not None  # noqa: S101 (só estreita o tipo; stdout=PIPE)
             for linha in proc.stdout:
-                evs, s = interpretar_linha(linha)
+                evs, s = interpretar_linha(linha, self.frase)
                 sessao = s or sessao
                 uso = uso_da_linha(linha) or uso
                 for ev in evs:
@@ -185,8 +238,12 @@ class ClaudeCLI:
                     yield ev
             codigo = proc.wait(timeout=self.timeout)
         finally:
+            terminou.set()
             relogio.cancel()
             _matar_grupo(proc)  # também os filhos (servidor MCP de memória)
+        if parou.is_set():
+            yield Evento("parada")
+            return
         if estourou.is_set():
             yield Evento("erro", f"o claude-cli passou de {self.timeout:.0f}s sem terminar (limite de tempo)")
             return

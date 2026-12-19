@@ -189,23 +189,34 @@ class Cofre:
 
 
 class MascaradorFluxo:
-    """Máscara em streaming: segura o final do texto até saber que não é o começo de um valor
-    cortado entre dois pedaços."""
+    """Máscara em streaming: segura só o final do texto que ainda pode ser o começo de um valor do cofre
+    cortado entre dois pedaços. O resto sai na hora, para a resposta aparecer enquanto chega."""
 
     def __init__(self, cofre: Cofre):
         self._cofre = cofre
         self._resto = ""
 
     def alimentar(self, pedaco: str) -> str:
-        valores = [v for _, v in self._cofre._valores()]
-        retem = max((len(v) for v in valores), default=1) - 1
+        valores = [v for _, v in self._cofre._valores() if v]
         buf = self._cofre.mascarar(self._resto + pedaco)
-        if retem <= 0:
+        retem = _maior_comeco(buf, valores)
+        if retem == 0:
             self._resto = ""
             return buf
         self._resto = buf[-retem:]
-        return buf[:-retem] if len(buf) > retem else ""
+        return buf[:-retem]
 
     def terminar(self) -> str:
         buf, self._resto = self._cofre.mascarar(self._resto), ""
         return buf
+
+
+def _maior_comeco(texto: str, valores: list[str]) -> int:
+    """Tamanho do maior final de `texto` que é começo (próprio) de algum valor. 0 se nenhum."""
+    maior = 0
+    for v in valores:
+        for n in range(min(len(v) - 1, len(texto)), maior, -1):
+            if v.startswith(texto[-n:]):
+                maior = n
+                break
+    return maior

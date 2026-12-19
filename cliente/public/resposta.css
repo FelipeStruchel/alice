@@ -1,0 +1,17 @@
+/* A resposta ao vivo: linha viva com a onda, a demora, a linha do que ela usou e o Parar (design aprovado em
+   19/12/2026, "Alice: pensando antes da resposta"). Fora do app.css aprovado, que não muda. */
+.alice-col{flex:1 1 380px;max-width:600px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.alice-col .alice-texto{flex:none}
+.etapa-viva p{margin:0}
+.etapa-viva p[role=status]{display:flex;align-items:center;gap:12px;min-height:32px;font-size:15px;font-weight:500;color:var(--apoio)}
+.etapa-viva .demora{margin:2px 0 0 46px;font-size:14px;line-height:1.5;color:var(--nevoa)}
+.onda{flex:0 0 34px}
+.onda path{stroke-dasharray:48 48;stroke-dashoffset:0;animation:onda 1.6s ease-in-out infinite}
+.onda circle{transform-box:fill-box;transform-origin:center;animation:ponto 1.6s ease-in-out infinite}
+@keyframes onda{0%{stroke-dashoffset:48}50%{stroke-dashoffset:0}100%{stroke-dashoffset:-48}}
+@keyframes ponto{0%,100%{transform:scale(.6);opacity:.65}50%{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.onda path{animation:none;stroke-dasharray:none}.onda circle{animation:none}}
+.trilha p{margin:0;display:flex;align-items:center;gap:6px;font-size:13px;line-height:1.4;color:var(--nevoa)}
+.parada{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px;color:var(--nevoa)}
+.btn-parar{display:inline-flex;align-items:center;gap:8px}
+.btn-parar .quadrado{width:10px;height:10px;border-radius:2px;background:var(--tinta)}
