@@ -56,7 +56,7 @@ flowchart LR
 | `alice.nucleo` | Junta memória, cofre, conversas e LLM. Busca lembranças antes de cada resposta e grava cada mensagem como episódio. |
 | `alice.llm` | Interface `ProvedorLLM`, adaptador `claude-cli` (com limite de tempo que encerra o grupo de processos) e um provedor falso para testes. Escolha por `ALICE_LLM`. |
 | `alice.mcp_server` | Servidor MCP `alice-memoria` com `registrar`, `recall` (híbrido, com cobertura), `ver_fonte` e `esquecer`. |
-| `alice.api` | FastAPI em `127.0.0.1:8765`: conversa por SSE, memória e cofre (sem rota que leia o valor de um segredo). Serve o `web/`. |
+| `alice.api` | FastAPI em `127.0.0.1:8766` (`ALICE_PORTA`): conversa por SSE, memória e cofre (sem rota que leia o valor de um segredo). Serve o `web/`. |
 | `web/` | HTML, CSS e JS puros, sem build e com fontes locais: conversa com lembranças na margem, ver fonte, esquecer, tentar de novo, e o cofre. |
 
 ## Rodar
@@ -66,7 +66,7 @@ precisa estar instalado e logado.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/alice-api                     # abre http://localhost:8765 ; dados em ~/.alice (ALICE_HOME)
+.venv/bin/alice-api                     # abre http://localhost:8766 ; dados em ~/.alice (ALICE_HOME)
 ALICE_DB=~/.alice/memoria.db .venv/bin/alice-memoria   # só o servidor MCP da memória
 ```
 
@@ -77,8 +77,8 @@ A Alice usa um serviço HTTP local com `POST /embed` (`{"textos", "tipo"}` → `
 referência roda Qwen3-Embedding-0.6B e bge-reranker-v2-m3 numa GPU. Sem ele, tudo funciona só por palavras.
 
 ```bash
-export ALICE_SERVICO_URL=http://127.0.0.1:8770          # base do serviço
-export ALICE_SERVICO_TOKEN_ARQUIVO=~/.config/alice/token  # chmod 600
+export ALICE_SERVICO_TOKEN_ARQUIVO=~/.config/alice/token  # chmod 600; liga a busca por sentido
+# opcional: ALICE_SERVICO_URL (padrão http://127.0.0.1:8765; a alice-api fica na 8766 para não brigar)
 # opcionais: ALICE_RERANK_MODO=off, ALICE_INSTRUCAO_CONSULTA="...", ALICE_EMBED_MODELO=<rótulo>
 ```
 

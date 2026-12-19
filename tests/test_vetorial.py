@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from alice.vetorial import (
-    INSTRUCAO_PADRAO, ErroServico, ServicoFalso, ServicoHTTP, criar_servico, formatar_consulta,
+    INSTRUCAO_PADRAO, URL_PADRAO, ErroServico, ServicoFalso, ServicoHTTP, criar_servico, formatar_consulta,
     ler_config, vetor_falso,
 )
 
@@ -63,18 +63,22 @@ def _servico(url, tmp_path, **extra):
     return criar_servico(env)
 
 
-def test_sem_url_fica_desligado_e_a_busca_segue_por_palavras():
+def test_sem_nada_configurado_fica_desligado_e_a_busca_segue_por_palavras():
     assert criar_servico({}) is None
     cfg = ler_config({})
     assert not cfg.embed and not cfg.rerank and cfg.instrucao == INSTRUCAO_PADRAO
 
 
+def test_so_o_token_liga_na_porta_padrao_do_servico():
+    cfg = ler_config({"ALICE_SERVICO_TOKEN_ARQUIVO": "/x/token"})
+    assert cfg.embed and cfg.rerank and cfg.url == URL_PADRAO == "http://127.0.0.1:8765"
+
+
 def test_modos_explicitos():
     cfg = ler_config({"ALICE_SERVICO_URL": "http://x", "ALICE_RERANK_MODO": "off"})
-    assert cfg.embed and not cfg.rerank
+    assert cfg.embed and not cfg.rerank and cfg.url == "http://x"
     assert criar_servico({"ALICE_SERVICO_URL": "http://x", "ALICE_EMBED_MODO": "off"}) is None
-    with pytest.raises(ErroServico, match="ALICE_SERVICO_URL"):
-        ler_config({"ALICE_EMBED_MODO": "api"})
+    assert ler_config({"ALICE_EMBED_MODO": "api"}).url == URL_PADRAO
     with pytest.raises(ErroServico, match="inválido"):
         ler_config({"ALICE_RERANK_MODO": "talvez"})
 

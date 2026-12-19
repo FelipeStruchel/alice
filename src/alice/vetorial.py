@@ -11,10 +11,11 @@ A instrução da consulta (o que faz a busca entender que é uma pergunta sobre 
 "documento" para o serviço não pôr a dele por cima. Assim ela é configurável sem mexer no serviço.
 
 Configuração (variáveis de ambiente):
-  ALICE_SERVICO_URL            base do serviço, por exemplo http://127.0.0.1:8770
+  ALICE_SERVICO_URL            base do serviço (padrão: http://127.0.0.1:8765)
   ALICE_SERVICO_TOKEN_ARQUIVO  arquivo do token (modo 600; recusado se outros puderem ler)
-  ALICE_EMBED_MODO             api | off   (padrão: api se houver URL, senão off)
-  ALICE_RERANK_MODO            api | off   (padrão: api se houver URL, senão off)
+  ALICE_EMBED_MODO             api | off   (padrão: api se houver token ou URL configurados, senão off)
+  ALICE_RERANK_MODO            api | off   (mesmo padrão)
+A alice-api usa a porta 8766, para não brigar com o serviço na 8765.
   ALICE_INSTRUCAO_CONSULTA     texto da instrução (padrão: INSTRUCAO_PADRAO)
   ALICE_EMBED_MODELO           rótulo do modelo; trocar refaz os vetores (são derivação do log)
 """
@@ -36,6 +37,7 @@ INSTRUCAO_PADRAO = (
     "com ele que ajudam a responder"
 )
 MODELO_PADRAO = "Qwen3-Embedding-0.6B"
+URL_PADRAO = "http://127.0.0.1:8765"
 
 
 class ErroServico(RuntimeError):
@@ -71,25 +73,27 @@ class Config:
     modelo: str
 
 
-def _modo(env: Mapping[str, str], var: str, tem_url: bool) -> bool:
+def _modo(env: Mapping[str, str], var: str, configurado: bool) -> bool:
     bruto = (env.get(var) or "").strip().lower()
     if not bruto:
-        return tem_url
+        return configurado
     if bruto not in ("api", "off"):
         raise ErroServico(f"{var}={bruto!r} inválido; use api ou off")
-    if bruto == "api" and not tem_url:
-        raise ErroServico(f"{var}=api exige ALICE_SERVICO_URL")
     return bruto == "api"
 
 
 def ler_config(env: Mapping[str, str] | None = None) -> Config:
     env = os.environ if env is None else env
-    url = (env.get("ALICE_SERVICO_URL") or "").strip() or None
+    url_explicita = (env.get("ALICE_SERVICO_URL") or "").strip() or None
+    token = (env.get("ALICE_SERVICO_TOKEN_ARQUIVO") or "").strip() or None
+    # Sem nada configurado, fica desligado (não fica tentando um serviço que pode nem existir).
+    # Com o token ou a URL configurados, liga; a URL padrão é a do serviço local na 8765.
+    configurado = bool(url_explicita or token)
     return Config(
-        url=url,
-        token_arquivo=(env.get("ALICE_SERVICO_TOKEN_ARQUIVO") or "").strip() or None,
-        embed=_modo(env, "ALICE_EMBED_MODO", bool(url)),
-        rerank=_modo(env, "ALICE_RERANK_MODO", bool(url)),
+        url=url_explicita or URL_PADRAO,
+        token_arquivo=token,
+        embed=_modo(env, "ALICE_EMBED_MODO", configurado),
+        rerank=_modo(env, "ALICE_RERANK_MODO", configurado),
         instrucao=(env.get("ALICE_INSTRUCAO_CONSULTA") or "").strip() or INSTRUCAO_PADRAO,
         modelo=(env.get("ALICE_EMBED_MODELO") or "").strip() or MODELO_PADRAO,
     )

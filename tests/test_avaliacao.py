@@ -61,7 +61,7 @@ def test_cli_so_recuperacao_sem_gpu(tmp_path, capsys):
 
 def test_cli_sem_servico_configurado_explica(capsys):
     assert main(["--sem-llm"]) == 2
-    assert "ALICE_SERVICO_URL" in capsys.readouterr().err
+    assert "ALICE_SERVICO_TOKEN_ARQUIVO" in capsys.readouterr().err
 
 
 def test_vetor_melhora_a_recuperacao_sobre_so_palavras(tmp_path):

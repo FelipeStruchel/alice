@@ -8,8 +8,8 @@ calcula os vetores pelo serviço, e para cada pergunta mede
 Metas herdadas da Ariadne: positivas >= 85%, negativas "Não consta" >= 90%.
 
 Uso no PC (com o serviço da GPU no ar):
-    ALICE_SERVICO_URL=http://127.0.0.1:PORTA ALICE_SERVICO_TOKEN_ARQUIVO=~/caminho/do/token \\
-        alice-avaliar --modelo haiku
+    ALICE_SERVICO_TOKEN_ARQUIVO=~/caminho/do/token alice-avaliar --modelo haiku
+(o serviço é procurado em http://127.0.0.1:8765; ALICE_SERVICO_URL muda isso)
 Opções úteis: --sem-llm (só recuperação, sem gastar plano), --sem-vetor (linha de base só por
 palavras), --saida resultado.json. Sai com código 0 se bateu as metas, 1 se não, 2 se não rodou.
 """
@@ -185,8 +185,9 @@ def main(argv: list[str] | None = None) -> int:
         else:
             servico = criar_servico()
             if servico is None:
-                print("ALICE_SERVICO_URL não configurada (ou ALICE_EMBED_MODO=off). Use --sem-vetor para a "
-                      "linha de base só por palavras.", file=sys.stderr)
+                print("serviço de vetor não configurado: defina ALICE_SERVICO_TOKEN_ARQUIVO (e ALICE_SERVICO_URL "
+                      "se não for http://127.0.0.1:8765), ou use --sem-vetor para a linha de base só por palavras.",
+                      file=sys.stderr)
                 return 2
             if not servico.saude():
                 print(f"o serviço em {ler_config().url} não respondeu ao /saude (está no ar? token certo?)",

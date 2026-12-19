@@ -14,7 +14,7 @@ VALOR = "s3gredo-MUITO-unico-9f8e7d"
 def ctx(tmp_path, monkeypatch):
     monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
     n = Nucleo.abrir(tmp_path, ProvedorFalso("certo, anotei"))
-    yield TestClient(criar_app(n), base_url="http://localhost:8765"), n, tmp_path
+    yield TestClient(criar_app(n), base_url="http://localhost:8766"), n, tmp_path
     n.fechar()
 
 
@@ -41,13 +41,13 @@ def test_lembra_no_dia_seguinte_com_novo_processo(tmp_path, monkeypatch):
     """Reabre tudo do zero (outro processo, outro dia): só o disco carrega a lembrança."""
     monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
     n1 = Nucleo.abrir(tmp_path, ProvedorFalso())
-    c1 = TestClient(criar_app(n1), base_url="http://localhost:8765")
+    c1 = TestClient(criar_app(n1), base_url="http://localhost:8766")
     cid = c1.post("/api/conversas").json()["id"]
     c1.post(f"/api/conversas/{cid}/mensagens", json={"texto": "Minha irmã Marina faz aniversário em 14 de março."})
     n1.fechar()
     falso = ProvedorFalso()
     n2 = Nucleo.abrir(tmp_path, falso)
-    c2 = TestClient(criar_app(n2), base_url="http://localhost:8765")
+    c2 = TestClient(criar_app(n2), base_url="http://localhost:8766")
     cid2 = c2.post("/api/conversas").json()["id"]
     c2.post(f"/api/conversas/{cid2}/mensagens", json={"texto": "Quando é o aniversário da Marina?"})
     assert "14 de março" in falso.chamadas[0]["prompt"]
@@ -93,14 +93,14 @@ def test_nao_existe_rota_que_leia_o_valor(ctx):
 def test_host_estranho_e_bloqueado(ctx):
     c, _, _ = ctx
     assert c.get("/api/saude", headers={"host": "evil.com"}).status_code == 403
-    assert c.get("/api/saude", headers={"host": "localhost:8765"}).status_code == 200
+    assert c.get("/api/saude", headers={"host": "localhost:8766"}).status_code == 200
 
 
 def test_origem_cruzada_em_escrita_e_bloqueada(ctx):
     c, _, _ = ctx
-    r = c.post("/api/conversas", headers={"host": "localhost:8765", "origin": "http://evil.com"})
+    r = c.post("/api/conversas", headers={"host": "localhost:8766", "origin": "http://evil.com"})
     assert r.status_code == 403
-    r = c.post("/api/conversas", headers={"host": "localhost:8765", "origin": "http://localhost:8765"})
+    r = c.post("/api/conversas", headers={"host": "localhost:8766", "origin": "http://localhost:8766"})
     assert r.status_code == 201
 
 
@@ -125,7 +125,7 @@ def test_erro_do_provedor_vira_evento(tmp_path, monkeypatch):
             yield Evento("erro", "limite do plano")
 
     n = Nucleo.abrir(tmp_path, Quebrado())
-    c = TestClient(criar_app(n), base_url="http://localhost:8765")
+    c = TestClient(criar_app(n), base_url="http://localhost:8766")
     cid = c.post("/api/conversas").json()["id"]
     evs = eventos(c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi"}))
     assert evs == [("erro", {"mensagem": "limite do plano"})]
@@ -164,7 +164,7 @@ def test_serve_o_frontend(tmp_path, monkeypatch):
     web.mkdir()
     (web / "index.html").write_text("<!doctype html><title>Alice</title>")
     n = Nucleo.abrir(tmp_path / "home", ProvedorFalso())
-    c = TestClient(criar_app(n, web), base_url="http://localhost:8765")
+    c = TestClient(criar_app(n, web), base_url="http://localhost:8766")
     r = c.get("/")
     assert r.status_code == 200 and "Alice" in r.text and "default-src 'self'" in r.headers["content-security-policy"]
     assert c.get("/api/saude").status_code == 200  # a API continua à frente dos arquivos
@@ -184,7 +184,7 @@ def test_perguntar_memoria_com_cobertura(tmp_path, monkeypatch):
 
     monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
     n = Nucleo.abrir(tmp_path, ProvedorFalso("ok"), servico=ServicoFalso(), llm_sintese=ProvedorFalso("Thor [1]"))
-    c = TestClient(criar_app(n), base_url="http://localhost:8765")
+    c = TestClient(criar_app(n), base_url="http://localhost:8766")
     n.memoria.registrar("Meu cachorro se chama Thor.", origem="teste", escopo="pessoal")
     d = c.get("/api/memoria/perguntar", params={"q": "nome do cachorro"}).json()
     assert d["resposta"] == "Thor [1]" and not d["nao_consta"] and len(d["fontes"]) == 1
