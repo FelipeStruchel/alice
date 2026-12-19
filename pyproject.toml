@@ -29,6 +29,7 @@ alice-no = "alice_no.cli:main"
 alice-cliente = "alice_cliente.cli:main"
 alice-demo = "alice_cliente.demo:main"
 alice = "alice_lancador.cli:main"
+alice-conexao = "alice.conexoes.cli:main"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -38,13 +39,13 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "plugins/google-agenda/tests"]
-pythonpath = ["src", "plugins/google-agenda/src"]
+testpaths = ["tests", "conectores/google-agenda/tests"]
+pythonpath = ["src", "conectores/google-agenda/src"]
 
 [tool.ruff]
 target-version = "py311"
 line-length = 120
-src = ["src", "tests", "plugins/google-agenda/src"]
+src = ["src", "tests", "conectores/google-agenda/src"]
 
 [tool.ruff.lint]
 # E/W pycodestyle, F pyflakes, I isort, UP pyupgrade, B bugbear, S bandit (segurança), SIM simplificações.
@@ -54,5 +55,5 @@ ignore = ["SIM905"]
 
 [tool.ruff.lint.per-file-ignores]
 # Nos testes, assert é o próprio teste e senhas/segredos são valores plantados de propósito.
-"plugins/*/tests/**" = ["S101", "S105", "S106", "S107", "S108"]
+"conectores/*/tests/**" = ["S101", "S105", "S106", "S107", "S108"]
 "tests/**" = ["S101", "S105", "S106", "S107", "S108"]

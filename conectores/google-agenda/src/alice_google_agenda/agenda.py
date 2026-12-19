@@ -1,8 +1,9 @@
-"""Cliente fino da API do Google Agenda (v3): listar e criar eventos. Só o que a Alice usa."""
+"""Cliente fino da API do Google Agenda (v3): listar, criar e convidar. Só o que a Alice usa."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
@@ -10,15 +11,25 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from .config import Preferencias
-from .oauth import AcessoRecusado, ConexaoFalhou, ErroAgenda, Tokens
+from alice.conexoes import AcessoRecusado, ConexaoFalhou, ErroConexao
 
 URL_API = "https://www.googleapis.com/calendar/v3"
 MAX_CONVIDADOS = 20
 
 
-class PedidoInvalido(ErroAgenda):
+class PedidoInvalido(ErroConexao):
     codigo = "pedido_invalido"
+
+
+@dataclass
+class Preferencias:
+    calendario: str = "primary"
+    fuso: str = "America/Sao_Paulo"
+    lembrete_minutos: int = 30
+
+    @classmethod
+    def de(cls, cfg: dict[str, Any]) -> Preferencias:
+        return cls(**{k: v for k, v in cfg.items() if k in cls.__dataclass_fields__})
 
 
 @dataclass
@@ -29,7 +40,6 @@ class NovoEvento:
     descricao: str = ""
     local: str = ""
     lembrete_minutos: int | None = None
-    convidados: list[str] = field(default_factory=list)
 
 
 def _quando(valor: str, fuso: ZoneInfo) -> datetime | date:
@@ -43,16 +53,23 @@ def _quando(valor: str, fuso: ZoneInfo) -> datetime | date:
     return dt if dt.tzinfo else dt.replace(tzinfo=fuso)
 
 
-def _validar_email(e: str) -> str:
-    e = e.strip()
-    local, arroba, dominio = e.partition("@")
-    if not arroba or not local or "." not in dominio or any(c.isspace() for c in e):
-        raise PedidoInvalido(f"convidado precisa ser um e-mail: {e!r}")
-    return e
+def validar_emails(emails: list[str]) -> list[str]:
+    if not emails:
+        raise PedidoInvalido("diga quem convidar (e-mails)")
+    if len(emails) > MAX_CONVIDADOS:
+        raise PedidoInvalido(f"no máximo {MAX_CONVIDADOS} convidados por pedido")
+    out = []
+    for e in emails:
+        e = e.strip()
+        local, arroba, dominio = e.partition("@")
+        if not arroba or not local or "." not in dominio or any(c.isspace() for c in e):
+            raise PedidoInvalido(f"convidado precisa ser um e-mail: {e!r}")
+        out.append(e)
+    return out
 
 
-def corpo_do_evento(ev: NovoEvento, prefs: Preferencias, *, com_convidados: bool) -> dict[str, Any]:
-    """Monta o JSON do Google. Convidados só entram quando ``com_convidados`` (depois do sim do dono)."""
+def corpo_do_evento(ev: NovoEvento, prefs: Preferencias) -> dict[str, Any]:
+    """Monta o JSON do Google. Um evento criado aqui nunca tem convidados."""
     if not ev.titulo.strip():
         raise PedidoInvalido("o evento precisa de um título")
     fuso = ZoneInfo(prefs.fuso)
@@ -84,13 +101,11 @@ def corpo_do_evento(ev: NovoEvento, prefs: Preferencias, *, com_convidados: bool
         corpo["description"] = ev.descricao[:4000]
     if ev.local:
         corpo["location"] = ev.local[:300]
-    if com_convidados and ev.convidados:
-        corpo["attendees"] = [{"email": _validar_email(e)} for e in ev.convidados]
     return corpo
 
 
 def resumo_evento(e: dict[str, Any]) -> dict[str, Any]:
-    """O que o modelo vê de um evento. Texto escrito por outras pessoas vai marcado como não confiável."""
+    """O que o modelo vê de um evento."""
     ini, fim = e.get("start", {}), e.get("end", {})
     return {
         "id": e.get("id"),
@@ -99,18 +114,20 @@ def resumo_evento(e: dict[str, Any]) -> dict[str, Any]:
         "fim": fim.get("dateTime") or fim.get("date"),
         "dia_inteiro": "date" in ini,
         "local": e.get("location", ""),
-        "convidados": len(e.get("attendees", [])),
+        "convidados": [a.get("email") for a in e.get("attendees", []) if not a.get("self")],
         "link": e.get("htmlLink", ""),
     }
 
 
 class Agenda:
-    def __init__(self, tokens: Tokens, http: httpx.Client, prefs: Preferencias):
-        self._tokens, self._http, self.prefs = tokens, http, prefs
+    """``token`` devolve um access token de vida curta (do núcleo); ``forcar=True`` pede um novo."""
+
+    def __init__(self, token: Callable[..., str], http: httpx.Client, prefs: Preferencias):
+        self._token, self._http, self.prefs = token, http, prefs
 
     def _pedir(self, metodo: str, caminho: str, **kw: Any) -> dict[str, Any]:
         for tentativa in (1, 2):
-            tok = self._tokens.access_token(forcar=tentativa == 2)
+            tok = self._token(forcar=tentativa == 2)
             try:
                 r = self._http.request(
                     metodo, URL_API + caminho, headers={"Authorization": f"Bearer {tok}"}, timeout=20, **kw
@@ -123,6 +140,8 @@ class Agenda:
                 raise AcessoRecusado("o Google não aceitou o acesso; conecte de novo")
             if r.status_code == 403:
                 raise ConexaoFalhou("o Google negou: confira se a API do Google Agenda está ativa no projeto")
+            if r.status_code == 404:
+                raise PedidoInvalido("esse evento não existe nas suas agendas")
             if r.status_code >= 400:
                 try:
                     msg = r.json().get("error", {}).get("message", "")
@@ -156,17 +175,27 @@ class Agenda:
         )
         return {"agenda": d.get("summary", ""), "eventos": [resumo_evento(e) for e in d.get("items", [])]}
 
-    def criar(self, ev: NovoEvento, *, com_convidados: bool = False) -> dict[str, Any]:
-        corpo = corpo_do_evento(ev, self.prefs, com_convidados=com_convidados)
-        # Sem convidados, ninguém recebe e-mail. Com convidados (só depois do sim do dono), o Google avisa todos.
-        envio = "all" if "attendees" in corpo else "none"
-        e = self._pedir("POST", f"/calendars/{self._cal()}/events", params={"sendUpdates": envio}, json=corpo)
+    def obter(self, evento_id: str) -> dict[str, Any]:
+        return self._pedir("GET", f"/calendars/{self._cal()}/events/{quote(evento_id, safe='')}")
+
+    def criar(self, ev: NovoEvento) -> dict[str, Any]:
+        # Sem convidados, ninguém recebe e-mail.
+        corpo = corpo_do_evento(ev, self.prefs)
+        e = self._pedir("POST", f"/calendars/{self._cal()}/events", params={"sendUpdates": "none"}, json=corpo)
         return resumo_evento(e)
 
-    def conta(self) -> str:
-        """E-mail da conta (o nome da agenda principal é o e-mail). Só para mostrar."""
-        d = self._pedir("GET", f"/calendars/{self._cal()}/events", params={"maxResults": "1"})
-        return d.get("summary", "")
+    def convidar(self, evento_id: str, emails: list[str]) -> dict[str, Any]:
+        """Só depois do sim do dono: soma os convidados ao evento e o Google manda o convite a todos."""
+        atual = self.obter(evento_id)
+        ja = {a.get("email", "").lower() for a in atual.get("attendees", [])}
+        novos = [{"email": e} for e in validar_emails(emails) if e.lower() not in ja]
+        e = self._pedir(
+            "PATCH",
+            f"/calendars/{self._cal()}/events/{quote(evento_id, safe='')}",
+            params={"sendUpdates": "all"},
+            json={"attendees": atual.get("attendees", []) + novos},
+        )
+        return resumo_evento(e)
 
 
 def conta_com_token(http: httpx.Client, access_token: str) -> str:

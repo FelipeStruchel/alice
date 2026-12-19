@@ -64,8 +64,9 @@ flowchart LR
 | `alice_relay` | `alice-relay`: relay multiusuário para a VPS. Contas, convites, nós, aparelhos, fila curta cifrada para quem está offline e push pela Expo com conteúdo cifrado. Um arquivo de configuração ([deploy/relay](deploy/relay)). |
 | `alice_no` | `alice-no`: roda no PC como serviço, conecta ao relay, pareia e revoga aparelhos e repassa os pedidos deles à `alice-api` local. `painel` faz o mesmo para a tela Celulares do PC: QR e código ao mesmo tempo, com conferência dos 6 dígitos nos dois casos. |
 | `alice_cliente` | `alice-cliente`: faz o papel do celular na linha de comando, para testar relay e nó sem o app. |
-| `alice.plugins` | Acha os plugins instalados (ponto de entrada `alice.plugins`), monta o servidor MCP de cada um e libera ao modelo só as ferramentas seguras ou liberadas no manifesto. `ALICE_PLUGINS` liga e desliga. |
-| `plugins/google-agenda` | Conector do Google Agenda: o modelo cria evento só seu na hora; convite vira pedido de aprovação. Veja [docs/google-agenda.md](docs/google-agenda.md). |
+| `alice.conexoes` | Login OAuth dos conectores (escolher a conta e aceitar, PKCE, retorno em 127.0.0.1), refresh token no cofre, renovação e revogação. Um cliente OAuth por provedor, uma conexão por conector. `alice-conexao` faz o mesmo pelo terminal. |
+| `alice.conectores` | Acha os conectores instalados (manifesto `server.json` do registro do MCP com o bloco `alice`), monta o servidor MCP de cada um, libera ao modelo só o que o portão deixaria passar e serve a tela Conectores. `ALICE_CONECTORES` liga e desliga. |
+| `conectores/google-agenda` | Conector do Google Agenda: o modelo cria evento só seu na hora; convite vira pedido de aprovação. Veja [docs/conectores.md](docs/conectores.md). |
 | `cliente/` | O app, em Expo e TypeScript. `src/nucleo` é o que o PC e o celular dividem: transporte (HTTP local; o relay entra pela mesma interface), API, leitura do SSE, marcação das lembranças e formatos. `src/pc` são as telas do PC, em React DOM com o mesmo HTML e CSS aprovados, sem fontes externas. `src/celular` são as telas nativas. |
 
 ## Rodar
@@ -189,7 +190,7 @@ mensagens de commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONT
 5. App no celular: relay, nó, pareamento e criptografia de ponta a ponta feitos; falta o app em Expo e a
    publicação do relay.
 6. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
-   e aprovações. Primeiro plugin: Google Agenda ([docs/google-agenda.md](docs/google-agenda.md)).
+   e aprovações. Primeiro conector: Google Agenda ([docs/conectores.md](docs/conectores.md)).
 
 ## Licença
 

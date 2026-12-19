@@ -20,7 +20,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from ..plugins import Plugin, instrucoes
+from ..conectores import Conector, instrucoes
 from . import Evento, ProvedorIndisponivel
 
 # Só leitura: gravar vem do núcleo e esquecer é decisão do Felipe pela interface.
@@ -60,7 +60,7 @@ class ClaudeCLI:
         modelo: str | None = None,
         timeout: float = 180,
         memoria: bool = True,
-        plugins: list[Plugin] | None = None,
+        conectores: list[Conector] | None = None,
     ):
         self.binario = binario or os.environ.get("ALICE_CLAUDE_BIN", "claude")
         self.pasta = Path(pasta or os.environ.get("ALICE_CLI_DIR", "~/.alice/cli")).expanduser()
@@ -68,7 +68,7 @@ class ClaudeCLI:
         self.modelo = modelo or os.environ.get("ALICE_MODELO")
         self.timeout = timeout
         self.memoria = memoria  # False: nenhum MCP, nenhuma ferramenta (síntese e avaliação)
-        self.plugins = list(plugins or []) if memoria else []  # sem memória, sem plugins também
+        self.conectores = list(conectores or []) if memoria else []  # sem memória, sem conectores também
         self.pasta_alice = Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
 
     def _mcp_config(self) -> str:
@@ -81,8 +81,8 @@ class ClaudeCLI:
                 "env": {"ALICE_DB": self.db},
             }
         }
-        for p in self.plugins:
-            servidores[p.nome] = p.servidor_mcp(self.pasta_alice)
+        for c in self.conectores:
+            servidores[c.id] = c.servidor_mcp(self.pasta_alice)
         return json.dumps({"mcpServers": servidores})
 
     def montar_comando(self, prompt: str, sistema: str, sessao_id: str | None) -> list[str]:
@@ -103,9 +103,9 @@ class ClaudeCLI:
             self._mcp_config(),
         ]
         if self.memoria:
-            extras = [f for p in self.plugins for f in p.ferramentas_qualificadas()]
+            extras = [f for c in self.conectores for f in c.ferramentas_qualificadas()]
             cmd += ["--allowedTools", *FERRAMENTAS_PERMITIDAS, *extras]
-            extra = instrucoes(self.plugins)
+            extra = instrucoes(self.conectores)
             if extra:
                 sistema = f"{sistema}\n\n{extra}"
         cmd += [

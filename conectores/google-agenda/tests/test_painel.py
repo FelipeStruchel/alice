@@ -1,4 +1,4 @@
-"""A tela Conectores pela alice-api, com o Google falso."""
+"""A tela Conectores pela alice-api, com o painel genérico do núcleo e o Google falso."""
 
 from urllib.parse import parse_qs, urlsplit
 
@@ -7,41 +7,41 @@ import pytest
 from fastapi.testclient import TestClient
 
 from alice.api import criar_app
+from alice.conectores import Painel, de_manifesto
+from alice.conexoes import Conexoes, GuardaMemoria
 from alice.llm.falso import ProvedorFalso
 from alice.nucleo import Nucleo
-from alice_google_agenda.config import SEGREDO_CLIENTE, SEGREDO_TOKEN, Estado
-from alice_google_agenda.painel import Painel
+from alice_google_agenda import manifesto
 from alice_no.proxy import PedidoInvalido, validar
+
+from .conftest import conectar
 
 
 @pytest.fixture
-def api(tmp_path, monkeypatch, guarda, http):
+def api(tmp_path, monkeypatch, conexoes):
     monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
     n = Nucleo.abrir(tmp_path, ProvedorFalso("ok"))
-    painel = Painel(tmp_path, guarda=guarda, http=http)
+    painel = Painel(de_manifesto(manifesto()), conexoes)
     c = TestClient(criar_app(n, conectores=[painel]), base_url="http://localhost:8766")
-    yield c, painel, guarda
+    yield c, painel
     painel.fechar()
     n.fechar()
 
 
-def _registrar(guarda, painel):
-    guarda.gravar(SEGREDO_CLIENTE, "seg", "")
-    Estado(client_id="cid.apps").gravar(painel.ctx.pasta)
-
-
-def test_situacoes(api):
-    c, painel, guarda = api
+def test_sem_cliente_registrado(tmp_path, google):
+    n = Nucleo.abrir(tmp_path, ProvedorFalso("ok"))
+    painel = Painel(de_manifesto(manifesto()), Conexoes(tmp_path, guarda=GuardaMemoria(), http=google.cliente()))
+    c = TestClient(criar_app(n, conectores=[painel]), base_url="http://localhost:8766")
     assert c.get("/api/conectores").json()[0]["situacao"] == "sem_cliente"
     r = c.post("/api/conectores/google-agenda/conexao")
     assert r.status_code == 409 and r.json()["codigo"] == "nao_configurado"
-    _registrar(guarda, painel)
-    assert c.get("/api/conectores/google-agenda").json()["situacao"] == "desconectado"
+    painel.fechar()
+    n.fechar()
 
 
 def test_conectar_pela_tela(api, google):
-    c, painel, guarda = api
-    _registrar(guarda, painel)
+    c, painel = api
+    assert c.get("/api/conectores/google-agenda").json()["situacao"] == "desconectado"
     r = c.post("/api/conectores/google-agenda/conexao")
     assert r.status_code == 201
     st = parse_qs(urlsplit(r.json()["url"]).query)["state"][0]
@@ -52,43 +52,46 @@ def test_conectar_pela_tela(api, google):
     assert c.get("/api/conectores/google-agenda/conexao").json() == {"fase": "conectado", "conta": "dono@exemplo.com"}
     e = c.get("/api/conectores/google-agenda").json()
     assert e["situacao"] == "conectado" and e["conta"] == "dono@exemplo.com"
-    assert e["atividade"][0]["texto"].startswith("Conectado à conta")
+    assert e["atividade"][0]["texto"] == "Conectado à conta dono@exemplo.com. Nenhum evento hoje."
     assert "refresh-1" not in c.get("/api/conectores").text  # o token nunca sai pela API
 
 
-def test_preferencias_e_desconectar(api, google):
-    c, painel, guarda = api
-    _registrar(guarda, painel)
-    guarda.gravar(SEGREDO_TOKEN, "refresh-1", "")
-    assert (
-        c.put("/api/conectores/google-agenda/preferencias", json={"lembrete_minutos": 60}).json()["preferencias"][
-            "lembrete_minutos"
-        ]
-        == 60
-    )
+def test_preferencias_e_desconectar(api, conexoes, google):
+    c, _ = api
+    conectar(conexoes, google)
+    assert c.get("/api/conectores/google-agenda").json()["lembretes_possiveis"] == [10, 30, 60, 1440]
+    r = c.put("/api/conectores/google-agenda/preferencias", json={"lembrete_minutos": 60})
+    assert r.json()["preferencias"]["lembrete_minutos"] == 60
     assert c.put("/api/conectores/google-agenda/preferencias", json={"lembrete_minutos": 7}).status_code == 422
-    assert c.delete("/api/conectores/google-agenda").json() == {"google_confirmou": True}
-    assert c.get("/api/conectores/google-agenda").json()["situacao"] == "desconectado"
+    assert c.delete("/api/conectores/google-agenda").json() == {"servico_confirmou": True}
+    e = c.get("/api/conectores/google-agenda").json()
+    assert e["situacao"] == "desconectado" and e["atividade"][0]["texto"].startswith("Desconectado")
 
 
-def test_aprovar_convite_pelo_pc(api, google):
-    from alice_google_agenda.agenda import NovoEvento
-    from alice_google_agenda.config import Preferencias
+def test_reconectar_quando_o_google_recusa(api, conexoes, google):
+    c, _ = api
+    conectar(conexoes, google)
+    google.refresh_valido = "outro"
+    with pytest.raises(Exception):  # noqa: B017 (qualquer erro de acesso serve aqui)
+        conexoes.token("google-agenda")
+    assert c.get("/api/conectores/google-agenda").json()["situacao"] == "reconectar"
 
-    c, painel, guarda = api
-    _registrar(guarda, painel)
-    guarda.gravar(SEGREDO_TOKEN, "refresh-1", "")
-    p = painel.ctx.pendentes.pedir_convite(
-        NovoEvento("Revisão", "2026-12-27T09:00", convidados=["r@o.co"]), Preferencias()
+
+def test_aprovar_convite_pelo_pc(api, conexoes, google):
+    c, painel = api
+    conectar(conexoes, google)
+    x = painel._extras
+    ev = x.agenda().criar(
+        __import__("alice_google_agenda.agenda", fromlist=["NovoEvento"]).NovoEvento("Revisão", "2026-12-27T09:00")
     )
+    p = x.pendentes_db.pedir_convite(ev, ["r@o.co"])
     assert c.get("/api/conectores/google-agenda").json()["pendentes"][0]["id"] == p["id"]
-    r = c.post(f"/api/conectores/google-agenda/pedidos/{p['id']}/aprovar", json={"so_para_mim": True})
-    assert r.json()["situacao"] == "so_para_mim"
+    assert c.post(f"/api/conectores/google-agenda/pedidos/{p['id']}/aprovar").json()["situacao"] == "aprovado"
     assert c.post(f"/api/conectores/google-agenda/pedidos/{p['id']}/recusar", json={}).status_code == 409
-    assert c.post("/api/conectores/google-agenda/pedidos/nao-existe/aprovar", json={}).status_code == 404
+    assert c.post("/api/conectores/google-agenda/pedidos/nao-existe/aprovar").status_code == 404
 
 
-def test_sem_plugin_a_lista_e_vazia(tmp_path):
+def test_sem_conector_a_lista_e_vazia(tmp_path):
     n = Nucleo.abrir(tmp_path, ProvedorFalso("ok"))
     c = TestClient(criar_app(n), base_url="http://localhost:8766")
     assert c.get("/api/conectores").json() == []

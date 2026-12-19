@@ -1,9 +1,9 @@
-"""Convites esperando o sim do dono (ação pendente do contrato de plugin).
+"""Convites esperando o sim do dono (ação pendente: ``confirmacao_no_conector`` no manifesto).
 
-Convidar alguém é falar em nome do Felipe: ``criar_evento`` com convidados não chama o Google, só
-grava o pedido aqui e devolve ``precisa_aprovacao`` com o id. Quem aprova é o dono, por um caminho
-que o modelo não enxerga: o CLI (``alice-agenda aprovar``) hoje, a fila de aprovação do app
-(etapa 5) depois. Não existe ferramenta MCP que aprove.
+Convidar alguém é falar em nome do Felipe (risco ``age_fora``): ``convidar_pessoas`` não chama o Google,
+só grava o pedido aqui e devolve ``precisa_aprovacao`` com o id. Quem aprova é o dono, por um caminho que
+o modelo não enxerga: a alice-api (para a fila de aprovação do app) ou o CLI (``alice-agenda aprovar``).
+Não existe ferramenta MCP que aprove. Quando o gateway existir, é ele quem segura o pedido.
 """
 
 from __future__ import annotations
@@ -13,13 +13,11 @@ import os
 import secrets
 import sqlite3
 import threading
-from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .agenda import Agenda, NovoEvento, corpo_do_evento
-from .config import Preferencias
+from .agenda import Agenda, validar_emails
 
 VALIDADE = timedelta(hours=24)  # mesma proposta da fila de aprovação (pendente vence em 24 h)
 
@@ -28,9 +26,10 @@ CREATE TABLE IF NOT EXISTS pedido(
   id TEXT PRIMARY KEY, tipo TEXT NOT NULL, resumo TEXT NOT NULL, dados TEXT NOT NULL,
   situacao TEXT NOT NULL, criado_em TEXT NOT NULL, vence_em TEXT NOT NULL,
   decidido_em TEXT, motivo TEXT NOT NULL DEFAULT '', resultado TEXT);
+CREATE TABLE IF NOT EXISTS guardado(id INTEGER PRIMARY KEY AUTOINCREMENT, em TEXT NOT NULL, dados TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS atividade(id INTEGER PRIMARY KEY AUTOINCREMENT, em TEXT NOT NULL, texto TEXT NOT NULL);
 """
-# situacao: pendente | aprovado | so_para_mim | recusado | vencido (se o envio falha, segue pendente com o motivo)
+# situacao: pendente | aprovado | recusado | vencido (se o envio falha, segue pendente com o motivo)
 
 
 class PedidoInexistente(KeyError):
@@ -47,13 +46,6 @@ def _agora() -> datetime:
 
 def _iso(d: datetime) -> str:
     return d.isoformat(timespec="seconds")
-
-
-def resumo_convite(ev: NovoEvento, prefs: Preferencias) -> str:
-    corpo = corpo_do_evento(ev, prefs, com_convidados=True)  # valida datas e e-mails já no pedido
-    ini = corpo["start"].get("dateTime") or corpo["start"].get("date")
-    quem = ", ".join(a["email"] for a in corpo.get("attendees", []))
-    return f"Convite “{ev.titulo.strip()}” em {ini} para {quem}"
 
 
 class Pendentes:
@@ -74,19 +66,43 @@ class Pendentes:
                 "DELETE FROM atividade WHERE id NOT IN (SELECT id FROM atividade ORDER BY id DESC LIMIT 200)"
             )
 
+    # --- pedidos guardados enquanto a agenda está desconectada --------------------------------------
+    def guardar(self, dados: dict[str, Any]) -> None:
+        with self._lock:
+            self._con.execute("INSERT INTO guardado(em, dados) VALUES (?, ?)", (_iso(_agora()), json.dumps(dados)))
+
+    def guardados(self) -> list[tuple[int, dict[str, Any]]]:
+        with self._lock:
+            rows = self._con.execute("SELECT id, dados FROM guardado ORDER BY id").fetchall()
+        return [(r["id"], json.loads(r["dados"])) for r in rows]
+
+    def tirar_guardado(self, gid: int) -> None:
+        with self._lock:
+            self._con.execute("DELETE FROM guardado WHERE id=?", (gid,))
+
     def atividade(self, limite: int = 5) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._con.execute("SELECT em, texto FROM atividade ORDER BY id DESC LIMIT ?", (limite,)).fetchall()
         return [dict(r) for r in rows]
 
-    def pedir_convite(self, ev: NovoEvento, prefs: Preferencias, *, agora: datetime | None = None) -> dict[str, Any]:
-        resumo = resumo_convite(ev, prefs)
+    def pedir_convite(
+        self, evento: dict[str, Any], emails: list[str], *, agora: datetime | None = None
+    ) -> dict[str, Any]:
+        """``evento``: o evento já criado (resumo_evento). Nada é enviado aqui."""
+        emails = validar_emails(emails)
+        resumo = f"Convidar {', '.join(emails)} para “{evento['titulo']}” ({evento['inicio']})"
+        dados = {
+            "evento_id": evento["id"],
+            "titulo": evento["titulo"],
+            "inicio": evento["inicio"],
+            "convidados": emails,
+        }
         agora = agora or _agora()
         pid = "conv_" + secrets.token_hex(6)
         with self._lock:
             self._con.execute(
                 "INSERT INTO pedido(id,tipo,resumo,dados,situacao,criado_em,vence_em) VALUES (?,?,?,?,?,?,?)",
-                (pid, "convite", resumo, json.dumps(asdict(ev)), "pendente", _iso(agora), _iso(agora + VALIDADE)),
+                (pid, "convite", resumo, json.dumps(dados), "pendente", _iso(agora), _iso(agora + VALIDADE)),
             )
         return self.obter(pid)
 
@@ -124,25 +140,21 @@ class Pendentes:
             raise PedidoEncerrado(f"o pedido {pid} já está {p['situacao']}")
         return p
 
-    def aprovar(
-        self, pid: str, agenda: Agenda, *, so_para_mim: bool = False, agora: datetime | None = None
-    ) -> dict[str, Any]:
-        """Chamado só pelo dono (CLI ou fila do app). ``so_para_mim`` cria o evento sem convidados."""
+    def aprovar(self, pid: str, agenda: Agenda, *, agora: datetime | None = None) -> dict[str, Any]:
+        """Chamado só pelo dono (fila do app ou CLI): o Google manda o convite aos convidados."""
         agora = agora or _agora()
         with self._lock:
             p = self._aberto(pid, agora)
-            ev = NovoEvento(**p["dados"])
+            d = p["dados"]
             try:
-                criado = agenda.criar(ev, com_convidados=not so_para_mim)
+                feito = agenda.convidar(d["evento_id"], d["convidados"])
             except Exception as e:  # continua pendente: o dono pode tentar de novo enquanto vale
                 self._con.execute("UPDATE pedido SET motivo=? WHERE id=?", (str(e), pid))
                 raise
-            self._fechar(pid, "so_para_mim" if so_para_mim else "aprovado", agora, resultado=criado)
-            quando = criado.get("inicio") or ""
-            if so_para_mim:
-                self.anotar(f"Criou “{criado.get('titulo')}” só para você ({quando}), sem convidados.", agora=agora)
-            else:
-                self.anotar(f"Enviou o convite “{criado.get('titulo')}” ({quando}) com a sua aprovação.", agora=agora)
+            self._fechar(pid, "aprovado", agora, resultado=feito)
+            self.anotar(
+                f"Enviou o convite de “{d['titulo']}” para {', '.join(d['convidados'])} com o seu sim.", agora=agora
+            )
         return self.obter(pid)
 
     def recusar(self, pid: str, motivo: str = "", *, agora: datetime | None = None) -> dict[str, Any]:

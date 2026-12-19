@@ -42,12 +42,7 @@ class EdicaoSegredo(BaseModel):
     validade: str | None = None
 
 
-class PreferenciasConector(BaseModel):
-    lembrete_minutos: int | None = None
-
-
 class Decisao(BaseModel):
-    so_para_mim: bool = False
     motivo: str = Field(default="", max_length=300)
 
 
@@ -322,16 +317,16 @@ def criar_app(
         return conector(nome).desconectar()
 
     @app.put("/api/conectores/{nome}/preferencias")
-    def conector_preferencias(nome: str, p: PreferenciasConector):
+    def conector_preferencias(nome: str, p: dict[str, Any]):
         try:
-            return conector(nome).preferencias(p.model_dump(exclude_none=True))
+            return conector(nome).preferencias(p)
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
 
     @app.post("/api/conectores/{nome}/pedidos/{pid}/aprovar")
-    def conector_aprovar(nome: str, pid: str, d: Decisao):
+    def conector_aprovar(nome: str, pid: str):
         try:
-            return conector(nome).aprovar(pid, so_para_mim=d.so_para_mim)
+            return conector(nome).aprovar(pid)
         except KeyError as e:
             raise HTTPException(404, "pedido não existe") from e
         except RuntimeError as e:
@@ -360,12 +355,13 @@ def main() -> None:
     pasta = Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
     os.environ.setdefault("ALICE_DB", str(pasta / "memoria.db"))  # o CLI usa o mesmo banco
     nucleo = Nucleo.abrir(pasta, criar_provedor())
-    from .plugins import carregar, paineis
+    from .conectores import carregar, paineis
+    from .conexoes import Conexoes
 
     # O app (cliente/, Expo) é compilado com `npm run build:pc`; sem a pasta, a API sobe sem servir telas.
     web = Path(os.environ.get("ALICE_WEB", Path(__file__).resolve().parents[2] / "cliente" / "dist"))
     uvicorn.run(
-        criar_app(nucleo, web, PainelCelulares(), paineis(carregar(), pasta)),
+        criar_app(nucleo, web, PainelCelulares(), paineis(carregar(), Conexoes(pasta))),
         host="127.0.0.1",
         port=int(os.environ.get("ALICE_PORTA", "8766")),
     )

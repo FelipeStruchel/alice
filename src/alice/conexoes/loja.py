@@ -1,0 +1,190 @@
+"""As conexões deste PC: cliente OAuth de cada provedor, refresh tokens no cofre e o estado de cada conexão.
+
+- Cofre: ``oauth-cliente:<provedor>`` (segredo do cliente, tipo outro) e ``conexao:<id>`` (refresh token,
+  tipo token por enquanto). O valor nunca sai pela API nem chega ao modelo, e entra na redação como todo segredo.
+- ``~/.alice/conexoes/``: o que não é segredo (client_id, conta, escopos concedidos, quando conectou).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+
+from .erros import AcessoRecusado, NaoConectado, NaoConfigurado
+from .guarda import Guarda, GuardaCofre
+from .oauth import ClienteOAuth, FluxoConexao, post_token
+from .provedores import PROVEDORES, Provedor
+
+
+def pasta_alice() -> Path:
+    return Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
+
+
+def _agora() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _ler(arq: Path) -> dict:
+    return json.loads(arq.read_text(encoding="utf-8")) if arq.exists() else {}
+
+
+def _gravar(arq: Path, dados: dict) -> None:
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    tmp = arq.with_suffix(".tmp")
+    tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    tmp.replace(arq)
+
+
+@dataclass
+class EstadoConexao:
+    provedor: str = ""
+    conta: str = ""
+    escopos: list[str] = field(default_factory=list)
+    conectado_em: str = ""
+    precisa_reconectar: bool = False
+    motivo: str = ""
+
+
+class Conexoes:
+    def __init__(
+        self,
+        base: Path | None = None,
+        *,
+        guarda: Guarda | None = None,
+        http: httpx.Client | None = None,
+        relogio: Callable[[], float] = time.time,
+    ):
+        self.base = base or pasta_alice()
+        self.pasta = self.base / "conexoes"
+        self.guarda = guarda or GuardaCofre(self.base)
+        self.http = http or httpx.Client()
+        self._relogio = relogio
+        self._tokens: dict[str, tuple[str, float]] = {}  # access tokens só em memória
+        self._lock = threading.Lock()
+
+    # --- cliente OAuth (passo do dono, uma vez por provedor) -----------------------------------
+    def registrar_cliente(self, provedor: str, cliente: ClienteOAuth) -> None:
+        self._provedor(provedor)
+        self.guarda.gravar(
+            f"oauth-cliente:{provedor}", cliente.client_secret, f"Cliente OAuth da Alice ({provedor})", "outro"
+        )
+        d = _ler(self.pasta / "clientes.json")
+        d[provedor] = {"client_id": cliente.client_id}
+        _gravar(self.pasta / "clientes.json", d)
+
+    def tem_cliente(self, provedor: str) -> bool:
+        return bool(_ler(self.pasta / "clientes.json").get(provedor, {}).get("client_id"))
+
+    def cliente(self, provedor: str) -> ClienteOAuth:
+        cid = _ler(self.pasta / "clientes.json").get(provedor, {}).get("client_id")
+        segredo = self.guarda.ler(f"oauth-cliente:{provedor}") if cid else None
+        if not cid or not segredo:
+            raise NaoConfigurado(f"o app da Alice ainda não foi registrado no {self._provedor(provedor).titulo}")
+        return ClienteOAuth(cid, segredo)
+
+    @staticmethod
+    def _provedor(nome: str) -> Provedor:
+        if nome not in PROVEDORES:
+            raise NaoConfigurado(f"provedor de login desconhecido: {nome}")
+        return PROVEDORES[nome]
+
+    # --- estado de uma conexão --------------------------------------------------------------
+    def estado(self, cid: str) -> EstadoConexao:
+        d = _ler(self.pasta / f"{cid}.json")
+        return EstadoConexao(**{k: v for k, v in d.items() if k in EstadoConexao.__dataclass_fields__})
+
+    def conectada(self, cid: str) -> bool:
+        return bool(self.guarda.ler(f"conexao:{cid}"))
+
+    def _salvar_estado(self, cid: str, e: EstadoConexao) -> None:
+        _gravar(self.pasta / f"{cid}.json", asdict(e))
+
+    # --- conectar -----------------------------------------------------------------------------
+    def fluxo(
+        self,
+        cid: str,
+        provedor: str,
+        escopos_curtos: list[str],
+        *,
+        descobrir_conta: Callable[[str], str] | None = None,
+        titulo: str = "",
+    ) -> FluxoConexao:
+        p = self._provedor(provedor)
+        escopos = [p.escopo(e) for e in escopos_curtos]
+
+        def ao_conectar(refresh: str, access: str, concedidos: list[str]) -> str:
+            conta = ""
+            if descobrir_conta:
+                try:
+                    conta = descobrir_conta(access)
+                except Exception:  # noqa: BLE001 (a conta só serve para mostrar; não derruba a conexão)
+                    conta = ""
+            rotulo = " · ".join(x for x in (titulo or cid, conta) if x)
+            # tipo token por enquanto: o tipo "conexao" chega com as telas do cofre completo (fatia 7)
+            self.guarda.gravar(f"conexao:{cid}", refresh, f"Conexão {rotulo}", "token")
+            self._salvar_estado(cid, EstadoConexao(provedor, conta, concedidos, _agora()))
+            with self._lock:
+                self._tokens[cid] = (access, self._relogio() + 3000)
+            return conta
+
+        return FluxoConexao(p, self.cliente(provedor), escopos, self.http, ao_conectar)
+
+    # --- usar ---------------------------------------------------------------------------------
+    def token(self, cid: str, *, forcar: bool = False) -> str:
+        """Access token de vida curta, renovado pelo núcleo. O refresh token não sai daqui."""
+        with self._lock:
+            atual = self._tokens.get(cid)
+            if atual and not forcar and self._relogio() < atual[1] - 60:
+                return atual[0]
+            e = self.estado(cid)
+            refresh = self.guarda.ler(f"conexao:{cid}")
+            if not refresh or not e.provedor:
+                raise NaoConectado("não está conectado")
+            p = self._provedor(e.provedor)
+            cliente = self.cliente(e.provedor)
+            try:
+                corpo = post_token(
+                    self.http,
+                    p,
+                    {
+                        "grant_type": "refresh_token",
+                        "refresh_token": refresh,
+                        "client_id": cliente.client_id,
+                        "client_secret": cliente.client_secret,
+                    },
+                )
+            except AcessoRecusado as erro:
+                e.precisa_reconectar, e.motivo = True, str(erro)
+                self._salvar_estado(cid, e)
+                raise
+            if e.precisa_reconectar:
+                e.precisa_reconectar, e.motivo = False, ""
+                self._salvar_estado(cid, e)
+            self._tokens[cid] = (corpo["access_token"], self._relogio() + float(corpo.get("expires_in", 3600)))
+            return corpo["access_token"]
+
+    def revogar(self, cid: str) -> bool:
+        """Desconecta: avisa o provedor (melhor esforço) e apaga do cofre. True se o provedor confirmou."""
+        e = self.estado(cid)
+        refresh = self.guarda.ler(f"conexao:{cid}")
+        confirmou = False
+        if refresh and e.provedor in PROVEDORES:
+            try:
+                r = self.http.post(PROVEDORES[e.provedor].url_revogar, data={"token": refresh}, timeout=20)
+                confirmou = r.status_code == 200
+            except httpx.HTTPError:
+                confirmou = False
+        self.guarda.apagar(f"conexao:{cid}")
+        with self._lock:
+            self._tokens.pop(cid, None)
+        (self.pasta / f"{cid}.json").unlink(missing_ok=True)
+        return confirmou
