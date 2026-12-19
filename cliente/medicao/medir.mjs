@@ -193,7 +193,6 @@ async function capturar(browser) {
           const novo = await capturarUma(
             browser,
             tamanho,
-            cenario,
             passos,
             "novo",
             VERSOES.novo,
