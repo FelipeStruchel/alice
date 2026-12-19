@@ -222,7 +222,8 @@ def main() -> None:
     pasta = Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
     os.environ.setdefault("ALICE_DB", str(pasta / "memoria.db"))  # o CLI usa o mesmo banco
     nucleo = Nucleo.abrir(pasta, criar_provedor())
-    web = Path(os.environ.get("ALICE_WEB", Path(__file__).resolve().parents[2] / "web"))
+    # O app (cliente/, Expo) é compilado com `npm run build:pc`; sem a pasta, a API sobe sem servir telas.
+    web = Path(os.environ.get("ALICE_WEB", Path(__file__).resolve().parents[2] / "cliente" / "dist"))
     uvicorn.run(criar_app(nucleo, web), host="127.0.0.1", port=int(os.environ.get("ALICE_PORTA", "8766")))
 
 
