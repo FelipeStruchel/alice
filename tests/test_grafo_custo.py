@@ -28,6 +28,14 @@ def test_preco_da_tabela_do_ambiente_e_sem_preco():
         preco_do_modelo("x", {"ALICE_GRAFO_PRECO": "-1,1"})
 
 
+def test_preco_anunciado_vale_a_partir_da_data():
+    from datetime import datetime
+
+    antes = preco_do_modelo("gemini-3.8-flash", {}, hoje=datetime(2026, 12, 31, 23, tzinfo=UTC))
+    depois = preco_do_modelo("gemini-3.8-flash", {}, hoje=datetime(2027, 1, 1, 0, 1, tzinfo=UTC))
+    assert (antes, depois) == (Preco(0.75, 3.75), Preco(1.50, 7.50))
+
+
 def test_custo_e_tokens():
     assert Preco(1.0, 2.0).custo(1_000_000, 500_000) == pytest.approx(2.0)
     assert estimar_tokens("a" * 7) == 2
