@@ -13,7 +13,7 @@ Uso no PC (Neo4j e serviço da GPU no ar; a síntese usa o claude-cli, como na e
       alice-avaliar-grafo --modelo-sintese haiku             # só mostra a estimativa e para
     ... alice-avaliar-grafo --modelo-sintese haiku --sim-gastar --limite-usd 1 --saida grafo-gemini.json
 Sai com 0 se o grafo empatou ou melhorou sobre a etapa 3 e bateu as metas, 1 se não, 2 se não rodou,
-3 se faltou o --sim-gastar.
+3 se faltou o --sim-gastar, 4 se a extração não cobriu todas as janelas (aí não há veredito).
 """
 
 from __future__ import annotations
@@ -131,6 +131,21 @@ def avaliar(
         rel = grafo.derivar(fechar_abertas=True)
         say(f"grafo: {rel.resumo()} em {time.time() - t0:.0f}s")
         contagem = grafo.contar()
+        extracao = {
+            "modelo": grafo.modelo,
+            "chamadas": rel.chamadas,
+            "usd": round(rel.gasto_usd, 5),
+            "esquema_valido": rel.esquema_valido,
+            "novas_tentativas": rel.novas_tentativas,
+            "ultimo_erro_passageiro": grafo.trava.ultimo_erro_passageiro,
+            "parou_por": rel.parou_por,
+            "janelas": rel.janelas,
+            "janelas_total": rel.janelas + rel.aguardando,
+            "grafo": contagem,
+        }
+        if not rel.completa:
+            # Com o grafo pela metade, comparar com a etapa 3 diria pouco ou o contrário da verdade: sem veredito.
+            return {"incompleta": True, "extracao": extracao}
         linhas: list[dict[str, Any]] = []
         for p in semente["perguntas"]:
             ouro = {para_ep[f] for f in p.get("fontes", [])}
@@ -150,19 +165,7 @@ def avaliar(
             }
             linhas.append(linha)
             say(_linha_tabela(linha))
-        return {
-            "resumo": resumir(linhas, semente.get("metas", {})),
-            "extracao": {
-                "modelo": grafo.modelo,
-                "chamadas": rel.chamadas,
-                "usd": round(rel.gasto_usd, 5),
-                "esquema_valido": rel.esquema_valido,
-                "parou_por": rel.parou_por,
-                "janelas": rel.janelas,
-                "grafo": contagem,
-            },
-            "perguntas": linhas,
-        }
+        return {"resumo": resumir(linhas, semente.get("metas", {})), "extracao": extracao, "perguntas": linhas}
     finally:
         if grafo is not None:
             try:
@@ -203,10 +206,28 @@ def _linha_tabela(x: dict[str, Any]) -> str:
 
 
 def texto_resumo(r: dict[str, Any]) -> str:
-    s, e = r["resumo"], r["extracao"]
+    s, e = r.get("resumo", {}), r["extracao"]
 
     def pct(v: float | None) -> str:
         return "-" if v is None else f"{v:.0%}"
+
+    def extracao() -> str:
+        t = (
+            f"extração: {e['modelo']}, {e['janelas']} de {e['janelas_total']} janelas, {e['chamadas']} chamadas, "
+            f"US$ {e['usd']:.4f}, esquema válido {pct(e['esquema_valido'])}"
+        )
+        if e.get("novas_tentativas"):
+            t += f", {e['novas_tentativas']} novas tentativas por erro passageiro"
+        return t + (f", parou: {e['parou_por']}" if e["parou_por"] else "")
+
+    if r.get("incompleta"):
+        linhas = [
+            extracao(),
+            f"último erro passageiro: {e['ultimo_erro_passageiro']}" if e.get("ultimo_erro_passageiro") else "",
+            f"SEM VEREDITO: a extração cobriu {e['janelas']} de {e['janelas_total']} janelas, então a comparação com "
+            "a etapa 3 não foi feita. Rode de novo (o provedor pode estar sobrecarregado) ou troque de modelo.",
+        ]
+        return "\n".join(x for x in linhas if x)
 
     linhas = [
         f"{'':14s}{'etapa 3':>10s}{'com grafo':>12s}{'meta':>8s}",
@@ -214,8 +235,7 @@ def texto_resumo(r: dict[str, Any]) -> str:
             f"{k:14s}{pct(s['etapa3'][k]):>10s}{pct(s['grafo'][k]):>12s}{pct(s['metas'][k]):>8s}"
             for k in ("estado_atual", "historico", "negativas")
         ),
-        f"extração: {e['modelo']}, {e['chamadas']} chamadas, US$ {e['usd']:.4f}, esquema válido "
-        f"{pct(e['esquema_valido'])}, grafo {e['grafo']}" + (f", parou: {e['parou_por']}" if e["parou_por"] else ""),
+        extracao() + f", grafo {e['grafo']}",
         "veredito: grafo "
         + ("empata ou melhora" if s["grafo_empata_ou_melhora"] else "PIORA em algum tipo")
         + (" e bate as metas" if s["grafo_bate_metas"] else " e NÃO bate as metas"),
@@ -283,6 +303,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.saida:
         with open(a.saida, "w", encoding="utf-8") as f:
             json.dump(r, f, ensure_ascii=False, indent=2, default=str)
+    if r.get("incompleta"):
+        return 4
     return 0 if r["resumo"]["grafo_empata_ou_melhora"] and r["resumo"]["grafo_bate_metas"] else 1
 
 
