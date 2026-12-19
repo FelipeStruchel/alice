@@ -22,6 +22,10 @@ dev = ["pytest", "httpx", "ruff==0.17.8"]
 # memória em grafo (etapa 6): Graphiti + Neo4j. Gemini como modelo de extração pede o segundo extra.
 grafo = ["graphiti-core==1.0.1"]
 grafo-gemini = ["graphiti-core[google-genai]==1.0.1"]
+# transcrição de áudio (Whisper local). O PyAV 19 quebrou o faster-whisper 1.2.1 (metadata_errors): fica no 18.
+transcricao = ["faster-whisper==1.2.1", "ctranslate2==4.9.4", "av==18.1.1"]
+# na GPU (NVIDIA): o CTranslate2 4.9 precisa só do cuBLAS 12; o cuDNN deixou de ser obrigatório.
+transcricao-gpu = ["faster-whisper==1.2.1", "ctranslate2==4.9.4", "av==18.1.1", "nvidia-cublas-cu12>=12.4,<13"]
 
 [project.scripts]
 alice-memoria = "alice.mcp_server:main"
@@ -35,6 +39,7 @@ alice = "alice_lancador.cli:main"
 alice-grafo = "alice.grafo.cli:main"
 alice-avaliar-grafo = "alice.grafo.avaliacao:main"
 alice-conexao = "alice.conexoes.cli:main"
+alice-avaliar-transcricao = "alice.transcricao.avaliacao:main"
 
 [build-system]
 requires = ["setuptools>=68"]
