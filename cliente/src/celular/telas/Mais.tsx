@@ -1,0 +1,175 @@
+import { useEffect, useState } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { type Ajustes, guardarAjustes, lerAjustes } from "../armazenamento";
+import { estilos as base, T } from "../componentes/base";
+import { Cadeado, Digital, Fechar, Monitor, Servidor, Seta } from "../componentes/icones";
+import { Tela } from "../componentes/Tela";
+import { useConexao } from "../conexao";
+import { confirmarComDigital } from "../digital";
+import { cor, fonte } from "../tema";
+
+function Item({
+  icone,
+  rotulo,
+  valor,
+  onPress,
+  ultimo,
+  direita,
+}: {
+  icone: React.ReactNode;
+  rotulo: string;
+  valor?: string;
+  onPress?: () => void;
+  ultimo?: boolean;
+  direita?: React.ReactNode;
+}) {
+  const conteudo = (
+    <>
+      <View style={{ width: 22 }}>{icone}</View>
+      <T style={{ flex: 1, fontSize: 16 }}>{rotulo}</T>
+      {valor ? <T style={{ fontSize: 14, color: cor.nevoa }}>{valor}</T> : null}
+      {direita}
+      {onPress ? <Seta tamanho={18} cor={cor.nevoa} /> : null}
+    </>
+  );
+  const estilo = [estilos.item, !ultimo && estilos.divisa];
+  return onPress ? (
+    <Pressable accessibilityRole="button" onPress={onPress} style={estilo}>
+      {conteudo}
+    </Pressable>
+  ) : (
+    <View style={estilo}>{conteudo}</View>
+  );
+}
+
+export function Mais({ abrirCofre }: { abrirCofre: () => void }) {
+  const conexao = useConexao();
+  if (conexao.fase !== "pareado") throw new Error("sem pareamento");
+  const { api, estado, aparelho, desparear } = conexao;
+  const [segredos, setSegredos] = useState<number | null>(null);
+  const [ajustes, setAjustes] = useState<Ajustes | null>(null);
+  const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
+
+  useEffect(() => {
+    lerAjustes().then(setAjustes);
+  }, []);
+  useEffect(() => {
+    if (!pcLigado) return;
+    api
+      .segredos()
+      .then((s) => setSegredos(s.length))
+      .catch(() => setSegredos(null));
+  }, [api, pcLigado]);
+
+  const mudarDigital = async (v: boolean) => {
+    // Desligar a digital também pede a digital: senão qualquer um com o celular desbloqueado desliga.
+    if (!v && !(await confirmarComDigital("Confirme para desligar a digital"))) return;
+    const novo = { ...(ajustes ?? { digital: true }), digital: v };
+    setAjustes(novo);
+    await guardarAjustes(novo);
+  };
+
+  const pedirDesparear = () =>
+    Alert.alert(
+      "Desparear este celular?",
+      "Ele esquece as chaves e para de falar com o PC. Para voltar, precisa parear de novo pelo QR no computador.",
+      [
+        { text: "Manter", style: "cancel" },
+        {
+          text: "Desparear",
+          style: "destructive",
+          onPress: async () => {
+            if (ajustes?.digital && !(await confirmarComDigital("Confirme para desparear"))) return;
+            await desparear();
+          },
+        },
+      ],
+    );
+
+  const host = (() => {
+    try {
+      return new URL(aparelho.relay).host;
+    } catch {
+      return aparelho.relay;
+    }
+  })();
+
+  return (
+    <Tela>
+      <ScrollView contentContainerStyle={{ paddingTop: 12, paddingHorizontal: 16, paddingBottom: 24 }}>
+        <T accessibilityRole="header" style={[base.titulo, { paddingHorizontal: 6 }]}>
+          Mais
+        </T>
+        <T style={estilos.secao}>Na Alice</T>
+        <View style={estilos.grupo}>
+          <Item
+            icone={<Cadeado tamanho={22} cor={cor.ultramar} />}
+            rotulo="Cofre de segredos"
+            valor={segredos === null ? undefined : String(segredos)}
+            onPress={abrirCofre}
+            ultimo
+          />
+        </View>
+        <T style={estilos.secao}>Acesso</T>
+        <View style={estilos.grupo}>
+          <Item
+            icone={<Digital tamanho={22} cor={cor.ultramar} />}
+            rotulo="Aprovar com a digital"
+            direita={
+              <Switch
+                accessibilityLabel="Aprovar com a digital"
+                value={ajustes?.digital ?? true}
+                onValueChange={mudarDigital}
+                trackColor={{ true: cor.ultramar, false: cor.linhaForte }}
+                thumbColor={cor.branco}
+              />
+            }
+          />
+          <Item
+            icone={<Fechar tamanho={22} cor={cor.apagar} />}
+            rotulo="Desparear este celular"
+            onPress={pedirDesparear}
+            ultimo
+          />
+        </View>
+        <T style={estilos.secao}>Conexão</T>
+        <View style={estilos.grupo}>
+          <Item
+            icone={<Monitor tamanho={22} cor={cor.ultramar} />}
+            rotulo="PC de casa"
+            direita={
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <View style={[estilos.ponto, { backgroundColor: pcLigado ? cor.verde : cor.nevoa }]} />
+                <T style={[estilos.estado, { color: pcLigado ? cor.verde : cor.nevoa }]}>
+                  {pcLigado ? "Conectado" : estado.tipo === "pronto" ? "Desligado" : "Reconectando"}
+                </T>
+              </View>
+            }
+          />
+          <Item
+            icone={<Servidor tamanho={22} cor={cor.ultramar} />}
+            rotulo="Servidor de passagem"
+            valor={host}
+            ultimo
+          />
+        </View>
+      </ScrollView>
+    </Tela>
+  );
+}
+
+const estilos = StyleSheet.create({
+  secao: {
+    marginTop: 20,
+    marginBottom: 8,
+    marginHorizontal: 6,
+    fontSize: 13,
+    fontFamily: fonte.sansForte,
+    color: cor.nevoa,
+  },
+  grupo: { backgroundColor: cor.branco, borderWidth: 1, borderColor: cor.linha, borderRadius: 14, overflow: "hidden" },
+  item: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 54 },
+  divisa: { borderBottomWidth: 1, borderBottomColor: cor.linhaSuave },
+  ponto: { width: 8, height: 8, borderRadius: 4 },
+  estado: { fontSize: 14, fontFamily: fonte.sansForte },
+});
