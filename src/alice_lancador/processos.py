@@ -10,6 +10,7 @@ import contextlib
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -207,6 +208,76 @@ class Gerente:
             return None
         return pid
 
+    # --- a alice-api que está na porta ------------------------------------------------------
+    def instancia_api(self) -> dict | None:
+        """O que a API na porta diz de si; {} se ela é de antes de existir /api/instancia; None se não responde."""
+        try:
+            r = httpx.get(self.cfg.api.url + "/api/instancia", timeout=2)
+        except httpx.HTTPError:
+            return None
+        if r.status_code == 404:
+            return {}
+        try:
+            return r.json() if r.status_code == 200 else None
+        except ValueError:
+            return None
+
+    def porta_ocupada(self) -> bool:
+        with socket.socket() as s:
+            s.settimeout(1)
+            return s.connect_ex(("127.0.0.1", self.cfg.api.porta)) == 0
+
+    def pids_alice_api(self) -> list[int]:
+        """Processos alice-api deste usuário para esta porta, subidos por qualquer caminho (só Linux/WSL)."""
+        proc = Path("/proc")
+        if not proc.is_dir():
+            return []
+        achados = []
+        for d in proc.iterdir():
+            if not d.name.isdigit() or int(d.name) == os.getpid():
+                continue
+            try:
+                if d.stat().st_uid != os.getuid():
+                    continue
+                argv = (d / "cmdline").read_bytes().split(b"\0")
+                if not _e_alice_api([a.decode(errors="replace") for a in argv]):
+                    continue
+                amb = dict(x.split(b"=", 1) for x in (d / "environ").read_bytes().split(b"\0") if b"=" in x)
+            except (OSError, ValueError):
+                continue
+            porta = amb.get(b"ALICE_PORTA", b"8766").decode(errors="replace")
+            if porta == str(self.cfg.api.porta):
+                achados.append(int(d.name))
+        return sorted(achados)
+
+    def api_desatualizada(self) -> str | None:
+        """Por que a API que responde na porta não é a deste código, ou None se é (ou se nada responde)."""
+        from alice.instancia import RAIZ, commit
+
+        inst = self.instancia_api()
+        if inst is None:
+            return None
+        if not inst:
+            return "é de uma versão antiga da Alice"
+        if inst.get("raiz") and inst["raiz"] != str(RAIZ):
+            return f"veio de outra pasta ({inst['raiz']})"
+        agora, rodando = commit(), inst.get("commit")
+        if agora and rodando and agora != rodando:
+            return f"é de antes da última atualização do código ({rodando[:7]}; agora {agora[:7]})"
+        return None
+
+    def _parar_api_de_fora(self, avisar: Callable[[str], None]) -> None:
+        """Para alice-api que o lançador não subiu (à mão, por testes, por uma versão antiga do lançador)."""
+        pids = set(self.pids_alice_api())
+        inst = self.instancia_api()
+        if inst and isinstance(inst.get("pid"), int):
+            linha = _linha_de_comando(inst["pid"])
+            if linha == "" or (linha and "alice" in linha):  # fora do Linux não dá para ler a linha de comando
+                pids.add(inst["pid"])
+        for pid in sorted(pids):
+            _encerrar_um(pid)
+            avisar(f"  alice-api: parei a que estava rodando por fora (pid {pid})")
+
     # --- operações -----------------------------------------------------------------------
     def situacao(self, c: Componente) -> Situacao:
         pid = self._pid_vivo(c.nome, c.marca)
@@ -214,6 +285,12 @@ class Gerente:
 
     def iniciar(self, c: Componente, avisar: Callable[[str], None] = print) -> bool:
         """Sobe o componente se ele não estiver de pé e espera o health check. Devolve se ficou de pé."""
+        if c.nome == "api" and (motivo := self.api_desatualizada()):
+            avisar(f"  {c.titulo}: a que está na porta {self.cfg.api.porta} {motivo}; trocando pela deste código")
+            self.parar(c, avisar)
+            if c.saude():
+                avisar(f"  {c.titulo}: não consegui parar a antiga; pare à mão e rode alice iniciar de novo")
+                return False
         if c.saude():
             avisar(f"  {c.titulo}: já estava de pé")
             return True
@@ -226,6 +303,16 @@ class Gerente:
         if self._pid_vivo(c.nome, c.marca) is not None:  # já subi antes e ainda está chegando: não duplico
             avisar(f"  {c.titulo}: já está rodando, esperando responder...")
             return self._esperar(c, None, avisar)
+        if c.nome == "api" and self.porta_ocupada():
+            self._parar_api_de_fora(avisar)  # uma alice-api travada, que não responde, segura a porta
+            time.sleep(0.5)
+            if self.porta_ocupada():
+                p = self.cfg.api.porta
+                avisar(f"  {c.titulo}: a porta {p} está ocupada por outro programa, e a alice-api não sobe assim.")
+                avisar(f"             Veja qual é com: ss -ltnp 'sport = :{p}'")
+                avisar(f"             (no Windows: netstat -ano | findstr :{p})")
+                avisar(f"             Pare esse programa ou troque [api] porta em {self.cfg.arquivo}.")
+                return False
         avisar(f"  {c.titulo}: subindo...")
         log = self.arquivo_log(c.nome).open("ab")
         log.write(f"\n--- iniciado em {time.strftime('%Y-%m-%d %H:%M:%S')} ---\n".encode())
@@ -271,6 +358,13 @@ class Gerente:
 
     def parar(self, c: Componente, avisar: Callable[[str], None] = print) -> None:
         pid = self._pid_vivo(c.nome, c.marca)
+        if c.nome == "api":
+            if pid is not None:
+                _encerrar(pid)
+                self.arquivo_pid(c.nome).unlink(missing_ok=True)
+                avisar(f"  {c.titulo}: parado")
+            self._parar_api_de_fora(avisar)  # a porta é da Alice: nenhuma alice-api antiga fica para trás
+            return
         if pid is None:
             if c.comando_parar:
                 subprocess.run(c.comando_parar, cwd=c.pasta, check=False)  # noqa: S603
@@ -281,6 +375,36 @@ class Gerente:
         _encerrar(pid)
         self.arquivo_pid(c.nome).unlink(missing_ok=True)
         avisar(f"  {c.titulo}: parado")
+
+
+def _e_alice_api(argv: list[str]) -> bool:
+    """`python -m alice.api` ou o script `alice-api` (não confunde com alice-api-qualquer-coisa)."""
+    for i, a in enumerate(argv):
+        if a == "alice.api" and i > 0 and argv[i - 1] == "-m":
+            return True
+        if a and Path(a).name == "alice-api":
+            return True
+    return False
+
+
+def _encerrar_um(pid: int, espera: float = 10) -> None:
+    """SIGTERM só neste processo (ele pode não ser líder de grupo), e SIGKILL se não sair a tempo."""
+    if _WINDOWS:
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], check=False, capture_output=True)  # noqa: S603, S607
+        return
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        return
+    limite = time.monotonic() + espera
+    while time.monotonic() < limite:
+        if _linha_de_comando(pid) is None:
+            return
+        with contextlib.suppress(ChildProcessError):
+            os.waitpid(pid, os.WNOHANG)
+        time.sleep(0.2)
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.kill(pid, signal.SIGKILL)
 
 
 def _encerrar(pid: int, espera: float = 10) -> None:

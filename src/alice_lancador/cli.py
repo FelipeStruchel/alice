@@ -2,7 +2,7 @@
 
     alice iniciar      # embedding (se configurado) → WhatsApp (se ligado) → alice-api → nó; espera cada um responder
     alice status       # o que está de pé
-    alice parar        # para o que o alice subiu
+    alice parar        # para o que o alice subiu (e qualquer alice-api antiga na porta)
     alice logs [api|no|embedding|whatsapp] [-f]
     alice rodar        # igual ao iniciar, mas fica em primeiro plano e reergue o que cair (para systemd)
     alice servico      # unidade systemd de usuário para subir a Alice com o PC
@@ -25,6 +25,28 @@ from .config import Config, carregar
 from .processos import Gerente
 
 
+def _mostrar_codigo_e_telas(g: Gerente) -> None:
+    """De qual código é a API que responde e se as telas compiladas acompanham o código do app."""
+    from alice.instancia import comando_compilar, pasta_web, telas_atrasadas, telas_geradas_em
+
+    inst = g.instancia_api()
+    if inst is not None:
+        motivo = g.api_desatualizada()
+        if not inst:
+            print("  código da API: versão antiga, sem dizer de onde veio")
+        else:
+            commit = (inst.get("commit") or "")[:7] or "fora de um checkout git"
+            print(f"  código da API: {commit} (pid {inst.get('pid')}, pasta {inst.get('raiz')})")
+        if motivo:
+            print(f"  aviso: a alice-api que está rodando {motivo}. Rode: alice parar && alice iniciar")
+    web = pasta_web(g.cfg.api.ambiente)
+    geradas = telas_geradas_em(web)
+    print(f"  telas: {'geradas em ' + geradas.strftime('%d/%m/%Y %H:%M') if geradas else 'ainda não compiladas'}")
+    if telas_atrasadas(web):
+        print("  aviso: as telas são mais velhas que o código do app, então faltam telas novas. Compile com:")
+        print(f"         {comando_compilar()}")
+
+
 def _mostrar_status(g: Gerente) -> bool:
     todos = True
     for c in g.componentes:
@@ -33,6 +55,7 @@ def _mostrar_status(g: Gerente) -> bool:
         todos &= s.de_pe
         extra = f"  pid {s.pid}" if s.pid else ""
         print(f"  {marca} {s.titulo:<22} {s.detalhe}{extra}")
+    _mostrar_codigo_e_telas(g)
     return todos
 
 
@@ -171,7 +194,7 @@ def main(argv: list[str] | None = None) -> None:
     sub = ap.add_subparsers(dest="comando", required=True)
     i = sub.add_parser("iniciar", help="sobe tudo, na ordem, esperando cada parte")
     i.add_argument("--sem-parear", action="store_true", help="não abrir o pareamento no fim")
-    sub.add_parser("parar", help="para o que o alice subiu")
+    sub.add_parser("parar", help="para o que o alice subiu e qualquer alice-api antiga nesta porta")
     sub.add_parser("status", help="mostra o que está de pé")
     lg = sub.add_parser("logs", help="mostra o log de uma parte")
     lg.add_argument("parte", nargs="?", default="api", choices=["api", "no", "embedding", "whatsapp"])

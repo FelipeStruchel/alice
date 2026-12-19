@@ -9,8 +9,9 @@ from . import Evento
 
 
 class ProvedorFalso:
-    def __init__(self, resposta: str | Callable[[str, str], str] = "ok"):
+    def __init__(self, resposta: str | Callable[[str, str], str] = "ok", *, uso: dict[str, Any] | None = None):
         self._resposta = resposta
+        self.uso = uso  # o que um provedor de verdade conta no fim (tokens, custo), para testar quem soma
         self.chamadas: list[dict[str, Any]] = []
 
     def conversar(self, prompt: str, *, sistema: str, sessao_id: str | None = None) -> Iterator[Evento]:
@@ -18,7 +19,7 @@ class ProvedorFalso:
         r = self._resposta(prompt, sistema) if callable(self._resposta) else self._resposta
         for i in range(0, len(r), 7):  # pedaços pequenos, para exercitar o streaming
             yield Evento("texto", r[i : i + 7])
-        yield Evento("fim", sessao_id=sessao_id or "sessao-falsa")
+        yield Evento("fim", sessao_id=sessao_id or "sessao-falsa", dados=dict(self.uso) if self.uso else None)
 
     def completar_json(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         return {}

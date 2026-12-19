@@ -96,3 +96,27 @@ def test_provedor_de_sintese(monkeypatch):
     monkeypatch.setenv("ALICE_MODELO_SINTESE", "haiku")
     p = criar_provedor_sintese()
     assert p.memoria is False and p.modelo == "haiku"
+
+
+def test_uso_do_claude_cli_vem_do_evento_final():
+    import json
+
+    from alice.llm.claude_cli import uso_da_linha
+
+    linha = json.dumps(
+        {
+            "type": "result",
+            "subtype": "success",
+            "is_error": False,
+            "total_cost_usd": 0.0021,
+            "usage": {"input_tokens": 10, "cache_read_input_tokens": 900, "output_tokens": 25},
+        }
+    )
+    assert uso_da_linha(linha) == {
+        "tokens_entrada": 910,
+        "tokens_saida": 25,
+        "usd_equivalente": 0.0021,
+        "cobrado": False,
+    }
+    assert uso_da_linha(json.dumps({"type": "result", "is_error": True})) is None
+    assert uso_da_linha("não é json") is None

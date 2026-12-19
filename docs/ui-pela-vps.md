@@ -40,3 +40,15 @@ ser preenchido só pelo app ou por uma UI conferida.
 - Escopo por aparelho: um aparelho web pode nascer com menos poder (por exemplo, sem cadastrar ou rotacionar
   segredos do cofre e sem apagar memória em lote), decidido no pareamento e conferido pelo nó.
 - Revogar um aparelho continua cortando tudo dele, no relay e no nó.
+
+## Páginas públicas da Alice no domínio dela
+
+Quando a UI estiver na VPS, página inicial, política de privacidade e termos de serviço ganham páginas próprias
+da Alice no domínio dela, servidas pelo relay junto com o build. Hoje a tela de consentimento do Google aponta
+para [PRIVACIDADE.md](../PRIVACIDADE.md) e [TERMOS.md](../TERMOS.md) no GitHub; nessa hora os links passam para
+as páginas do domínio.
+
+Isso também destrava a verificação da marca no Google: para o app externo em produção mostrar nome e logo, o
+Google pede página inicial pública e política de privacidade no mesmo domínio, com o domínio verificado no
+Google Search Console. O texto dessas páginas continua vindo dos dois arquivos do repositório, para não haver
+duas versões.

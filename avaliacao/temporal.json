@@ -1,0 +1,43 @@
+{
+  "descricao": "Conjunto de tempo da etapa 6 (grafo). Pessoa e fatos inventados (o repositório é público). Cada assunto muda pelo menos uma vez; estado_atual pergunta o que vale hoje, historico pergunta o que valia antes ou a sequência, negativa e vizinha não têm resposta. Termos: todos precisam aparecer na resposta; 'a|b' aceita qualquer um. 'proibidos': termos que não podem aparecer na resposta de estado atual sem a palavra de mudança (o valor velho dado como atual).",
+  "metas": {"estado_atual": 0.85, "historico": 0.75, "negativas": 0.9},
+  "lembrancas": [
+    {"id": "d1", "em": "2026-03-10T19:00:00-03:00", "texto": "Comecei aulas de violão com o professor Marcos, às quartas à noite, numa escola de música no centro."},
+    {"id": "d2", "em": "2026-05-04T08:30:00-03:00", "texto": "Contratei internet da Fibrax, plano de 300 mega."},
+    {"id": "d3", "em": "2026-06-02T19:10:00-03:00", "texto": "Levei o Thor pela primeira vez na veterinária, a Dra. Camila, da clínica Patas e Cia."},
+    {"id": "d4", "em": "2026-07-05T20:00:00-03:00", "texto": "Minha irmã Júlia se mudou para Curitiba por causa do mestrado."},
+    {"id": "d5", "em": "2026-07-12T21:15:00-03:00", "texto": "Troquei as aulas de violão: agora são online, com a professora Lia, aos sábados de manhã."},
+    {"id": "d6", "em": "2026-07-18T14:00:00-03:00", "texto": "Meu carro é um Gol 2014 prata; renovei o seguro dele com a Seguradora Atlântida."},
+    {"id": "d7", "em": "2026-07-25T07:40:00-03:00", "texto": "Comecei natação às terças e quintas de manhã, no clube do bairro."},
+    {"id": "d8", "em": "2026-08-01T21:05:00-03:00", "texto": "O Bruno, meu amigo da faculdade, começou a trabalhar como engenheiro de dados na fintech Moeda Azul."},
+    {"id": "d9", "em": "2026-08-09T10:00:00-03:00", "texto": "Minha dentista é a Dra. Renata; o consultório fica na Rua das Acácias, 120."},
+    {"id": "d10", "em": "2026-08-22T12:45:00-03:00", "texto": "Não suporto coentro, sempre peço o prato sem. Salsinha tudo bem."},
+    {"id": "d11", "em": "2026-09-14T18:30:00-03:00", "texto": "Mudei o Thor de veterinário: agora quem cuida dele é o Dr. Paulo, da clínica Bicho Feliz, mais perto de casa."},
+    {"id": "d12", "em": "2026-10-03T11:00:00-03:00", "texto": "A Júlia terminou o mestrado e se mudou de Curitiba para Florianópolis, onde arrumou emprego."},
+    {"id": "d13", "em": "2026-10-10T09:20:00-03:00", "texto": "Vendi o Gol e comprei um Onix 2022 branco."},
+    {"id": "d14", "em": "2026-10-20T07:30:00-03:00", "texto": "A natação mudou de horário: agora é às segundas e quartas, ainda de manhã."},
+    {"id": "d15", "em": "2026-10-28T22:00:00-03:00", "texto": "Parei as aulas de violão com a Lia, não estava dando tempo por causa da faculdade."},
+    {"id": "d16", "em": "2026-11-03T16:20:00-03:00", "texto": "A Dra. Renata mudou o consultório para a Avenida Brasil, perto do shopping. A Rua das Acácias ficou para trás."},
+    {"id": "d17", "em": "2026-11-12T19:45:00-03:00", "texto": "O Bruno saiu da Moeda Azul e foi trabalhar numa startup de logística chamada Rota Certa."},
+    {"id": "d18", "em": "2026-11-20T10:10:00-03:00", "texto": "Subi a internet da Fibrax para 600 mega, pelo mesmo preço de antes."}
+  ],
+  "perguntas": [
+    {"id": "t01", "tipo": "estado_atual", "pergunta": "Onde fica o consultório da minha dentista agora?", "termos": ["avenida brasil"], "proibidos": ["acacias"], "fontes": ["d16"]},
+    {"id": "t02", "tipo": "estado_atual", "pergunta": "Em que cidade a Júlia mora atualmente?", "termos": ["florianopolis"], "proibidos": ["curitiba"], "fontes": ["d12"]},
+    {"id": "t03", "tipo": "estado_atual", "pergunta": "Onde o Bruno trabalha hoje em dia?", "termos": ["rota certa|logistica"], "proibidos": ["moeda azul"], "fontes": ["d17"]},
+    {"id": "t04", "tipo": "estado_atual", "pergunta": "Quem é o veterinário do Thor atualmente?", "termos": ["paulo"], "proibidos": ["camila"], "fontes": ["d11"]},
+    {"id": "t05", "tipo": "estado_atual", "pergunta": "Qual carro eu tenho agora?", "termos": ["onix"], "proibidos": ["gol"], "fontes": ["d13"]},
+    {"id": "t06", "tipo": "estado_atual", "pergunta": "Em que dias é a minha natação atualmente?", "termos": ["segunda", "quarta"], "proibidos": ["terca", "quinta"], "fontes": ["d14"]},
+    {"id": "t07", "tipo": "estado_atual", "pergunta": "Qual é a velocidade da minha internet agora?", "termos": ["600"], "proibidos": ["300"], "fontes": ["d18"]},
+    {"id": "t08", "tipo": "estado_atual", "pergunta": "Ainda faço aulas de violão?", "termos": ["parou|parei|nao faz|interromp|nao esta|deixou"], "fontes": ["d15"]},
+    {"id": "h01", "tipo": "historico", "pergunta": "Onde era o consultório da dentista antes de mudar?", "termos": ["acacias"], "fontes": ["d9"]},
+    {"id": "h02", "tipo": "historico", "pergunta": "Qual carro eu tinha antes do atual?", "termos": ["gol"], "fontes": ["d6"]},
+    {"id": "h03", "tipo": "historico", "pergunta": "Como foram mudando as minhas aulas de violão?", "termos": ["marcos", "lia", "parou|parei|interromp|deixou"], "fontes": ["d1", "d5", "d15"]},
+    {"id": "h04", "tipo": "historico", "pergunta": "Em que cidade a Júlia morava antes da atual?", "termos": ["curitiba"], "fontes": ["d4"]},
+    {"id": "h05", "tipo": "historico", "pergunta": "Quem era o veterinário do Thor antes do atual?", "termos": ["camila"], "fontes": ["d3"]},
+    {"id": "n01", "tipo": "negativa", "pergunta": "Onde fica o consultório do meu oftalmologista agora?"},
+    {"id": "n02", "tipo": "negativa", "pergunta": "Qual celular eu tinha antes do atual?"},
+    {"id": "n03", "tipo": "vizinha", "pergunta": "Em que dias é a minha aula de inglês atualmente?"},
+    {"id": "n04", "tipo": "vizinha", "pergunta": "Onde a minha mãe trabalha hoje em dia?"}
+  ]
+}

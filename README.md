@@ -61,6 +61,7 @@ flowchart LR
 | `alice.redacao` | Redação de segredos por padrões conhecidos e por entropia. |
 | `alice.cofre` | Valores cifrados com Fernet, chave mestra em arquivo 0600 fora do banco, só metadados fora do núcleo, máscara também no streaming. |
 | `alice.nucleo` | Junta memória, cofre, conversas e LLM. Busca lembranças antes de cada resposta e grava cada mensagem como episódio. |
+| `alice.grafo` | Memória em grafo (Graphiti + Neo4j) derivada do log: janelas por conversa, trava de custo, esquecer propagado, roteador de perguntas de tempo e `alice-avaliar-grafo`. Opcional (extra `grafo`). Ver [docs/grafo.md](docs/grafo.md). |
 | `alice.llm` | Interface `ProvedorLLM`, adaptador `claude-cli` (com limite de tempo que encerra o grupo de processos) e um provedor falso para testes. Escolha por `ALICE_LLM`. |
 | `alice.mcp_server` | Servidor MCP `alice-memoria` com `registrar`, `recall` (híbrido, com cobertura), `ver_fonte` e `esquecer`. |
 | `alice.api` | FastAPI em `127.0.0.1:8766` (`ALICE_PORTA`): conversa por SSE, memória, cofre (sem rota que leia o valor de um segredo) e celulares (parear e revogar, só do próprio PC: o nó não repassa essas rotas aos aparelhos). Serve as telas do PC já compiladas (`cliente/dist`, ou `ALICE_WEB`), se existirem. |
@@ -90,6 +91,11 @@ houver aparelho pareado, mostra o QR.
 A configuração fica em `~/.alice/config.toml` (criada na primeira vez, com comentários): onde está e como sobe
 o serviço de embedding, a porta da API e se o nó sobe. `alice servico` mostra a unidade do systemd de usuário
 para a Alice subir com o PC (no WSL, com systemd ligado).
+
+Depois de um `git pull`, rode `alice parar && alice iniciar`. O `alice parar` derruba também uma `alice-api`
+subida por fora (à mão ou por testes) que esteja na mesma porta, e o `alice iniciar` troca sozinho uma API de
+código antigo pela atual. O `alice status` mostra de qual commit é a API que está rodando e avisa quando as
+telas compiladas (`cliente/dist`) são mais velhas que o código do app, com o comando para compilar de novo.
 
 Peça por peça:
 
@@ -160,6 +166,18 @@ como deixar o nó rodando como serviço no Linux, no Mac ou no Windows. O estado
 Roda num banco temporário com o conjunto semente de `avaliacao/semente.json` (pessoa e fatos inventados):
 18 positivas escritas com outras palavras, 8 negativas e 6 vizinhas ("o meu gato?" quando só existe cachorro).
 
+### Grafo (etapa 6, opcional)
+
+```bash
+.venv/bin/pip install -e '.[grafo-gemini]'
+.venv/bin/alice-avaliar-grafo --provedor falso --sintese-falsa   # encadeamento, sem chave nem gasto
+.venv/bin/alice-avaliar-grafo --provedor gemini --modelo-sintese haiku   # mostra a estimativa e para
+.venv/bin/alice-grafo estimar | derivar --sim-gastar | status | buscar "..."
+```
+
+Compara a etapa 3 com log + grafo nas perguntas de estado atual e histórico de `avaliacao/temporal.json`.
+Configuração do Neo4j, da chave e da trava de custo em [docs/grafo.md](docs/grafo.md).
+
 ### Celular
 
 ```bash
@@ -169,7 +187,7 @@ cd cliente && npm ci && npm run celular   # abre o Expo; leia o QR code com o Ex
 ## Testes
 
 ```bash
-.venv/bin/pytest                                         # núcleo, API, relay e nó, sem GPU e sem modelo
+.venv/bin/pytest                                         # núcleo, API, relay, nó e grafo, sem GPU e sem modelo
 ALICE_TEST_CLI=1 .venv/bin/pytest tests/test_llm.py      # inclui o claude-cli real
 cd cliente && npm run lint && npm run tipos && npm run teste   # app: Biome, TypeScript e Vitest
 cd cliente && PYTHON=../.venv/bin/python npm run medir         # PC: pixels e desempenho contra o aprovado
@@ -183,11 +201,13 @@ e 13 cenários e compara pixel a pixel, além de medir download, tempo de abrir,
 Os testes cobrem ids, redação (com segredos plantados que não podem sobreviver), memória e esquecimento,
 busca híbrida (com um serviço falso determinístico, inclusive fora do ar), síntese, avaliação, cofre,
 núcleo, servidor MCP e API, e o relay de ponta a ponta (relay de verdade em localhost, nó ligado à API com
-um modelo falso, pareamento, conversa, PC offline, push, revogação e tentativas de intermediário).
+um modelo falso, pareamento, conversa, PC offline, push, revogação e tentativas de intermediário), e o
+grafo: com o graphiti-core de verdade, um Neo4j de verdade (no CI, um service container) e um modelo de
+extração falso e determinístico, testam a linha do tempo, o esquecer de verdade e a trava de custo.
 
-No GitHub Actions, todo pull request roda os testes em Python 3.11 e 3.13, o lint, os tipos, os testes e o
-build do app, a comparação do PC com o aprovado (com as capturas guardadas no próprio job) e confere as
-mensagens de commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONTRIBUTING.md).
+No GitHub Actions, todo pull request roda os testes em Python 3.11 e 3.13 (com o Neo4j ao lado), o lint, os
+tipos, os testes e o build do app, a comparação do PC com o aprovado (com as capturas guardadas no próprio job)
+e confere as mensagens de commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roteiro
 
@@ -196,11 +216,18 @@ mensagens de commit no padrão Conventional Commits. Veja [CONTRIBUTING.md](CONT
 3. Busca por sentido: vetor, rerank, síntese curta e avaliação: feito (falta a rodada na GPU).
 4. Frentes: temas que juntam várias conversas, com estado próprio e trabalho assíncrono.
 5. App no celular: relay, nó, pareamento, criptografia de ponta a ponta e o app em Expo: feito.
-6. Fila de aprovação e WhatsApp: fila, ciclo de vida, assinatura, opt-in, telas no PC e no celular e o worker
+6. Memória em grafo: derivador, trava de custo, esquecer propagado, roteamento e avaliação feitos; primeira
+   rodada com o Gemini completa (18/18 janelas, US$ 0,18).
+7. Fila de aprovação e WhatsApp: fila, ciclo de vida, assinatura, opt-in, telas no PC e no celular e o worker
    do WhatsApp feitos; falta testar com o seu número no PC.
-7. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
+8. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)),
    e o cofre completo, com pedidos de segredo na fila. Primeiro conector: Google Agenda
    ([docs/conectores.md](docs/conectores.md)).
+
+## Privacidade e termos
+
+O que a Alice faz com os dados da sua conta Google está em [PRIVACIDADE.md](PRIVACIDADE.md). As regras de uso
+estão nos [termos de serviço](TERMOS.md).
 
 ## Licença
 

@@ -50,6 +50,26 @@ def interpretar_linha(linha: str) -> tuple[list[Evento], str | None]:
     return [], sessao
 
 
+def uso_da_linha(linha: str) -> dict[str, Any] | None:
+    """Do evento final do stream-json: tokens e custo equivalente em US$ (pela assinatura não é cobrado)."""
+    try:
+        d = json.loads(linha)
+    except json.JSONDecodeError:
+        return None
+    if d.get("type") != "result" or d.get("is_error"):
+        return None
+    u = d.get("usage") or {}
+    entrada = sum(
+        int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    )
+    return {
+        "tokens_entrada": entrada,
+        "tokens_saida": int(u.get("output_tokens") or 0),
+        "usd_equivalente": float(d.get("total_cost_usd") or 0.0),
+        "cobrado": False,
+    }
+
+
 def _matar_grupo(proc: subprocess.Popen) -> None:
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(proc.pid, signal.SIGKILL)
@@ -144,6 +164,7 @@ class ClaudeCLI:
         except FileNotFoundError as e:
             raise ProvedorIndisponivel(f"claude-cli não encontrado ({self.binario})") from e
         sessao: str | None = None
+        uso: dict[str, Any] | None = None
         falhou = False
         estourou = threading.Event()
 
@@ -158,6 +179,7 @@ class ClaudeCLI:
             for linha in proc.stdout:
                 evs, s = interpretar_linha(linha)
                 sessao = s or sessao
+                uso = uso_da_linha(linha) or uso
                 for ev in evs:
                     falhou = falhou or ev.tipo == "erro"
                     yield ev
@@ -173,7 +195,7 @@ class ClaudeCLI:
             yield Evento("erro", err or f"claude-cli terminou com código {codigo}")
             return
         if not falhou:
-            yield Evento("fim", sessao_id=sessao)
+            yield Evento("fim", sessao_id=sessao, dados=uso)
 
     def completar_json(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError("extração em massa não é papel do claude-cli (ver doc, Camada de LLM)")

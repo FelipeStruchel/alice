@@ -26,6 +26,7 @@ from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 from .api_frentes import rotas_frentes
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente
 from .cofre import TIPOS, SegredoInexistente
+from .instancia import descrever, pasta_web, telas_geradas_em
 from .llm import ProvedorIndisponivel, criar_provedor
 from .nucleo import Nucleo
 from .whatsapp import RETENCOES, ConversaInexistente, WorkerIndisponivel, criar_worker, resumo_desligado
@@ -122,6 +123,7 @@ def criar_app(
     web_dir: str | Path | None = None,
     celulares: PainelCelulares | None = None,
     conectores: list[Any] | None = None,
+    instancia: dict[str, Any] | None = None,
     *,
     whatsapp_em_fundo: bool = True,
 ) -> FastAPI:
@@ -175,6 +177,14 @@ def criar_app(
     @app.get("/api/saude")
     def saude():
         return {"ok": True, "episodios": nucleo.memoria.repo.contar_episodios(), "tipos_segredo": TIPOS}
+
+    @app.get("/api/instancia")
+    def instancia_():
+        # Só para o lançador no PC (o nó não deixa o celular chegar aqui): de onde veio esta API e as telas.
+        if instancia is None:
+            raise HTTPException(404, "sem informação da instância")
+        geradas = telas_geradas_em(Path(instancia["web"]))
+        return {**instancia, "telas_geradas_em": geradas.isoformat(timespec="seconds") if geradas else None}
 
     # --- conversas ---------------------------------------------------------------------
     @app.get("/api/conversas")
@@ -657,9 +667,9 @@ def main() -> None:
     if nucleo.trabalhador and os.environ.get("ALICE_FRENTES_TRABALHO", "1") != "0":
         nucleo.trabalhador.iniciar()  # demandas e resumos das frentes, em segundo plano
     # O app (cliente/, Expo) é compilado com `npm run build:pc`; sem a pasta, a API sobe sem servir telas.
-    web = Path(os.environ.get("ALICE_WEB", Path(__file__).resolve().parents[2] / "cliente" / "dist"))
+    web = pasta_web()
     uvicorn.run(
-        criar_app(nucleo, web, PainelCelulares(), paineis(carregar(), Conexoes(pasta))),
+        criar_app(nucleo, web, PainelCelulares(), paineis(carregar(), Conexoes(pasta)), descrever(web)),
         host="127.0.0.1",
         port=int(os.environ.get("ALICE_PORTA", "8766")),
     )
