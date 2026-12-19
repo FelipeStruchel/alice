@@ -76,14 +76,8 @@ const CENARIOS = {
     await page.goto(`${base}/#/c/${await idDaConversa(page, base, "Pergunta número 1")}`);
     await page.waitForSelector(".fio-miolo > :nth-child(300)");
   },
-  respondendo: async (page, base) => {
-    await enviar(page, "PAUSA quando é a vacina do Thor?");
-    // O cofre segura o fim do texto (máscara de segredos), então só o começo aparece antes da pausa.
-    await page.waitForFunction(() => document.querySelector(".alice-texto")?.textContent.includes("Anotado"));
-    return async () => {
-      await page.request.get(`${base}/teste/soltar`);
-    };
-  },
+  // "respondendo" saiu da comparação: o design "Alice: pensando antes da resposta" (aprovado em 19/12) mudou a
+  // resposta em curso de propósito (linha viva com a onda, Parar no lugar do Enviar). O fim continua igual.
   respondida: async (page) => {
     await enviar(page, "Quando é a vacina do Thor?");
     await anuncio(page, "Resposta pronta.");

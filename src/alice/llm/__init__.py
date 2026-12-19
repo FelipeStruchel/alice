@@ -7,24 +7,35 @@ Trocar de modelo = escrever outro adaptador que cumpre o Protocol e mudar
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
-TipoEvento = Literal["texto", "fim", "erro", "lembrancas"]
+TipoEvento = Literal["texto", "fim", "erro", "lembrancas", "etapa", "parada"]
 
 
 @dataclass(frozen=True)
 class Evento:
     tipo: TipoEvento
-    texto: str = ""  # pedaço de texto (tipo "texto") ou mensagem de erro (tipo "erro")
+    texto: str = ""  # pedaço de texto ("texto"), mensagem de erro ("erro") ou o que ela está fazendo ("etapa")
     sessao_id: str | None = None  # só no "fim": id para retomar a sessão, se o provedor tiver
-    dados: Any = None  # carga estruturada (tipo "lembrancas": o que a memória trouxe)
+    dados: Any = None  # carga estruturada ("lembrancas": o que a memória trouxe; "etapa": {"depois": frase no passado})
 
 
 class ProvedorLLM(Protocol):
-    def conversar(self, prompt: str, *, sistema: str, sessao_id: str | None = None) -> Iterator[Evento]:
-        """Responde em streaming. `sessao_id` retoma uma sessão do provedor, se ele suportar."""
+    def conversar(
+        self,
+        prompt: str,
+        *,
+        sistema: str,
+        sessao_id: str | None = None,
+        cancelar: threading.Event | None = None,
+    ) -> Iterator[Evento]:
+        """Responde em streaming. `sessao_id` retoma uma sessão do provedor, se ele suportar.
+
+        Além de "texto", pode mandar "etapa" (o que está fazendo, por exemplo usando uma ferramenta).
+        Quando `cancelar` é ligado, para o quanto antes e termina com "parada" no lugar de "fim"."""
 
     def completar_json(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         """Saída estruturada (extração e classificação). Fatia 3 em diante."""

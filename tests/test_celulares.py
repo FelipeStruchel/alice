@@ -194,3 +194,8 @@ def test_parear_pelo_terminal_continua_sem_conferir_no_qr(relay, tmp_path):
 
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(corpo())
+
+
+def test_parar_resposta_passa_pelo_relay():
+    pedido = proxy.validar({"metodo": "POST", "caminho": "/api/conversas/abc/parar"})
+    assert pedido.caminho == "/api/conversas/abc/parar" and not pedido.em_fluxo

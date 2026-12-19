@@ -20,7 +20,7 @@ _SEG = r"[^/?#\\]+"
 _ACOES_PEDIDO = r"aprovar|recusar|reabrir|tentar|cancelar|outra-versao|frentes"
 # /api/celulares (parear e revogar) e /api/avisos ficam de fora: só o próprio PC usa.
 _ROTAS = re.compile(
-    rf"^/api/(saude|conversas(/{_SEG}(/mensagens)?)?|memoria(/perguntar|/{_SEG})?|cofre(/historico|/{_SEG}(/valor)?)?"
+    rf"^/api/(saude|conversas(/{_SEG}(/mensagens|/parar)?)?|memoria(/perguntar|/{_SEG})?|cofre(/historico|/{_SEG}(/valor)?)?"
     rf"|aprovacoes(/resumo|/{_SEG}(/({_ACOES_PEDIDO}|navegador/(imagem|preencher|janela)))?)?"
     # navegador: o celular vê, para, retoma e entra num site; mudar modo e níveis por site fica no PC
     rf"|navegador(/(parar|retomar|entrar))?"

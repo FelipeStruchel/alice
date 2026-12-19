@@ -25,6 +25,8 @@ export class LeitorSse {
 function converter(bloco: string): EventoResposta | null {
   const nome = /^event: (.+)$/m.exec(bloco)?.[1];
   const dados = JSON.parse(/^data: (.+)$/m.exec(bloco)?.[1] || "{}");
+  if (nome === "etapa") return { tipo: "etapa", rotulo: String(dados.rotulo ?? ""), depois: dados.depois ?? null };
+  if (nome === "parada") return { tipo: "parada" };
   if (nome === "lembrancas") return { tipo: "lembrancas", itens: dados.itens ?? [] };
   if (nome === "texto") return { tipo: "texto", texto: dados.texto ?? "" };
   if (nome === "erro") return { tipo: "erro", mensagem: dados.mensagem ?? "" };

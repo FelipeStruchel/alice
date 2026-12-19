@@ -22,6 +22,8 @@ export type Mensagem = {
   em: string;
   episodio_id?: string | null;
   lembrancas?: Lembranca[];
+  /** o que ela usou para responder, no passado ("Olhou sua agenda"); vazio sem ferramenta */
+  trilha?: string[];
 };
 
 export type Segredo = {
@@ -42,9 +44,13 @@ export type UsoSegredo = {
 
 /** Um evento da resposta da Alice, na ordem em que chega. */
 export type EventoResposta =
+  /** o que ela está fazendo agora; `depois` é a frase que fica sob a resposta, se ficar */
+  | { tipo: "etapa"; rotulo: string; depois?: string | null }
   | { tipo: "lembrancas"; itens: Lembranca[] }
   | { tipo: "texto"; texto: string }
   | { tipo: "erro"; mensagem: string }
+  /** o Felipe apertou Parar: nada foi gravado */
+  | { tipo: "parada" }
   | { tipo: "fim" };
 
 /** Um celular pareado, visto do PC (rota /api/celulares). Datas em milissegundos. */

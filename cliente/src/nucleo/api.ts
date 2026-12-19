@@ -44,6 +44,8 @@ export class ApiAlice {
     this.t.fluxo(`/api/conversas/${id}/mensagens`, { texto });
   reenviar = (id: string): AsyncIterable<EventoResposta> =>
     this.t.fluxo(`/api/conversas/${id}/mensagens`, { reenviar: true });
+  /** Botão Parar: a resposta em curso termina com o evento "parada". */
+  parar = (id: string) => this.t.pedir<null>("POST", `/api/conversas/${id}/parar`);
 
   // memória
   esquecer = (episodioId: string) => this.t.pedir<unknown>("DELETE", `/api/memoria/${encodeURIComponent(episodioId)}`);

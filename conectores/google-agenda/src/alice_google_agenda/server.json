@@ -33,6 +33,11 @@
           "convidar_pessoas": "age_fora"
         },
         "confirmacao_no_conector": ["convidar_pessoas"],
+        "frases": {
+          "listar_eventos": { "agora": "Olhando sua agenda", "depois": "Olhou sua agenda" },
+          "criar_evento": { "agora": "Marcando na sua agenda", "depois": "Marcou na sua agenda" },
+          "convidar_pessoas": { "agora": "Preparando o convite para Aprovações", "depois": "Deixou um convite em Aprovações" }
+        },
         "rede": ["www.googleapis.com"],
         "rotinas": "so_leitura",
         "dados": "normal",

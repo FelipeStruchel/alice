@@ -74,6 +74,25 @@ def test_mascarar_em_streaming_mesmo_cortado(cofre):
     assert VALOR not in saida
 
 
+def test_streaming_so_segura_o_que_pode_ser_segredo(cofre):
+    # Um segredo longo no cofre (como o refresh token do Google) não pode prender o fim de toda resposta.
+    cofre.cadastrar("token", "1//0gLONGO-" + "x" * 90)
+    m = cofre.mascarador()
+    assert m.alimentar("Tem, sim: às 9h está na sua agenda.") == "Tem, sim: às 9h está na sua agenda."
+    assert m.alimentar(" Quer que eu te lembre?") == " Quer que eu te lembre?"
+    # o começo do segredo fica retido até se saber o que vem depois
+    assert m.alimentar(" o código é 1//0g") == " o código é "
+    assert m.alimentar("ato") == "1//0gato"
+    assert m.terminar() == ""
+
+
+def test_streaming_segredo_cortado_em_muitos_pedacos(cofre):
+    cofre.cadastrar("openai", VALOR)
+    m = cofre.mascarador()
+    saida = "".join(m.alimentar(c) for c in f"antes {VALOR} depois") + m.terminar()
+    assert saida == "antes [REDIGIDO:cofre:openai] depois"
+
+
 def test_streaming_sem_segredos_preserva_texto(cofre):
     m = cofre.mascarador()
     assert "".join(m.alimentar(p) for p in ["olá ", "mundo"]) + m.terminar() == "olá mundo"
