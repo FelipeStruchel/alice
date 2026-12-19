@@ -1,0 +1,19 @@
+# Só o relay, para quando a VPS já tem nginx ou Caddy nas portas 80/443.
+# Escuta apenas em 127.0.0.1:8770; o proxy que já existe faz o TLS e repassa.
+#   ./preparar.sh DOMINIO existente && docker compose -f compose.so-relay.yaml up -d --build
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: deploy/relay/Dockerfile
+    restart: unless-stopped
+    ports: ["127.0.0.1:8770:8770"]
+    volumes:
+      - ./relay.local.toml:/etc/alice-relay/relay.toml:ro
+      - dados:/var/lib/alice-relay
+    environment:
+      ALICE_RELAY_ENDERECO: "0.0.0.0"
+      # a porta só existe em 127.0.0.1 do host, então quem chega é o proxy local
+      ALICE_RELAY_IPS_DO_PROXY: "*"
+volumes:
+  dados:

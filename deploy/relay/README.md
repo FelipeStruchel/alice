@@ -9,17 +9,35 @@ abre envelope: precisa só de um domínio com TLS e de um diretório para o banc
 - Portas 80 e 443 abertas na VPS (o Caddy usa a 80 para tirar o certificado do Let's Encrypt).
 - Editar `relay.toml`: `url_publica` com o domínio, e o mesmo domínio no `Caddyfile`.
 
+## Antes: ver o que já roda na VPS (só leitura)
+
+```bash
+ssh SUA_VPS 'bash -s' < deploy/relay/checar-vps.sh alice.seudominio.com.br
+```
+
+Mostra quem ocupa as portas 80, 443 e 8770, se já há nginx, Caddy ou Docker, os processos Node/Python (o
+que não pode cair), o IP público e se o domínio já resolve.
+
+## DNS
+
+Um registro `A` com nome `alice` (ou o subdomínio escolhido) apontando para o IP público da VPS, e `AAAA` se
+ela tiver IPv6. No Cloudflare, deixe como "DNS only" até o certificado sair.
+
 ## Com Docker (recomendado)
 
 ```bash
 git clone https://github.com/FelipeStruchel/alice && cd alice/deploy/relay
-# edite relay.toml (url_publica) e Caddyfile (domínio)
+./preparar.sh alice.seudominio.com.br caddy        # portas 80/443 livres: o compose traz o Caddy
 docker compose up -d --build
+#   ou, se já existe nginx ou Caddy nas portas 80/443:
+./preparar.sh alice.seudominio.com.br existente    # mostra o trecho de configuração do proxy
+docker compose -f compose.so-relay.yaml up -d --build
 docker compose exec relay alice-relay convite --config /etc/alice-relay/relay.toml
 ```
 
-O relay fica só na rede interna do compose; quem fala com a internet é o Caddy, com TLS automático. O banco
-fica no volume `dados`.
+`preparar.sh` gera `relay.local.toml` e `Caddyfile.local` (fora do git). O relay nunca escuta na internet:
+na rede interna do compose atrás do Caddy, ou em 127.0.0.1:8770 atrás do proxy que já existe. O banco fica no
+volume `dados`.
 
 ## Sem Docker (systemd)
 
