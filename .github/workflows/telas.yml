@@ -1,0 +1,55 @@
+name: Telas
+
+# Publica as telas do app (o build web) com o manifesto assinado, a cada mudança do app na main. O app de PC só
+# abre telas cuja assinatura confere com a chave pública que vem nele (docs/telas.md). Sem o segredo
+# ALICE_TELAS_CHAVE_PRIVADA, o job monta o build e para, sem publicar.
+
+on:
+  push:
+    branches: [main]
+    paths: ["cliente/**", "src/alice/telas.py", ".github/workflows/telas.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telas
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    name: telas assinadas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: cliente/package-lock.json
+      - name: Build
+        working-directory: cliente
+        env:
+          EXPO_NO_TELEMETRY: "1"
+        run: npm ci && npm run build:pc
+      - name: Manifesto e assinatura
+        env:
+          ALICE_TELAS_CHAVE_PRIVADA: ${{ secrets.ALICE_TELAS_CHAVE_PRIVADA }}
+        run: |
+          python3 -m pip install --quiet "pynacl>=1.5"
+          VERSAO="$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")-${{ github.run_number }}"
+          echo "VERSAO=$VERSAO" >> "$GITHUB_ENV"
+          PYTHONPATH=src python3 -m alice.telas montar cliente/dist --versao "$VERSAO"
+      - name: Publicar o release
+        if: ${{ hashFiles('cliente/dist/manifesto.json.sig') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -C cliente/dist -czf "telas-$VERSAO.tar.gz" .
+          gh release create "telas-$VERSAO" "telas-$VERSAO.tar.gz" cliente/dist/manifesto.json \
+            cliente/dist/manifesto.json.sig --title "Telas $VERSAO" --notes "Build web do app, commit ${GITHUB_SHA::7}." \
+            --latest=false

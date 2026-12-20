@@ -35,3 +35,9 @@ registros_dias = 90
 # responsável e o contato de lá: num relay próprio, deixe vazio ou aponte para uma pasta com as suas páginas.
 # Na imagem Docker as do repositório ficam em /app/site.
 site = ""
+
+# Telas do app de PC (etapa 7c): a pasta do build com o manifesto assinado (alice-telas montar). O relay confere
+# a assinatura e cada arquivo antes de servir em /telas/, e o app de PC confere de novo. Vazio: sem /telas/.
+telas = ""
+# Chaves públicas a mais em que confiar para as telas (as oficiais já vêm no código).
+telas_chaves = []

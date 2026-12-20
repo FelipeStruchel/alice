@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from collections.abc import Iterator
@@ -12,7 +13,7 @@ from .agendador import Agendador
 from .aprovacoes import Aprovacoes
 from .assinatura import Assinador
 from .busca import Busca, corte_relativo_do_ambiente, palavras_chave  # noqa: F401 (palavras_chave: compatibilidade)
-from .cofre import Cofre
+from .cofre import Cofre, SegredoInexistente
 from .conversas import Conversas
 from .frentes import FrenteInexistente, Frentes, pedido_de_demanda
 from .frentes_trabalho import PesoDasFrentes, Trabalhador
@@ -28,7 +29,7 @@ from .redator import Redator
 from .relevancia import citadas
 from .sintese import RespostaMemoria, Sintetizador
 from .sqlite_repo import RepositorioSQLite
-from .vetorial import ServicoVetorial, criar_servico
+from .vetorial import ErroServico, ServicoVetorial, criar_servico
 from .whatsapp import WhatsApp, WorkerWhatsApp
 
 DIAS = ("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo")
@@ -111,6 +112,26 @@ def _data(iso: str) -> str:
         return datetime.fromisoformat(iso).astimezone().strftime("%d/%m/%Y")  # hora local, como o "hoje"
     except ValueError:
         return iso[:10]
+
+
+log = logging.getLogger(__name__)
+
+
+def _servico_da_config(cofre: Cofre) -> ServicoVetorial | None:
+    """O serviço de busca da configuração. Sem conseguir montar (a chave da Voyage sumiu do cofre, por exemplo),
+    a Alice sobe assim mesmo, só por palavras, e diz por quê no log."""
+
+    def ler(nome: str) -> str | None:
+        try:
+            return cofre.usar(nome, quem="busca da Alice", motivo="falar com o serviço de busca")
+        except SegredoInexistente:
+            return None
+
+    try:
+        return criar_servico(ler_segredo=ler)
+    except ErroServico as e:
+        log.warning("busca por sentido desligada: %s", e)
+        return None
 
 
 class Nucleo:
@@ -238,7 +259,9 @@ class Nucleo:
         """`servico` padrão: o da configuração (ALICE_SERVICO_URL); sem ela, a busca fica só por palavras."""
         pasta = Path(pasta).expanduser()
         pasta.mkdir(parents=True, exist_ok=True)
-        servico = servico if servico is not None else criar_servico()
+        cofre = Cofre(pasta / "cofre.db", pasta / "cofre.key")
+        if servico is None:
+            servico = _servico_da_config(cofre)
         if grafo_ligado() and servico is None:
             raise RuntimeError("ALICE_GRAFO ligado, mas o grafo precisa do serviço de embedding (ALICE_SERVICO_*)")
         repo = RepositorioSQLite(pasta / "memoria.db")
@@ -251,7 +274,7 @@ class Nucleo:
             memoria.ao_esquecer.append(grafo.esquecer_agora)
         return cls(
             memoria=memoria,
-            cofre=Cofre(pasta / "cofre.db", pasta / "cofre.key"),
+            cofre=cofre,
             conversas=Conversas(pasta / "conversas.db"),
             llm=llm,
             busca=Busca(repo, servico, corte_relativo=corte_relativo_do_ambiente()),

@@ -57,9 +57,12 @@ def dentro_da_alice(caminho: str | None) -> bool:
     return True
 
 
+EXTRA: dict[str, str] = {}  # o catálogo de teste, depois que ele é montado
+
+
 def alice(*args: str) -> subprocess.CompletedProcess:
     exe = Path(sys.executable).with_name("alice.exe" if runtimes.WINDOWS else "alice")
-    env = {**os.environ, "ALICE_LLM": "falso", "ALICE_FRENTES_TRABALHO": "0", "PYTHONFAULTHANDLER": "1"}
+    env = {**os.environ, "ALICE_LLM": "falso", "ALICE_FRENTES_TRABALHO": "0", "PYTHONFAULTHANDLER": "1", **EXTRA}
     r = subprocess.run([str(exe), *args], capture_output=True, text=True, env=env, timeout=180, check=False)  # noqa: S603
     print(r.stdout + r.stderr, flush=True)
     return r
@@ -85,6 +88,9 @@ def main() -> None:
         falhar("alice iniciar")
     api = "http://127.0.0.1:8766"
     with httpx.Client(base_url=api, timeout=30) as c:
+        if c.get("/api/saude").status_code != 401:
+            falhar("a alice-api respondeu a um pedido sem a chave dela")
+        c.headers["Authorization"] = cabecalho_api()
         if c.get("/api/saude").status_code != 200:
             falhar("/api/saude")
         passo("conversa")
@@ -124,6 +130,60 @@ def main() -> None:
         if (BASE / nome).exists() and not arquivos.e_privado(BASE / nome):
             falhar(f"{nome} pode ser lido por outras contas")
 
+    desligar(api)
+    conferir_peca(api)
+    passo("tudo certo")
+
+
+def conferir_peca(api: str) -> None:
+    """Etapa 7b: uma peça do catálogo assinado (de teste), instalada e ligada pela Alice."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import peca_teste
+
+    passo("peça de teste: catálogo assinado com chave descartável")
+    EXTRA.update(peca_teste.montar(BASE / "cache" / "catalogo-teste"))
+    if alice("pecas", "instalar", "busca").returncode != 0:
+        falhar("alice pecas instalar busca")
+    pasta = BASE / "pecas" / "busca" / "0.1.0"
+    py = pasta / "venv" / ("Scripts/python.exe" if runtimes.WINDOWS else "bin/python")
+    if not py.exists():
+        falhar(f"a peça não ganhou o ambiente Python próprio em {py}")
+    six = subprocess.run([str(py), "-c", "import six; print(six.__version__)"], capture_output=True, text=True)  # noqa: S603
+    if six.stdout.strip() != "1.17.0":
+        falhar(f"a dependência travada por hash não entrou no ambiente da peça: {six.stdout}{six.stderr}")
+    if alice("pecas", "busca", "pc").returncode != 0:
+        falhar("alice pecas busca pc")
+    alice("pecas", "listar")
+    passo("ligando a Alice com a peça")
+    if alice("iniciar", "--sem-parear").returncode != 0:
+        falhar("alice iniciar com a peça")
+    with httpx.Client(base_url=api, headers={"Authorization": cabecalho_api()}, timeout=60) as c:
+        cid = c.post("/api/conversas").json()["id"]
+        r = c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "A revisão do carro ficou para sexta."})
+        if r.status_code != 200:
+            falhar("conversa com a peça ligada")
+        achado = c.get("/api/memoria", params={"q": "revisões dos carros"}).json()
+        if not achado or "revisão do carro" not in achado[0]["texto"]:
+            falhar(f"a memória não achou pela peça: {achado}")
+    pedidos = BASE / "pecas" / "busca" / "dados" / "pedidos.json"
+    contagem = json.loads(pedidos.read_text(encoding="utf-8")) if pedidos.exists() else {}
+    if not contagem.get("embed"):
+        falhar(f"a busca não passou pela peça (pedidos: {contagem})")
+    print(f"pedidos à peça: {contagem}", flush=True)
+    situacao = json.loads((BASE / "run" / "pecas" / "busca.json").read_text(encoding="utf-8"))
+    print(f"portas da peça: {situacao}", flush=True)
+    desligar(api)
+
+
+def cabecalho_api() -> str:
+    """A chave que o lançador gerou para a alice-api; precisa ser um arquivo só deste usuário."""
+    chave = BASE / "api.token"
+    if not arquivos.e_privado(chave):
+        falhar("a chave da alice-api está num arquivo que outras contas leem")
+    return "Bearer " + chave.read_text(encoding="utf-8").strip()
+
+
+def desligar(api: str) -> None:
     passo("status e desligar")
     alice("status")  # sem relay registrado, o nó aparece fora e o status não sai com zero
     alice("parar")
@@ -142,7 +202,6 @@ def main() -> None:
     sobra = [p for p in sobra if p not in meus]
     if sobra:
         falhar(f"processos da Alice ainda rodando: {sobra}")
-    passo("tudo certo")
 
 
 if __name__ == "__main__":

@@ -9,9 +9,11 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import secrets
 import socket
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -19,7 +21,7 @@ from pathlib import Path
 
 import httpx
 
-from alice_sistema import processos
+from alice_sistema import arquivos, processos
 
 from . import runtimes
 from .config import Config
@@ -41,6 +43,8 @@ class Componente:
     marca: str  # trecho da linha de comando que identifica o processo (contra pid reaproveitado)
     comando_parar: list[str] | None = None
     detalhe: Callable[[], str] = field(default=lambda: "")
+    preparar: Callable[[], None] | None = None  # roda logo antes de subir (arquivos de config de uma peça)
+    peca: bool = False
 
 
 @dataclass
@@ -69,20 +73,83 @@ def _linha_de_comando(pid: int) -> str | None:
     return processos.linha_de_comando(pid)
 
 
+def token_api(base: Path) -> Path:
+    """A chave da alice-api neste PC (só do seu usuário). Criada na primeira vez; o app de PC, o nó e o lançador
+    usam a mesma, e outros programas do PC sem ela não falam com a API."""
+    arq = Path(base) / "api.token"
+    if not arq.exists():
+        arquivos.criar_pasta_privada(arq.parent)
+        with contextlib.suppress(FileExistsError):
+            arquivos.gravar_privado(arq, secrets.token_urlsafe(32) + "\n", exclusivo=True)
+    return arq
+
+
 class Gerente:
     def __init__(self, cfg: Config, *, executavel: str | None = None):
         self.cfg = cfg
         self.py = executavel or sys.executable
         cfg.pasta_logs.mkdir(parents=True, exist_ok=True)
         cfg.pasta_run.mkdir(parents=True, exist_ok=True)
+        self.token_api = token_api(cfg.base)
+        self.carimbar = False  # o supervisor liga: cada linha de log ganha a hora (a tela Registros usa)
         self.componentes = self._montar()
 
     # --- componentes ---------------------------------------------------------------------
+    def _pecas(self) -> tuple[list[Componente], dict[str, str]]:
+        """As peças ligadas em ~/.alice/pecas.json (etapa 7b), na ordem de dependência, e o que a alice-api
+        precisa saber delas."""
+        from alice_pecas.supervisor import Supervisor
+
+        self.supervisor = sup = Supervisor(self.cfg.base, vivo=lambda pid: self._pid_vivo(pid, "") is not None)
+        out: list[Componente] = []
+        montadas: dict[str, dict] = {}
+        for m, _info in sup.ligadas():
+            try:
+                d = sup.montar(m, _info)
+            except Exception as ex:  # noqa: BLE001 (uma peça quebrada não segura as outras)
+                print(f"  {m.titulo}: não deu para montar ({ex})")
+                continue
+            montadas[m.id] = d
+
+            def escrever(d=d) -> None:  # noqa: ANN001
+                for caminho, texto in d["arquivos"]:
+                    caminho.parent.mkdir(parents=True, exist_ok=True)
+                    caminho.write_text(texto, encoding="utf-8")
+                if d["primeira_vez"] and not d["marca_primeira_vez"].exists():
+                    for argv in d["primeira_vez"]:
+                        r = subprocess.run(  # noqa: S603 (passo do manifesto assinado)
+                            argv, cwd=d["pasta"], env={**os.environ, **d["ambiente"]}, capture_output=True, check=False
+                        )
+                        if r.returncode != 0:  # a saída não vai para a tela: pode ecoar o segredo
+                            raise OSError(f"o passo de primeira vez saiu com {r.returncode}")
+                    d["marca_primeira_vez"].write_text(time.strftime("%Y-%m-%d %H:%M:%S"), encoding="utf-8")
+
+            out.append(
+                Componente(
+                    nome=m.id,
+                    titulo=m.titulo,
+                    comando=d["comando"],
+                    pasta=d["pasta"],
+                    ambiente=d["ambiente"],
+                    saude=d["saude"],
+                    espera_s=m.espera_segundos,
+                    marca=d["marca"],
+                    detalhe=lambda d=d: f"127.0.0.1:{d['portas']['porta']}",
+                    preparar=escrever,
+                    peca=True,
+                )
+            )
+        return out, sup.ambiente_api(montadas)
+
     def _montar(self) -> list[Componente]:
         cfg = self.cfg
         e = cfg.embedding
+        pecas, amb_pecas = self._pecas()
+        nomes_pecas = {c.nome for c in pecas}
         out: list[Componente] = []
-        if e.gerenciado or e.token_arquivo:
+        if (e.gerenciado or e.token_arquivo) and ("ALICE_BUSCA" in amb_pecas or "busca" in nomes_pecas):
+            print("  aviso: [embedding] em config.toml foi deixado de lado: a busca agora é escolhida pela Alice")
+        elif e.gerenciado or e.token_arquivo:
             out.append(
                 Componente(
                     nome="embedding",
@@ -97,8 +164,11 @@ class Gerente:
                     detalhe=lambda: e.url,
                 )
             )
+        out += pecas
         z = cfg.whatsapp
-        if z.ativo:
+        if z.ativo and "whatsapp" in nomes_pecas:
+            print("  aviso: [whatsapp] em config.toml foi deixado de lado: o WhatsApp agora é uma peça")
+        elif z.ativo:
             out.append(
                 Componente(
                     nome="whatsapp",
@@ -118,7 +188,9 @@ class Gerente:
                 )
             )
         n = cfg.navegador
-        if n.ativo and n.caminho_pasta():
+        if n.ativo and "navegador" in nomes_pecas:
+            print("  aviso: [navegador] em config.toml foi deixado de lado: o navegador agora é uma peça")
+        elif n.ativo and n.caminho_pasta():
             pasta_nav = n.caminho_pasta()
             token_nav = Path(os.environ.get("ALICE_NAV_CONFIG", "~/.config/alice-navegador")).expanduser()
             out.append(
@@ -135,13 +207,18 @@ class Gerente:
                     detalhe=lambda: n.url,
                 )
             )
-        amb = {"ALICE_PORTA": str(cfg.api.porta), "ALICE_HOME": str(cfg.base)}
-        if z.ativo:
+        amb = {
+            "ALICE_PORTA": str(cfg.api.porta),
+            "ALICE_HOME": str(cfg.base),
+            "ALICE_API_TOKEN_ARQUIVO": str(self.token_api),
+        }
+        if z.ativo and "whatsapp" not in nomes_pecas:
             amb["ALICE_WHATSAPP"] = z.url
             amb["ALICE_WHATSAPP_TOKEN"] = str(cfg.base / "whatsapp.token")
-        if e.token_arquivo:
+        if e.token_arquivo and "ALICE_BUSCA" not in amb_pecas:
             amb["ALICE_SERVICO_TOKEN_ARQUIVO"] = str(e.caminho_token())
             amb["ALICE_SERVICO_URL"] = e.url
+        amb.update(amb_pecas)
         amb.update(cfg.api.ambiente)
         out.append(
             Componente(
@@ -150,7 +227,7 @@ class Gerente:
                 comando=[self.py, "-m", "alice.api"],
                 pasta=None,
                 ambiente=amb,
-                saude=lambda: _http_ok(cfg.api.url + "/api/saude"),
+                saude=lambda: _http_ok(cfg.api.url + "/api/saude", self.token_api),
                 espera_s=cfg.api.espera_segundos,
                 marca="alice.api",
                 detalhe=lambda: cfg.api.url,
@@ -163,7 +240,7 @@ class Gerente:
                     titulo="nó (relay)",
                     comando=[self.py, "-m", "alice_no.cli", "rodar", "--api", cfg.api.url],
                     pasta=None,
-                    ambiente={"ALICE_HOME": str(cfg.base)},
+                    ambiente={"ALICE_HOME": str(cfg.base), "ALICE_API_TOKEN_ARQUIVO": str(self.token_api)},
                     saude=self._no_conectado,
                     espera_s=15,
                     marca="alice_no.cli",
@@ -219,7 +296,7 @@ class Gerente:
     def instancia_api(self) -> dict | None:
         """O que a API na porta diz de si; {} se ela é de antes de existir /api/instancia; None se não responde."""
         try:
-            r = httpx.get(self.cfg.api.url + "/api/instancia", timeout=2)
+            r = httpx.get(self.cfg.api.url + "/api/instancia", headers=self.cabecalho_api(), timeout=2)
         except httpx.HTTPError:
             return None
         if r.status_code == 404:
@@ -228,6 +305,12 @@ class Gerente:
             return r.json() if r.status_code == 200 else None
         except ValueError:
             return None
+
+    def cabecalho_api(self) -> dict[str, str]:
+        try:
+            return {"Authorization": f"Bearer {self.token_api.read_text(encoding='utf-8').strip()}"}
+        except OSError:
+            return {}
 
     def porta_ocupada(self) -> bool:
         with socket.socket() as s:
@@ -306,6 +389,12 @@ class Gerente:
                 avisar(f"             Pare esse programa ou troque [api] porta em {self.cfg.arquivo}.")
                 return False
         avisar(f"  {c.titulo}: subindo...")
+        if c.preparar is not None:
+            try:
+                c.preparar()
+            except OSError as ex:
+                avisar(f"  {c.titulo}: não consegui preparar os arquivos dela ({ex})")
+                return False
         log = self.arquivo_log(c.nome).open("ab")
         log.write(f"\n--- iniciado em {time.strftime('%Y-%m-%d %H:%M:%S')} ---\n".encode())
         log.flush()
@@ -316,14 +405,17 @@ class Gerente:
                 cwd=c.pasta,
                 env={**os.environ, **c.ambiente},
                 stdin=subprocess.DEVNULL,
-                stdout=log,
+                stdout=subprocess.PIPE if self.carimbar else log,
                 stderr=subprocess.STDOUT,
                 **kw,
             )
         except OSError as e:
             avisar(f"  {c.titulo}: não consegui rodar {c.comando[0]}: {e}")
+            log.close()
             return False
-        finally:
+        if self.carimbar:
+            threading.Thread(target=_carimbar, args=(proc.stdout, log), name=f"log-{c.nome}", daemon=True).start()
+        else:
             log.close()
         self.arquivo_pid(c.nome).write_text(str(proc.pid))
         return self._esperar(c, proc, avisar)
@@ -367,6 +459,14 @@ class Gerente:
         _encerrar(pid)
         self.arquivo_pid(c.nome).unlink(missing_ok=True)
         avisar(f"  {c.titulo}: parado")
+
+
+def _carimbar(saida, log) -> None:  # noqa: ANN001
+    """Copia a saída de uma parte para o log dela, com a hora no começo de cada linha."""
+    with log, saida:
+        for linha in iter(saida.readline, b""):
+            log.write(time.strftime("%Y-%m-%d %H:%M:%S ").encode() + linha)
+            log.flush()
 
 
 def _e_alice_api(argv: list[str]) -> bool:
