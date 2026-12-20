@@ -5,7 +5,7 @@
  */
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ApiAlice, transporteLocal } from "../../src/nucleo";
-import { servidorFalso } from "../servidorFalso";
+import { AGORA, servidorFalso } from "../servidorFalso";
 
 const conexao = {
   fase: "pareado" as const,
@@ -49,6 +49,15 @@ vi.mock("react-native-safe-area-context", () => ({
 }));
 
 const { AppCelular } = await import("../../src/celular/App");
+
+// Os dados falsos são de 19/12/2026: com o relógio de verdade, "Hoje" vira "Ontem" no dia seguinte. Só o Date
+// fica parado; os timers continuam os de verdade, para os findBy* esperarem como sempre.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(AGORA) });
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 describe("app do celular", () => {
   it("abre na conversa nova, sem foco na caixa, e conversa com a Alice", async () => {
