@@ -12,6 +12,7 @@ Não gasta nada nem chama serviço de fora.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -34,6 +35,13 @@ def passo(texto: str) -> None:
 
 def falhar(texto: str) -> None:
     print(f"FALHOU: {texto}", flush=True)
+    pid = BASE / "run" / "api.pid"
+    if not runtimes.WINDOWS and pid.exists():  # onde a alice-api está parada: o faulthandler escreve no log
+        import signal
+
+        with contextlib.suppress(OSError, ValueError):
+            os.kill(int(pid.read_text(encoding="utf-8")), signal.SIGABRT)
+            time.sleep(2)
     for log in sorted((BASE / "logs").glob("*.log")):
         print(f"--- {log.name} ---\n{log.read_text(encoding='utf-8', errors='replace')[-4000:]}")
     sys.exit(1)
@@ -51,7 +59,7 @@ def dentro_da_alice(caminho: str | None) -> bool:
 
 def alice(*args: str) -> subprocess.CompletedProcess:
     exe = Path(sys.executable).with_name("alice.exe" if runtimes.WINDOWS else "alice")
-    env = {**os.environ, "ALICE_LLM": "falso", "ALICE_FRENTES_TRABALHO": "0"}
+    env = {**os.environ, "ALICE_LLM": "falso", "ALICE_FRENTES_TRABALHO": "0", "PYTHONFAULTHANDLER": "1"}
     r = subprocess.run([str(exe), *args], capture_output=True, text=True, env=env, timeout=180, check=False)  # noqa: S603
     print(r.stdout + r.stderr, flush=True)
     return r
