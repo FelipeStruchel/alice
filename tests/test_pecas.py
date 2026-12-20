@@ -400,7 +400,14 @@ def test_lancador_sobe_e_para_a_peca(tmp_path, monkeypatch):
                 tentativa = repr(httpx.get(f"http://127.0.0.1:{api_porta(c)}/saude", timeout=3))
             except httpx.HTTPError as e:
                 tentativa = repr(e)
-            pytest.fail(f"a peça não subiu: {avisos} / log: {texto} / pedido direto: {tentativa} / {c.comando}")
+            import psutil
+
+            estado = "sem pid"
+            pid_arq = g.arquivo_pid("busca")
+            if pid_arq.exists():
+                pr = psutil.Process(int(pid_arq.read_text()))
+                estado = f"{pr.status()} {pr.cmdline()} {pr.net_connections()} filhos={pr.children(recursive=True)}"
+            pytest.fail(f"a peça não subiu: {avisos} / log: {texto} / pedido direto: {tentativa} / {estado}")
         assert g.situacao(c).de_pe
         dados = tmp_path / "alice" / "pecas" / "busca" / "dados"
         conf = (dados / "conf" / "peca.conf").read_text(encoding="utf-8")
