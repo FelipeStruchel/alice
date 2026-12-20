@@ -100,6 +100,43 @@ def test_demanda_roda_em_segundo_plano_e_entrega_relatorio(ctx):
     assert c.get(f"/api/frentes/{f['id']}").json()["desde_visita"]["eventos"] == []
 
 
+def test_me_avisar_quando_terminar_manda_aviso_ao_celular(ctx):
+    c, n, falso = ctx
+    f = c.post("/api/frentes", json={"nome": "Natal 2026"}).json()
+    avisos = lambda: [a for a in n.aprovacoes.avisos() if a["caminho"] == f"frentes/{f['id']}"]  # noqa: E731
+    c.post(f"/api/frentes/{f['id']}/demandas", json={"texto": "Ideias de presente", "avisar": False})
+    n.trabalhador.rodar_pendentes()
+    assert avisos() == []  # ele desmarcou: nada
+    c.post(f"/api/frentes/{f['id']}/demandas", json={"texto": "Ideias de presente para o Pedro"})
+    n.trabalhador.rodar_pendentes()
+    assert [(a["titulo"], a["texto"]) for a in avisos()] == [
+        ("Natal 2026: relatório pronto", "Ideias de presente para o Pedro")
+    ]
+    c.post(f"/api/frentes/{f['id']}/demandas", json={"texto": "Lista do pavê. PERGUNTE"})
+    n.trabalhador.rodar_pendentes()
+    assert avisos()[-1]["titulo"] == "Natal 2026: a Alice tem uma pergunta"
+    assert avisos()[-1]["texto"] == "Dobro ou faço uma e meia?"
+
+    def quebra(prompt, sistema):
+        raise RuntimeError("claude fora do ar")
+
+    falso._resposta = quebra
+    c.post(f"/api/frentes/{f['id']}/demandas", json={"texto": "Comparar jabuticaba"})
+    n.trabalhador.rodar_pendentes()
+    assert avisos()[-1]["titulo"] == "Natal 2026: a demanda parou com um erro"
+    # parar ele mesmo não avisa
+    d = c.post(f"/api/frentes/{f['id']}/demandas", json={"texto": "Outra coisa"}).json()
+
+    def para_no_meio(prompt, sistema):
+        n.frentes.parar_demanda(d["id"])
+        return roteiro(prompt, sistema)
+
+    antes = len(avisos())
+    falso._resposta = para_no_meio
+    n.trabalhador.rodar_pendentes()
+    assert len(avisos()) == antes
+
+
 def test_ajuste_fica_por_cima_e_o_antigo_vai_para_o_historico(ctx):
     c, n, _ = ctx
     f = c.post("/api/frentes", json={"nome": "Natal 2026"}).json()
