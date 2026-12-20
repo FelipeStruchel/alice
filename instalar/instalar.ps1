@@ -34,6 +34,8 @@ $env:UV_NO_MODIFY_PATH = "1"
 $env:UV_TOOL_DIR = Join-Path $Base "runtimes\uv-ferramentas"
 $env:UV_TOOL_BIN_DIR = Join-Path $Base "runtimes\uv-ferramentas\bin"
 $env:PIP_DISABLE_PIP_VERSION_CHECK = "1"
+$env:TEMP = Join-Path $Base "cache\tmp"  # nem os arquivos de trava do uv ficam na pasta temporária do Windows
+$env:TMP = $env:TEMP
 
 Write-Host "Instalando a Alice em $Base"
 if (-not (Test-Path $Base)) {
@@ -43,6 +45,8 @@ if (-not (Test-Path $Base)) {
   & icacls.exe $Base /inheritance:r /grant:r "*${Sid}:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "não consegui restringir $Base ao seu usuário" }
 }
+
+New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
 
 $UvPasta = Join-Path $Base "runtimes\uv\$UvVersao"
 $Uv = Join-Path $UvPasta "uv.exe"
@@ -77,7 +81,7 @@ if (-not (Test-Path $Python)) {
   Rodar $Uv @("venv", "--quiet", "--python", $PythonVersao, $Nucleo)
 }
 Write-Host "  núcleo: instalando de $Fonte"
-Rodar $Uv @("pip", "install", "--quiet", "--python", $Python, "--reinstall-package", "alice", $Fonte)
+Rodar $Uv @("pip", "install", "--quiet", "--compile-bytecode", "--python", $Python, "--reinstall-package", "alice", $Fonte)
 
 Write-Host "  Node: instalando"
 $env:ALICE_HOME = $Base

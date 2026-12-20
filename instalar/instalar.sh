@@ -51,10 +51,12 @@ export UV_NO_MODIFY_PATH=1
 export UV_TOOL_DIR="$BASE/runtimes/uv-ferramentas"
 export UV_TOOL_BIN_DIR="$BASE/runtimes/uv-ferramentas/bin"
 export PIP_DISABLE_PIP_VERSION_CHECK=1
+export TMPDIR="$BASE/cache/tmp"  # nem os arquivos de trava do uv ficam no /tmp
 
 echo "Instalando a Alice em $BASE"
 mkdir -p "$BASE"
 chmod 700 "$BASE"
+mkdir -p "$TMPDIR"
 UV_PASTA="$BASE/runtimes/uv/$UV_VERSAO"
 UV="$UV_PASTA/uv"
 if [ ! -x "$UV" ]; then
@@ -78,7 +80,8 @@ if [ ! -x "$NUCLEO/bin/python" ]; then
   "$UV" venv --quiet --python "$PYTHON_VERSAO" "$NUCLEO"
 fi
 echo "  núcleo: instalando de $FONTE"
-"$UV" pip install --quiet --python "$NUCLEO/bin/python" --reinstall-package alice "$FONTE"
+# --compile-bytecode: a primeira vez que a Alice liga fica rápida (no Mac, bem mais)
+"$UV" pip install --quiet --compile-bytecode --python "$NUCLEO/bin/python" --reinstall-package alice "$FONTE"
 
 echo "  Node: instalando"
 ALICE_HOME="$BASE" "$NUCLEO/bin/alice" runtimes instalar >/dev/null
