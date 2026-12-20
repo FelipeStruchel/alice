@@ -87,11 +87,14 @@ jobs:
           mkdir -p "$casa"
           echo "CASA=$casa" >> "$GITHUB_ENV"
       - name: Retrato do disco antes
+        # A pasta pessoal falsa inteira e os lugares da pasta pessoal de verdade onde Python, uv e Node gravam
+        # quando ninguém diz outra coisa. O resto da ~/Library muda sozinho (Spotlight, Biome, dicas do macOS).
         run: &retrato_mac |
           { find "$CASA" -path "$CASA/.alice" -prune -o -print
-            find "$HOME/Library" \( -path "$HOME/Library/Caches" -o -path "$HOME/Library/Logs" \
-              -o -path "$HOME/Library/Keychains" -o -path "$HOME/Library/Saved Application State" \) -prune -o -print
-            find /usr/local /opt/homebrew/bin 2>/dev/null; } | sort > "$RUNNER_TEMP/disco-$ETAPA"
+            find "$HOME" -maxdepth 1
+            find "$HOME/.cache" "$HOME/.config" "$HOME/.local" "$HOME/.npm" "$HOME/Library/Application Support" \
+              -maxdepth 2 -not -name "com.apple*" 2>/dev/null || true
+            find /usr/local /opt/homebrew/bin 2>/dev/null || true; } | sort > "$RUNNER_TEMP/disco-$ETAPA"
         env:
           ETAPA: antes
       - name: Instalar e conferir
