@@ -724,7 +724,13 @@ function Relatorios({ relatorios }: { relatorios: Relatorio[] }) {
               <div className="fr-rel-lista-texto">
                 <a href={link(r)}>{r.titulo}</a>{" "}
                 <div className="fr-lado-meta">
-                  {r.tipo === "tarefa" ? "Tarefa agendada" : r.tipo === "final" ? "Relatório final" : "Demanda sua"}
+                  {r.tipo === "tarefa"
+                    ? r.tarefa_quando
+                      ? `Tarefa agendada, ${r.tarefa_quando}`
+                      : "Tarefa agendada"
+                    : r.tipo === "final"
+                      ? "Relatório final"
+                      : "Demanda sua"}
                 </div>
               </div>
               <span className="fr-quando">{quandoCurto(r.criado_em)}</span>

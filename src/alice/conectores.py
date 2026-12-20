@@ -67,6 +67,11 @@ class Conector:
     def ferramentas_qualificadas(self) -> list[str]:
         return [f"mcp__{self.id}__{f}" for f in self.ferramentas]
 
+    @property
+    def ferramentas_de_leitura(self) -> tuple[str, ...]:
+        """Só as que o manifesto marca como ``leitura`` (rodar sem ninguém olhando, como a tarefa agendada)."""
+        return tuple(n for n in self.alice.get("ferramentas") or {} if self.risco(n) == "leitura")
+
     def frase(self, ferramenta: str) -> tuple[str, str | None]:
         """O que a conversa mostra enquanto a ferramenta roda e a linha que fica depois: ``frases`` no
         manifesto ({"agora": ..., "depois": ...}). Sem frase própria, o nome do conector."""
