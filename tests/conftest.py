@@ -68,3 +68,22 @@ def chaveiro(monkeypatch):
     monkeypatch.setattr(keyring, "delete_password", falso.delete_password)
     monkeypatch.delenv("ALICE_CHAVEIRO", raising=False)
     return falso
+
+
+def deixar_privado(caminho) -> None:
+    """Só o usuário lê (chmod 600 no Linux e no Mac; lista de acesso no Windows)."""
+    from alice_sistema import arquivos
+
+    arquivos.restringir(caminho)
+
+
+def abrir_para_todos(caminho) -> None:
+    """Outras contas do computador também leem (chmod 644; no Windows, o grupo Usuários ganha leitura)."""
+    import os
+    import subprocess
+    import sys
+
+    if sys.platform == "win32":
+        subprocess.run(["icacls", str(caminho), "/grant", "*S-1-5-32-545:R"], check=True, capture_output=True)  # noqa: S603, S607
+    else:
+        os.chmod(caminho, 0o644)

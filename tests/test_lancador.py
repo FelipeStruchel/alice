@@ -13,6 +13,7 @@ import pytest
 from alice_lancador.cli import iniciar, parar
 from alice_lancador.config import carregar
 from alice_lancador.processos import Gerente
+from conftest import deixar_privado
 
 EMBEDDING_FALSO = """
 import http.server, sys
@@ -38,21 +39,21 @@ def cfg(tmp_path, monkeypatch):
     emb.mkdir()
     (emb / "servico.py").write_text(EMBEDDING_FALSO)
     (emb / "token").write_text("tk")
-    (emb / "token").chmod(0o600)
+    deixar_privado(emb / "token")
     pe, pa = _porta(), _porta()
     base = tmp_path / "home"
     base.mkdir()
     (base / "config.toml").write_text(
         textwrap.dedent(f"""
         [embedding]
-        pasta = "{emb}"
-        comando = "{sys.executable} servico.py {pe}"
+        pasta = "{emb.as_posix()}"
+        comando = "'{Path(sys.executable).as_posix()}' servico.py {pe}"
         url = "http://127.0.0.1:{pe}"
-        token_arquivo = "{emb / "token"}"
-        espera_segundos = 15
+        token_arquivo = "{(emb / "token").as_posix()}"
+        espera_segundos = 60
         [api]
         porta = {pa}
-        espera_segundos = 30
+        espera_segundos = 60
         """)
     )
     c = carregar(base)
@@ -62,7 +63,7 @@ def cfg(tmp_path, monkeypatch):
 
 def test_primeira_vez_cria_a_configuracao_comentada(tmp_path):
     c = carregar(tmp_path)
-    assert (tmp_path / "config.toml").read_text().startswith("# Configuração da Alice")
+    assert (tmp_path / "config.toml").read_text(encoding="utf-8").startswith("# Configuração da Alice")
     assert c.api.porta == 8766 and c.no.ativo
 
 
@@ -129,7 +130,8 @@ def test_whatsapp_comeca_desligado_e_ligado_aponta_a_api_para_o_worker(tmp_path,
     falta.pasta = tmp_path / "sem-node-modules"
     falta.pasta.mkdir()
     assert not cli._whatsapp_pronto(c, falta)
-    assert "npm ci" in capsys.readouterr().out
+    saida = capsys.readouterr().out
+    assert "npm" in saida and " ci" in saida
 
 
 API_ANTIGA = """
@@ -252,3 +254,16 @@ def test_navegador_comeca_desligado_e_ligado_sobe_antes_da_api(tmp_path, monkeyp
     from alice_lancador.cli import _navegador_pronto
 
     assert not _navegador_pronto(g.cfg, n)  # sem node_modules: diz o que fazer e a Alice sobe sem o navegador
+
+
+def test_comando_do_config_no_windows_e_no_posix(monkeypatch):
+    from alice_lancador import config
+
+    assert config.dividir_comando("'/a b/python' servico.py 1") == ["/a b/python", "servico.py", "1"]
+    monkeypatch.setattr(config.sys, "platform", "win32")
+    assert config.dividir_comando(r'"C:\Alice nova\py.exe" C:\x\servico.py --porta 1') == [
+        r"C:\Alice nova\py.exe",
+        r"C:\x\servico.py",
+        "--porta",
+        "1",
+    ]

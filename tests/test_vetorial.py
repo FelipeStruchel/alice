@@ -1,5 +1,4 @@
 import json
-import os
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -16,6 +15,7 @@ from alice.vetorial import (
     ler_config,
     vetor_falso,
 )
+from conftest import abrir_para_todos, deixar_privado
 
 
 class _Falso(BaseHTTPRequestHandler):
@@ -62,10 +62,10 @@ def url():
     srv.shutdown()
 
 
-def _token(tmp_path, modo=0o600):
+def _token(tmp_path, privado=True):
     p = tmp_path / "token"
     p.write_text("segredo-do-teste\n")
-    os.chmod(p, modo)
+    (deixar_privado if privado else abrir_para_todos)(p)
     return str(p)
 
 
@@ -148,8 +148,8 @@ def test_4xx_nao_repete(url, tmp_path):
 
 
 def test_token_legivel_por_outros_e_recusado(url, tmp_path):
-    env = {"ALICE_SERVICO_URL": url, "ALICE_SERVICO_TOKEN_ARQUIVO": _token(tmp_path, 0o644)}
-    with pytest.raises(ErroServico, match="600"):
+    env = {"ALICE_SERVICO_URL": url, "ALICE_SERVICO_TOKEN_ARQUIVO": _token(tmp_path, privado=False)}
+    with pytest.raises(ErroServico, match="outras contas"):
         criar_servico(env).embed_documentos(["a"])
     assert _Falso.pedidos == []
 

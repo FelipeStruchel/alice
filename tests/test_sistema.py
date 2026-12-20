@@ -52,7 +52,7 @@ def test_ler_privado_recusa_arquivo_que_outros_leem(tmp_path):
     arq = tmp_path / "token"
     arq.write_text("x")
     os.chmod(arq, 0o644)
-    with pytest.raises(arquivos.ArquivoAberto, match="chmod 600"):
+    with pytest.raises(arquivos.ArquivoAberto, match="chmod 600"):  # o que dizer no Linux e no Mac
         arquivos.ler_privado(arq, nome="token")
     arquivos.restringir(arq)
     assert arquivos.ler_privado(arq) == "x"
@@ -95,7 +95,8 @@ def _filhos(pid: int) -> list[int]:
     import psutil
 
     for _ in range(100):
-        f = [p.pid for p in psutil.Process(pid).children(recursive=True)]
+        # no Windows, um processo sem janela ganha também um conhost.exe filho: só o python interessa
+        f = [p.pid for p in psutil.Process(pid).children(recursive=True) if "python" in p.name().lower()]
         if f:
             return f
         time.sleep(0.05)
