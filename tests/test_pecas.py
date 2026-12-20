@@ -32,7 +32,12 @@ class H(http.server.BaseHTTPRequestHandler):
         self.wfile.write(b'{"contrato": "alice.busca/1"}')
     def log_message(self, *a):
         pass
-http.server.ThreadingHTTPServer(("127.0.0.1", porta), H).serve_forever()
+class S(http.server.ThreadingHTTPServer):
+    def server_bind(self):  # sem o getfqdn do HTTPServer, que no Mac pode levar dezenas de segundos
+        import socketserver
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+S(("127.0.0.1", porta), H).serve_forever()
 """
 
 
