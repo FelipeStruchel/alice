@@ -61,6 +61,28 @@ jobs:
       - name: Testes
         run: python -m pytest -q -rs
 
+  nativo:
+    name: pytest nativo (${{ matrix.os }})
+    # A Alice roda direto no Windows e no Mac, sem WSL: a suíte inteira passa lá também. O grafo (Neo4j) e a
+    # transcrição ficam de fora aqui; os testes deles pulam sem o banco e sem o extra.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Instalar
+        run: python -m pip install -e ".[dev]"
+      - name: Testes
+        run: python -m pytest -q -rs
+
   ruff:
     name: ruff (lint e formatação)
     runs-on: ubuntu-latest
