@@ -78,3 +78,19 @@ def criar_provedor_sintese(nome: str | None = None, modelo: str | None = None) -
 
         return ProvedorFalso("Não consta.")
     raise ProvedorIndisponivel(f"provedor de síntese '{nome}' não existe ainda (disponível: claude-cli)")
+
+
+def criar_provedor_leitura(nome: str | None = None) -> ProvedorLLM:
+    """Provedor das tarefas agendadas, que rodam sem ninguém olhando: memória e conectores só para ler (nem
+    rascunho na fila de aprovação). Mesmo adaptador de ALICE_LLM."""
+    nome = nome or os.environ.get("ALICE_LLM", "claude-cli")
+    if nome == "claude-cli":
+        from ..conectores import carregar
+        from .claude_cli import ClaudeCLI
+
+        return ClaudeCLI(conectores=carregar(), so_leitura=True)
+    if nome == "falso":
+        from .falso import ProvedorFalso
+
+        return ProvedorFalso('{"so_lembrete": true}')
+    raise ProvedorIndisponivel(f"provedor '{nome}' não existe ainda (disponível: claude-cli)")

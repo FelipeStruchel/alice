@@ -13,6 +13,9 @@ Regras que este módulo garante (design aprovado em 19/12/2026, "Alice: frentes"
   revoga as liberações de segredo da frente. Nada é apagado nem escondido; dá para reabrir.
 - O vínculo com chats é por trecho (episódio + mensagem): um chat pode alimentar várias frentes.
 
+- Tarefa agendada só existe porque ele agendou (ou aceitou a sugestão que a trazia); o agendador
+  (``alice.agendador``) só dispara essas, e a rodada é só de leitura.
+
 Guarda tudo num SQLite próprio (``frentes.db``), como as conversas. A memória de longo prazo continua no log
 (episódios); aqui ficam só os vínculos e o estado das frentes.
 """
@@ -27,9 +30,21 @@ import threading
 import unicodedata
 import uuid
 from collections.abc import Callable, Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 from typing import Any
+
+from .agendador import (
+    ATRASO_QUE_SE_DIZ,
+    TOLERANCIA_RECORRENTE,
+    QuandoInvalido,
+    Regra,
+    entender,
+    fuso_padrao,
+    iso,
+    ocorrencias_vencidas,
+    quando_curto,
+)
 
 STATUS = ("ativa", "pausada", "finalizada")
 # As cinco cores do design (fundo e tinta); pausada e finalizada aparecem em cinza na lista.
@@ -79,6 +94,17 @@ CREATE TABLE IF NOT EXISTS tarefa(
   id TEXT PRIMARY KEY, frente_id TEXT NOT NULL REFERENCES frente(id) ON DELETE CASCADE,
   titulo TEXT NOT NULL, quando TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ativa'
     CHECK(status IN ('ativa','cancelada')), criada_em TEXT NOT NULL);
+
+-- Agendador: cada vez que uma tarefa vence vira uma rodada (aviso ao celular + trabalho só de leitura).
+CREATE TABLE IF NOT EXISTS rodada(
+  id TEXT PRIMARY KEY, tarefa_id TEXT NOT NULL REFERENCES tarefa(id) ON DELETE CASCADE,
+  frente_id TEXT NOT NULL REFERENCES frente(id) ON DELETE CASCADE,
+  previsto_em TEXT NOT NULL, disparada_em TEXT NOT NULL, atrasada INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'na_fila'
+    CHECK(status IN ('na_fila','rodando','concluida','lembrete','falhou','parada')),
+  aviso_titulo TEXT NOT NULL DEFAULT '', aviso_texto TEXT NOT NULL DEFAULT '', avisada_em TEXT,
+  relatorio_id TEXT, motivo TEXT NOT NULL DEFAULT '', concluida_em TEXT);
+CREATE INDEX IF NOT EXISTS rodada_status ON rodada(status, disparada_em);
 
 CREATE TABLE IF NOT EXISTS evento(
   id INTEGER PRIMARY KEY AUTOINCREMENT, frente_id TEXT NOT NULL REFERENCES frente(id) ON DELETE CASCADE,
@@ -192,7 +218,8 @@ def pedido_de_demanda(texto: str) -> tuple[str, str] | None:
 class Frentes:
     """Guarda e regras das frentes. Thread-safe (um lock, como Conversas)."""
 
-    def __init__(self, db: str | Path, *, relogio: Callable[[], str] = _agora):
+    def __init__(self, db: str | Path, *, relogio: Callable[[], str] = _agora, fuso: tzinfo | None | str = "sistema"):
+        """`fuso`: o das tarefas agendadas. "sistema" = ``ALICE_FUSO`` ou o do computador."""
         db = Path(db)
         db.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
@@ -202,13 +229,63 @@ class Frentes:
         self._con.execute("PRAGMA journal_mode=WAL")
         self._con.executescript(_ESQUEMA)
         self._agora = relogio
+        self.fuso: tzinfo | None = fuso_padrao() if fuso == "sistema" else fuso  # type: ignore[assignment]
         self._ouvintes: list[Callable[[str, str], None]] = []
+        self._ao_agendar: list[Callable[[], None]] = []
+        self._migrar()
+
+    def _migrar(self) -> None:
+        """Colunas que entraram depois (o banco de quem já usava continua valendo)."""
+
+        def colunas(tabela: str) -> set[str]:
+            return {r["name"] for r in self._con.execute(f"PRAGMA table_info({tabela})")}  # noqa: S608
+
+        tem = colunas("tarefa")
+        for col in ("regra", "proxima_em", "ultima_em", "encerrada_em"):
+            if col not in tem:
+                self._con.execute(f"ALTER TABLE tarefa ADD COLUMN {col} TEXT")  # noqa: S608
+        if "tarefa_id" not in colunas("relatorio"):
+            self._con.execute("ALTER TABLE relatorio ADD COLUMN tarefa_id TEXT")
+        # A rodada que estava no meio quando o núcleo parou roda de novo (é só leitura).
+        self._con.execute("UPDATE rodada SET status='na_fila' WHERE status='rodando'")
+        # Tarefas de antes do agendador: entende o "quando" agora; o que não der fica registrado na frente.
+        for r in self._con.execute(
+            "SELECT id, frente_id, titulo, quando FROM tarefa WHERE status='ativa' AND regra IS NULL"
+            " AND encerrada_em IS NULL"
+        ).fetchall():
+            agora = self._agora_dt()
+            try:
+                regra = entender(r["quando"], agora, self.fuso)
+            except QuandoInvalido as e:
+                self._con.execute("UPDATE tarefa SET encerrada_em=? WHERE id=?", (iso(agora), r["id"]))
+                self.evento(
+                    r["frente_id"],
+                    f"A tarefa “{r['titulo']}” não vai rodar: {e} Agende de novo nesta frente.",
+                )
+                continue
+            prox = regra.proxima(agora, self.fuso)
+            self._con.execute(
+                "UPDATE tarefa SET regra=?, proxima_em=? WHERE id=?",
+                (json.dumps(regra.para_json()), iso(prox) if prox else None, r["id"]),
+            )
+
+    def _agora_dt(self) -> datetime:
+        return datetime.fromisoformat(self._agora())
 
     # ------------------------------------------------------------------ infraestrutura
 
     def ao_mudar(self, f: Callable[[str, str], None]) -> None:
         """Avisado com (frente_id, o_que) a cada mudança que pede resumo novo (ver Trabalhador)."""
         self._ouvintes.append(f)
+
+    def ao_agendar(self, f: Callable[[], None]) -> None:
+        """Avisado quando uma tarefa entra, sai ou muda de hora (o agendador recalcula a espera)."""
+        self._ao_agendar.append(f)
+
+    def _agendou(self) -> None:
+        for f in self._ao_agendar:
+            with contextlib.suppress(Exception):
+                f()
 
     def _mudou(self, frente_id: str, oque: str) -> None:
         for f in self._ouvintes:
@@ -289,7 +366,9 @@ class Frentes:
             " AND substituido_por IS NULL",
             (fid,),
         )[0][0]
-        tarefas = self._q("SELECT COUNT(*) FROM tarefa WHERE frente_id=? AND status='ativa'", (fid,))[0][0]
+        tarefas = self._q(
+            "SELECT COUNT(*) FROM tarefa WHERE frente_id=? AND status='ativa' AND encerrada_em IS NULL", (fid,)
+        )[0][0]
         chats = self._q("SELECT COUNT(*) FROM chat WHERE frente_id=?", (fid,))[0][0]
         demandas = sum(por.values())
         return {
@@ -445,6 +524,11 @@ class Frentes:
             "UPDATE demanda SET status='parada' WHERE frente_id=? AND status IN ('na_fila')",
             (frente_id,),
         )
+        # Tarefa agendada que já tinha vencido e esperava a vez também para (a que está rodando termina).
+        self._x(
+            "UPDATE rodada SET status='parada', motivo='frente pausada' WHERE frente_id=? AND status='na_fila'",
+            (frente_id,),
+        )
         self.evento(frente_id, "Você pausou a frente.")
         self._tocar(frente_id)
         return self.obter(frente_id)
@@ -462,6 +546,7 @@ class Frentes:
             )
         self._x("UPDATE frente SET status='ativa', pausada_em=NULL, finalizada_em=NULL WHERE id=?", (frente_id,))
         self.evento(frente_id, "Você reabriu a frente." if f["status"] == "finalizada" else "Você reativou a frente.")
+        self._retomar_tarefas(frente_id)
         self._tocar(frente_id)
         return self.obter(frente_id)
 
@@ -939,6 +1024,10 @@ class Frentes:
         d["conteudo"] = json.loads(d["conteudo"])
         d["lido"], d["arquivado"] = bool(d["lido"]), bool(d["arquivado"])
         d["novo"] = not d["lido"] and not d["arquivado"]
+        d["tarefa_quando"] = None
+        if d.get("tarefa_id"):
+            t = self._q("SELECT quando FROM tarefa WHERE id=?", (d["tarefa_id"],))
+            d["tarefa_quando"] = t[0][0] if t else None
         return d
 
     def relatorio(self, relatorio_id: str) -> dict[str, Any]:
@@ -1009,25 +1098,213 @@ class Frentes:
     # ------------------------------------------------------------------ tarefas agendadas
 
     def agendar(self, frente_id: str, titulo: str, quando: str) -> dict[str, Any]:
+        """Agenda o que ELE pediu (ou aceitou numa sugestão). O "quando" é entendido aqui: o que não dá para
+        entender, ou já passou, é recusado com uma frase que diz como escrever (``QuandoInvalido``)."""
         f = self._linha(frente_id)
         if f["status"] == "finalizada":
             raise Proibido("frente finalizada não recebe tarefas")
         if not titulo.strip() or not quando.strip():
             raise ValueError("diga o que lembrar e quando")
+        agora = self._agora_dt()
+        regra = entender(quando, agora, self.fuso)
+        prox = regra.proxima(agora, self.fuso)
         tid = _id()
         self._x(
-            "INSERT INTO tarefa(id,frente_id,titulo,quando,criada_em) VALUES (?,?,?,?,?)",
-            (tid, frente_id, titulo.strip(), quando.strip(), self._agora()),
-        )
+            "INSERT INTO tarefa(id,frente_id,titulo,quando,criada_em,regra,proxima_em) VALUES (?,?,?,?,?,?,?)",
+            (tid, frente_id, titulo.strip(), quando.strip(), self._agora(), json.dumps(regra.para_json()),
+             iso(prox) if prox else None),
+        )  # fmt: skip
         self._tocar(frente_id)
-        return dict(self._q("SELECT * FROM tarefa WHERE id=?", (tid,))[0])
+        self._agendou()
+        return self.tarefa(tid)
+
+    def quando_valido(self, quando: str) -> bool:
+        try:
+            entender(quando, self._agora_dt(), self.fuso)
+        except QuandoInvalido:
+            return False
+        return True
+
+    @staticmethod
+    def _tarefa(r: sqlite3.Row) -> dict[str, Any]:
+        d = dict(r)
+        d["regra"] = json.loads(d["regra"]) if d.get("regra") else None
+        d["repete"] = bool(d["regra"] and d["regra"]["tipo"] != "uma_vez")
+        return d
+
+    def tarefa(self, tarefa_id: str) -> dict[str, Any]:
+        r = self._q("SELECT * FROM tarefa WHERE id=?", (tarefa_id,))
+        if not r:
+            raise KeyError(tarefa_id)
+        return self._tarefa(r[0])
 
     def tarefas(self, frente_id: str) -> list[dict[str, Any]]:
-        rows = self._q("SELECT * FROM tarefa WHERE frente_id=? AND status='ativa' ORDER BY criada_em", (frente_id,))
-        return [dict(r) for r in rows]
+        """As que ainda vão rodar. A de uma vez que já rodou (ou a que chegou ao "até") sai da lista."""
+        rows = self._q(
+            "SELECT * FROM tarefa WHERE frente_id=? AND status='ativa' AND encerrada_em IS NULL ORDER BY criada_em",
+            (frente_id,),
+        )
+        return [self._tarefa(r) for r in rows]
 
     def cancelar_tarefa(self, tarefa_id: str) -> bool:
-        return self._x("UPDATE tarefa SET status='cancelada' WHERE id=? AND status='ativa'", (tarefa_id,)) > 0
+        ok = self._x("UPDATE tarefa SET status='cancelada' WHERE id=? AND status='ativa'", (tarefa_id,)) > 0
+        self._x("UPDATE rodada SET status='parada', motivo='tarefa cancelada' WHERE tarefa_id=? AND status='na_fila'",
+                (tarefa_id,))  # fmt: skip
+        self._agendou()
+        return ok
+
+    # ------------------------------------------------------------------ agendador (ver alice.agendador)
+
+    def _retomar_tarefas(self, frente_id: str) -> None:
+        """Ao reativar: a que se repete segue da próxima vez; a de uma vez que venceu na pausa não roda."""
+        agora = self._agora_dt()
+        for r in self._q(
+            "SELECT * FROM tarefa WHERE frente_id=? AND status='ativa' AND encerrada_em IS NULL"
+            " AND proxima_em IS NOT NULL AND proxima_em<=?",
+            (frente_id, iso(agora)),
+        ):
+            regra = Regra.de_json(json.loads(r["regra"]))
+            if regra.repete:
+                prox = regra.proxima(agora, self.fuso)
+                self._x(
+                    "UPDATE tarefa SET proxima_em=?, encerrada_em=? WHERE id=?",
+                    (iso(prox) if prox else None, None if prox else iso(agora), r["id"]),
+                )
+            else:
+                era = quando_curto(datetime.fromisoformat(r["proxima_em"]), agora, self.fuso)
+                self._x("UPDATE tarefa SET encerrada_em=? WHERE id=?", (iso(agora), r["id"]))
+                self.evento(frente_id, f"A tarefa “{r['titulo']}” era para {era} e não rodou: a frente estava pausada.")
+        self._agendou()
+
+    def disparar_vencidas(self, agora: datetime) -> list[dict[str, Any]]:
+        """Tarefas de frentes ativas cuja hora chegou viram rodadas na fila (com o texto do aviso pronto) e passam
+        para a próxima vez. Uma rodada por tarefa por volta, mesmo que várias ocorrências tenham passado; ver as
+        regras de tarefa perdida em ``alice.agendador``. Seguro rodar de novo: o que já disparou não dispara."""
+        novas: list[dict[str, Any]] = []
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT t.*, f.nome AS frente_nome FROM tarefa t JOIN frente f ON f.id=t.frente_id"
+                " WHERE t.status='ativa' AND t.encerrada_em IS NULL AND t.proxima_em IS NOT NULL"
+                " AND t.proxima_em<=? AND f.status='ativa' ORDER BY t.proxima_em",
+                (iso(agora),),
+            ).fetchall()
+            for r in rows:
+                regra = Regra.de_json(json.loads(r["regra"]))
+                venc = ocorrencias_vencidas(regra, datetime.fromisoformat(r["proxima_em"]), agora, self.fuso)
+                ultima = venc[-1]
+                roda = not regra.repete or agora - ultima <= TOLERANCIA_RECORRENTE
+                prox = regra.proxima(agora, self.fuso) if regra.repete else None
+                self._con.execute(
+                    "UPDATE tarefa SET ultima_em=?, proxima_em=?, encerrada_em=? WHERE id=?",
+                    (iso(ultima), iso(prox) if prox else None, None if prox else iso(agora), r["id"]),
+                )
+                perdidas = venc[:-1] if roda else venc
+                if perdidas:
+                    if len(perdidas) == 1:
+                        txt = (f"A tarefa “{r['titulo']}” não rodou {quando_curto(perdidas[0], agora, self.fuso)}"
+                               " porque a Alice estava desligada.")  # fmt: skip
+                    else:
+                        desde = quando_curto(perdidas[0], agora, self.fuso)
+                        txt = (f"A tarefa “{r['titulo']}” não rodou {len(perdidas)} vezes, desde {desde}, porque a"
+                               " Alice estava desligada.")  # fmt: skip
+                    self.evento(r["frente_id"], txt)
+                if not roda:
+                    continue
+                atrasada = agora - ultima > ATRASO_QUE_SE_DIZ
+                texto = f"Tarefa agendada para {quando_curto(ultima, agora, self.fuso)}."
+                if atrasada:
+                    texto = (f"Era para {quando_curto(ultima, agora, self.fuso)}; a Alice estava desligada e rodou"
+                             " agora.")  # fmt: skip
+                rid = _id()
+                self._con.execute(
+                    "INSERT INTO rodada(id,tarefa_id,frente_id,previsto_em,disparada_em,atrasada,aviso_titulo,"
+                    "aviso_texto) VALUES (?,?,?,?,?,?,?,?)",
+                    (rid, r["id"], r["frente_id"], iso(ultima), iso(agora), int(atrasada),
+                     f"{r['frente_nome']}: {r['titulo']}"[:120], texto),
+                )  # fmt: skip
+                novas.append(self.rodada(rid))
+        return novas
+
+    def rodada(self, rodada_id: str) -> dict[str, Any]:
+        r = self._q(
+            "SELECT r.*, t.titulo, t.quando FROM rodada r JOIN tarefa t ON t.id=r.tarefa_id WHERE r.id=?",
+            (rodada_id,),
+        )
+        if not r:
+            raise KeyError(rodada_id)
+        d = dict(r[0])
+        d["atrasada"] = bool(d["atrasada"])
+        return d
+
+    def rodadas_sem_aviso(self) -> list[dict[str, Any]]:
+        ids = self._q("SELECT id FROM rodada WHERE avisada_em IS NULL ORDER BY disparada_em")
+        return [self.rodada(r[0]) for r in ids]
+
+    def marcar_avisada(self, rodada_id: str) -> None:
+        self._x("UPDATE rodada SET avisada_em=? WHERE id=?", (self._agora(), rodada_id))
+
+    def ha_rodada_na_fila(self) -> bool:
+        return bool(self._q("SELECT 1 FROM rodada WHERE status='na_fila' LIMIT 1"))
+
+    def proximo_vencimento(self) -> datetime | None:
+        r = self._q(
+            "SELECT MIN(t.proxima_em) FROM tarefa t JOIN frente f ON f.id=t.frente_id WHERE t.status='ativa'"
+            " AND t.encerrada_em IS NULL AND f.status='ativa'"
+        )[0][0]
+        return datetime.fromisoformat(r) if r else None
+
+    def proxima_rodada(self) -> dict[str, Any] | None:
+        """A próxima rodada a rodar, numa frente ativa. Marca como rodando."""
+        with self._lock:
+            r = self._con.execute(
+                "SELECT r.id FROM rodada r JOIN frente f ON f.id=r.frente_id JOIN tarefa t ON t.id=r.tarefa_id"
+                " WHERE r.status='na_fila' AND f.status='ativa' AND t.status='ativa' ORDER BY r.disparada_em LIMIT 1"
+            ).fetchone()
+            if r is None:
+                return None
+            self._con.execute("UPDATE rodada SET status='rodando' WHERE id=?", (r[0],))
+        return self.rodada(r[0])
+
+    def _fechar_rodada(
+        self, rodada_id: str, status: str, *, relatorio_id: str | None = None, motivo: str = ""
+    ) -> dict[str, Any]:
+        self._x(
+            "UPDATE rodada SET status=?, concluida_em=?, relatorio_id=?, motivo=? WHERE id=? AND status='rodando'",
+            (status, self._agora(), relatorio_id, motivo, rodada_id),
+        )
+        return self.rodada(rodada_id)
+
+    def concluir_rodada(self, rodada_id: str, relatorio: dict[str, Any], *, duracao_s: int | None = None) -> dict:
+        """Entrega o relatório da tarefa agendada na frente (tipo "tarefa")."""
+        r = self.rodada(rodada_id)
+        if r["status"] != "rodando":
+            return r
+        rel = dict(relatorio)
+        if not str(rel.get("titulo") or "").strip():
+            rel["titulo"] = r["titulo"]
+        rid = self._novo_relatorio(r["frente_id"], None, "tarefa", rel, duracao_s)
+        self._x("UPDATE relatorio SET tarefa_id=? WHERE id=?", (r["tarefa_id"], rid))
+        out = self._fechar_rodada(rodada_id, "concluida", relatorio_id=rid)
+        titulo = self.relatorio(rid)["titulo"]
+        self.evento(r["frente_id"], f"Ficou pronto o relatório da tarefa agendada: {titulo}.")
+        self._tocar(r["frente_id"])
+        self._mudou(r["frente_id"], "relatorio")
+        return out
+
+    def rodada_lembrete(self, rodada_id: str) -> dict:
+        """Tarefa que era só lembrete: o aviso já foi; fica o registro na frente, sem relatório."""
+        r = self.rodada(rodada_id)
+        if r["status"] != "rodando":
+            return r
+        self.evento(r["frente_id"], f"Lembrete: {r['titulo']}.")
+        return self._fechar_rodada(rodada_id, "lembrete")
+
+    def falhou_rodada(self, rodada_id: str, motivo: str) -> dict:
+        r = self.rodada(rodada_id)
+        if r["status"] != "rodando":
+            return r
+        self.evento(r["frente_id"], f"A tarefa agendada “{r['titulo']}” não terminou: {motivo}"[:300])
+        return self._fechar_rodada(rodada_id, "falhou", motivo=motivo[:300])
 
     # ------------------------------------------------------------------ o que espera ele
 
@@ -1081,20 +1358,63 @@ class Frentes:
         assunto: str | None = None,
     ) -> dict[str, Any] | None:
         """Sugestão de frente nova. `trechos`: episodio_id, conversa_id, mensagem_id, chat, origem, quem, em,
-        texto, marcado (a Alice deixa desmarcado o que é incerto) e nota."""
+        texto, marcado (a Alice deixa desmarcado o que é incerto) e nota.
+
+        Uma frente aparece uma vez só, com qualquer nome. O assunto é o mesmo quando metade ou mais dos trechos
+        marcados já está numa frente ou numa sugestão, ou quando o nome é o de uma frente ou sugestão que já
+        existe. Aí os trechos novos vão para lá:
+        - sugestão esperando resposta: ela cresce, e a frente nasce com tudo quando ele aceitar;
+        - "Agora não" ou recusada: ela guarda os trechos novos e continua fora da lista (não volta sozinha);
+        - frente que já existe: vira sugestão de ligar os trechos a ela (o mesmo cartão "Ligar à frente X").
+        Devolve a sugestão criada ou que mudou; None quando nada mudou."""
         assunto = sem_acento(assunto or nome).strip()
         if not trechos or self._q("SELECT 1 FROM nao_sugerir WHERE assunto=?", (assunto,)):
             return None
-        if self._q("SELECT 1 FROM sugestao WHERE assunto=? AND status IN ('pendente','adiada')", (assunto,)):
-            return None
-        if self.por_nome(nome) and sem_acento(self.por_nome(nome)["nome"]) == sem_acento(nome):
+        trechos = [{**t, "marcado": bool(t.get("marcado", True))} for t in trechos]
+        sugs = self._sugestoes_de_criar()
+        na_sug = {t["episodio_id"]: s["id"] for s in sugs for t in s["trechos"]}
+        na_frente = {e: fs[0]["id"] for e, fs in self.frentes_do_episodio(t["episodio_id"] for t in trechos).items()}
+        na_mover = self._episodios_em_mover()
+        novos = [
+            t for t in trechos if t["episodio_id"] not in na_sug and t["episodio_id"] not in na_frente
+            and t["episodio_id"] not in na_mover
+        ]  # fmt: skip
+
+        # Para onde vai: quem já tem metade ou mais dos trechos marcados; senão, o mesmo nome.
+        marcados = [t for t in trechos if t["marcado"]]
+        votos: dict[tuple[str, str], int] = {}
+        for t in marcados:
+            e = t["episodio_id"]
+            onde = (
+                ("sugestao", na_sug[e]) if e in na_sug
+                else ("frente", na_frente[e]) if e in na_frente
+                else ("frente", na_mover[e]) if e in na_mover
+                else None
+            )  # fmt: skip
+            if onde:
+                votos[onde] = votos.get(onde, 0) + 1
+        alvo = max(votos, key=votos.__getitem__) if votos else None
+        if alvo and 2 * votos[alvo] < len(marcados):
+            alvo = None
+        if alvo is None:
+            mesmo_nome = [s for s in sugs if s["assunto"] == assunto]
+            if mesmo_nome:
+                alvo = ("sugestao", mesmo_nome[0]["id"])
+            elif (f := self.por_nome(nome)) and sem_acento(f["nome"]) == sem_acento(nome):
+                alvo = ("frente", f["id"])
+
+        if alvo and alvo[0] == "frente":
+            return self._sugerir_ligar(alvo[1], [t for t in novos if t["marcado"]], motivo)
+        if alvo:
+            return self._crescer_sugestao(alvo[1], novos, tarefa)
+        if not any(t["marcado"] for t in novos):
             return None
         dados = {
             "titulo": f"Criar a frente {nome.strip()}",
             "nome": nome.strip(),
             "motivo": motivo.strip(),
             "para_que_serve": para_que_serve.strip(),
-            "trechos": [{**t, "marcado": bool(t.get("marcado", True))} for t in trechos][:20],
+            "trechos": novos[:20],
             "tarefa": tarefa,
         }
         sid = _id()
@@ -1104,9 +1424,86 @@ class Frentes:
         )
         return self.sugestao(sid)
 
-    def sugerir_mover(
-        self, *, de: str, para: str, episodio_ids: list[str], conversa_id: str, mensagem_ids: list[int], motivo: str
+    def _sugestoes_de_criar(self) -> list[dict[str, Any]]:
+        """Sugestões de frente nova sem o sim dele: pendentes, adiadas ("Agora não") e recusadas."""
+        rows = self._q(
+            "SELECT * FROM sugestao WHERE tipo='criar_frente' AND status IN ('pendente','adiada','recusada')"
+            " ORDER BY criada_em DESC"
+        )
+        return [self._sugestao(r) for r in rows]
+
+    def _episodios_em_mover(self) -> dict[str, str]:
+        """Trechos que já têm sugestão de ligar a uma frente, aceita ou não: episodio_id -> frente."""
+        out: dict[str, str] = {}
+        for (dados,) in self._q("SELECT dados FROM sugestao WHERE tipo='mover_trecho' ORDER BY criada_em"):
+            d = json.loads(dados)
+            out.update(dict.fromkeys(d.get("episodio_ids") or [], d["para"]))
+        return out
+
+    def _crescer_sugestao(
+        self, sugestao_id: str, novos: list[dict[str, Any]], tarefa: dict[str, str] | None
     ) -> dict[str, Any] | None:
+        """Trechos novos do mesmo assunto entram na sugestão que já existe, em vez de nascer outra."""
+        s = self.sugestao(sugestao_id)
+        if not novos and (s.get("tarefa") or not tarefa):
+            return None
+        dados = {k: s[k] for k in ("titulo", "nome", "motivo", "para_que_serve", "trechos", "tarefa")}
+        dados["trechos"] = (s["trechos"] + novos)[:20]
+        dados["tarefa"] = s.get("tarefa") or tarefa
+        mudou = self._x(
+            "UPDATE sugestao SET dados=? WHERE id=? AND status=?",
+            (json.dumps(dados, ensure_ascii=False), sugestao_id, s["status"]),
+        )
+        return self.sugestao(sugestao_id) if mudou else None
+
+    def _sugerir_ligar(self, frente_id: str, novos: list[dict[str, Any]], motivo: str) -> dict[str, Any] | None:
+        """Trechos soltos do assunto de uma frente que já existe: sugere ligar a ela (um cartão por conversa)."""
+        f = self._linha(frente_id)
+        if f["status"] != "ativa" or not novos:
+            return None
+        por_conversa: dict[str, list[dict[str, Any]]] = {}
+        for t in novos:
+            if t.get("conversa_id") and t.get("mensagem_id") is not None:
+                por_conversa.setdefault(t["conversa_id"], []).append(t)
+        feita = None
+        for cid, ts in por_conversa.items():
+            feita = (
+                self.sugerir_mover(
+                    de="",
+                    para=frente_id,
+                    episodio_ids=[t["episodio_id"] for t in ts],
+                    conversa_id=cid,
+                    mensagem_ids=[int(t["mensagem_id"]) for t in ts],
+                    motivo=motivo.strip() or f"Estes trechos parecem ser de {f['nome']}.",
+                    chat=ts[0].get("chat", ""),
+                )
+                or feita
+            )
+        return feita
+
+    def episodios_sugeridos(self) -> set[str]:
+        """Trechos que já estão numa sugestão: de frente nova sem o sim dele (pendente, "Agora não" ou recusada)
+        ou de ligar a uma frente. Esses não vão de novo ao modelo."""
+        return {t["episodio_id"] for s in self._sugestoes_de_criar() for t in s["trechos"]} | set(
+            self._episodios_em_mover()
+        )
+
+    def nomes_sugeridos(self, limite: int = 20) -> list[str]:
+        """Nomes das sugestões de frente nova ainda sem um sim dele, as mais recentes primeiro."""
+        return [s["nome"] for s in self._sugestoes_de_criar()[:limite]]
+
+    def sugerir_mover(
+        self,
+        *,
+        de: str,
+        para: str,
+        episodio_ids: list[str],
+        conversa_id: str,
+        mensagem_ids: list[int],
+        motivo: str,
+        chat: str = "",
+    ) -> dict[str, Any] | None:
+        """Ligar trechos à frente `para`, tirando de `de` (vazio: trecho solto, fora de qualquer frente)."""
         assunto = f"mover:{conversa_id}:{para}:{','.join(map(str, mensagem_ids))}"
         if self._q("SELECT 1 FROM sugestao WHERE assunto=?", (assunto,)):
             return None
@@ -1120,6 +1517,7 @@ class Frentes:
             "conversa_id": conversa_id,
             "mensagem_ids": mensagem_ids,
             "motivo": motivo,
+            "chat": chat,
         }
         sid = _id()
         self._x(
@@ -1160,8 +1558,11 @@ class Frentes:
         if s["tipo"] == "mover_trecho":
             de, para = s["de"], s["para"]
             for eid, mid in zip(s["episodio_ids"], s["mensagem_ids"], strict=False):
-                self.desligar_trecho(de, eid)
-                self.ligar_trecho(para, eid, conversa_id=s["conversa_id"], mensagem_id=mid)
+                if de:  # vazio: trecho solto, que não estava em frente nenhuma
+                    self.desligar_trecho(de, eid)
+                self.ligar_trecho(
+                    para, eid, conversa_id=s["conversa_id"], mensagem_id=mid, titulo_chat=s.get("chat", "")
+                )
             frente = self.obter(para)
         else:
             frente = self.criar(nome or s["nome"], para_que_serve=para_que_serve or s["para_que_serve"], cor=cor)
@@ -1179,7 +1580,10 @@ class Frentes:
                         titulo_chat=t.get("chat", ""),
                     )
             if com_tarefa and s.get("tarefa"):
-                self.agendar(frente["id"], s["tarefa"]["titulo"], s["tarefa"]["quando"])
+                try:
+                    self.agendar(frente["id"], s["tarefa"]["titulo"], s["tarefa"]["quando"])
+                except QuandoInvalido as e:  # a frente nasce do mesmo jeito; ele agenda de novo se quiser
+                    self.evento(frente["id"], f"A tarefa “{s['tarefa']['titulo']}” não foi agendada: {e}")
             self.evento(frente["id"], "Você criou a frente a partir da sugestão da Alice.")
             frente = self.obter(frente["id"])
         self._x("UPDATE sugestao SET status='aceita', resolvida_em=? WHERE id=?", (self._agora(), sugestao_id))

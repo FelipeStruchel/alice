@@ -8,18 +8,20 @@ passa (--strict-mcp-config) e só as ferramentas de leitura da memória.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from alice_sistema import processos
+from alice_sistema import arquivos, processos
 
 from ..conectores import Conector, instrucoes
 from . import Evento, ProvedorIndisponivel
@@ -29,6 +31,13 @@ from . import Evento, ProvedorIndisponivel
 FERRAMENTAS_PERMITIDAS = (
     "mcp__alice-memoria__recall",
     "mcp__alice-memoria__ver_fonte",
+    "mcp__alice-memoria__propor_mensagem_whatsapp",
+)
+# Sem ninguém olhando (tarefa agendada): só ler. Nem rascunho na fila.
+FERRAMENTAS_LEITURA = ("mcp__alice-memoria__recall", "mcp__alice-memoria__ver_fonte")
+FERRAMENTAS_MEMORIA_QUE_MUDAM = (
+    "mcp__alice-memoria__registrar",
+    "mcp__alice-memoria__esquecer",
     "mcp__alice-memoria__propor_mensagem_whatsapp",
 )
 
@@ -123,6 +132,7 @@ class ClaudeCLI:
         timeout: float = 180,
         memoria: bool = True,
         conectores: list[Conector] | None = None,
+        so_leitura: bool = False,
     ):
         self.binario = binario or os.environ.get("ALICE_CLAUDE_BIN", "claude")
         self.pasta = Path(pasta or os.environ.get("ALICE_CLI_DIR", "~/.alice/cli")).expanduser()
@@ -131,6 +141,10 @@ class ClaudeCLI:
         self.timeout = timeout
         self.memoria = memoria  # False: nenhum MCP, nenhuma ferramenta (síntese e avaliação)
         self.conectores = list(conectores or []) if memoria else []  # sem memória, sem conectores também
+        # so_leitura: memória e conectores só com o que o manifesto marca como leitura (tarefa agendada).
+        self.so_leitura = so_leitura
+        if so_leitura:
+            self.conectores = [c for c in self.conectores if c.ferramentas_de_leitura]
         self.pasta_alice = Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
 
     def _mcp_config(self) -> str:
@@ -147,11 +161,16 @@ class ClaudeCLI:
             servidores[c.id] = c.servidor_mcp(self.pasta_alice)
         return json.dumps({"mcpServers": servidores})
 
-    def montar_comando(self, prompt: str, sistema: str, sessao_id: str | None) -> list[str]:
+    def montar_comando(self, sistema: str, sessao_id: str | None, pasta: Path) -> list[str]:
+        """O comando do claude, sem nenhum texto da conversa na linha de comando: a mensagem vai pela entrada
+        padrão, e as instruções e a configuração do MCP vão em arquivos só do usuário dentro de ``pasta`` (que
+        quem chama apaga no fim). A linha de comando tem limite de tamanho (no Windows, uns 32 mil caracteres) e
+        fica visível para outros programas do computador; a conversa não pode depender dela."""
+        mcp = pasta / "mcp.json"
+        arquivos.gravar_privado(mcp, self._mcp_config())
         cmd = [
             self.binario,
             "-p",
-            prompt,
             "--output-format",
             "stream-json",
             "--verbose",
@@ -162,9 +181,22 @@ class ClaudeCLI:
             "",
             "--strict-mcp-config",
             "--mcp-config",
-            self._mcp_config(),
+            str(mcp),
         ]
-        if self.memoria:
+        if self.memoria and self.so_leitura:
+            leitura = [f"mcp__{c.id}__{f}" for c in self.conectores for f in c.ferramentas_de_leitura]
+            negadas = [
+                f"mcp__{c.id}__{f}"
+                for c in self.conectores
+                for f in c.alice.get("ferramentas") or {}
+                if f not in c.ferramentas_de_leitura
+            ]
+            cmd += ["--allowedTools", *FERRAMENTAS_LEITURA, *leitura]
+            cmd += ["--disallowedTools", *FERRAMENTAS_MEMORIA_QUE_MUDAM, *negadas]
+            extra = instrucoes(self.conectores)
+            if extra:
+                sistema = f"{sistema}\n\n{extra}"
+        elif self.memoria:
             extras = [f for c in self.conectores for f in c.ferramentas_qualificadas()]
             cmd += ["--allowedTools", *FERRAMENTAS_PERMITIDAS, *extras]
             extra = instrucoes(self.conectores)
@@ -175,9 +207,10 @@ class ClaudeCLI:
             "dontAsk",
             "--permission-prompts",
             "none",
-            "--system-prompt",
-            sistema,
+            "--system-prompt-file",
+            str(pasta / "sistema.txt"),
         ]
+        arquivos.gravar_privado(pasta / "sistema.txt", sistema)
         cmd += ["--resume", sessao_id] if sessao_id else ["--session-id", str(uuid.uuid4())]
         if self.modelo:
             cmd += ["--model", self.modelo]
@@ -202,13 +235,29 @@ class ClaudeCLI:
         cancelar: threading.Event | None = None,
     ) -> Iterator[Evento]:
         self.pasta.mkdir(parents=True, exist_ok=True)
-        cmd = self.montar_comando(prompt, sistema, sessao_id)
+        pedido = Path(tempfile.mkdtemp(prefix="pedido-", dir=self.pasta))  # 700 no Linux e no Mac
+        try:
+            yield from self._conversar(prompt, sistema, sessao_id, cancelar, pedido)
+        finally:
+            shutil.rmtree(pedido, ignore_errors=True)
+
+    def _conversar(
+        self,
+        prompt: str,
+        sistema: str,
+        sessao_id: str | None,
+        cancelar: threading.Event | None,
+        pedido: Path,
+    ) -> Iterator[Evento]:
+        with contextlib.suppress(OSError):
+            arquivos.restringir(pedido)  # no Windows, a pasta temporária fica só do usuário também
+        cmd = self.montar_comando(sistema, sessao_id, pedido)
         cmd[0] = _executavel(cmd[0])
         try:
             proc = subprocess.Popen(  # noqa: S603 (lista montada aqui, sem shell)
                 cmd,
                 cwd=self.pasta,
-                stdin=subprocess.DEVNULL,
+                stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
@@ -218,6 +267,16 @@ class ClaudeCLI:
             )
         except FileNotFoundError as e:
             raise ProvedorIndisponivel(f"claude-cli não encontrado ({self.binario})") from e
+
+        def entregar() -> None:  # a mensagem pela entrada padrão, em bytes (sem trocar \n por \r\n no Windows)
+            assert proc.stdin is not None  # noqa: S101 (stdin=PIPE)
+            with contextlib.suppress(OSError, ValueError):
+                proc.stdin.buffer.write(prompt.encode("utf-8"))
+                proc.stdin.buffer.flush()
+            with contextlib.suppress(OSError, ValueError):
+                proc.stdin.close()
+
+        threading.Thread(target=entregar, name="claude-entrada", daemon=True).start()
         sessao: str | None = None
         uso: dict[str, Any] | None = None
         falhou = False

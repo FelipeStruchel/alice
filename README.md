@@ -80,7 +80,8 @@ flowchart LR
 | `alice.aprovacoes` / `alice.assinatura` | Fila de aprovação e o ciclo de vida de cada pedido (pendente, aprovado, enviado, falhou, recusado, cancelado, descartado, vencido); aprovação assinada com Ed25519 (chave 0600 fora do banco), validade de 30 min, vencimento de 24 h e avisos para o celular. |
 | `alice.whatsapp` / `alice.redator` | WhatsApp: contrato com o worker (HTTP local com token) e um worker falso; opt-in por conversa, espelho só das ligadas, memória com autor, rascunhos de resposta (o modelo sem ferramentas, com a conversa como dado), prazo, esquecer e a porta de envio que confere a assinatura. Veja [docs/whatsapp.md](docs/whatsapp.md). |
 | `alice.navegador` | Liga o [alice-navegador](https://github.com/FelipeStruchel/alice-navegador) à fila: cada ação que pede o seu sim e cada passo seu (login, código, desafio) vira um pedido, e a resposta volta pelo canal de controle dele. Login digitado no app passa direto para o navegador, sem ser gravado; senha pelo celular pede a digital. O `alice iniciar` sobe o navegador junto com `[navegador] ativo = true` e a `pasta` dele. |
-| `alice.frentes` / `alice.frentes_trabalho` / `alice.api_frentes` | Frentes num SQLite próprio (`frentes.db`): vínculo por trecho (episódio + mensagem), uma conversa alimentando várias frentes, estados ativa, pausada e finalizada, demandas, tarefas agendadas (guardadas; o agendador ainda não existe) e relatórios. O trabalho em segundo plano roda as demandas pelo `ProvedorLLM`, reescreve o "Como está" e propõe frentes novas. Rotas em `/api/frentes`, repassadas também ao celular. |
+| `alice.frentes` / `alice.frentes_trabalho` / `alice.api_frentes` | Frentes num SQLite próprio (`frentes.db`): vínculo por trecho (episódio + mensagem), uma conversa alimentando várias frentes, estados ativa, pausada e finalizada, demandas, tarefas agendadas e relatórios. O trabalho em segundo plano roda as demandas pelo `ProvedorLLM`, reescreve o "Como está" e propõe frentes novas. Rotas em `/api/frentes`, repassadas também ao celular. |
+| `alice.agendador` | Agendador das tarefas agendadas: entende o "quando" escrito ("todo dia às 19h, até 23/12"), dispara na hora por um fio do próprio núcleo (sem cron nem nada do sistema), avisa o celular e põe uma rodada só de leitura na fila das frentes; decide o que fazer com o que se perdeu com a Alice desligada. Veja [docs/agendador.md](docs/agendador.md). |
 | `alice.conversas` | Log das conversas que as telas mostram (a memória de longo prazo não depende dele) e o id da sessão do provedor. |
 | `alice_lancador` | O comando `alice` (`iniciar`, `status`, `parar`, `logs`, `rodar`, `servico`, `runtimes`): sobe na ordem o que estiver configurado, espera cada parte responder e troca uma `alice-api` de código antigo pela atual. |
 | `alice_sistema` | O que muda entre Linux, Windows e Mac, num lugar só: a pasta `~/.alice`, arquivos só do seu usuário (modo 600 ou a permissão do Windows), processos (achar e parar com tudo o que abriram, pelo psutil) e o cofre do sistema. |
@@ -297,6 +298,7 @@ Feito, na `main`:
 - **Memória em grafo** (etapa 6, opcional): derivador, trava de custo, esquecer propagado, roteamento das
   perguntas de tempo e `alice-avaliar-grafo`, já rodado com o Gemini.
 - **Frentes**: núcleo, trabalho em segundo plano e telas no PC e no celular.
+- **Agendador** das tarefas agendadas das frentes ([docs/agendador.md](docs/agendador.md)).
 - **Conectores**: login OAuth genérico, tela Conectores e o primeiro conector, o Google Agenda
   ([docs/conectores.md](docs/conectores.md)).
 - **Navegador**: o [alice-navegador](https://github.com/FelipeStruchel/alice-navegador) na fila do PC e do
@@ -316,7 +318,6 @@ Feito, na `main`:
   - **7c, app de PC em Electron**: o mesmo build web, com ícone na bandeja, notificações, instalação guiada e
     ligar e desligar a Alice sem terminal;
   - **transcrição de verdade** dos áudios do WhatsApp, depois da 7b.
-- **Agendador** das tarefas agendadas das frentes.
 - **Ferramentas plugáveis** e o cofre completo, com pedidos de segredo na fila.
 - **Telas servidas pela VPS**, com o build assinado e conferido ([docs/ui-pela-vps.md](docs/ui-pela-vps.md),
   proposta).
