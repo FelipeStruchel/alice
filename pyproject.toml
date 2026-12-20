@@ -65,6 +65,7 @@ alice-avaliar-grafo = "alice.grafo.avaliacao:main"
 alice-conexao = "alice.conexoes.cli:main"
 alice-avaliar-transcricao = "alice.transcricao.avaliacao:main"
 alice-catalogo = "alice_pecas.catalogo:main"
+alice-telas = "alice.telas:main"
 
 [build-system]
 requires = ["setuptools>=68"]

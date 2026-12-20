@@ -33,6 +33,11 @@ class Config:
     # Pasta com as páginas públicas (index.html, privacidade.html, termos.html e arquivos/). Vazio: sem páginas,
     # e "/" responde 404. Na imagem Docker as do repositório ficam em /app/site.
     site: str = ""
+    # Pasta com o build das telas e o manifesto assinado (alice-telas montar). O relay confere a assinatura e os
+    # hashes antes de servir, em /telas/; o app de PC confere de novo. Vazio: /telas/ responde 404.
+    telas: str = ""
+    # Chaves públicas a mais em que o relay confia para as telas (as oficiais vêm em alice.telas.CHAVES).
+    telas_chaves: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.url_publica = normalizar_relay(self.url_publica)
