@@ -216,6 +216,19 @@ def rotas_frentes(app: FastAPI, nucleo: Nucleo) -> None:  # noqa: C901 (uma rota
     def adiar(sid: str):
         _fr(nucleo).adiar_sugestao(sid)
 
+    @app.get("/api/frentes/tarefas")
+    @_erros
+    def todas_as_tarefas():
+        """A tela "Tarefas agendadas" da barra lateral: as tarefas de todas as frentes e as próximas execuções."""
+        return _fr(nucleo).todas_as_tarefas()
+
+    @app.post("/api/frentes/tarefas/{tid}/rodar")
+    @_erros
+    def rodar_agora(tid: str):
+        r = _fr(nucleo).rodar_agora(tid)
+        _acordar(nucleo)
+        return r
+
     @app.delete("/api/frentes/tarefas/{tid}", status_code=204)
     @_erros
     def cancelar_tarefa(tid: str):

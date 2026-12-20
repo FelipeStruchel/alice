@@ -64,6 +64,21 @@ sem ano que já passou neste ano vai para o ano que vem. "Toda semana" ou "todo 
 
 Os números (12 horas, 5 minutos para dizer que atrasou, 60 s na partida) estão em `alice.agendador`.
 
+## A tela "Tarefas agendadas"
+
+O link **Tarefas agendadas** da barra lateral do PC (em Áreas, com as frentes) abre `#/tarefas`: as tarefas de
+todas as frentes que não foram finalizadas, cada uma com a frente, o "quando" escrito e a última vez que rodou
+(Deu certo com o relatório, Não terminou com o motivo, Parada quando a frente está pausada, Na fila ou Rodando
+agora), e ao lado as próximas execuções, só das frentes ativas. Agendar e cancelar continuam dentro da frente.
+
+**Rodar agora** faz a mesma rodada da hora marcada (aviso no celular e trabalho só de leitura), fora de hora, e
+não muda a próxima vez. Uma tarefa que já tem rodada na fila ou rodando não ganha outra; frente pausada não roda.
+
+| Rota | O que faz |
+| --- | --- |
+| `GET /api/frentes/tarefas` | `{tarefas, proximas}`: cada tarefa com `frente` e `ultima` (a rodada mais recente); as 5 próximas execuções |
+| `POST /api/frentes/tarefas/{id}/rodar` | Rodar agora; devolve a rodada (409 se a frente está pausada) |
+
 ## Três sistemas, sem nada do sistema
 
 O relógio é um fio Python dentro da `alice-api` (`alice-agendador`), igual em Linux, Windows e Mac: sem cron,

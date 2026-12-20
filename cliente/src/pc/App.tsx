@@ -15,6 +15,7 @@ import { TelaFrente } from "./frentes/TelaFrente";
 import { TelaFrentes } from "./frentes/TelaFrentes";
 import { TelaRelatorio } from "./frentes/TelaRelatorio";
 import { TelaSugestao } from "./frentes/TelaSugestao";
+import { TelaTarefas } from "./frentes/TelaTarefas";
 import { Lateral } from "./Lateral";
 import { hashDaConversa, lerRota, type Rota } from "./rotas";
 import { TelaAprovacoes, TelaProposta } from "./TelaAprovacoes";
@@ -166,6 +167,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
           <TelaConversasZap key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
         )}
         {tela?.tela === "frentes" && <TelaFrentes key={tela.visita} api={api} anunciar={anunciar} />}
+        {tela?.tela === "tarefas" && <TelaTarefas key={tela.visita} api={api} anunciar={anunciar} />}
         {tela?.tela === "frente" && <TelaFrente key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
         {tela?.tela === "relatorio" && <TelaRelatorio key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
         {tela?.tela === "nova-frente" && <TelaSugestao key={tela.visita} api={api} id={null} anunciar={anunciar} />}

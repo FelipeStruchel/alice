@@ -269,3 +269,39 @@ button.fr-lado-nome{background:none;border:0;padding:0;text-align:left}
   .fr-guardar{margin-left:0}
   .fr-deixar-enviar{margin-left:0}
 }
+
+/* Tarefas agendadas (#/tarefas), desenho aprovado em 20/12 */
+.fr-i20{flex:0 0 20px;width:20px;height:20px;border-radius:6px;font-size:11px}
+.fr-i20.duas{font-size:9px}
+.tf-pagina{display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start}
+.tf-principal{flex:1 1 520px;min-width:0}
+.tf-principal h1,.tf-vazia h1{margin:0}
+.tf-lista{margin-top:28px;border-top:1px solid var(--linha-forte)}
+.tf-tarefa{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;padding:20px 0;border-bottom:1px solid var(--linha)}
+.tf-corpo{flex:1 1 300px;min-width:0;display:flex;gap:10px;align-items:flex-start}
+.tf-icone{flex:0 0 20px;margin-top:2px;color:var(--nevoa);display:inline-flex}
+.tf-corpo h2{margin:0;font-size:17px;font-weight:600}
+.tf-quando{margin-top:4px;font-size:15px;color:var(--apoio);display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.tf-frente{display:inline-flex;align-items:center;gap:6px;color:var(--tinta);text-decoration:none;font-weight:500}
+.tf-frente span:last-child{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--linha-forte)}
+.tf-ultima{margin-top:6px;font-size:14px;line-height:1.5;color:var(--nevoa)}
+.tf-ultima a,.tf-nota a{color:var(--ultramar);font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.tf-st{font-weight:600}
+.tf-st.verde{color:#1E7B4B}.tf-st.vermelho{color:#B3261E}.tf-st.cinza{color:var(--nevoa)}.tf-st.azul{color:#2A2EB0}
+.tf-nota{margin:8px 0 0;font-size:14px;line-height:1.5;color:var(--apoio)}
+.tf-nota.ruim{color:#B3261E}
+.tf-dica{margin:20px 0 0;display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--nevoa)}
+.tf-dica svg{flex:0 0 18px;margin-top:1px}
+.tf-proximas{flex:0 1 300px;min-width:260px;padding-top:6px}
+.tf-proximas h2{margin:0 0 16px;font-size:18px;font-weight:600}
+.tf-proximas ol{list-style:none;margin:0;padding:0}
+.tf-proximas li{display:flex;gap:14px;padding-bottom:22px}
+.tf-proximas li i{width:12px;height:12px;border-radius:50%;background:var(--linha-forte);margin-top:5px;flex:0 0 12px}
+.tf-proximas li.primeira i{background:var(--ultramar)}
+.tf-prox-quando{font-size:15px;font-weight:600}
+.tf-prox-titulo{font-size:14px;line-height:1.5;color:var(--apoio)}
+.tf-proximas p{margin:0;font-size:14px;line-height:1.5;color:var(--nevoa)}
+.tf-vazia{max-width:720px}
+.tf-cartao-vazio{margin-top:28px;background:var(--branco);border:1px solid var(--linha);border-radius:16px;padding:28px}
+.tf-cartao-vazio h2{margin:0;font-size:18px;font-weight:600}
+.tf-cartao-vazio p{margin:8px 0 16px;font-size:15px;line-height:1.6;color:var(--apoio)}
