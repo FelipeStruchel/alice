@@ -69,3 +69,21 @@ def test_as_chaves_sao_as_do_formato_das_telas_e_do_catalogo():
     assert _assinatura_confere(b"x", assinar(b"x", priv), [pub])
     priv2, pub2 = cat.criar()
     catalogo.conferir(b"y", catalogo.assinar(b"y", priv2), [pub2])
+
+
+def test_conferir_telas_diz_se_o_segredo_e_o_par_da_chave_sem_mostrar_o_segredo():
+    from alice.assinaturas import conferir_telas
+    from alice.telas import chave_nova
+
+    priv, pub = chave_nova()
+    saida: list[str] = []
+    assert conferir_telas(priv, [pub], saida.append) == 0
+    assert assinaturas_sem(priv, saida)
+    assert conferir_telas("", [pub], saida.append) == 1
+    assert conferir_telas("não é chave", [pub], saida.append) == 1
+    assert conferir_telas(chave_nova()[0], [pub], saida.append) == 1
+    assert assinaturas_sem(priv, saida)
+
+
+def assinaturas_sem(segredo: str, linhas: list[str]) -> bool:
+    return all(segredo not in linha for linha in linhas)

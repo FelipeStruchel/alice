@@ -17,6 +17,7 @@ Se um segredo já existe, ele fica como está, porque trocar a chave invalida o 
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import shutil
 import subprocess
@@ -97,6 +98,10 @@ def criar(
             escrever(f"{c.segredo} já existe em {c.repo}; ficou como estava (use --trocar para criar outra).")
             continue
         privada, publica = c.criar()
+        if len(base64.b64decode(privada)) != 32 or not publica:  # nunca manda um segredo vazio ou quebrado
+            escrever(f"A chave gerada para {c.segredo} saiu inválida; nada foi gravado.")
+            falhou = True
+            continue
         r = rodar(["gh", "secret", "set", c.segredo, "--repo", c.repo], privada)
         del privada
         if r.returncode != 0:
@@ -114,7 +119,34 @@ def criar(
     return 1 if falhou else 0
 
 
+def conferir_telas(privada: str, chaves: Sequence[str], escrever: Callable[[str], None] = print) -> int:
+    """Para o GitHub Actions: o segredo das telas é o par de uma chave pública do código? Não mostra nada dele."""
+    from alice.telas import _assinatura_confere, assinar
+
+    privada = privada.strip()
+    if not privada:
+        escrever("O segredo ALICE_TELAS_CHAVE_PRIVADA está vazio ou não existe neste repositório.")
+        return 1
+    try:
+        assinatura = assinar(b"alice", privada)
+    except Exception:  # noqa: BLE001 (a mensagem do erro poderia citar o conteúdo)
+        escrever("O segredo ALICE_TELAS_CHAVE_PRIVADA não é uma chave Ed25519 de 32 bytes em base64.")
+        return 1
+    for pub in chaves:
+        if _assinatura_confere(b"alice", assinatura, [pub]):
+            escrever(f"O segredo existe e é o par da chave pública {pub}.")
+            return 0
+    escrever("O segredo existe, mas não é o par de nenhuma chave pública do código.")
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
+    if (argv if argv is not None else sys.argv[1:])[:1] == ["conferir-telas"]:
+        import os
+
+        from alice.telas import chaves_confiaveis
+
+        return conferir_telas(os.environ.get("PRIVADA", ""), chaves_confiaveis({}))
     p = argparse.ArgumentParser(prog="alice-assinaturas", description=__doc__.splitlines()[0])
     p.add_argument("--repo-telas", default="felipestruchel/alice", help="repositório da Alice (dono/nome)")
     p.add_argument(

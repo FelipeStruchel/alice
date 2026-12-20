@@ -38,8 +38,9 @@ FORMATO = 1
 MANIFESTO = "manifesto.json"
 ASSINATURA = "manifesto.json.sig"
 # Chaves públicas (Ed25519, base64) que assinam as telas oficiais. A privada fica num segredo do GitHub Actions
-# (ALICE_TELAS_CHAVE_PRIVADA). Vazio até a primeira ser gerada: sem chave, nada é conferido como oficial.
-CHAVES: tuple[str, ...] = ()
+# (ALICE_TELAS_CHAVE_PRIVADA), gravado pelo alice-assinaturas em 20/12/2026. Trocar a chave invalida o que já foi
+# assinado: a nova entra aqui ao lado da velha até as telas antigas saírem de uso.
+CHAVES: tuple[str, ...] = ("HUcMkeKVvU1orBbgsmQbX4/4Hc8+ozejTW+UmjapgjM=",)
 
 
 class TelasNaoConferem(RuntimeError):
