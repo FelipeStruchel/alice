@@ -67,6 +67,7 @@ flowchart LR
 | `alice.sintese` | Resposta curta (até 60 palavras) com fonte citada e cobertura; "Não consta" quando o que foi guardado não responde. Modelo sem ferramentas. |
 | `alice.relevancia` | O que conta como lembrança (`sem_fato`: saudação e pergunta ao assistente não contam) e quais lembranças a resposta citou com `[[ ]]` (`citadas`): só essas aparecem ao lado dela e ficam ligadas a ela. |
 | `alice.avaliacao` | `alice-avaliar`: conjunto semente com positivas, negativas, vizinhas e ruído (perguntas antigas que nunca podem voltar como lembrança), num banco temporário. |
+| `alice.voyage`, `alice.comparar_busca` | Adaptador da Voyage AI (embedding, embedding contextualizado e rerank) e `alice-comparar-busca`, que mede cada embedding com cada rerank no conjunto semente, com tempo e tokens gastos. Só a avaliação usa a Voyage por enquanto. |
 | `alice.ids` | Ids determinísticos: reingerir o mesmo episódio não duplica. |
 | `alice.redacao` | Redação de segredos por padrões conhecidos e por entropia. |
 | `alice.cofre` | Valores cifrados com Fernet, chave mestra fora do banco (no cofre do sistema: Gerenciador de Credenciais, Chaveiro do Mac ou Secret Service; sem ele, num arquivo só do seu usuário), só metadados fora do núcleo, máscara também no streaming. |
@@ -210,6 +211,20 @@ como deixar o nó rodando como serviço no Linux, no Mac ou no Windows. O estado
 
 Roda num banco temporário com o conjunto semente de `avaliacao/semente.json` (pessoa e fatos inventados):
 18 positivas escritas com outras palavras, 8 negativas e 6 vizinhas ("o meu gato?" quando só existe cachorro).
+
+Comparar modelos de embedding e rerank (o serviço local e os da Voyage) na mesma recuperação, sem LLM:
+
+```bash
+.venv/bin/alice-comparar-busca            # mostra quantos tokens a rodada gastaria e para
+.venv/bin/alice-comparar-busca --rodar --saida comparacao.json
+```
+
+A chave da Voyage vai em `~/.alice/segredos.env` (`VOYAGE_API_KEY=...`, `chmod 600`). A rodada inteira gasta
+menos de 0,1% dos 200 milhões de tokens grátis de cada modelo, em 78 pedidos. Conta sem cartão aceita 3 pedidos
+por minuto: a rodada passa a esse ritmo sozinha no primeiro 429 (uns 30 min) e guarda o que já veio num cache em
+disco, então rodar de novo retoma de onde parou. `--reranks sem,local` mede só os embeddings (12 pedidos).
+Detalhes em `src/alice/voyage.py`; o resultado de 19/12/2026 e a recomendação estão em
+[docs/busca-voyage.md](docs/busca-voyage.md).
 
 ### Grafo (etapa 6, opcional)
 

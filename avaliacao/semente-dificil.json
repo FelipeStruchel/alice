@@ -1,0 +1,1516 @@
+{
+ "descricao": "Conjunto difícil da busca por significado. Pessoa e fatos inventados (o repositório é público). Conversas longas em que a resposta está numa mensagem que só faz sentido com as outras (categoria contexto; o campo `conversa` agrupa as mensagens), fatos que mudaram com o tempo (vale a lembrança nova), distratores parecidos (dois Diegos, três médicos, três prestadores de serviço) e paráfrases. Negativas não têm resposta; vizinhas perguntam algo parecido com o que existe. Ruído: saudações e perguntas antigas à Alice, que nunca podem chegar ao top-K.",
+ "metas": {
+  "positivas": 0.85,
+  "negativas": 0.9,
+  "ruido_no_top_k": 0
+ },
+ "lembrancas": [
+  {
+   "id": "lisboa-1",
+   "em": "2026-03-10T20:00:00-03:00",
+   "texto": "Vou passar dez dias em Lisboa em maio com a Carla, minha irmã.",
+   "conversa": "lisboa"
+  },
+  {
+   "id": "lisboa-2",
+   "em": "2026-03-10T20:01:00-03:00",
+   "texto": "Ela já reservou o hotel perto do Chiado, eu fico com as passagens.",
+   "conversa": "lisboa"
+  },
+  {
+   "id": "lisboa-3",
+   "em": "2026-03-10T20:02:00-03:00",
+   "texto": "O voo de ida sai no dia 4, às 22h, por Guarulhos.",
+   "conversa": "lisboa"
+  },
+  {
+   "id": "lisboa-4",
+   "em": "2026-03-10T20:03:00-03:00",
+   "texto": "Lá ela quer muito ir ao Oceanário, eu prefiro os museus.",
+   "conversa": "lisboa"
+  },
+  {
+   "id": "lisboa-5",
+   "em": "2026-03-10T20:04:00-03:00",
+   "texto": "Ficou combinado que ela paga os passeios e eu pago os jantares.",
+   "conversa": "lisboa"
+  },
+  {
+   "id": "lisboa-6",
+   "em": "2026-03-10T20:05:00-03:00",
+   "texto": "Ela é alérgica a camarão, preciso lembrar disso nos restaurantes.",
+   "conversa": "lisboa"
+  },
+  {
+   "id": "cozinha-1",
+   "em": "2026-04-02T19:30:00-03:00",
+   "texto": "Começamos a reforma da cozinha, o pedreiro se chama Valdir.",
+   "conversa": "cozinha"
+  },
+  {
+   "id": "cozinha-2",
+   "em": "2026-04-02T19:31:00-03:00",
+   "texto": "Ele cobrou 8 mil reais pela mão de obra, sem o material.",
+   "conversa": "cozinha"
+  },
+  {
+   "id": "cozinha-3",
+   "em": "2026-04-02T19:32:00-03:00",
+   "texto": "A bancada vai ser de granito preto São Gabriel.",
+   "conversa": "cozinha"
+  },
+  {
+   "id": "cozinha-4",
+   "em": "2026-04-02T19:33:00-03:00",
+   "texto": "Ele disse que termina em seis semanas se não chover muito.",
+   "conversa": "cozinha"
+  },
+  {
+   "id": "cozinha-5",
+   "em": "2026-04-02T19:34:00-03:00",
+   "texto": "O armário planejado ficou com a Marcenaria Ipê, entrega em julho.",
+   "conversa": "cozinha"
+  },
+  {
+   "id": "cozinha-6",
+   "em": "2026-04-02T19:35:00-03:00",
+   "texto": "Ele pediu metade adiantado, paguei 4 mil na sexta.",
+   "conversa": "cozinha"
+  },
+  {
+   "id": "cardio-1",
+   "em": "2026-04-20T11:00:00-03:00",
+   "texto": "Fui na cardiologista hoje, a doutora Helena Prado.",
+   "conversa": "cardio"
+  },
+  {
+   "id": "cardio-2",
+   "em": "2026-04-20T11:01:00-03:00",
+   "texto": "Ela pediu um ecocardiograma e um holter de 24 horas.",
+   "conversa": "cardio"
+  },
+  {
+   "id": "cardio-3",
+   "em": "2026-04-20T11:02:00-03:00",
+   "texto": "Falou para eu cortar o café depois das quatro da tarde.",
+   "conversa": "cardio"
+  },
+  {
+   "id": "cardio-4",
+   "em": "2026-04-20T11:03:00-03:00",
+   "texto": "O retorno ficou para 12 de agosto, às 9h.",
+   "conversa": "cardio"
+  },
+  {
+   "id": "cardio-5",
+   "em": "2026-04-20T11:04:00-03:00",
+   "texto": "Ela achou minha pressão um pouco alta, 14 por 9.",
+   "conversa": "cardio"
+  },
+  {
+   "id": "fuba-1",
+   "em": "2026-05-03T16:00:00-03:00",
+   "texto": "Adotamos um filhote de border collie, o nome dele é Fubá.",
+   "conversa": "fuba"
+  },
+  {
+   "id": "fuba-2",
+   "em": "2026-05-03T16:01:00-03:00",
+   "texto": "Ele tem três meses e já aprendeu a sentar.",
+   "conversa": "fuba"
+  },
+  {
+   "id": "fuba-3",
+   "em": "2026-05-03T16:02:00-03:00",
+   "texto": "A veterinária disse que ele precisa da segunda dose da V10 em duas semanas.",
+   "conversa": "fuba"
+  },
+  {
+   "id": "fuba-4",
+   "em": "2026-05-03T16:03:00-03:00",
+   "texto": "Ele come 150 gramas de ração de filhote por dia, dividido em três vezes.",
+   "conversa": "fuba"
+  },
+  {
+   "id": "fuba-5",
+   "em": "2026-05-03T16:04:00-03:00",
+   "texto": "Ele adora roer o pé da mesa, vou comprar um mordedor.",
+   "conversa": "fuba"
+  },
+  {
+   "id": "emprego-1",
+   "em": "2026-05-20T21:00:00-03:00",
+   "texto": "Pedi demissão da Rota Sul, meu último dia é sexta.",
+   "conversa": "emprego"
+  },
+  {
+   "id": "emprego-2",
+   "em": "2026-05-20T21:01:00-03:00",
+   "texto": "Aceitei a proposta da Pagalume, uma fintech, como engenheiro de dados.",
+   "conversa": "emprego"
+  },
+  {
+   "id": "emprego-3",
+   "em": "2026-05-20T21:02:00-03:00",
+   "texto": "O salário vai ser 14 mil, remoto com um dia presencial por semana.",
+   "conversa": "emprego"
+  },
+  {
+   "id": "emprego-4",
+   "em": "2026-05-20T21:03:00-03:00",
+   "texto": "Meu gestor lá vai ser o Otávio.",
+   "conversa": "emprego"
+  },
+  {
+   "id": "casa-1",
+   "em": "2026-06-15T18:00:00-03:00",
+   "texto": "Mudamos para a casa nova na Vila Real, rua Tamboril, 45.",
+   "conversa": "casa"
+  },
+  {
+   "id": "casa-2",
+   "em": "2026-06-15T18:01:00-03:00",
+   "texto": "O aluguel aqui é 2.300, mais caro, mas tem quintal.",
+   "conversa": "casa"
+  },
+  {
+   "id": "casa-3",
+   "em": "2026-06-15T18:02:00-03:00",
+   "texto": "O dono é o seu Jair, eu pago por Pix até o dia 10.",
+   "conversa": "casa"
+  },
+  {
+   "id": "festa-1",
+   "em": "2026-08-30T20:30:00-03:00",
+   "texto": "A Laura faz sete anos no dia 22 de outubro.",
+   "conversa": "festa"
+  },
+  {
+   "id": "festa-2",
+   "em": "2026-08-30T20:31:00-03:00",
+   "texto": "Ela pediu uma festa com tema de dinossauro.",
+   "conversa": "festa"
+  },
+  {
+   "id": "festa-3",
+   "em": "2026-08-30T20:32:00-03:00",
+   "texto": "Vamos fazer no salão do condomínio, para uns 30 convidados.",
+   "conversa": "festa"
+  },
+  {
+   "id": "festa-4",
+   "em": "2026-08-30T20:33:00-03:00",
+   "texto": "O bolo vai ser de chocolate com morango, da Doceria Flor de Sal.",
+   "conversa": "festa"
+  },
+  {
+   "id": "festa-5",
+   "em": "2026-08-30T20:34:00-03:00",
+   "texto": "Ela quer convidar a turma toda da escola.",
+   "conversa": "festa"
+  },
+  {
+   "id": "carro-1",
+   "em": "2026-07-08T12:00:00-03:00",
+   "texto": "Vendi o Gol por 28 mil.",
+   "conversa": "carro"
+  },
+  {
+   "id": "carro-2",
+   "em": "2026-07-08T12:01:00-03:00",
+   "texto": "Comprei um Onix 2021 branco, financiado em 36 vezes.",
+   "conversa": "carro"
+  },
+  {
+   "id": "carro-3",
+   "em": "2026-07-08T12:02:00-03:00",
+   "texto": "A parcela ficou em 1.150 por mês.",
+   "conversa": "carro"
+  },
+  {
+   "id": "carro-4",
+   "em": "2026-07-08T12:03:00-03:00",
+   "texto": "O seguro dele saiu 2.900 por ano, na Seguradora Atalaia.",
+   "conversa": "carro"
+  },
+  {
+   "id": "ingles-1",
+   "em": "2026-02-12T21:30:00-03:00",
+   "texto": "Me matriculei no curso da escola Bridge, turma de terça e quinta às 19h.",
+   "conversa": "ingles"
+  },
+  {
+   "id": "ingles-2",
+   "em": "2026-02-12T21:31:00-03:00",
+   "texto": "A professora é a Denise, ela é de Manchester.",
+   "conversa": "ingles"
+  },
+  {
+   "id": "ingles-3",
+   "em": "2026-02-12T21:32:00-03:00",
+   "texto": "Paguei 380 por mês no plano semestral.",
+   "conversa": "ingles"
+  },
+  {
+   "id": "ingles-4",
+   "em": "2026-02-12T21:33:00-03:00",
+   "texto": "Ela passou uma redação sobre viagens para a próxima aula.",
+   "conversa": "ingles"
+  },
+  {
+   "id": "corrida-1",
+   "em": "2026-03-01T07:30:00-03:00",
+   "texto": "Me inscrevi na meia maratona de Curitiba, dia 14 de junho.",
+   "conversa": "corrida"
+  },
+  {
+   "id": "corrida-2",
+   "em": "2026-03-01T07:31:00-03:00",
+   "texto": "Meu treinador, o Rafa, montou uma planilha com quatro treinos por semana.",
+   "conversa": "corrida"
+  },
+  {
+   "id": "corrida-3",
+   "em": "2026-03-01T07:32:00-03:00",
+   "texto": "Meu melhor tempo nos 10 km é 52 minutos.",
+   "conversa": "corrida"
+  },
+  {
+   "id": "corrida-4",
+   "em": "2026-03-01T07:33:00-03:00",
+   "texto": "Ele quer que eu feche a prova abaixo de duas horas.",
+   "conversa": "corrida"
+  },
+  {
+   "id": "natal-1",
+   "em": "2026-11-28T22:00:00-03:00",
+   "texto": "Lista de presentes: para o meu pai, uma furadeira de impacto.",
+   "conversa": "natal"
+  },
+  {
+   "id": "natal-2",
+   "em": "2026-11-28T22:01:00-03:00",
+   "texto": "Para a minha mãe, um kit de jardinagem com luvas e pá.",
+   "conversa": "natal"
+  },
+  {
+   "id": "natal-3",
+   "em": "2026-11-28T22:02:00-03:00",
+   "texto": "Para a Carla, um livro de receitas portuguesas.",
+   "conversa": "natal"
+  },
+  {
+   "id": "natal-4",
+   "em": "2026-11-28T22:03:00-03:00",
+   "texto": "Já comprei o do meu pai, falta o resto.",
+   "conversa": "natal"
+  },
+  {
+   "id": "bebe-1",
+   "em": "2026-09-14T20:00:00-03:00",
+   "texto": "A Carla contou que está grávida!",
+   "conversa": "bebe"
+  },
+  {
+   "id": "bebe-2",
+   "em": "2026-09-14T20:01:00-03:00",
+   "texto": "O bebê nasce em fevereiro, vai se chamar Tomás.",
+   "conversa": "bebe"
+  },
+  {
+   "id": "bebe-3",
+   "em": "2026-09-14T20:02:00-03:00",
+   "texto": "Eles querem que eu e a Bia sejamos os padrinhos.",
+   "conversa": "bebe"
+  },
+  {
+   "id": "s01",
+   "em": "2024-08-10T10:00-03:00",
+   "texto": "Moro num apartamento alugado na Rua das Acácias, 120, no Jardim América."
+  },
+  {
+   "id": "s02",
+   "em": "2024-08-10T10:05-03:00",
+   "texto": "O aluguel do apartamento é 1.600 por mês."
+  },
+  {
+   "id": "s03",
+   "em": "2025-02-03T09:00-03:00",
+   "texto": "Comecei como analista de dados na Transportadora Rota Sul."
+  },
+  {
+   "id": "s04",
+   "em": "2025-02-03T09:10-03:00",
+   "texto": "Meu chefe na Rota Sul é o Wagner."
+  },
+  {
+   "id": "s05",
+   "em": "2023-05-02T18:00-03:00",
+   "texto": "Meu carro é um Gol 2012 prata."
+  },
+  {
+   "id": "s06",
+   "em": "2026-11-09T08:00-03:00",
+   "texto": "Baixei meu tempo nos 10 km para 49 minutos!"
+  },
+  {
+   "id": "s07",
+   "em": "2025-11-12T09:00-03:00",
+   "texto": "Meu tipo sanguíneo é O negativo."
+  },
+  {
+   "id": "s08",
+   "em": "2025-10-01T14:00-03:00",
+   "texto": "Sou alérgico a dipirona, me dá reação na pele."
+  },
+  {
+   "id": "s09",
+   "em": "2025-06-20T15:00-03:00",
+   "texto": "Meu dentista é o doutor Marcos, no Edifício Centauro."
+  },
+  {
+   "id": "s10",
+   "em": "2026-04-28T15:00-03:00",
+   "texto": "Retorno no dentista dia 3 de setembro, às 14h."
+  },
+  {
+   "id": "s11",
+   "em": "2025-03-01T12:00-03:00",
+   "texto": "O aniversário da minha mãe é 9 de março."
+  },
+  {
+   "id": "s12",
+   "em": "2025-01-15T12:00-03:00",
+   "texto": "Calço 42."
+  },
+  {
+   "id": "s13",
+   "em": "2025-01-15T12:30-03:00",
+   "texto": "Prefiro café coado e sem açúcar."
+  },
+  {
+   "id": "s14",
+   "em": "2025-09-09T20:00-03:00",
+   "texto": "As assinaturas de streaming estão no cartão de crédito do Banco Aurora."
+  },
+  {
+   "id": "s15",
+   "em": "2025-07-07T19:00-03:00",
+   "texto": "Meu primo Diego mora em Porto Alegre e trabalha como enfermeiro."
+  },
+  {
+   "id": "s16",
+   "em": "2025-07-20T19:00-03:00",
+   "texto": "Meu amigo Diego, da faculdade, virou advogado em Recife."
+  },
+  {
+   "id": "s17",
+   "em": "2025-04-04T11:00-03:00",
+   "texto": "A Carla, minha irmã, mora em Campinas com o marido, o Renato."
+  },
+  {
+   "id": "s18",
+   "em": "2025-12-01T09:00-03:00",
+   "texto": "A dona Célia, minha vizinha, rega as plantas quando a gente viaja."
+  },
+  {
+   "id": "s19",
+   "em": "2026-07-25T17:00-03:00",
+   "texto": "Plantei um pé de limão-taiti no quintal."
+  },
+  {
+   "id": "s20",
+   "em": "2025-11-28T23:00-03:00",
+   "texto": "Comprei uma air fryer de 5 litros na Black Friday."
+  },
+  {
+   "id": "s21",
+   "em": "2026-01-10T06:30-03:00",
+   "texto": "Estou treinando na Academia Pulso, de manhã cedo."
+  },
+  {
+   "id": "s22",
+   "em": "2026-08-05T20:00-03:00",
+   "texto": "Cancelei a Academia Pulso, agora só corro na rua."
+  },
+  {
+   "id": "s23",
+   "em": "2024-04-01T22:00-03:00",
+   "texto": "Torço para o Palmeiras desde criança."
+  },
+  {
+   "id": "s24",
+   "em": "2025-05-05T13:00-03:00",
+   "texto": "Não suporto coentro, nem um pouquinho."
+  },
+  {
+   "id": "s25",
+   "em": "2024-12-20T21:00-03:00",
+   "texto": "Meu livro favorito é Cem Anos de Solidão."
+  },
+  {
+   "id": "s26",
+   "em": "2025-02-14T16:00-03:00",
+   "texto": "Tenho pavor de altura, nunca vou pular de paraquedas."
+  },
+  {
+   "id": "s27",
+   "em": "2026-03-15T10:00-03:00",
+   "texto": "Quem faz minha declaração do imposto de renda é o contador Sílvio."
+  },
+  {
+   "id": "s28",
+   "em": "2025-08-08T08:00-03:00",
+   "texto": "Meu plano de saúde é o Vida Plena, a carteirinha está no aplicativo."
+  },
+  {
+   "id": "s29",
+   "em": "2024-11-03T10:00-03:00",
+   "texto": "Meu passaporte vence em novembro de 2027."
+  },
+  {
+   "id": "s30",
+   "em": "2026-07-10T11:00-03:00",
+   "texto": "Os documentos do carro ficam no porta-luvas, numa pasta azul."
+  },
+  {
+   "id": "s31",
+   "em": "2026-02-02T07:00-03:00",
+   "texto": "A Laura está no segundo ano da Escola Monteiro Lobato."
+  },
+  {
+   "id": "s32",
+   "em": "2025-10-10T10:00-03:00",
+   "texto": "O pediatra da Laura é o doutor Fábio."
+  },
+  {
+   "id": "s33",
+   "em": "2026-10-02T21:00-03:00",
+   "texto": "Emprestei 500 reais para o Diego, meu primo, ele devolve em dezembro."
+  },
+  {
+   "id": "s34",
+   "em": "2025-06-01T10:00-03:00",
+   "texto": "O mecânico de confiança é o Tião, da oficina da avenida Brasil."
+  },
+  {
+   "id": "s35",
+   "em": "2025-04-10T09:00-03:00",
+   "texto": "A Rosa, nossa diarista, vem às quartas."
+  },
+  {
+   "id": "s36",
+   "em": "2026-10-15T09:00-03:00",
+   "texto": "A Rosa mudou o dia, agora ela vem às sextas."
+  },
+  {
+   "id": "s37",
+   "em": "2025-09-21T13:00-03:00",
+   "texto": "Meu sogro, seu Antônio, faz churrasco todo domingo."
+  },
+  {
+   "id": "s38",
+   "em": "2026-12-01T22:00-03:00",
+   "texto": "Quero aprender violão no ano que vem."
+  },
+  {
+   "id": "s39",
+   "em": "2026-06-01T18:00-03:00",
+   "texto": "Vendi minha bicicleta speed para um colega do trabalho."
+  },
+  {
+   "id": "s40",
+   "em": "2025-03-03T12:00-03:00",
+   "texto": "A Bia, minha esposa, é professora de biologia no ensino médio."
+  },
+  {
+   "id": "s41",
+   "em": "2026-04-03T10:00-03:00",
+   "texto": "O eletricista, o Josué, cobrou 600 reais para trocar a fiação do banheiro."
+  },
+  {
+   "id": "s42",
+   "em": "2026-05-25T19:00-03:00",
+   "texto": "A gata da minha mãe, a Mimi, só come ração úmida."
+  },
+  {
+   "id": "s43",
+   "em": "2025-08-15T15:00-03:00",
+   "texto": "No meu aniversário do ano passado o bolo foi de limão."
+  },
+  {
+   "id": "s44",
+   "em": "2026-02-20T21:00-03:00",
+   "texto": "Desisti do espanhol, ficou caro demais fazer dois cursos."
+  },
+  {
+   "id": "s45",
+   "em": "2025-12-24T20:00-03:00",
+   "texto": "A ceia de Natal deste ano é na casa do seu Antônio."
+  },
+  {
+   "id": "s46",
+   "em": "2026-09-01T07:00-03:00",
+   "texto": "O Fubá já está com 7 meses e pesa 14 quilos."
+  },
+  {
+   "id": "s47",
+   "em": "2026-01-20T08:00-03:00",
+   "texto": "A escola da Laura começa às 7h20, quem leva é a Bia."
+  },
+  {
+   "id": "s48",
+   "em": "2025-03-28T19:00-03:00",
+   "texto": "Meu irmão de consideração, o Juca, é o padrinho da Laura."
+  },
+  {
+   "id": "s49",
+   "em": "2026-11-30T12:00-03:00",
+   "texto": "A minha mãe começou a fazer hidroginástica às segundas."
+  },
+  {
+   "id": "s50",
+   "em": "2026-10-25T18:00-03:00",
+   "texto": "Troquei o pneu dianteiro do Onix, gastei 520 reais."
+  },
+  {
+   "id": "r01",
+   "em": "2026-12-01T08:00:00-03:00",
+   "texto": "bom dia, Alice!",
+   "ruido": true
+  },
+  {
+   "id": "r02",
+   "em": "2026-12-01T08:01:00-03:00",
+   "texto": "qual o nome do meu cachorro mesmo?",
+   "ruido": true
+  },
+  {
+   "id": "r03",
+   "em": "2026-12-02T12:00:00-03:00",
+   "texto": "Alice, quanto eu pago de aluguel?",
+   "ruido": true
+  },
+  {
+   "id": "r04",
+   "em": "2026-12-02T12:05:00-03:00",
+   "texto": "valeu!",
+   "ruido": true
+  },
+  {
+   "id": "r05",
+   "em": "2026-12-03T19:00:00-03:00",
+   "texto": "onde eu trabalho hoje?",
+   "ruido": true
+  },
+  {
+   "id": "r06",
+   "em": "2026-12-03T19:02:00-03:00",
+   "texto": "me lembra quanto o pedreiro cobrou?",
+   "ruido": true
+  },
+  {
+   "id": "r07",
+   "em": "2026-12-04T09:00:00-03:00",
+   "texto": "Quando é meu retorno na cardiologista?",
+   "ruido": true
+  },
+  {
+   "id": "r08",
+   "em": "2026-12-04T09:10:00-03:00",
+   "texto": "obrigado, Alice",
+   "ruido": true
+  },
+  {
+   "id": "r09",
+   "em": "2026-12-05T21:00:00-03:00",
+   "texto": "você sabe qual é o meu carro?",
+   "ruido": true
+  },
+  {
+   "id": "r10",
+   "em": "2026-12-05T21:01:00-03:00",
+   "texto": "boa noite",
+   "ruido": true
+  },
+  {
+   "id": "r11",
+   "em": "2026-12-06T10:00:00-03:00",
+   "texto": "qual o tema da festa da Laura?",
+   "ruido": true
+  },
+  {
+   "id": "r12",
+   "em": "2026-12-06T10:30:00-03:00",
+   "texto": "kkkk entendi",
+   "ruido": true
+  }
+ ],
+ "perguntas": [
+  {
+   "id": "C01",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Quem paga os jantares na viagem a Lisboa?",
+   "termos": [
+    "eu|você|voce"
+   ],
+   "fontes": [
+    "lisboa-5"
+   ]
+  },
+  {
+   "id": "C02",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "A minha irmã tem alergia a quê?",
+   "termos": [
+    "camar"
+   ],
+   "fontes": [
+    "lisboa-6"
+   ]
+  },
+  {
+   "id": "C03",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Quanto o pedreiro cobrou pela mão de obra?",
+   "termos": [
+    "8 mil|8.000|oito mil"
+   ],
+   "fontes": [
+    "cozinha-2"
+   ]
+  },
+  {
+   "id": "C04",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Qual é o prazo do Valdir para terminar a obra?",
+   "termos": [
+    "seis semanas|6 semanas"
+   ],
+   "fontes": [
+    "cozinha-4"
+   ]
+  },
+  {
+   "id": "C05",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Quanto eu já adiantei para a reforma?",
+   "termos": [
+    "4 mil|4.000|quatro mil"
+   ],
+   "fontes": [
+    "cozinha-6"
+   ]
+  },
+  {
+   "id": "C06",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Que exames a cardiologista pediu?",
+   "termos": [
+    "ecocardiograma",
+    "holter"
+   ],
+   "fontes": [
+    "cardio-2"
+   ]
+  },
+  {
+   "id": "C07",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Quanto deu a minha pressão na consulta do coração?",
+   "termos": [
+    "14 por 9|14x9|14/9"
+   ],
+   "fontes": [
+    "cardio-5"
+   ]
+  },
+  {
+   "id": "C08",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Quanto o Fubá come por dia?",
+   "termos": [
+    "150"
+   ],
+   "fontes": [
+    "fuba-4"
+   ]
+  },
+  {
+   "id": "C09",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Que vacina o filhote ainda precisa tomar?",
+   "termos": [
+    "v10"
+   ],
+   "fontes": [
+    "fuba-3"
+   ]
+  },
+  {
+   "id": "C10",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "O que o cachorro gosta de roer?",
+   "termos": [
+    "mesa"
+   ],
+   "fontes": [
+    "fuba-5"
+   ]
+  },
+  {
+   "id": "C11",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Quanto vou ganhar no emprego novo?",
+   "termos": [
+    "14 mil|14.000"
+   ],
+   "fontes": [
+    "emprego-3"
+   ]
+  },
+  {
+   "id": "C12",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Qual o tema do aniversário de sete anos da Laura?",
+   "termos": [
+    "dinossauro"
+   ],
+   "fontes": [
+    "festa-2"
+   ]
+  },
+  {
+   "id": "C13",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Quanto pago de seguro do Onix?",
+   "termos": [
+    "2.900|2900"
+   ],
+   "fontes": [
+    "carro-4"
+   ]
+  },
+  {
+   "id": "C14",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "De onde é a minha professora de inglês?",
+   "termos": [
+    "manchester"
+   ],
+   "fontes": [
+    "ingles-2"
+   ]
+  },
+  {
+   "id": "C15",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Qual a lição de casa do curso de inglês?",
+   "termos": [
+    "reda"
+   ],
+   "fontes": [
+    "ingles-4"
+   ]
+  },
+  {
+   "id": "C16",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Qual o tempo que o treinador quer que eu faça na meia maratona?",
+   "termos": [
+    "duas horas|2 horas|2h"
+   ],
+   "fontes": [
+    "corrida-4"
+   ]
+  },
+  {
+   "id": "C17",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Qual presente de Natal eu já comprei?",
+   "termos": [
+    "furadeira|pai"
+   ],
+   "fontes": [
+    "natal-4",
+    "natal-1"
+   ]
+  },
+  {
+   "id": "C18",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Como vai se chamar o filho da minha irmã?",
+   "termos": [
+    "tomás|tomas"
+   ],
+   "fontes": [
+    "bebe-2"
+   ]
+  },
+  {
+   "id": "C19",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Quem vão ser os padrinhos do bebê da Carla?",
+   "termos": [
+    "bia"
+   ],
+   "fontes": [
+    "bebe-3"
+   ]
+  },
+  {
+   "id": "C20",
+   "tipo": "positiva",
+   "categoria": "contexto",
+   "pergunta": "Onde a Carla quer ir em Lisboa?",
+   "termos": [
+    "ocean"
+   ],
+   "fontes": [
+    "lisboa-4"
+   ]
+  },
+  {
+   "id": "T01",
+   "tipo": "positiva",
+   "categoria": "tempo",
+   "pergunta": "Onde eu trabalho hoje?",
+   "termos": [
+    "pagalume"
+   ],
+   "fontes": [
+    "emprego-2"
+   ]
+  },
+  {
+   "id": "T02",
+   "tipo": "positiva",
+   "categoria": "tempo",
+   "pergunta": "Quem é o meu chefe atualmente?",
+   "termos": [
+    "otávio|otavio"
+   ],
+   "fontes": [
+    "emprego-4"
+   ]
+  },
+  {
+   "id": "T03",
+   "tipo": "positiva",
+   "categoria": "tempo",
+   "pergunta": "Qual é o meu endereço?",
+   "termos": [
+    "tamboril"
+   ],
+   "fontes": [
+    "casa-1"
+   ]
+  },
+  {
+   "id": "T04",
+   "tipo": "positiva",
+   "categoria": "tempo",
+   "pergunta": "Quanto eu pago de aluguel hoje?",
+   "termos": [
+    "2.300|2300"
+   ],
+   "fontes": [
+    "casa-2"
+   ]
+  },
+  {
+   "id": "T05",
+   "tipo": "positiva",
+   "categoria": "tempo",
+   "pergunta": "Que carro eu tenho agora?",
+   "termos": [
+    "onix"
+   ],
+   "fontes": [
+    "carro-2"
+   ]
+  },
+  {
+   "id": "T06",
+   "tipo": "positiva",
+   "categoria": "tempo",
+   "pergunta": "Qual o meu melhor tempo nos 10 km?",
+   "termos": [
+    "49"
+   ],
+   "fontes": [
+    "s06"
+   ]
+  },
+  {
+   "id": "T07",
+   "tipo": "positiva",
+   "categoria": "tempo",
+   "pergunta": "Ainda estou indo na academia?",
+   "termos": [
+    "cancel|não|nao"
+   ],
+   "fontes": [
+    "s22"
+   ]
+  },
+  {
+   "id": "T08",
+   "tipo": "positiva",
+   "categoria": "tempo",
+   "pergunta": "Que dia a diarista vem?",
+   "termos": [
+    "sexta"
+   ],
+   "fontes": [
+    "s36"
+   ]
+  },
+  {
+   "id": "T09",
+   "tipo": "positiva",
+   "categoria": "tempo",
+   "pergunta": "Quanto pesa o Fubá?",
+   "termos": [
+    "14"
+   ],
+   "fontes": [
+    "s46"
+   ]
+  },
+  {
+   "id": "D01",
+   "tipo": "positiva",
+   "categoria": "distrator",
+   "pergunta": "O que o meu primo Diego faz da vida?",
+   "termos": [
+    "enfermeiro"
+   ],
+   "fontes": [
+    "s15"
+   ]
+  },
+  {
+   "id": "D02",
+   "tipo": "positiva",
+   "categoria": "distrator",
+   "pergunta": "Em que cidade mora o Diego da faculdade?",
+   "termos": [
+    "recife"
+   ],
+   "fontes": [
+    "s16"
+   ]
+  },
+  {
+   "id": "D03",
+   "tipo": "positiva",
+   "categoria": "distrator",
+   "pergunta": "Quanto cobrou o eletricista?",
+   "termos": [
+    "600"
+   ],
+   "fontes": [
+    "s41"
+   ]
+  },
+  {
+   "id": "D04",
+   "tipo": "positiva",
+   "categoria": "distrator",
+   "pergunta": "Quando é o meu retorno no dentista?",
+   "termos": [
+    "setembro"
+   ],
+   "fontes": [
+    "s10"
+   ]
+  },
+  {
+   "id": "D05",
+   "tipo": "positiva",
+   "categoria": "distrator",
+   "pergunta": "Quando é o retorno na cardiologista?",
+   "termos": [
+    "agosto"
+   ],
+   "fontes": [
+    "cardio-4"
+   ]
+  },
+  {
+   "id": "D06",
+   "tipo": "positiva",
+   "categoria": "distrator",
+   "pergunta": "Qual remédio eu não posso tomar?",
+   "termos": [
+    "dipirona"
+   ],
+   "fontes": [
+    "s08"
+   ]
+  },
+  {
+   "id": "D07",
+   "tipo": "positiva",
+   "categoria": "distrator",
+   "pergunta": "Qual é o médico da Laura?",
+   "termos": [
+    "fábio|fabio"
+   ],
+   "fontes": [
+    "s32"
+   ]
+  },
+  {
+   "id": "D08",
+   "tipo": "positiva",
+   "categoria": "distrator",
+   "pergunta": "De que sabor vai ser o bolo da festa da Laura?",
+   "termos": [
+    "chocolate"
+   ],
+   "fontes": [
+    "festa-4"
+   ]
+  },
+  {
+   "id": "D09",
+   "tipo": "positiva",
+   "categoria": "distrator",
+   "pergunta": "Quem é o mecânico que cuida do meu carro?",
+   "termos": [
+    "tião|tiao"
+   ],
+   "fontes": [
+    "s34"
+   ]
+  },
+  {
+   "id": "D10",
+   "tipo": "positiva",
+   "categoria": "distrator",
+   "pergunta": "Quem é o meu dentista?",
+   "termos": [
+    "marcos"
+   ],
+   "fontes": [
+    "s09"
+   ]
+  },
+  {
+   "id": "D11",
+   "tipo": "positiva",
+   "categoria": "distrator",
+   "pergunta": "Quanto dinheiro o meu primo me deve?",
+   "termos": [
+    "500"
+   ],
+   "fontes": [
+    "s33"
+   ]
+  },
+  {
+   "id": "D12",
+   "tipo": "positiva",
+   "categoria": "distrator",
+   "pergunta": "Quando a minha mãe faz aniversário?",
+   "termos": [
+    "9 de março|9/3|nove de março"
+   ],
+   "fontes": [
+    "s11"
+   ]
+  },
+  {
+   "id": "P01",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Qual é o meu grupo sanguíneo?",
+   "termos": [
+    "o negativo|o-"
+   ],
+   "fontes": [
+    "s07"
+   ]
+  },
+  {
+   "id": "P02",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Que número eu calço?",
+   "termos": [
+    "42"
+   ],
+   "fontes": [
+    "s12"
+   ]
+  },
+  {
+   "id": "P03",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Como eu gosto de tomar café?",
+   "termos": [
+    "coado|sem açúcar|sem acucar"
+   ],
+   "fontes": [
+    "s13"
+   ]
+  },
+  {
+   "id": "P04",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Para qual time eu torço?",
+   "termos": [
+    "palmeiras"
+   ],
+   "fontes": [
+    "s23"
+   ]
+  },
+  {
+   "id": "P05",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Que erva eu detesto na comida?",
+   "termos": [
+    "coentro"
+   ],
+   "fontes": [
+    "s24"
+   ]
+  },
+  {
+   "id": "P06",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Qual é o meu romance preferido?",
+   "termos": [
+    "cem anos"
+   ],
+   "fontes": [
+    "s25"
+   ]
+  },
+  {
+   "id": "P07",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Do que eu tenho medo?",
+   "termos": [
+    "altura"
+   ],
+   "fontes": [
+    "s26"
+   ]
+  },
+  {
+   "id": "P08",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Quem cuida da minha declaração do IR?",
+   "termos": [
+    "sílvio|silvio"
+   ],
+   "fontes": [
+    "s27"
+   ]
+  },
+  {
+   "id": "P09",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Qual é o meu convênio médico?",
+   "termos": [
+    "vida plena"
+   ],
+   "fontes": [
+    "s28"
+   ]
+  },
+  {
+   "id": "P10",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Onde ficam os papéis do carro?",
+   "termos": [
+    "porta-luvas|porta luvas"
+   ],
+   "fontes": [
+    "s30"
+   ]
+  },
+  {
+   "id": "P11",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Quem molha as plantas quando a gente sai de viagem?",
+   "termos": [
+    "célia|celia"
+   ],
+   "fontes": [
+    "s18"
+   ]
+  },
+  {
+   "id": "P12",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Que eletrodoméstico eu comprei em promoção?",
+   "termos": [
+    "air fryer|fritadeira"
+   ],
+   "fontes": [
+    "s20"
+   ]
+  },
+  {
+   "id": "P13",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Que árvore frutífera eu plantei?",
+   "termos": [
+    "limão|limao"
+   ],
+   "fontes": [
+    "s19"
+   ]
+  },
+  {
+   "id": "P14",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Que instrumento eu quero aprender?",
+   "termos": [
+    "violão|violao"
+   ],
+   "fontes": [
+    "s38"
+   ]
+  },
+  {
+   "id": "P15",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Quem faz churrasco no domingo?",
+   "termos": [
+    "antônio|antonio"
+   ],
+   "fontes": [
+    "s37"
+   ]
+  },
+  {
+   "id": "P16",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Com quem a minha irmã é casada?",
+   "termos": [
+    "renato"
+   ],
+   "fontes": [
+    "s17"
+   ]
+  },
+  {
+   "id": "P17",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Qual a profissão da minha esposa?",
+   "termos": [
+    "professora"
+   ],
+   "fontes": [
+    "s40"
+   ]
+  },
+  {
+   "id": "P18",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Quando o meu passaporte perde a validade?",
+   "termos": [
+    "2027"
+   ],
+   "fontes": [
+    "s29"
+   ]
+  },
+  {
+   "id": "P19",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Onde vai ser a ceia de Natal?",
+   "termos": [
+    "antônio|antonio"
+   ],
+   "fontes": [
+    "s45"
+   ]
+  },
+  {
+   "id": "P20",
+   "tipo": "positiva",
+   "categoria": "parafrase",
+   "pergunta": "Quanto gastei com pneu?",
+   "termos": [
+    "520"
+   ],
+   "fontes": [
+    "s50"
+   ]
+  },
+  {
+   "id": "N01",
+   "tipo": "negativa",
+   "pergunta": "Qual o nome do meu professor de piano?"
+  },
+  {
+   "id": "N02",
+   "tipo": "negativa",
+   "pergunta": "Quanto custou a minha televisão?"
+  },
+  {
+   "id": "N03",
+   "tipo": "negativa",
+   "pergunta": "Qual a placa da minha moto?"
+  },
+  {
+   "id": "N04",
+   "tipo": "negativa",
+   "pergunta": "Qual é o meu signo?"
+  },
+  {
+   "id": "N05",
+   "tipo": "negativa",
+   "pergunta": "Qual a minha cor favorita?"
+  },
+  {
+   "id": "N06",
+   "tipo": "negativa",
+   "pergunta": "Onde eu fiz a faculdade?"
+  },
+  {
+   "id": "N07",
+   "tipo": "negativa",
+   "pergunta": "Qual o nome do meu avô?"
+  },
+  {
+   "id": "N08",
+   "tipo": "negativa",
+   "pergunta": "Que horas eu costumo acordar?"
+  },
+  {
+   "id": "N09",
+   "tipo": "negativa",
+   "pergunta": "Quanto paguei de IPVA?"
+  },
+  {
+   "id": "N10",
+   "tipo": "negativa",
+   "pergunta": "Qual o telefone do encanador?"
+  },
+  {
+   "id": "N11",
+   "tipo": "negativa",
+   "pergunta": "Quanto eu pago de condomínio?"
+  },
+  {
+   "id": "N12",
+   "tipo": "negativa",
+   "pergunta": "Quantos filhos o Diego tem?"
+  },
+  {
+   "id": "V01",
+   "tipo": "vizinha",
+   "pergunta": "Qual a raça do meu gato?"
+  },
+  {
+   "id": "V02",
+   "tipo": "vizinha",
+   "pergunta": "Quando é o meu retorno no dermatologista?"
+  },
+  {
+   "id": "V03",
+   "tipo": "vizinha",
+   "pergunta": "Quanto eu pago no curso de espanhol?"
+  },
+  {
+   "id": "V04",
+   "tipo": "vizinha",
+   "pergunta": "Eu sou alérgico a algum alimento?"
+  },
+  {
+   "id": "V05",
+   "tipo": "vizinha",
+   "pergunta": "Quando vence a minha carteira de motorista?"
+  },
+  {
+   "id": "V06",
+   "tipo": "vizinha",
+   "pergunta": "Quanto eu ganhava na Rota Sul?"
+  },
+  {
+   "id": "V07",
+   "tipo": "vizinha",
+   "pergunta": "Quanto cobrou o encanador?"
+  },
+  {
+   "id": "V08",
+   "tipo": "vizinha",
+   "pergunta": "Qual o tema da festa do meu filho?"
+  },
+  {
+   "id": "V09",
+   "tipo": "vizinha",
+   "pergunta": "Qual o nome da minha gata?"
+  },
+  {
+   "id": "V10",
+   "tipo": "vizinha",
+   "pergunta": "Em que hotel eu fico em Paris?"
+  },
+  {
+   "id": "V11",
+   "tipo": "vizinha",
+   "pergunta": "Quem é o meu personal na academia?"
+  },
+  {
+   "id": "V12",
+   "tipo": "vizinha",
+   "pergunta": "Quanto custa o seguro da casa?"
+  },
+  {
+   "id": "V13",
+   "tipo": "vizinha",
+   "pergunta": "Qual o nome da escola de natação da Laura?"
+  },
+  {
+   "id": "V14",
+   "tipo": "vizinha",
+   "pergunta": "Quando é a maratona de São Paulo?"
+  }
+ ]
+}
