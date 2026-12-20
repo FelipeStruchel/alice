@@ -34,11 +34,11 @@ const jaVinculado = existsSync(join(SESSAO, "session-alice"));
 const { default: wwebjs } = await import("whatsapp-web.js");
 const { Client, LocalAuth } = wwebjs;
 
-const criarCliente = () =>
+const criarCliente = ({ semNome = false } = {}) =>
   new Client({
     authStrategy: new LocalAuth({ clientId: "alice", dataPath: SESSAO }),
-    deviceName: APARELHO,
-    browserName: "Chrome",
+    deviceName: semNome ? undefined : APARELHO,
+    browserName: semNome ? undefined : "Chrome",
     puppeteer: {
       headless: true,
       executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || chromeDaPeca() || undefined,

@@ -53,12 +53,15 @@ export class Conexao {
     this.enviadas = new Set(); // ids das mensagens que a Alice mandou (para as entregas)
     this.cliente = null;
     this.subindo = null;
+    // Algumas versões do WhatsApp Web não têm o módulo que dá nome ao aparelho, e o whatsapp-web.js quebra ao
+    // abrir ("reading 'info'"). Aí a conexão sobe sem o nome, que fica o padrão do WhatsApp.
+    this.semNome = false;
   }
 
   // ---------- ciclo de vida ----------
   async ligar() {
     if (this.subindo) return this.subindo;
-    const c = this.criarCliente();
+    const c = this.criarCliente({ semNome: this.semNome });
     this.cliente = c;
     c.on("qr", (qr) => {
       this.qr = { qr, em: this.agora().getTime() };
@@ -96,8 +99,12 @@ export class Conexao {
     this.subindo = c
       .initialize()
       .catch((e) => {
-        this.tentativas += 1;
-        this.motivo = `o WhatsApp Web não abriu (${e?.message ?? e})`;
+        const msg = String(e?.message ?? e);
+        if (!this.semNome && msg.includes("reading 'info'")) {
+          this.semNome = true;
+          console.warn("[whatsapp] o WhatsApp Web não aceitou o nome do aparelho; tentando sem ele");
+        } else this.tentativas += 1;
+        this.motivo = `o WhatsApp Web não abriu (${msg})`;
         this.#mudar("parado");
         this.#religarDepois();
       })
@@ -151,7 +158,7 @@ export class Conexao {
       conexao: this.conexao,
       desde: this.desde,
       numero_final: this.numeroFinal,
-      aparelho: this.aparelho,
+      aparelho: this.semNome ? null : this.aparelho, // sem o nome, o WhatsApp mostra o dele
       motivo: ok ? null : this.motivo,
       tentativas: this.tentativas,
       pecas: [
