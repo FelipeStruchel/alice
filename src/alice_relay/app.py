@@ -6,6 +6,7 @@ Rotas:
 - ``POST /v1/nos``: registra a chave de um nó (com convite, ou sem se o cadastro for aberto)
 - ``WS /v1/conexao``: nó ou aparelho já conhecido entra respondendo a um desafio assinado
 - ``WS /v1/pareamento``: aparelho ainda sem identidade, durante o pareamento
+- ``GET /``, ``/privacidade``, ``/termos`` e ``/arquivos/...``: páginas públicas, só se ``site`` estiver configurado
 
 O relay confere quem é quem e para onde cada envelope pode ir, mas não abre envelope nenhum.
 """
@@ -21,10 +22,12 @@ import sqlite3
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from nacl.utils import random
 from pydantic import BaseModel, Field
 
@@ -33,6 +36,7 @@ from alice_ponte.envelope import EnvelopeInvalido, cabecalho
 from alice_ponte.identidade import verificar_entrada, verificar_registro
 from alice_ponte.pareamento import PareamentoInvalido, id_valido, normalizar_codigo, novo_codigo
 
+from .acessos import RegistroDeAcessos
 from .banco import Banco
 from .config import Config
 from .push import EnviadorPush, PushExpo
@@ -40,6 +44,19 @@ from .push import EnviadorPush, PushExpo
 log = logging.getLogger("alice_relay")
 
 TAMANHO_QUADRO = 1024 * 1024
+FAXINA_REGISTROS_S = 3600  # de quanto em quanto tempo os registros de acesso vencidos são apagados
+
+PAGINAS = {"/": "index.html", "/privacidade": "privacidade.html", "/termos": "termos.html"}
+# As páginas não rodam script nem chamam nada de fora: as fontes e o ícone vêm de /arquivos.
+CABECALHOS_PAGINA = {
+    "Content-Security-Policy": (
+        "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "public, max-age=300",
+}
 MAX_PAREAMENTOS_POR_NO = 3
 MAX_MENSAGENS_PAREAMENTO = 4
 
@@ -187,8 +204,19 @@ def criar_app(cfg: Config, banco: Banco, push: EnviadorPush | None = None) -> Fa
 
     @contextlib.asynccontextmanager
     async def ciclo(app: FastAPI):
+        def apagar_vencidos() -> None:
+            n = banco.apagar_acessos_antigos(cfg.registros_dias)
+            if n:
+                log.info("apaguei %d registros de acesso com mais de %d dias", n, cfg.registros_dias)
+            banco.apagar_fila_vencida()
+
         async def faxina():
+            proxima = 0.0
             while True:
+                if time.monotonic() >= proxima:
+                    with contextlib.suppress(Exception):
+                        apagar_vencidos()
+                    proxima = time.monotonic() + FAXINA_REGISTROS_S
                 await asyncio.sleep(30)
                 for p in r.limpar_pareamentos():
                     await r.encerrar_pareamento(p, "o código venceu", avisar_no=True)
@@ -200,8 +228,11 @@ def criar_app(cfg: Config, banco: Banco, push: EnviadorPush | None = None) -> Fa
             await enviador.fechar()
 
     app = FastAPI(title="Alice relay", docs_url=None, redoc_url=None, openapi_url=None, lifespan=ciclo)
+    app.add_middleware(RegistroDeAcessos, banco=banco)
     r = Roteador(cfg, banco, enviador)
     app.state.roteador = r
+    if cfg.site:
+        _paginas(app, Path(cfg.site))
 
     def ip_de(origem: Request | WebSocket) -> str:
         return origem.client.host if origem.client else "?"
@@ -465,3 +496,29 @@ def criar_app(cfg: Config, banco: Banco, push: EnviadorPush | None = None) -> Fa
             await conn.fechar()
 
     return app
+
+
+class _Arquivos(StaticFiles):
+    """CSS, fontes e ícone das páginas, com cache longo (os nomes não mudam entre versões à toa)."""
+
+    def file_response(self, *args: Any, **kwargs: Any):
+        resposta = super().file_response(*args, **kwargs)
+        resposta.headers["Cache-Control"] = "public, max-age=86400"
+        resposta.headers["X-Content-Type-Options"] = "nosniff"
+        return resposta
+
+
+def _paginas(app: FastAPI, pasta: Path) -> None:
+    faltando = [nome for nome in PAGINAS.values() if not (pasta / nome).is_file()]
+    if faltando or not (pasta / "arquivos").is_dir():
+        raise ValueError(f"site = {pasta}: faltam {', '.join(faltando) or 'arquivos/'}")
+
+    def rota(arquivo: Path):
+        def pagina():
+            return FileResponse(arquivo, media_type="text/html; charset=utf-8", headers=CABECALHOS_PAGINA)
+
+        return pagina
+
+    for caminho, nome in PAGINAS.items():
+        app.add_api_route(caminho, rota(pasta / nome), methods=["GET", "HEAD"], include_in_schema=False)
+    app.mount("/arquivos", _Arquivos(directory=pasta / "arquivos"), name="arquivos")

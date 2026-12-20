@@ -53,10 +53,11 @@ outro projeto do tipo **Externo, publicado em produção** sem verificação: ap
 verificado (Avançado, continuar), o acesso não vence em 7 dias e o projeto aceita até 100 pessoas. Em modo
 de **teste** o Google faz o acesso vencer em 7 dias, então ele não serve.
 
-Para publicar em produção, a tela de consentimento pede uma página inicial e uma política de privacidade.
-Use a página do repositório (https://github.com/FelipeStruchel/alice) e o
-[PRIVACIDADE.md](../PRIVACIDADE.md) da main
-(https://github.com/FelipeStruchel/alice/blob/main/PRIVACIDADE.md).
+Para publicar em produção, a tela de consentimento pede uma página inicial, uma política de privacidade e,
+de preferência, os termos de serviço. Use as páginas que o relay serve (pasta `site/` do repositório):
+https://alice.afrescodigital.com.br/, https://alice.afrescodigital.com.br/privacidade e
+https://alice.afrescodigital.com.br/termos. O texto é o mesmo de [PRIVACIDADE.md](../PRIVACIDADE.md) e
+[TERMOS.md](../TERMOS.md). Num relay próprio, com páginas próprias, use os endereços dele.
 
 ### 2. Conectar a sua conta
 

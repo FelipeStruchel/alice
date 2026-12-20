@@ -6,6 +6,8 @@ RUN useradd --system --home /var/lib/alice-relay --create-home alice-relay
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE.md ./
 COPY src ./src
+# Páginas públicas (início, privacidade, termos). Só aparecem com site = "/app/site" no relay.toml.
+COPY site /app/site
 # O relay não precisa da memória, do modelo nem do numpy: instala só o que ele usa.
 RUN pip install --no-cache-dir --no-deps . \
     && pip install --no-cache-dir "fastapi>=0.110" "uvicorn[standard]>=0.29" "pynacl>=1.5" "httpx>=0.27" "websockets>=14"

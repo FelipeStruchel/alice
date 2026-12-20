@@ -65,6 +65,21 @@ alice-no parear                                                   # QR para o ce
 alice-no servico                                                  # como deixar o nó rodando sozinho
 ```
 
+## Páginas públicas e registros de acesso
+
+Com `site = "/app/site"` no `relay.toml` (no Docker), o relay serve a página inicial em `/`, a política de
+privacidade em `/privacidade`, os termos em `/termos` e o estilo e as fontes em `/arquivos/`. As páginas do
+repositório falam do relay de alice.afrescodigital.com.br, com o responsável e o contato de lá: num relay
+próprio, deixe `site` vazio ou aponte para uma pasta com as suas.
+
+O relay não escreve IP na saída do processo (que no Docker vira log sem prazo). Cada pedido ou conexão vira uma
+linha na tabela `acessos` do `relay.db` (IP, horário, endereço pedido sem a parte depois do `?`, e o status), e
+o relay apaga as linhas com mais de `registros_dias` dias (90 por padrão) ao subir e a cada hora. Para conferir:
+
+```bash
+docker compose -f compose.rede-caddy-docker.yaml exec relay python -c "import sqlite3; c=sqlite3.connect('/var/lib/alice-relay/relay.db'); print(c.execute('select count(*), datetime(min(horario),\'unixepoch\') from acessos').fetchone())"
+```
+
 ## Backup e segurança
 
 - O que vale guardar é só o `relay.db` (contas, nós, aparelhos). Perder ele obriga a registrar o nó e parear
