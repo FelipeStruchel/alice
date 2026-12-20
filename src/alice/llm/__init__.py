@@ -53,6 +53,10 @@ def criar_provedor(nome: str | None = None) -> ProvedorLLM:
         from .claude_cli import ClaudeCLI
 
         return ClaudeCLI(conectores=carregar())
+    if nome == "falso":  # só para testes (máquina limpa no CI): responde um texto fixo, sem rede nem custo
+        from .falso import ProvedorFalso
+
+        return ProvedorFalso("Anotado.")
     raise ProvedorIndisponivel(
         f"provedor '{nome}' não existe ainda (disponível: claude-cli; anthropic-api e "
         "openai-compativel entram quando forem precisos)"
@@ -69,4 +73,8 @@ def criar_provedor_sintese(nome: str | None = None, modelo: str | None = None) -
         from .claude_cli import ClaudeCLI
 
         return ClaudeCLI(memoria=False, modelo=modelo, timeout=120)
+    if nome == "falso":
+        from .falso import ProvedorFalso
+
+        return ProvedorFalso("Não consta.")
     raise ProvedorIndisponivel(f"provedor de síntese '{nome}' não existe ainda (disponível: claude-cli)")

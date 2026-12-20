@@ -18,6 +18,8 @@ from pathlib import Path
 
 import httpx
 
+from alice_sistema import arquivos
+
 from .erros import AcessoRecusado, NaoConectado, NaoConfigurado
 from .guarda import Guarda, GuardaCofre
 from .oauth import ClienteOAuth, FluxoConexao, post_token
@@ -38,10 +40,7 @@ def _ler(arq: Path) -> dict:
 
 def _gravar(arq: Path, dados: dict) -> None:
     arq.parent.mkdir(parents=True, exist_ok=True)
-    tmp = arq.with_suffix(".tmp")
-    tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    tmp.replace(arq)
+    arquivos.gravar_privado(arq, json.dumps(dados, ensure_ascii=False, indent=2))
 
 
 @dataclass

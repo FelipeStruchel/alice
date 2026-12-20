@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
 from nacl.exceptions import BadSignatureError
 from nacl.public import PrivateKey
 from nacl.signing import SigningKey, VerifyKey
+
+from alice_sistema import arquivos
 
 from .base64url import b64d, b64e
 
@@ -98,15 +99,11 @@ def verificar_registro(assinatura_pub: str, relay: str, nome: str, prova: str) -
 
 
 def gravar_privado(arquivo: Path, dados: dict) -> None:
-    """Grava JSON com permissão 0600, de forma atômica (escreve ao lado e renomeia)."""
+    """Grava JSON só para o seu usuário, de forma atômica (escreve ao lado e renomeia)."""
     arquivo.parent.mkdir(parents=True, exist_ok=True)
-    with contextlib.suppress(OSError):  # Windows: as ACLs do perfil do usuário já restringem
-        arquivo.parent.chmod(0o700)
-    tmp = arquivo.with_name(arquivo.name + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(dados, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, arquivo)
+    with contextlib.suppress(OSError):
+        arquivos.restringir(arquivo.parent)
+    arquivos.gravar_privado(arquivo, json.dumps(dados, ensure_ascii=False, indent=2))
 
 
 def ler_json(arquivo: Path) -> dict | None:

@@ -17,6 +17,8 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
+from alice_sistema import arquivos
+
 from ..sqlite_repo import RepositorioSQLite
 from ..vetorial import ServicoVetorial
 from .custo import Estimativa, Limites, Preco, TravaCusto, preco_do_modelo
@@ -35,13 +37,11 @@ def _senha(env: Mapping[str, str]) -> str:
     if arq:
         caminho = os.path.expanduser(arq)
         try:
-            modo = os.stat(caminho).st_mode
+            return arquivos.ler_privado(caminho, nome="arquivo de senha do Neo4j").strip()
+        except arquivos.ArquivoAberto as e:
+            raise ErroConfig(str(e)) from None
         except OSError:
             raise ErroConfig("arquivo de senha do Neo4j não encontrado (ALICE_NEO4J_SENHA_ARQUIVO)") from None
-        if os.name == "posix" and modo & 0o077:
-            raise ErroConfig("o arquivo de senha do Neo4j deve ter modo 600 (chmod 600)")
-        with open(caminho, encoding="utf-8") as f:
-            return f.read().strip()
     senha = (env.get("ALICE_NEO4J_SENHA") or "").strip()
     if not senha:
         raise ErroConfig("falta a senha do Neo4j: ALICE_NEO4J_SENHA_ARQUIVO (modo 600) ou ALICE_NEO4J_SENHA")

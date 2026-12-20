@@ -11,13 +11,14 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from nacl.exceptions import BadSignatureError
 from nacl.signing import SigningKey, VerifyKey
+
+from alice_sistema import arquivos
 
 
 def canonico(dados: dict[str, Any]) -> bytes:
@@ -45,9 +46,7 @@ class Assinador:
         else:
             arquivo.parent.mkdir(parents=True, exist_ok=True)
             self._chave = SigningKey.generate()
-            fd = os.open(arquivo, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "w", encoding="ascii") as f:
-                f.write(_b64(bytes(self._chave)))
+            arquivos.gravar_privado(arquivo, _b64(bytes(self._chave)), exclusivo=True)
         # A pública ao lado (aprovacao.pub), para o worker do WhatsApp conferir sem nunca ver a privada.
         publica = arquivo.with_suffix(".pub")
         if not publica.exists() or publica.read_text(encoding="ascii").strip() != self.publica:

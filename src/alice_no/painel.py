@@ -15,7 +15,6 @@ import asyncio
 import contextlib
 import hashlib
 import json
-import os
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -23,6 +22,7 @@ from typing import Any
 from alice_ponte.base64url import b64d
 from alice_ponte.conexao import Sessao
 from alice_ponte.pareamento import PareamentoInvalido, PareamentoNo, mostrar_codigo, novo_id
+from alice_sistema import processos
 
 from .estado import Estado
 
@@ -52,15 +52,7 @@ def impressao(assinatura_pub: str) -> str:
 
 
 def _pid_vivo(pid: Any) -> bool:
-    if not isinstance(pid, int) or pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except OSError:  # existe, mas é de outro usuário (ou o sistema não deixa perguntar)
-        return True
-    return True
+    return processos.existe(pid)
 
 
 @dataclass

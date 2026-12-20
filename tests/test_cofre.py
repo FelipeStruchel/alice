@@ -1,8 +1,10 @@
 import stat
 
 import pytest
+from cryptography.fernet import Fernet
 
 from alice.cofre import ChaveMestraInvalida, Cofre, SegredoInexistente
+from alice_sistema import arquivos
 
 VALOR = "s3gredo-MUITO-unico-9f8e7d"
 
@@ -20,12 +22,61 @@ def test_valor_nao_aparece_em_disco(cofre, tmp_path):
         assert VALOR.encode() not in arq.read_bytes(), arq.name
 
 
-def test_chave_mestra_fora_do_banco_e_privada(cofre, tmp_path):
-    chave = tmp_path / "cofre.key"
-    assert chave.exists() and stat.S_IMODE(chave.stat().st_mode) == 0o600
+def test_chave_mestra_vai_para_o_cofre_do_sistema(cofre, tmp_path, chaveiro):
+    """Com cofre do sistema, a chave mora lá e não fica arquivo nenhum ao lado do banco."""
+    assert not (tmp_path / "cofre.key").exists()
+    (chave,) = chaveiro.guardado.values()
     cofre.cadastrar("a", VALOR)
     cofre.fechar()
+    assert chave.encode() not in (tmp_path / "cofre.db").read_bytes()
+    assert Cofre(tmp_path / "cofre.db").usar("a", quem="t", motivo="t") == VALOR
+
+
+def test_sem_cofre_do_sistema_a_chave_fica_num_arquivo_so_do_usuario(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    monkeypatch.setenv("ALICE_CHAVEIRO", "desligado")
+    c = Cofre(tmp_path / "cofre.db")
+    chave = tmp_path / "cofre.key"
+    assert chave.exists() and arquivos.e_privado(chave)
+    if not arquivos.WINDOWS:
+        assert stat.S_IMODE(chave.stat().st_mode) == 0o600
+    c.cadastrar("a", VALOR)
+    c.fechar()
     assert chave.read_bytes() not in (tmp_path / "cofre.db").read_bytes()
+
+
+def test_chave_antiga_em_arquivo_passa_para_o_cofre_do_sistema(tmp_path, monkeypatch, chaveiro):
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    monkeypatch.setenv("ALICE_CHAVEIRO", "desligado")
+    c = Cofre(tmp_path / "cofre.db")  # instalação de antes: chave no arquivo
+    c.cadastrar("a", VALOR)
+    c.fechar()
+    antiga = (tmp_path / "cofre.key").read_bytes().strip()
+    monkeypatch.delenv("ALICE_CHAVEIRO")
+    assert Cofre(tmp_path / "cofre.db").usar("a", quem="t", motivo="t") == VALOR
+    assert not (tmp_path / "cofre.key").exists()
+    assert list(chaveiro.guardado.values()) == [antiga.decode()]
+
+
+def test_chave_em_arquivo_que_nao_abre_o_banco_nao_vai_para_o_sistema(tmp_path, monkeypatch, chaveiro):
+    """Nada de apagar a única cópia de uma chave sem conferir que ela abre o cofre."""
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    monkeypatch.setenv("ALICE_CHAVEIRO", "desligado")
+    c = Cofre(tmp_path / "cofre.db")
+    c.cadastrar("a", VALOR)
+    c.fechar()
+    (tmp_path / "cofre.key").write_bytes(Fernet.generate_key())
+    monkeypatch.delenv("ALICE_CHAVEIRO")
+    Cofre(tmp_path / "cofre.db")
+    assert (tmp_path / "cofre.key").exists() and chaveiro.guardado == {}
+
+
+def test_duas_pastas_da_alice_tem_chaves_separadas_no_sistema(tmp_path, monkeypatch, chaveiro):
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    Cofre(tmp_path / "a" / "cofre.db").cadastrar("x", VALOR)
+    Cofre(tmp_path / "b" / "cofre.db")
+    assert len(chaveiro.guardado) == 2
+    assert Cofre(tmp_path / "a" / "cofre.db").usar("x", quem="t", motivo="t") == VALOR
 
 
 def test_listar_e_metadados_nunca_trazem_valor(cofre):
