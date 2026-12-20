@@ -1,18 +1,31 @@
 /** Conectores no celular: Mais leva à lista, e a agenda mostra conectada ou manda terminar no PC. */
-import { fireEvent, render, screen } from "@testing-library/react";
-import type { Conector } from "../../src/nucleo";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { Conector, Pedido, ResumoNavegador, ResumoWhatsApp } from "../../src/nucleo";
 import { ApiAlice, transporteLocal } from "../../src/nucleo";
 import { servidorFalso } from "../servidorFalso";
+import { pedidosDoNavegador } from "../servidorNavegador";
 
 const json = (d: unknown) => new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json" } });
 let agenda: Conector;
+let zap: Partial<ResumoWhatsApp> | null = null;
+let nav: ResumoNavegador | null = null;
+let fila: Pedido[] = [];
 const pedidos: string[] = [];
 const base = servidorFalso();
 const buscar = async (url: string, init: RequestInit = {}) => {
   const caminho = new URL(url, "http://127.0.0.1:8766").pathname;
   const metodo = init.method ?? "GET";
-  if (caminho.startsWith("/api/conectores")) pedidos.push(`${metodo} ${caminho}`);
+  if (caminho.startsWith("/api/conectores") || caminho.startsWith("/api/navegador"))
+    pedidos.push(`${metodo} ${caminho}`);
   if (caminho === "/api/conectores") return json([agenda]);
+  if (caminho === "/api/whatsapp" && zap) return json({ conversas: 3, ligadas: 1, ...zap });
+  if (caminho === "/api/navegador" && nav) return json(nav);
+  if (caminho === "/api/navegador/retomar" && nav) {
+    nav = { ...nav, parado: false } as ResumoNavegador;
+    return json(nav);
+  }
+  if (caminho === "/api/aprovacoes")
+    return json({ itens: fila, frentes: [], pendentes: fila.length, resolvidas_hoje: 0 });
   if (caminho === "/api/conectores/google-agenda" && metodo === "GET") return json(agenda);
   return base(url, init);
 };
@@ -102,5 +115,50 @@ describe("conectores no celular", () => {
     await abrirAgenda();
     expect(await screen.findByText("Termine no PC")).toBeInTheDocument();
     expect(pedidos.some((p) => p.endsWith("/conexao"))).toBe(false);
+  });
+
+  it("WhatsApp e Navegador entram em Ligados; o Google desconectado fica em Disponíveis", async () => {
+    agenda = agendaCom({ situacao: "desconectado", conta: "", atividade: [] });
+    zap = { configurado: true, conexao: "conectado", pausado: false };
+    nav = { instalado: true, online: true, parado: false, modo: "cdp", conexao: { estado: "conectado" } };
+    fila = [];
+    render(<AppCelular />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Mais" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Conectores/ }));
+    expect(await screen.findByText("Ligados · 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "WhatsApp, Conectado" })).toBeInTheDocument();
+    expect(screen.getByText("1 conversa ligada")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Navegador, Pronto" })).toBeInTheDocument();
+    expect(screen.getByText("Pronto, abre quando precisar")).toBeInTheDocument();
+    expect(screen.getByText("Disponíveis · 1")).toBeInTheDocument();
+    expect(screen.getByText("Sua conta Google")).toBeInTheDocument();
+    // tocar no WhatsApp abre a tela dele
+    fireEvent.click(screen.getByRole("button", { name: "WhatsApp, Conectado" }));
+    expect(await screen.findByRole("heading", { name: "WhatsApp" })).toBeInTheDocument();
+  });
+
+  it("Navegador parado: Retomar direto da linha; com uma ação na fila, a linha leva a ela", async () => {
+    agenda = agendaCom({});
+    zap = null;
+    nav = { instalado: true, online: true, parado: true, modo: "cdp", conexao: { estado: "conectado" } };
+    fila = [];
+    render(<AppCelular />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Mais" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Conectores/ }));
+    const linha = await screen.findByRole("button", { name: "Navegador, Parado por você" });
+    fireEvent.click(within(linha).getByRole("button", { name: "Retomar" }));
+    await waitFor(() => expect(pedidos).toContain("POST /api/navegador/retomar"));
+    expect(await screen.findByText("Pronto, abre quando precisar")).toBeInTheDocument();
+  });
+
+  it("Navegador com uma ação esperando o sim", async () => {
+    agenda = agendaCom({});
+    zap = null;
+    nav = { instalado: true, online: true, parado: false, modo: "cdp", conexao: { estado: "conectado" } };
+    fila = pedidosDoNavegador().slice(1, 2);
+    render(<AppCelular />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Mais" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Conectores/ }));
+    expect(await screen.findByText("1 ação espera seu sim")).toBeInTheDocument();
   });
 });

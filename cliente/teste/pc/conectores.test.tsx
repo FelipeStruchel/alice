@@ -109,9 +109,13 @@ describe("conectores no PC", () => {
     const r = abrir("#/conectores", s.buscar);
     expect(await screen.findByRole("heading", { name: "Conectores" })).toBeInTheDocument();
     expect(document.head.querySelector('link[href="conectores.css"]')).not.toBeNull();
-    expect(await screen.findByText("Desconectado")).toBeInTheDocument();
+    // desconectado: o Google Agenda fica em Disponíveis, com o botão Conectar
+    const disponiveis = await screen.findByRole("region", { name: "Disponíveis" });
+    expect(within(disponiveis).getByText("Google Agenda")).toBeInTheDocument();
+    expect(within(disponiveis).getByText("Sua conta Google")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Ligados" })).toBeNull();
     await waitFor(() => expect(document.getElementById("link-conectores")?.getAttribute("aria-current")).toBe("page"));
-    fireEvent.click(screen.getByRole("button", { name: "Conectar Google Agenda" }));
+    fireEvent.click(within(disponiveis).getByRole("button", { name: "Conectar" }));
     expect(await screen.findByText("Continue no navegador")).toBeInTheDocument();
     expect(abas[0].href).toMatch(/^https:\/\/accounts\.google\.com\//);
     expect(screen.getByText(/ver, criar, alterar e apagar eventos nas agendas que você possui/)).toBeInTheDocument();
@@ -144,13 +148,28 @@ describe("conectores no PC", () => {
   it("precisa conectar de novo: na lista e na tela da agenda", async () => {
     const s = servidorComAgenda(agenda({ situacao: "reconectar" }));
     const r = abrir("#/conectores", s.buscar);
-    expect(await screen.findByText("Precisa conectar de novo")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Conectar de novo" })).toBeInTheDocument();
+    const ligados = await screen.findByRole("region", { name: "Ligados" });
+    expect(await within(ligados).findByText("Precisa reconectar")).toBeInTheDocument();
+    expect(within(ligados).getByText("Sua conta Google · dono@exemplo.com")).toBeInTheDocument();
+    fireEvent.click(within(ligados).getByRole("button", { name: "Reconectar" }));
+    await waitFor(() => expect(s.pedidos).toContain("POST /api/conectores/google-agenda/conexao"));
+    expect(abas[0].href).toMatch(/^https:\/\/accounts\.google\.com\//);
     r.unmount();
-    const r2 = abrir("#/conectores/google-agenda", s.buscar);
+    const r2 = abrir("#/conectores/google-agenda", servidorComAgenda(agenda({ situacao: "reconectar" })).buscar);
     expect(await screen.findByRole("heading", { name: "Precisa conectar de novo" })).toBeInTheDocument();
     expect(screen.getByText(/guarda o pedido para marcar quando voltar/)).toBeInTheDocument();
     r2.unmount();
+  });
+
+  it("conectado: a linha fica em Ligados e abre a tela da agenda", async () => {
+    const s = servidorComAgenda(agenda());
+    const r = abrir("#/conectores", s.buscar);
+    const ligados = await screen.findByRole("region", { name: "Ligados" });
+    const linha = (await within(ligados).findByText("Google Agenda")).closest("li") as HTMLElement;
+    expect(within(linha).getByText("Conectado")).toBeInTheDocument();
+    expect(within(linha).getByRole("link", { name: "Abrir" })).toHaveAttribute("href", "#/conectores/google-agenda");
+    expect(screen.queryByRole("region", { name: "Disponíveis" })).toBeNull();
+    r.unmount();
   });
 
   it("a conexão não deu certo: diz o motivo e oferece tentar de novo", async () => {

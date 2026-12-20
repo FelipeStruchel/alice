@@ -243,7 +243,16 @@ function Navegacao() {
       tela = <Cofre voltar={voltar} novo={() => ir({ nome: "novoSegredo" })} recarregar={cofreVersao} />;
       break;
     case "conectores":
-      tela = <Conectores voltar={voltar} abrir={(n) => ir({ nome: "conector", conector: n })} />;
+      tela = (
+        <Conectores
+          voltar={voltar}
+          abrir={(n) => ir({ nome: "conector", conector: n })}
+          abrirWhatsApp={() => ir({ nome: "whatsapp" })}
+          abrirNavegador={() => ir({ nome: "navegador" })}
+          abrirPedido={(p) => ir({ nome: "pedidoNav", pedido: p, chave: chave++ })}
+          abrirFila={() => setAba("aprovacoes")}
+        />
+      );
       break;
     case "conector":
       tela = <ConectorAgenda nome={atual.conector} voltar={voltar} />;

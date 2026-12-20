@@ -31,9 +31,10 @@ type Props = {
  * servidor de passagem. Sem isso a barra fica exatamente como a aprovada na etapa 2.
  */
 /**
- * `conectores`: o link Conectores só aparece com um plugin de conector instalado (ex.: Google Agenda) ou com a fila
- * de aprovação ativa (etapa 5). Com a fila ativa ele fica em Áreas, como no design da etapa 5; sem ela, no rodapé,
- * como no design dos conectores. Nunca nos dois lugares.
+ * `conectores`: o link Conectores aparece com um plugin de conector instalado (ex.: Google Agenda), com o navegador
+ * da Alice neste PC ou com a fila de aprovação ativa (etapa 5). Com a fila ativa ele fica em Áreas, como no design
+ * da etapa 5; sem ela, no rodapé, como no design dos conectores. Nunca nos dois lugares. Ele sempre abre a página
+ * Conectores, que lista o WhatsApp e o Navegador junto com os plugins.
  */
 export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = false, conectores, navegador }: Props) {
   const comConectores = (conectores?.length ?? 0) > 0;
@@ -43,7 +44,9 @@ export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = fals
   const comFila = aprovacoes?.ativo === true;
   useEstiloAprovacoes(comFila);
   const emConectores = ["conectores", "conector", "whatsapp", "conversasZap"].includes(rota?.tela ?? "");
-  const hrefConectores = comConectores ? "#/conectores" : "#/whatsapp";
+  // A página Conectores lista o WhatsApp e o Navegador junto com os plugins: o link sempre leva a ela.
+  const hrefConectores = "#/conectores";
+  const comNavegador = navegador?.instalado === true;
   const zap = aprovacoes?.whatsapp.configurado ? estadoDoZap(aprovacoes.whatsapp) : null;
   const nav = estadoDoNavegador(navegador ?? null);
   useEstiloNavegador(!!nav);
@@ -73,7 +76,7 @@ export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = fals
           <Cadeado />
           Cofre de segredos
         </a>
-        {comConectores && !comFila && (
+        {(comConectores || comNavegador) && !comFila && (
           <a href="#/conectores" id="link-conectores" aria-current={emConectores ? "page" : undefined}>
             <Tomada />
             Conectores
