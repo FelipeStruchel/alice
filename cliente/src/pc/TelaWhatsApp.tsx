@@ -12,6 +12,7 @@ import {
 } from "../nucleo";
 import { useConfirmar } from "./dialogo";
 import { Caixa, Ic, QrDeModulos, Selo, useEstiloAprovacoes } from "./pecas";
+import { hashDosTrechos } from "./rotas";
 
 type Props = { api: ApiAlice; anunciar: (t: string) => void; aoMudar: () => void };
 
@@ -670,6 +671,9 @@ export function TelaConversasZap({ api, anunciar, id }: Props & { id: string | n
                         <li key={f.id}>
                           <span>{f.nome}</span>
                           <span>{plural(f.trechos, "trecho", "trechos")}</span>
+                          <a href={hashDosTrechos(atual.id, f.id)} aria-label={`Ver trechos de ${f.nome}`}>
+                            Ver trechos
+                          </a>
                         </li>
                       ))}
                     </ul>

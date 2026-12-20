@@ -27,6 +27,7 @@ import { TelaConectores, TelaGoogleAgenda } from "./TelaConectores";
 import { TelaConversa } from "./TelaConversa";
 import { TelaEntrar, TelaNavegador, TelaPedidoNav } from "./TelaNavegador";
 import { TelaRegistros } from "./TelaRegistros";
+import { TelaTrechos } from "./TelaTrechos";
 import { TelaConversasZap, TelaWhatsApp } from "./TelaWhatsApp";
 
 type Tela =
@@ -173,6 +174,9 @@ export function AppPC({ api }: { api: ApiAlice }) {
         )}
         {tela?.tela === "conversasZap" && (
           <TelaConversasZap key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
+        )}
+        {tela?.tela === "trechosZap" && (
+          <TelaTrechos key={tela.visita} api={api} conversa={tela.conversa} frente={tela.frente} anunciar={anunciar} />
         )}
         {tela?.tela === "frentes" && <TelaFrentes key={tela.visita} api={api} anunciar={anunciar} />}
         {tela?.tela === "tarefas" && <TelaTarefas key={tela.visita} api={api} anunciar={anunciar} />}

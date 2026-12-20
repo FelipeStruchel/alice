@@ -205,6 +205,7 @@ ins.pos{background:#E3F4EA;color:#14532F;border-radius:3px;padding:0 2px;text-de
 .detalhe-conv .bloco li{display:flex;align-items:center;gap:10px;padding:6px 0}
 .detalhe-conv .bloco li span:first-child{flex:1;font-size:15px;font-weight:500}
 .detalhe-conv .bloco li span + span{font-size:14px;color:var(--nevoa)}
+.detalhe-conv .bloco li a{color:var(--ultramar);font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px;min-height:36px;display:inline-flex;align-items:center}
 .detalhe-conv .campo{padding:12px 0}
 .detalhe-conv .campo label{font-size:15px;font-weight:500}
 .detalhe-conv .campo select{font-size:15px;color:var(--tinta)}

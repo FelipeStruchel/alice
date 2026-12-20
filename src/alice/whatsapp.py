@@ -338,7 +338,7 @@ class WhatsApp:
                 0
             ]
         d["frentes"] = [
-            {"id": f["id"], "nome": f["nome"], "trechos": f["trechos"]}
+            {k: f[k] for k in ("id", "nome", "inicial", "cor", "status", "trechos")}
             for f in self.frentes.da_conversa_whatsapp(d["id"])
         ]
         return d
@@ -394,6 +394,66 @@ class WhatsApp:
                 (cid, limite),
             ).fetchall()
         return [{**dict(r), "de_mim": bool(r["de_mim"])} for r in reversed(rows)]
+
+    def trechos_na_frente(self, cid: str, frente_id: str, limite: int = 30) -> dict[str, Any]:
+        """Tela "Ver trechos": as mensagens desta conversa que estão numa frente, das mais novas para as antigas.
+
+        Levanta ConversaInexistente ou FrenteInexistente. ``total`` conta só as mensagens que ainda estão
+        guardadas (o prazo e Esquecer já tiram o trecho da frente junto)."""
+        conv = self.conversa(cid)
+        if conv is None:
+            raise ConversaInexistente(cid)
+        f = self.frentes.obter(frente_id)
+        ids = self.frentes.trechos_whatsapp(cid, frente_id)
+        rows: list[sqlite3.Row] = []
+        with self._lock:
+            for i in range(0, len(ids), 500):
+                parte = ids[i : i + 500]
+                rows += self._con.execute(
+                    "SELECT id, autor, de_mim, texto, em FROM mensagem WHERE conversa=? AND id IN"  # noqa: S608
+                    f" ({','.join('?' * len(parte))})",
+                    (cid, *parte),
+                ).fetchall()
+        rows.sort(key=lambda r: (r["em"], r["id"]), reverse=True)
+        trechos = []
+        for r in rows[: max(1, limite)]:
+            outras = [i for i in self.frentes.do_trecho(r["id"]) if i != frente_id]
+            nomes = self.frentes.nomes(outras)
+            trechos.append(
+                {
+                    "id": r["id"],
+                    "autor": r["autor"],
+                    "de_mim": bool(r["de_mim"]),
+                    "texto": r["texto"],
+                    "em": r["em"],
+                    "outras": [{"id": i, "nome": n} for i, n in zip(outras, nomes, strict=False)],
+                }
+            )
+        return {
+            "conversa": {"id": conv["id"], "nome": conv["nome"], "retencao_dias": conv["retencao_dias"]},
+            "frente": {k: f[k] for k in ("id", "nome", "inicial", "cor", "status", "finalizada_em")},
+            "frentes": conv["frentes"],
+            "total": len(rows),
+            "trechos": trechos,
+        }
+
+    def _mensagem_da_conversa(self, cid: str, trecho: str) -> bool:
+        with self._lock:
+            r = self._con.execute("SELECT 1 FROM mensagem WHERE id=? AND conversa=?", (trecho, cid)).fetchone()
+        return r is not None
+
+    def tirar_trecho(self, cid: str, frente_id: str, trecho: str) -> bool:
+        if self.conversa(cid) is None:
+            raise ConversaInexistente(cid)
+        return self.frentes.tirar_trecho_whatsapp(trecho, frente_id)
+
+    def religar_trecho(self, cid: str, frente_id: str, trecho: str) -> bool:
+        """Só uma mensagem guardada desta conversa volta para a frente."""
+        if self.conversa(cid) is None:
+            raise ConversaInexistente(cid)
+        if not self._mensagem_da_conversa(cid, trecho):
+            raise KeyError(trecho)
+        return self.frentes.religar_trecho_whatsapp(trecho, frente_id, cid)
 
     def esquecer_conversa(self, cid: str) -> int:
         """Apaga da memória tudo o que foi guardado da conversa (com tombstone) e o espelho."""
