@@ -43,7 +43,7 @@ export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = fals
   // Etapa 5: Aprovações e Conectores entram só com a fila ativa; sem ela a barra fica como a aprovada na etapa 2.
   const comFila = aprovacoes?.ativo === true;
   useEstiloAprovacoes(comFila);
-  const emConectores = ["conectores", "conector", "whatsapp", "conversasZap"].includes(rota?.tela ?? "");
+  const emConectores = ["conectores", "conector", "whatsapp", "conversasZap", "trechosZap"].includes(rota?.tela ?? "");
   // A página Conectores lista o WhatsApp e o Navegador junto com os plugins: o link sempre leva a ela.
   const hrefConectores = "#/conectores";
   const comNavegador = navegador?.instalado === true;

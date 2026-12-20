@@ -30,6 +30,7 @@ import type {
   SugestaoFrente,
   Tarefa,
   TarefasAgendadas,
+  TrechosDaConversa,
   UsoSegredo,
 } from "./tipos";
 import type { Transporte } from "./transporte";
@@ -117,6 +118,14 @@ export class ApiAlice {
     this.t.pedir<ConversaZap>("PATCH", `/api/whatsapp/conversas/${encodeURIComponent(id)}`, o);
   esquecerConversa = (id: string) =>
     this.t.pedir<{ esquecidas: number }>("DELETE", `/api/whatsapp/conversas/${encodeURIComponent(id)}/memoria`);
+  /** "Ver trechos": os trechos desta conversa que estão numa frente (os `limite` mais novos). */
+  trechosDaConversa = (conversaId: string, frenteId: string, limite = 30) =>
+    this.t.pedir<TrechosDaConversa>("GET", `${caminhoDaFrente(conversaId, frenteId)}?limite=${limite}`);
+  /** Tirar desta frente e Desfazer: é ele mesmo agindo, então não passa por Aprovações. */
+  tirarTrecho = (conversaId: string, frenteId: string, trecho: string) =>
+    this.t.pedir<{ ok: boolean }>("DELETE", caminhoDoTrecho(conversaId, frenteId, trecho));
+  religarTrecho = (conversaId: string, frenteId: string, trecho: string) =>
+    this.t.pedir<{ ok: boolean }>("POST", caminhoDoTrecho(conversaId, frenteId, trecho));
 
   // frentes (o nó repassa todas aos celulares)
   frentes = () => this.t.pedir<ListaFrentes>("GET", "/api/frentes");
@@ -201,3 +210,7 @@ export class ApiAlice {
 }
 
 const e = encodeURIComponent;
+const caminhoDaFrente = (conversa: string, frente: string) =>
+  `/api/whatsapp/conversas/${e(conversa)}/frentes/${e(frente)}`;
+const caminhoDoTrecho = (conversa: string, frente: string, trecho: string) =>
+  `${caminhoDaFrente(conversa, frente)}/trechos/${e(trecho)}`;

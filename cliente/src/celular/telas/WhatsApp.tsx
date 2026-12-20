@@ -15,6 +15,7 @@ import {
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { Btn, Desenho, e, Ficha, Voltar } from "../componentes/aprov";
 import { T } from "../componentes/base";
+import { Inicial } from "../componentes/frentes";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { cor, fonte } from "../tema";
@@ -325,7 +326,14 @@ const corDoAvatar = (id: string) => {
   return CORES[h % 7];
 };
 
-export function ConversasZap({ voltar }: { voltar: () => void }) {
+export function ConversasZap({
+  voltar,
+  abrirTrechos,
+}: {
+  voltar: () => void;
+  /** "Ver trechos": as frentes de cada conversa ligada abrem os trechos dela em cada uma. */
+  abrirTrechos: (conversa: string, frente: string) => void;
+}) {
   const { api, estado } = useApiPareada();
   const [lista, setLista] = useState<ConversaZap[] | null>(null);
   const [filtro, setFiltro] = useState<Filtro>("todas");
@@ -370,7 +378,8 @@ export function ConversasZap({ voltar }: { voltar: () => void }) {
           Conversas do WhatsApp
         </T>
         <T style={[e.lide, { marginTop: 6, marginHorizontal: 4 }]}>
-          Toda conversa começa desligada. Só as ligadas vão para a memória.
+          Só as conversas ligadas vão para a memória da Alice. Toque numa frente para ver quais trechos da conversa
+          entram nela.
         </T>
         <ScrollView
           horizontal
@@ -409,11 +418,32 @@ export function ConversasZap({ voltar }: { voltar: () => void }) {
                 </T>
                 <T style={[e.pequeno, c.memoria && { color: "#1E7B4B" }]}>
                   {c.memoria
-                    ? `Ligada · ${plural(c.guardadas, "mensagem", "mensagens")}${
-                        c.frentes.length ? ` · ${nomesDasFrentes(c.frentes.map((f) => f.nome))}` : ""
-                      }`
+                    ? `Ligada · ${plural(c.guardadas, "mensagem", "mensagens")}${c.frentes.length ? "" : " · nenhuma frente ainda"}`
                     : "Desligada · nada vai para a memória"}
                 </T>
+                {c.memoria && c.frentes.length > 0 && (
+                  <View style={s.frentes}>
+                    {c.frentes.map((f) => (
+                      <Pressable
+                        key={f.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Ver os trechos de ${c.nome} em ${f.nome}: ${plural(f.trechos, "trecho", "trechos")}`}
+                        onPress={() => abrirTrechos(c.id, f.id)}
+                        style={({ pressed }) => [s.frente, pressed && { opacity: 0.85 }]}
+                      >
+                        <Inicial
+                          inicial={f.inicial ?? f.nome.charAt(0).toUpperCase()}
+                          cor={f.cor ?? "indigo"}
+                          status={f.status}
+                          tamanho={20}
+                        />
+                        <T style={s.frenteNome}>{f.nome}</T>
+                        <T style={s.frenteN}>{String(f.trechos)}</T>
+                        <Desenho n="chev" t={14} c={cor.tinta} e={2} />
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
                 {c.grande && (
                   <View style={{ marginTop: 6, flexDirection: "row", gap: 6 }}>
                     <Desenho n="alert" t={16} c="#8A5200" e={2} />
@@ -485,7 +515,7 @@ const s = StyleSheet.create({
   },
   conv: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 12,
     paddingVertical: 12,
     paddingHorizontal: 4,
@@ -497,4 +527,18 @@ const s = StyleSheet.create({
   convNome: { fontSize: 15, fontFamily: fonte.sansForte },
   nova: { backgroundColor: "#E6E7FB", borderRadius: 6, paddingHorizontal: 7 },
   novaTexto: { color: "#2A2EB0", fontSize: 12, lineHeight: 20, fontFamily: fonte.sansForte },
+  frentes: { marginTop: 6, flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  frente: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: cor.branco,
+    borderWidth: 1,
+    borderColor: cor.linhaForte,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    minHeight: 36,
+  },
+  frenteNome: { fontSize: 14, fontFamily: fonte.sansForte },
+  frenteN: { fontSize: 14, color: cor.nevoa },
 });

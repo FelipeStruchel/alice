@@ -304,6 +304,19 @@ export const DESENHOS = {
   ],
   send: [["path", { d: "M4 12l16-8-6 16-2.5-6.5z" }]],
   plus: [["path", { d: "M12 5v14M5 12h14" }]],
+  minus: [["path", { d: "M6 12h12" }]],
+  undo: [
+    ["path", { d: "M9 14l-5-5 5-5" }],
+    ["path", { d: "M4 9h10a6 6 0 0 1 0 12h-3" }],
+  ],
+  link: [
+    ["path", { d: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" }],
+    ["path", { d: "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" }],
+  ],
+  archive: [
+    ["rect", { x: "3", y: "4", width: "18", height: "4", rx: "1" }],
+    ["path", { d: "M5 8v11h14V8M10 12h4" }],
+  ],
   pc: [
     ["rect", { x: "3", y: "4", width: "18", height: "12", rx: "2" }],
     ["path", { d: "M8 20h8M12 16v4" }],
