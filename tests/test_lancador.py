@@ -114,7 +114,7 @@ def test_whatsapp_comeca_desligado_e_ligado_aponta_a_api_para_o_worker(tmp_path,
     g = Gerente(c)
     assert [x.nome for x in g.componentes] == ["whatsapp", "api", "no"]  # o worker sobe antes da api
     z = g.componente("whatsapp")
-    assert z.comando[0] == "node" and z.comando[1].endswith("whatsapp/index.js")
+    assert Path(z.comando[0]).stem == "node" and Path(z.comando[1]).as_posix().endswith("whatsapp/index.js")
     assert z.ambiente["ALICE_WHATSAPP_PORTA"] == "8799"
     assert z.ambiente["ALICE_WHATSAPP_NUMERO"] == "5514999990047"
     api = g.componente("api").ambiente
@@ -124,10 +124,11 @@ def test_whatsapp_comeca_desligado_e_ligado_aponta_a_api_para_o_worker(tmp_path,
     # sem as dependências do worker instaladas, o iniciar avisa e segue sem ele
     from alice_lancador import cli
 
-    monkeypatch.setattr(cli.shutil, "which", lambda _: "/usr/bin/node")
+    monkeypatch.setattr(cli.runtimes, "node", lambda _base=None: "node")
     falta = Gerente(c).componente("whatsapp")
     falta.pasta = tmp_path / "sem-node-modules"
-    assert not cli._whatsapp_pronto(falta)
+    falta.pasta.mkdir()
+    assert not cli._whatsapp_pronto(c, falta)
     assert "npm ci" in capsys.readouterr().out
 
 
@@ -153,7 +154,6 @@ def _subir_por_fora(cfg, argv: list[str]) -> subprocess.Popen:
     raise AssertionError("o processo de fora não subiu")
 
 
-@pytest.mark.skipif(not Path("/proc").is_dir(), reason="achar processos de fora usa /proc")
 def test_parar_derruba_alice_api_subida_por_fora(cfg, capsys):
     """Uma alice-api subida à mão (ou por testes) segurava a porta e escondia as telas novas."""
     p = _subir_por_fora(cfg, [sys.executable, "-m", "alice.api"])
@@ -165,7 +165,6 @@ def test_parar_derruba_alice_api_subida_por_fora(cfg, capsys):
     assert not g.componente("api").saude()
 
 
-@pytest.mark.skipif(not Path("/proc").is_dir(), reason="achar processos de fora usa /proc")
 def test_iniciar_troca_alice_api_antiga_pela_deste_codigo(cfg, capsys):
     p = _subir_por_fora(cfg, [sys.executable, "-c", API_ANTIGA, "-m", "alice.api", str(cfg.api.porta)])
     g = Gerente(cfg)
@@ -243,13 +242,13 @@ def test_navegador_comeca_desligado_e_ligado_sobe_antes_da_api(tmp_path, monkeyp
     pasta = tmp_path / "alice-navegador"
     (pasta / "src").mkdir(parents=True)
     (pasta / "src" / "servidor.ts").write_text("")
-    (tmp_path / "config.toml").write_text(f'[navegador]\nativo = true\npasta = "{pasta}"\ncontrole = 7499\n')
+    (tmp_path / "config.toml").write_text(f'[navegador]\nativo = true\npasta = "{pasta.as_posix()}"\ncontrole = 7499\n')
     g = Gerente(carregar(tmp_path))
     nomes = [x.nome for x in g.componentes]
     assert nomes.index("navegador") < nomes.index("api")
     n = g.componente("navegador")
-    assert n.comando == ["node", "src/servidor.ts", "--http"] and n.pasta == pasta
+    assert Path(n.comando[0]).stem == "node" and n.comando[1:] == ["src/servidor.ts", "--http"] and n.pasta == pasta
     assert n.detalhe() == "http://127.0.0.1:7499"
     from alice_lancador.cli import _navegador_pronto
 
-    assert not _navegador_pronto(n)  # sem node_modules: diz o que fazer e a Alice sobe sem o navegador
+    assert not _navegador_pronto(g.cfg, n)  # sem node_modules: diz o que fazer e a Alice sobe sem o navegador

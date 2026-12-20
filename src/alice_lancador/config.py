@@ -6,28 +6,29 @@ nó (``alice-no registrar``); aqui ficam os serviços locais e como subi-los.
 
 from __future__ import annotations
 
-import os
 import shlex
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from alice_sistema import arquivos, pastas
+
 
 def pasta_base() -> Path:
-    return Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
+    return pastas.base()
 
 
 _MODELO = """# Configuração da Alice neste PC. Depois de mudar, rode: alice parar && alice iniciar
 
 [embedding]
-# Serviço de embedding e rerank (fica fora deste repositório). Sem "comando", a Alice só usa o serviço se ele
-# já estiver de pé; sem nenhum, a busca funciona só por palavras.
-pasta = "{pasta}"
-comando = "{comando}"           # roda dentro da pasta, ex.: "./servico.sh"
+# Serviço de busca por sentido (embedding e rerank). Vazio: a busca funciona só por palavras. Na etapa 7b ele
+# vira uma peça que a Alice instala e liga sozinha; até lá, quem tem um serviço próprio aponta para ele aqui.
+pasta = ""
+comando = ""                    # roda dentro da pasta
 comando_parar = ""              # opcional, se o serviço se desliga por um comando próprio
 url = "http://127.0.0.1:8765"
-token_arquivo = "{token}"
-espera_segundos = 180           # carregar os modelos na GPU pode demorar
+token_arquivo = ""
+espera_segundos = 180           # carregar os modelos na placa de vídeo pode demorar
 
 [api]
 porta = 8766
@@ -40,7 +41,7 @@ espera_segundos = 30
 ativo = true
 
 [whatsapp]
-# O worker do WhatsApp (pasta whatsapp/ do repositório; uma vez: cd whatsapp && npm ci). Começa desligado.
+# O worker do WhatsApp (pasta whatsapp/ do repositório; uma vez: alice runtimes instalar). Começa desligado.
 ativo = false
 porta = 8767
 numero = ""                     # opcional, com DDI, só para vincular com o código de 8 letras
@@ -48,21 +49,13 @@ aparelho = "Alice · PC de casa" # nome do aparelho no seu WhatsApp
 espera_segundos = 60
 
 [navegador]
-# O navegador da Alice (repositório alice-navegador; uma vez: npm ci na pasta dele). Sobe antes da alice-api,
-# que liga os pedidos dele à fila de aprovação. Começa desligado.
+# O navegador da Alice (repositório alice-navegador; uma vez: alice runtimes instalar). Sobe antes da
+# alice-api, que liga os pedidos dele à fila de aprovação. Começa desligado.
 ativo = false
-pasta = ""                      # onde está o alice-navegador, ex.: "~/projetos/alice-navegador"
+pasta = ""                      # a pasta do alice-navegador neste computador
 controle = 7421                 # mesma porta de "controle" no config dele
 espera_segundos = 30
 """
-
-
-def _palpite_embedding() -> dict[str, str]:
-    pasta = Path("~/projetos/exportia").expanduser()
-    if (pasta / "servico.sh").exists():
-        token = pasta / "token"
-        return {"pasta": str(pasta), "comando": "./servico.sh", "token": str(token) if token.exists() else ""}
-    return {"pasta": "", "comando": "", "token": ""}
 
 
 @dataclass
@@ -166,8 +159,8 @@ def carregar(base: Path | None = None, *, criar: bool = True) -> Config:
     base = base or pasta_base()
     arquivo = base / "config.toml"
     if not arquivo.exists() and criar:
-        base.mkdir(parents=True, exist_ok=True)
-        arquivo.write_text(_MODELO.format(**_palpite_embedding()), encoding="utf-8")
+        arquivos.criar_pasta_privada(base)
+        arquivo.write_text(_MODELO, encoding="utf-8")
     dados = tomllib.loads(arquivo.read_text(encoding="utf-8")) if arquivo.exists() else {}
     sobra = set(dados) - {"embedding", "api", "no", "whatsapp", "navegador"}
     if sobra:
