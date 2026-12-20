@@ -69,7 +69,10 @@ export function TelaTrechos({ api, conversa, frente, anunciar }: Props) {
   );
   useEffect(() => {
     carregar(PAGINA);
-    api.conversasZap().then((l) => setCab(doCabecalho(l, conversa, frente)), () => {});
+    api.conversasZap().then(
+      (l) => setCab(doCabecalho(l, conversa, frente)),
+      () => {},
+    );
   }, [api, carregar, conversa, frente]);
 
   async function tirar(t: TrechoZap) {
