@@ -133,9 +133,10 @@ mostra como deixar a Alice subindo com o computador (systemd no Linux, launchd n
 Windows). `alice runtimes` mostra o Python e o Node que a Alice usa; `alice runtimes instalar` baixa o Node
 portátil para o WhatsApp e o navegador.
 
-O núcleo e o lançador rodam direto no Linux, no Windows e no Mac (etapa 7a). O que ainda falta para ninguém
-editar configuração à mão (catálogo de peças, supervisor e o app de PC) são as etapas 7b e 7c do
-[Roteiro](#roteiro).
+O núcleo e o lançador rodam direto no Linux, no Windows e no Mac (etapa 7a). A busca por sentido, o grafo e o
+navegador são **peças** que a Alice instala de um catálogo assinado e liga sozinha (etapa 7b,
+[docs/pecas.md](docs/pecas.md)): `alice pecas listar`, `alice pecas instalar busca`, `alice pecas busca voyage`.
+As telas disso são do app de PC (etapa 7c).
 
 Depois de um `git pull`, rode `alice parar && alice iniciar`. O `alice parar` derruba também uma `alice-api`
 subida por fora (à mão ou por testes) que esteja na mesma porta, e o `alice iniciar` troca sozinho uma API de
@@ -310,9 +311,8 @@ Feito, na `main`:
 **Planejado** (aprovado, ainda não construído):
 
 - **Etapa 7, peças instaláveis**, nas partes que faltam, nesta ordem:
-  - **7b, peças**: busca, grafo, WhatsApp e navegador viram peças que a Alice baixa de um catálogo assinado,
-    confere, liga e acompanha sozinha, sem configuração à mão; a busca roda neste PC (placa de vídeo ou
-    processador) ou na nuvem pela Voyage;
+  - **7b, peças**: em construção ([docs/pecas.md](docs/pecas.md)): catálogo assinado, instalador, supervisor,
+    busca neste PC ou na Voyage, grafo sem Docker e navegador como peça; o WhatsApp vira peça em seguida;
   - **7c, app de PC em Electron**: o mesmo build web, com ícone na bandeja, notificações, instalação guiada e
     ligar e desligar a Alice sem terminal;
   - **transcrição de verdade** dos áudios do WhatsApp, depois da 7b.

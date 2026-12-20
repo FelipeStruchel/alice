@@ -270,6 +270,15 @@ def chave_nova() -> tuple[str, str]:
     return priv, publica_de(priv)
 
 
+def _sem_data(conteudo: bytes) -> dict:
+    try:
+        d = json.loads(conteudo)
+    except ValueError:
+        return {}
+    d.pop("gerado_em", None)
+    return d
+
+
 def main(argv: list[str] | None = None) -> None:
     """``alice-catalogo``: para quem publica o catálogo (repositório alice-conectores)."""
     import argparse
@@ -297,7 +306,10 @@ def main(argv: list[str] | None = None) -> None:
         if a.chave:
             priv = arquivos.ler_privado(a.chave, nome="a chave do catálogo").strip()
         conteudo = montar(a.pasta)
-        (a.pasta / "catalogo.json").write_bytes(conteudo)
+        atual = a.pasta / "catalogo.json"
+        if atual.exists() and _sem_data(atual.read_bytes()) == _sem_data(conteudo):
+            conteudo = atual.read_bytes()  # nada mudou além da data: o arquivo (e a assinatura) ficam como estão
+        atual.write_bytes(conteudo)
         if priv:
             (a.pasta / "catalogo.json.sig").write_text(assinar(conteudo, priv), encoding="utf-8")
             print(f"catalogo.json montado e assinado (chave pública {publica_de(priv)})")
