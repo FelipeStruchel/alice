@@ -146,6 +146,16 @@ def comando_revogar(alvo: str) -> None:
         sys.exit("Esse aparelho não existe.")
 
 
+def _cabecalho_api() -> dict[str, str]:
+    """A chave da alice-api local, que o lançador passa em ALICE_API_TOKEN_ARQUIVO."""
+    arq = os.environ.get("ALICE_API_TOKEN_ARQUIVO")
+    if not arq:
+        return {}
+    from alice_sistema import arquivos
+
+    return {"Authorization": f"Bearer {arquivos.ler_privado(arq, nome='a chave da API').strip()}"}
+
+
 def comando_rodar(api_url: str) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     e = _estado_registrado()
@@ -156,7 +166,9 @@ def comando_rodar(api_url: str) -> None:
         for sinal in (signal.SIGINT, signal.SIGTERM):
             with contextlib.suppress(NotImplementedError, RuntimeError):  # Windows não tem
                 laco.add_signal_handler(sinal, parar.set)
-        async with httpx.AsyncClient(base_url=api_url, timeout=httpx.Timeout(10, read=300)) as api:
+        async with httpx.AsyncClient(
+            base_url=api_url, headers=_cabecalho_api(), timeout=httpx.Timeout(10, read=300)
+        ) as api:
             await No(e, api).rodar(parar=parar)
 
     with contextlib.suppress(KeyboardInterrupt):

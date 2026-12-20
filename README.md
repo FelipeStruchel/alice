@@ -32,7 +32,8 @@ num SQLite local, e o modelo de linguagem é uma peça trocável.
 - **Modelo trocável.** O núcleo fala com uma interface `ProvedorLLM`. O primeiro adaptador usa o Claude Code
   CLI isolado (sem configuração do usuário, sem ferramentas nativas, só a memória); outros modelos entram
   como novos adaptadores.
-- **Local e fechado por padrão.** A API escuta só em `127.0.0.1`, confere `Host` e `Origin` e envia CSP.
+- **Local e fechado por padrão.** A API escuta só em `127.0.0.1`, confere `Host` e `Origin`, envia CSP e, subida
+  pelo `alice`, só atende quem mostra a chave dela (o app de PC, o nó e o próprio lançador).
 - **Nada sai em seu nome sem o seu sim.** Mensagens de WhatsApp, ações de ferramenta, segredos e sugestões
   esperam numa fila só. Cada aprovação é assinada pelo PC, vale 30 minutos e cobre o texto exato; se a conversa
   andar antes de sair, a aprovação cai e você é avisado. Toda conversa do WhatsApp começa desligada.
@@ -83,7 +84,7 @@ flowchart LR
 | `alice.frentes` / `alice.frentes_trabalho` / `alice.api_frentes` | Frentes num SQLite próprio (`frentes.db`): vínculo por trecho (episódio + mensagem), uma conversa alimentando várias frentes, estados ativa, pausada e finalizada, demandas, tarefas agendadas e relatórios. O trabalho em segundo plano roda as demandas pelo `ProvedorLLM`, reescreve o "Como está" e propõe frentes novas. Rotas em `/api/frentes`, repassadas também ao celular. |
 | `alice.agendador` | Agendador das tarefas agendadas: entende o "quando" escrito ("todo dia às 19h, até 23/12"), dispara na hora por um fio do próprio núcleo (sem cron nem nada do sistema), avisa o celular e põe uma rodada só de leitura na fila das frentes; decide o que fazer com o que se perdeu com a Alice desligada. Veja [docs/agendador.md](docs/agendador.md). |
 | `alice.conversas` | Log das conversas que as telas mostram (a memória de longo prazo não depende dele) e o id da sessão do provedor. |
-| `alice_lancador` | O comando `alice` (`iniciar`, `status`, `parar`, `logs`, `rodar`, `servico`, `runtimes`): sobe na ordem o que estiver configurado, espera cada parte responder e troca uma `alice-api` de código antigo pela atual. |
+| `alice_lancador` | O comando `alice` (`iniciar`, `status`, `parar`, `logs`, `rodar`, `supervisor`, `abrir`, `servico`, `runtimes`): sobe na ordem o que estiver configurado, espera cada parte responder e troca uma `alice-api` de código antigo pela atual. O `alice supervisor` fica de pé com uma porta de controle em `127.0.0.1` (com chave), que o app de PC usa para ligar, desligar, religar, ver registros e salvar a configuração ([docs/supervisor.md](docs/supervisor.md)). |
 | `alice_sistema` | O que muda entre Linux, Windows e Mac, num lugar só: a pasta `~/.alice`, arquivos só do seu usuário (modo 600 ou a permissão do Windows), processos (achar e parar com tudo o que abriram, pelo psutil) e o cofre do sistema. |
 | `alice_ponte` | Protocolo compartilhado: identidades (Ed25519 + X25519), envelope `crypto_box`, pareamento por QR ou código curto com 6 dígitos de conferência. Veja [docs/protocolo.md](docs/protocolo.md). |
 | `alice_relay` | `alice-relay`: relay multiusuário para a VPS. Contas, convites, nós, aparelhos, fila curta cifrada para quem está offline e push pela Expo com conteúdo cifrado. Um arquivo de configuração ([deploy/relay](deploy/relay)). |
@@ -126,7 +127,14 @@ houver aparelho pareado, mostra o QR.
 
 ```bash
 .venv/bin/alice iniciar      # alice status | alice parar | alice logs api -f
+.venv/bin/alice abrir        # abre a Alice no navegador deste PC
 ```
+
+A `alice-api` subida pelo `alice` pede uma chave (`~/.alice/api.token`, só do seu usuário), para que outros
+programas e páginas abertas no PC não falem com ela. O app de PC, o nó e o lançador usam essa chave; o navegador
+deste PC entra pelo `alice abrir`, que abre um link de uso único e deixa um cookie de sessão. Com o app de PC
+aberto, o `alice iniciar` e o `alice parar` pedem a ele, pela porta de controle do supervisor, em vez de subir
+ou parar as partes por conta própria ([docs/supervisor.md](docs/supervisor.md)).
 
 A configuração fica em `~/.alice/config.toml` (criada na primeira vez, com comentários): onde está e como sobe
 o serviço de embedding, a porta da API, se o nó sobe e se o WhatsApp e o navegador sobem junto. `alice servico`
@@ -152,7 +160,7 @@ precisa estar instalado e logado.
 ```bash
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 (cd cliente && npm ci && npm run build:pc)   # compila as telas do PC (Node 22 ou mais novo)
-.venv/bin/alice-api                     # abre http://localhost:8766 ; dados em ~/.alice (ALICE_HOME)
+.venv/bin/alice-api                     # abre http://localhost:8766 ; dados em ~/.alice (ALICE_HOME); sem chave
 ALICE_DB=~/.alice/memoria.db .venv/bin/alice-memoria   # só o servidor MCP da memória
 ```
 
