@@ -18,12 +18,15 @@ import { TelaSugestao } from "./frentes/TelaSugestao";
 import { TelaTarefas } from "./frentes/TelaTarefas";
 import { Lateral } from "./Lateral";
 import { hashDaConversa, lerRota, type Rota } from "./rotas";
+import { TelaAjustes } from "./TelaAjustes";
 import { TelaAprovacoes, TelaProposta } from "./TelaAprovacoes";
 import { TelaCelulares, TelaParear } from "./TelaCelulares";
 import { TelaCofre } from "./TelaCofre";
+import { TelaComputador } from "./TelaComputador";
 import { TelaConectores, TelaGoogleAgenda } from "./TelaConectores";
 import { TelaConversa } from "./TelaConversa";
 import { TelaEntrar, TelaNavegador, TelaPedidoNav } from "./TelaNavegador";
+import { TelaRegistros } from "./TelaRegistros";
 import { TelaConversasZap, TelaWhatsApp } from "./TelaWhatsApp";
 
 type Tela =
@@ -139,6 +142,11 @@ export function AppPC({ api }: { api: ApiAlice }) {
       />
       <main className="principal" id="principal" tabIndex={-1}>
         {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
+        {tela?.tela === "computador" && (
+          <TelaComputador key={tela.visita} api={api} anunciar={anunciar} celulares={celulares} />
+        )}
+        {tela?.tela === "registros" && <TelaRegistros key={tela.visita} parte={tela.parte} anunciar={anunciar} />}
+        {tela?.tela === "ajustes" && <TelaAjustes key={tela.visita} aba={tela.aba} anunciar={anunciar} />}
         {tela?.tela === "celulares" && (
           <TelaCelulares key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
         )}

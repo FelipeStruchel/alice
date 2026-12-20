@@ -1,0 +1,138 @@
+import { useEffect, useState } from "react";
+
+/**
+ * A ponte do app de PC (Electron): `window.aliceApp`, uma lista fechada de comandos que só existe dentro do app.
+ * No navegador e no celular ela não existe, e a barra lateral fica como a aprovada antes do app de PC.
+ */
+export type SituacaoParte = "na_fila" | "ligando" | "funcionando" | "tentando" | "parado" | "desligada" | "fora";
+
+export type Parte = {
+  nome: string;
+  titulo: string;
+  peca: boolean;
+  situacao: SituacaoParte;
+  detalhe: string;
+  desde: string | null;
+  caiu_em: string | null;
+  tentativa: number;
+  tentativas: number;
+  motivo: string;
+  proxima_em_s: number | null;
+};
+
+export type EstadoAlice = {
+  alice: {
+    estado: "desligada" | "ligando" | "ligada" | "desligando";
+    desde: string | null;
+    como: string;
+    problema: boolean;
+    versao: string;
+    api: string;
+  };
+  partes: Parte[];
+};
+
+export type AcaoPeca = "atualizar" | "voltar" | "desinstalar" | "ficar";
+export type Peca = {
+  id: string;
+  titulo: string;
+  versao: string | null;
+  anterior: string | null;
+  ligada: boolean;
+  servico_seu: boolean;
+  variante: string | null;
+  atualizacao: { para: string; espera_voce: string } | null;
+  trabalhando: AcaoPeca | null;
+  erro: string;
+};
+export type Sobre = { llm: { id: string; nome: string; detalhe: string }; relay: string | null; no_ativo: boolean };
+export type LinhaRegistro = {
+  hora: string;
+  data: string;
+  nivel: "info" | "aviso" | "erro";
+  parte: string;
+  texto: string;
+};
+export type InfoApp = {
+  versao: string;
+  sistema: string;
+  nomeDoSistema: string;
+  telas: { versao: string; conferidasEm: string } | null;
+  atualizacao: unknown;
+  atalho: string[];
+  pasta: string;
+};
+export type Ajustes = {
+  abrirComSistema: boolean;
+  comecarNaBandeja: boolean;
+  fecharDeixaLigada: boolean;
+  atalho: string;
+  notificarAprovacoes: boolean;
+  notificarRelatorios: boolean;
+  notificarPecas: boolean;
+  mostrarConteudo: boolean;
+  atualizarSozinha: boolean;
+};
+export type ErroConfig = { linha: number | null; mensagem: string };
+
+export type PonteApp = {
+  info(): Promise<InfoApp>;
+  estado(): Promise<EstadoAlice>;
+  ligar(): Promise<EstadoAlice>;
+  desligar(): Promise<EstadoAlice>;
+  reiniciar(): Promise<EstadoAlice>;
+  parte(nome: string, acao: "reiniciar" | "desligar" | "tentar"): Promise<EstadoAlice>;
+  registros(q: {
+    parte?: string;
+    soProblemas?: boolean;
+    linhas?: number;
+    paraCopiar?: boolean;
+  }): Promise<{ linhas: LinhaRegistro[]; pasta: string }>;
+  sobre(): Promise<Sobre>;
+  pecas(): Promise<{ pecas: Peca[]; catalogo_erro: string }>;
+  peca(id: string, acao: AcaoPeca): Promise<{ pecas: Peca[]; catalogo_erro: string }>;
+  ajustes(): Promise<Ajustes>;
+  mudarAjustes(p: Partial<Ajustes>): Promise<Ajustes>;
+  copiar(t: string): Promise<void>;
+  config(): Promise<{ texto: string; arquivo: string }>;
+  conferirConfig(t: string): Promise<{ erros: ErroConfig[] }>;
+  salvarConfig(t: string): Promise<{ salvo?: boolean; erros?: ErroConfig[] }>;
+  abrirTerminal(): Promise<void>;
+  procurarAtualizacao(): Promise<unknown>;
+  abrirPasta(qual: "alice" | "registros"): Promise<void>;
+  aoMudar(f: (e: EstadoAlice) => void): () => void;
+};
+
+export function ponte(): PonteApp | null {
+  return ((globalThis as { aliceApp?: PonteApp }).aliceApp ?? null) as PonteApp | null;
+}
+
+/** O estado da Alice neste PC, atualizado quando o app avisa (a cada 2 s, só quando muda). */
+export function useEstadoAlice(): EstadoAlice | null {
+  const [estado, setEstado] = useState<EstadoAlice | null>(null);
+  useEffect(() => {
+    const p = ponte();
+    if (!p) return;
+    let vivo = true;
+    p.estado()
+      .then((e) => vivo && setEstado(e))
+      .catch(() => {});
+    const parar = p.aoMudar((e) => vivo && setEstado(e));
+    return () => {
+      vivo = false;
+      parar();
+    };
+  }, []);
+  return estado;
+}
+
+export type TomPc = "ok" | "ligando" | "problema" | "desligada";
+
+/** A linha do rodapé da barra lateral e a cor do ponto, como nas telas aprovadas. */
+export function linhaDoPc(e: EstadoAlice | null): { tom: TomPc; texto: string } {
+  if (!e || e.alice.estado === "desligada" || e.alice.estado === "desligando")
+    return { tom: "desligada", texto: "Alice desligada neste PC" };
+  if (e.alice.estado === "ligando") return { tom: "ligando", texto: "Ligando a Alice" };
+  if (e.partes.some((p) => p.situacao === "parado")) return { tom: "problema", texto: "Alice ligada, com um problema" };
+  return { tom: "ok", texto: "Alice ligada neste PC" };
+}

@@ -35,6 +35,14 @@ import type {
 import type { Transporte } from "./transporte";
 
 /** Tudo que as telas pedem ao núcleo, sobre qualquer transporte. */
+export type GastoGrafo = {
+  mes_usd: number;
+  dia_usd: number;
+  limite_mes_usd: number;
+  limite_dia_usd: number;
+  mes: number;
+};
+
 export class ApiAlice {
   constructor(private readonly t: Transporte) {}
 
@@ -60,6 +68,9 @@ export class ApiAlice {
   trocarValor = (nome: string, valor: string) =>
     this.t.pedir<Segredo>("PUT", `/api/cofre/${encodeURIComponent(nome)}/valor`, { valor });
   apagarSegredo = (nome: string) => this.t.pedir<null>("DELETE", `/api/cofre/${encodeURIComponent(nome)}`);
+
+  // grafo: gasto da extração no mês e nas últimas 24 h (Este computador e Ajustes > Memória)
+  grafoGasto = () => this.t.pedir<GastoGrafo>("GET", "/api/grafo/gasto");
 
   // celulares: só o PC (o nó não repassa estas rotas aos aparelhos)
   celulares = () => this.t.pedir<ResumoCelulares>("GET", "/api/celulares");

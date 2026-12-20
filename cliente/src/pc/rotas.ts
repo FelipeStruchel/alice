@@ -6,7 +6,8 @@ import type { AbaAprovacoes } from "../nucleo";
  * as do navegador: #/aprovacoes/n/<id> (detalhe de uma ação), #/navegador e #/navegador/entrar/<id>,
  * as dos conectores: #/conectores e #/conectores/<nome>, e as das frentes: #/frentes, #/frentes/<id>,
  * #/frentes/relatorios/<id>, #/frentes/nova, #/frentes/sugestoes/<id> e #/frentes/<id>/finalizar, e a das
- * tarefas agendadas de todas as frentes: #/tarefas.
+ * tarefas agendadas de todas as frentes: #/tarefas, e as do app de PC: #/computador, #/computador/registros(/<parte>)
+ * e #/computador/ajustes(/memoria|/avancado).
  */
 export type Rota =
   | { tela: "conversa"; id: string | null }
@@ -28,7 +29,10 @@ export type Rota =
   | { tela: "navegador" }
   | { tela: "entrar"; id: string }
   | { tela: "conectores" }
-  | { tela: "conector"; nome: string };
+  | { tela: "conector"; nome: string }
+  | { tela: "computador" }
+  | { tela: "registros"; parte: string | null }
+  | { tela: "ajustes"; aba: "app" | "memoria" | "avancado" };
 
 export function lerRota(hash: string): Rota {
   const h = hash.replace(/^#/, "") || "/";
@@ -50,6 +54,14 @@ export function lerRota(hash: string): Rota {
   if (h.startsWith("/conectores/")) return { tela: "conector", nome: decodeURIComponent(h.slice(12)) };
   if (h.startsWith("/c/")) return { tela: "conversa", id: decodeURIComponent(h.slice(3)) };
   if (h === "/tarefas") return { tela: "tarefas" };
+  // App de PC (só dentro do app; no navegador a casca não mostra o link).
+  if (h === "/computador") return { tela: "computador" };
+  if (h === "/computador/registros") return { tela: "registros", parte: null };
+  if (h.startsWith("/computador/registros/"))
+    return { tela: "registros", parte: decodeURIComponent(h.slice("/computador/registros/".length)) };
+  if (h === "/computador/ajustes") return { tela: "ajustes", aba: "app" };
+  if (h === "/computador/ajustes/memoria") return { tela: "ajustes", aba: "memoria" };
+  if (h === "/computador/ajustes/avancado") return { tela: "ajustes", aba: "avancado" };
   if (h === "/frentes" || h === "/frentes/") return { tela: "frentes" };
   if (h === "/frentes/nova") return { tela: "nova-frente" };
   const m = /^\/frentes\/(?:(relatorios|sugestoes)\/([^/]+)|([^/]+)(\/finalizar)?)$/.exec(h);
@@ -67,3 +79,6 @@ export const emFrentes = (r: Rota | null) =>
   !!r && ["frentes", "frente", "relatorio", "nova-frente", "sugestao", "finalizar"].includes(r.tela);
 
 export const hashDaConversa = (id: string | null) => (id ? `#/c/${id}` : "#/");
+
+/** Telas do app de PC (o link Este computador da barra lateral fica marcado). */
+export const emComputador = (r: Rota | null) => !!r && ["computador", "registros", "ajustes"].includes(r.tela);
