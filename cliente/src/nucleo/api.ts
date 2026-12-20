@@ -25,9 +25,11 @@ import type {
   ResumoCelulares,
   ResumoNavegador,
   ResumoWhatsApp,
+  RodadaTarefa,
   Segredo,
   SugestaoFrente,
   Tarefa,
+  TarefasAgendadas,
   UsoSegredo,
 } from "./tipos";
 import type { Transporte } from "./transporte";
@@ -154,6 +156,10 @@ export class ApiAlice {
   agendar = (id: string, t: { titulo: string; quando: string }) =>
     this.t.pedir<Tarefa>("POST", `/api/frentes/${e(id)}/tarefas`, t);
   cancelarTarefa = (id: string) => this.t.pedir<null>("DELETE", `/api/frentes/tarefas/${e(id)}`);
+  /** A tela "Tarefas agendadas": as tarefas de todas as frentes e as próximas execuções. */
+  tarefasAgendadas = () => this.t.pedir<TarefasAgendadas>("GET", "/api/frentes/tarefas");
+  /** Rodar agora: a mesma rodada da hora marcada, sem mudar a próxima vez. */
+  rodarTarefa = (id: string) => this.t.pedir<RodadaTarefa>("POST", `/api/frentes/tarefas/${e(id)}/rodar`);
   ligarChat = (id: string, conversaId: string) =>
     this.t.pedir<{ trechos: number }>("POST", `/api/frentes/${e(id)}/chats`, { conversa_id: conversaId });
   desligarChat = (id: string, conversaId: string) =>

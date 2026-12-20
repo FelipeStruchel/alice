@@ -180,6 +180,8 @@ async function fotografarCelulares(browser, base) {
     { nome: "sugestao", hash: `#/frentes/sugestoes/${ids.sugestao}`, espera: "text=Criar a frente Carro" },
     { nome: "nova-frente", hash: "#/frentes/nova", espera: "text=Nova frente" },
     { nome: "finalizar", hash: `#/frentes/${ids.internet}/finalizar`, espera: "text=Finalizar Troca da internet" },
+    // Tarefas agendadas de todas as frentes (canvas "Alice: frentes", aprovado em 20/12)
+    { nome: "tarefas", hash: "#/tarefas", espera: "text=Próximas execuções" },
     // etapa 5: Aprovações e WhatsApp
     { nome: "aprovacoes", hash: "#/aprovacoes", espera: "text=Aprovar e enviar" },
     { nome: "aprovadas", hash: "#/aprovacoes/aprovadas", espera: "text=Tentar enviar agora" },
@@ -222,7 +224,7 @@ async function fotografarCelulares(browser, base) {
 function relatorioCelulares(telas) {
   if (!telas.length) return "";
   const ok = telas.filter((t) => !t.erros.length).length;
-  return `\n\n**Telas novas (Celulares, Parear um celular, Frentes, Aprovações, WhatsApp e Conectores):** ${ok} de ${telas.length} abriram sem erro no navegador, com a CSP da alice-api. Fotos em telas-novas/.\n`;
+  return `\n\n**Telas novas (Celulares, Parear um celular, Frentes, Tarefas agendadas, Aprovações, WhatsApp e Conectores):** ${ok} de ${telas.length} abriram sem erro no navegador, com a CSP da alice-api. Fotos em telas-novas/.\n`;
 }
 
 // Até 3 tentativas: o ruído de suavização muda de uma captura para outra; uma diferença de verdade não muda.

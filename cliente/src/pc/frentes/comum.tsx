@@ -100,7 +100,7 @@ export function Inicial({
 }: {
   cor: CorFrente;
   letra: string;
-  tamanho: 32 | 40 | 56;
+  tamanho: 20 | 32 | 40 | 56;
   cinza?: boolean;
 }) {
   const duas = letra.length > 1 ? " duas" : "";
