@@ -38,8 +38,12 @@ class Pacote:
     sha256: str
 
 
-# https://nodejs.org/dist/v24.24.0/SHASUMS256.txt (LTS "Krypton", 2026-12-07)
+# https://nodejs.org/dist/v24.24.0/SHASUMS256.txt (LTS "Krypton", 2026-12-07). A mesma versão está em .nvmrc e
+# .node-version na raiz do repositório (o CI usa ela) e o teste confere que as três batem.
 NODE_VERSAO = "24.24.0"
+# As versões que o app (Expo, React Native, Metro, Vitest), o WhatsApp e o navegador aceitam: as LTS pares.
+# As ímpares (23, 25) não são LTS e o npm reclama delas. Igual ao "engines" de cliente/ e whatsapp/.
+NODE_FAIXA = "^22.18.0 || ^24.3.0 || >=26.0.0"
 NODE_URL = "https://nodejs.org/dist/v{versao}/{arquivo}"
 NODE: dict[str, Pacote] = {
     "linux-x64": Pacote(
@@ -107,6 +111,48 @@ def npm(base: Path | None = None) -> list[str] | None:
         return [str(portatil), str(cli)]
     sistema = shutil.which("npm")
     return [sistema] if sistema else None
+
+
+def versao_node(exe: str) -> tuple[int, int, int] | None:
+    """A versão de um Node (``node --version``), ou None se não deu para perguntar."""
+    import subprocess
+
+    try:
+        r = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=15, check=False)  # noqa: S603
+    except (OSError, subprocess.SubprocessError):
+        return None
+    partes = r.stdout.strip().lstrip("v").split(".")
+    try:
+        return int(partes[0]), int(partes[1]), int(partes[2])
+    except (IndexError, ValueError):
+        return None
+
+
+def node_aceito(versao: tuple[int, int, int]) -> bool:
+    """Se a versão está em NODE_FAIXA: 22.18 ou mais nova da 22, 24.3 ou mais nova da 24, ou 26 em diante."""
+    maior = versao[0]
+    if maior == 22:
+        return versao >= (22, 18, 0)
+    if maior == 24:
+        return versao >= (24, 3, 0)
+    return maior >= 26
+
+
+def aviso_node(base: Path | None = None) -> str | None:
+    """Uma frase clara quando a Alice vai usar um Node do sistema fora da faixa; None se está tudo certo."""
+    if node_portatil(base):
+        return None
+    exe = shutil.which("node")
+    if exe is None:
+        return None
+    v = versao_node(exe)
+    if v is None or node_aceito(v):
+        return None
+    return (
+        f"o Node deste computador é o {'.'.join(map(str, v))}, fora das versões que a Alice usa (22.18+, 24.3+ ou "
+        f"26 em diante; as ímpares não são LTS). Instale o Node {NODE_VERSAO} da Alice, que fica só em "
+        "~/.alice, com: alice runtimes instalar"
+    )
 
 
 def _sha256(arquivo: Path) -> str:

@@ -83,8 +83,14 @@ def _comando_npm(cfg: Config, pasta) -> str:  # noqa: ANN001
     return f"cd {pasta} && {' '.join(npm) if npm else 'npm'} ci"
 
 
+def _avisar_node(cfg: Config) -> None:
+    if aviso := runtimes.aviso_node(cfg.base):
+        print(f"  aviso: {aviso}")
+
+
 def _whatsapp_pronto(cfg: Config, c) -> bool:  # noqa: ANN001
     """O worker é Node: sem o Node ou sem as dependências instaladas, diz o que fazer e segue sem ele."""
+    _avisar_node(cfg)
     if runtimes.node(cfg.base) is None:
         print("  WhatsApp: falta o Node; instale o da Alice com: alice runtimes instalar. A Alice sobe sem o WhatsApp")
         return False
@@ -99,6 +105,7 @@ def _whatsapp_pronto(cfg: Config, c) -> bool:  # noqa: ANN001
 
 def _navegador_pronto(cfg: Config, c) -> bool:  # noqa: ANN001
     """O navegador também é Node (22.18 ou mais novo, roda TypeScript direto); sem ele, a Alice sobe sem navegador."""
+    _avisar_node(cfg)
     if runtimes.node(cfg.base) is None:
         print(
             "  navegador: falta o Node; instale o da Alice com: alice runtimes instalar. A Alice sobe sem o navegador"

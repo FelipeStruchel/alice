@@ -111,3 +111,44 @@ def test_sem_node_portatil_usa_o_do_sistema(tmp_path, monkeypatch):
 def test_situacao_diz_o_que_ha(tmp_path):
     s = runtimes.situacao(tmp_path)
     assert s["python"]["usando"] == sys.executable and s["node"]["versao_fixa"] == runtimes.NODE_VERSAO
+
+
+def test_versao_do_node_e_a_mesma_no_repositorio_no_ci_e_no_portatil():
+    """Uma versão só: a que a Alice traz em ~/.alice, a do .nvmrc (o CI e o nvm usam) e a do .node-version."""
+    import json
+
+    raiz = Path(__file__).resolve().parents[1]
+    assert (raiz / ".nvmrc").read_text(encoding="utf-8").strip() == runtimes.NODE_VERSAO
+    assert (raiz / ".node-version").read_text(encoding="utf-8").strip() == runtimes.NODE_VERSAO
+    for pasta in ("cliente", "whatsapp"):
+        pacote = json.loads((raiz / pasta / "package.json").read_text(encoding="utf-8"))
+        assert pacote["engines"]["node"] == runtimes.NODE_FAIXA, pasta
+    for wf in (raiz / ".github" / "workflows").glob("*.yml"):
+        assert 'node-version: "' not in wf.read_text(encoding="utf-8"), f"{wf.name}: use node-version-file: .nvmrc"
+
+
+@pytest.mark.parametrize(
+    ("versao", "aceito"),
+    [
+        ((24, 24, 0), True),
+        ((24, 3, 0), True),
+        ((24, 2, 9), False),
+        ((25, 6, 1), False),
+        ((23, 1, 0), False),
+        ((22, 18, 0), True),
+        ((22, 12, 0), False),
+        ((26, 0, 0), True),
+        ((20, 19, 0), False),
+    ],
+)
+def test_faixa_do_node(versao, aceito):
+    assert runtimes.node_aceito(versao) is aceito
+
+
+def test_aviso_quando_o_node_do_sistema_esta_fora_da_faixa(tmp_path, monkeypatch):
+    monkeypatch.setattr(runtimes.shutil, "which", lambda _nome: "/sistema/node")
+    monkeypatch.setattr(runtimes, "versao_node", lambda _exe: (25, 6, 1))
+    aviso = runtimes.aviso_node(tmp_path)
+    assert aviso and "25.6.1" in aviso and "alice runtimes instalar" in aviso
+    monkeypatch.setattr(runtimes, "versao_node", lambda _exe: (24, 24, 0))
+    assert runtimes.aviso_node(tmp_path) is None
