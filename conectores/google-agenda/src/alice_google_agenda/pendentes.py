@@ -9,13 +9,14 @@ Não existe ferramenta MCP que aprove. Quando o gateway existir, é ele quem seg
 from __future__ import annotations
 
 import json
-import os
 import secrets
 import sqlite3
 import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+
+from alice_sistema import arquivos
 
 from .agenda import Agenda, validar_emails
 
@@ -56,7 +57,7 @@ class Pendentes:
         self._con = sqlite3.connect(str(db), check_same_thread=False, isolation_level=None)
         self._con.row_factory = sqlite3.Row
         self._con.executescript(_ESQUEMA)
-        os.chmod(db, 0o600)
+        arquivos.restringir(db)
 
     # --- o que a Alice fez na agenda (só para mostrar ao dono; fica neste PC) ---------------------
     def anotar(self, texto: str, *, agora: datetime | None = None) -> None:

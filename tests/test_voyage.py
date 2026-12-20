@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from alice.voyage import ErroVoyage, Ritmo, ServicoVoyage, ler_chave_voyage, url_voyage
+from alice_sistema import arquivos
 
 CHAVE = "pa-chave-de-teste-123"
 
@@ -194,12 +195,10 @@ def test_erro_do_pedido_nao_repete_e_nunca_mostra_a_chave(url):
 def test_chave_do_ambiente_do_arquivo_de_segredos_ou_do_arquivo_proprio(tmp_path):
     assert ler_chave_voyage({"VOYAGE_API_KEY": " k1 "}) == "k1"
     seg = tmp_path / "segredos.env"
-    seg.write_text("# chaves\nexport VOYAGE_API_KEY='k2'\nOUTRA=x\n")
-    os.chmod(seg, 0o600)
+    arquivos.gravar_privado(seg, "# chaves\nexport VOYAGE_API_KEY='k2'\nOUTRA=x\n")
     assert ler_chave_voyage({"ALICE_SEGREDOS": str(seg)}) == "k2"
     arq = tmp_path / "voyage.chave"
-    arq.write_text("k3\n")
-    os.chmod(arq, 0o600)
+    arquivos.gravar_privado(arq, "k3\n")
     assert ler_chave_voyage({"ALICE_VOYAGE_CHAVE_ARQUIVO": str(arq), "VOYAGE_API_KEY": "k1"}) == "k3"
     with pytest.raises(ErroVoyage, match="sem chave"):
         ler_chave_voyage({"ALICE_HOME": str(tmp_path / "vazio")})

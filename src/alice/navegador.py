@@ -52,12 +52,12 @@ class ControleNavegador:
         token_arq = base / "admin.token"
         if not token_arq.is_file():
             return None
-        token = token_arq.read_text().strip()
+        token = token_arq.read_text(encoding="utf-8").strip()
         if not token:
             return None
         porta = 7421
         with contextlib.suppress(OSError, ValueError, TypeError, AttributeError):
-            porta = int(json.loads((base / "config.json").read_text()).get("controle", porta))
+            porta = int(json.loads((base / "config.json").read_text(encoding="utf-8")).get("controle", porta))
         return cls(f"http://127.0.0.1:{porta}", token)
 
     def _chamar(self, metodo: str, caminho: str, *, quem: str | None = None, corpo: Any = None) -> httpx.Response:

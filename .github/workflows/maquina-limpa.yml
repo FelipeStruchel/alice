@@ -1,0 +1,167 @@
+name: Máquina limpa
+
+# Instala a Alice do zero em Ubuntu, Windows e Mac, como alguém que acabou de baixar: sem Python, sem Node e
+# numa pasta pessoal com espaço no nome. Liga, conversa com o modelo de mentira, desliga e falha se o instalador
+# deixou alguma coisa fora de ~/.alice. Roda em todo PR que mexe na instalação e uma vez por noite.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "instalar/**"
+      - "src/alice_sistema/**"
+      - "src/alice_lancador/**"
+      - "src/alice/cofre.py"
+      - "pyproject.toml"
+      - ".github/workflows/maquina-limpa.yml"
+  push:
+    branches: [main]
+    paths:
+      - "instalar/**"
+      - "src/alice_sistema/**"
+      - "src/alice_lancador/**"
+      - "pyproject.toml"
+  schedule:
+    - cron: "17 6 * * *" # 03:17 em Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maquina-limpa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    name: Ubuntu 24.04 sem Python nem Node
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container: ubuntu:24.04
+    steps:
+      # O mínimo de um Linux de verdade: baixar por HTTPS. Python, Node e Docker ficam de fora.
+      - name: Preparar a máquina
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates >/dev/null
+          if command -v python3 || command -v node; then echo "a imagem já tem Python ou Node"; exit 1; fi
+          useradd -m -d "/home/pessoa com espaço" pessoa
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: fonte
+      - name: Fonte para a pessoa
+        run: |
+          cp -r fonte /tmp/alice-fonte
+          chown -R pessoa /tmp/alice-fonte
+      - name: Retrato do disco antes
+        run: &retrato |
+          find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /__w -o -path /__e \
+            -o -path /__t -o -path /tmp/alice-fonte -o -path /tmp/disco-antes -o -path /tmp/disco-depois \
+            -o -path "/home/pessoa com espaço/.alice" -o -path /var/log -o -path /var/cache/apt -o -path /var/lib/apt \) \
+            -prune -o -print 2>/dev/null | sort > "/tmp/disco-$ETAPA"
+        env:
+          ETAPA: antes
+      - name: Instalar (instalar.sh, como a pessoa)
+        run: su pessoa -s /bin/sh -c 'cd && sh /tmp/alice-fonte/instalar/instalar.sh /tmp/alice-fonte'
+      - name: Ligar, conversar e desligar
+        run: su pessoa -s /bin/sh -c 'cd && "$HOME/.alice/nucleo/bin/python" /tmp/alice-fonte/instalar/conferir.py'
+      - name: Retrato do disco depois
+        run: *retrato
+        env:
+          ETAPA: depois
+      - name: Nada fora de ~/.alice
+        run: |
+          novos=$(comm -13 /tmp/disco-antes /tmp/disco-depois)
+          if [ -n "$novos" ]; then echo "Ficou fora de ~/.alice:"; echo "$novos"; exit 1; fi
+          echo "Nada fora de ~/.alice."
+
+  mac:
+    name: Mac sem o Python nem o Node do runner
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pasta pessoal com espaço e PATH só do sistema
+        run: |
+          casa="$RUNNER_TEMP/pessoa com espaço"
+          mkdir -p "$casa"
+          echo "CASA=$casa" >> "$GITHUB_ENV"
+      - name: Retrato do disco antes
+        # A pasta pessoal falsa inteira e os lugares da pasta pessoal de verdade onde Python, uv e Node gravam
+        # quando ninguém diz outra coisa. O resto da ~/Library muda sozinho (Spotlight, Biome, dicas do macOS).
+        run: &retrato_mac |
+          { find "$CASA" -path "$CASA/.alice" -prune -o -print
+            find "$HOME" -maxdepth 1
+            find "$HOME/.cache" "$HOME/.config" "$HOME/.local" "$HOME/.npm" "$HOME/Library/Application Support" \
+              -maxdepth 2 -not -name "com.apple*" 2>/dev/null || true
+            find /usr/local /opt/homebrew/bin 2>/dev/null || true; } | sort > "$RUNNER_TEMP/disco-$ETAPA"
+        env:
+          ETAPA: antes
+      - name: Instalar e conferir
+        env:
+          PATH: /usr/bin:/bin:/usr/sbin:/sbin
+        run: |
+          export HOME="$CASA"
+          cd "$HOME"
+          sh "$GITHUB_WORKSPACE/instalar/instalar.sh" "$GITHUB_WORKSPACE"
+          "$HOME/.alice/nucleo/bin/python" "$GITHUB_WORKSPACE/instalar/conferir.py"
+      - name: Retrato do disco depois
+        run: *retrato_mac
+        env:
+          ETAPA: depois
+      - name: Nada fora de ~/.alice
+        run: |
+          novos=$(comm -13 "$RUNNER_TEMP/disco-antes" "$RUNNER_TEMP/disco-depois")
+          if [ -n "$novos" ]; then echo "Ficou fora de ~/.alice:"; echo "$novos"; exit 1; fi
+          echo "Nada fora de ~/.alice."
+
+  windows:
+    name: Windows sem o Python nem o Node do runner
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Pasta pessoal com espaço
+        run: |
+          $casa = Join-Path $env:RUNNER_TEMP "pessoa com espaço"
+          New-Item -ItemType Directory -Force -Path $casa | Out-Null
+          "CASA=$casa" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Retrato do disco e do registro antes
+        run: &retrato_win |
+          $fora = @("$env:CASA\.alice", "$env:LOCALAPPDATA\Temp", "$env:LOCALAPPDATA\Microsoft", "$env:APPDATA\Microsoft",
+                    "$env:LOCALAPPDATA\Packages", "$env:LOCALAPPDATA\ConnectedDevicesPlatform")
+          $itens = @($env:CASA, $env:APPDATA, $env:LOCALAPPDATA) | ForEach-Object {
+            Get-ChildItem -LiteralPath $_ -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+          } | Where-Object { $c = $_; -not ($fora | Where-Object { $c.StartsWith($_) }) }
+          $reg = @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Run", "HKCU:\Software\Python",
+                   "HKCU:\Environment") | ForEach-Object {
+            if (Test-Path $_) { Get-ItemProperty $_ | Out-String -Width 400 }; Get-ChildItem $_ -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
+          }
+          ($itens + $reg) | Sort-Object | Out-File -Encoding utf8 "$env:RUNNER_TEMP\disco-$env:ETAPA.txt"
+        env:
+          ETAPA: antes
+      - name: Instalar e conferir
+        run: |
+          $env:USERPROFILE = $env:CASA
+          $env:HOME = $env:CASA
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          if (Get-Command python -ErrorAction SilentlyContinue) { throw "ainda há um Python no PATH" }
+          if (Get-Command node -ErrorAction SilentlyContinue) { throw "ainda há um Node no PATH" }
+          Set-Location $env:CASA
+          & "$env:GITHUB_WORKSPACE\instalar\instalar.ps1" $env:GITHUB_WORKSPACE
+          & "$env:CASA\.alice\nucleo\Scripts\python.exe" "$env:GITHUB_WORKSPACE\instalar\conferir.py"
+          if ($LASTEXITCODE -ne 0) { throw "a conferência falhou" }
+      - name: Retrato do disco e do registro depois
+        run: *retrato_win
+        env:
+          ETAPA: depois
+      - name: Nada fora de ~/.alice
+        run: |
+          $antes = Get-Content "$env:RUNNER_TEMP\disco-antes.txt"
+          $depois = Get-Content "$env:RUNNER_TEMP\disco-depois.txt"
+          $novos = Compare-Object $antes $depois | Where-Object SideIndicator -eq "=>" | ForEach-Object InputObject
+          if ($novos) { Write-Host "Ficou fora de ~/.alice:"; $novos; exit 1 }
+          Write-Host "Nada fora de ~/.alice."

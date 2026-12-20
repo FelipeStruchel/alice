@@ -1,6 +1,6 @@
 """Chaves de API lidas do ambiente ou de ~/.alice/segredos.env, sem nunca ir para log nem mensagem de erro.
 
-O arquivo de segredos tem linhas NOME=valor (# comenta, "export " opcional) e precisa ter modo 600;
+O arquivo de segredos tem linhas NOME=valor (# comenta, "export " opcional) e só pode ser lido pelo seu usuário;
 ALICE_SEGREDOS muda o caminho e ALICE_HOME muda a pasta padrão (~/.alice).
 """
 
@@ -9,17 +9,18 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 
+from alice_sistema import arquivos
+
 
 def ler_arquivo_privado(caminho: str, nome: str, erro: type[Exception] = RuntimeError) -> str:
-    """Conteúdo do arquivo, recusado se outros usuários puderem ler. A mensagem cita `nome`, nunca o conteúdo."""
+    """Conteúdo do arquivo, recusado se outras contas do computador puderem ler (Linux, Mac e Windows).
+    A mensagem cita `nome` e o caminho, nunca o conteúdo."""
     try:
-        modo = os.stat(caminho).st_mode
+        return arquivos.ler_privado(caminho, nome=nome)
+    except arquivos.ArquivoAberto as e:
+        raise erro(str(e)) from None
     except OSError:
         raise erro(f"{nome} não encontrado") from None
-    if os.name == "posix" and modo & 0o077:
-        raise erro(f"{nome} deve ter modo 600 (chmod 600)")
-    with open(caminho, encoding="utf-8") as f:
-        return f.read()
 
 
 def ler_segredos(env: Mapping[str, str], erro: type[Exception] = RuntimeError) -> dict[str, str]:

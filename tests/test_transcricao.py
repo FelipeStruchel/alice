@@ -15,6 +15,7 @@ from alice.transcricao.amostras import Amostra, ler_tsv_fleurs, listar, sem_refe
 from alice.transcricao.avaliacao import Config, avaliar, resumir, sugerir, tabela
 from alice.transcricao.wer import Erros, contar, distancia, normalizar
 from alice.transcricao.whisper import Opcoes, Resultado
+from conftest import abrir_para_todos, deixar_privado
 
 
 def _wav(caminho: Path, segundos: float = 1.0, taxa: int = 16000) -> None:
@@ -332,11 +333,11 @@ def test_gemini_chave_do_segredos_env(tmp_path):
 
     seg = tmp_path / "segredos.env"
     seg.write_text("# comentário\nexport GEMINI_API_KEY='abc123'\n", encoding="utf-8")
-    seg.chmod(0o600)
+    deixar_privado(seg)
     assert gemini.ler_chave({"ALICE_HOME": str(tmp_path)}) == "abc123"
     assert gemini.ler_chave({"ALICE_HOME": str(tmp_path), "GOOGLE_API_KEY": "do-ambiente"}) == "do-ambiente"
-    seg.chmod(0o644)
-    with pytest.raises(gemini.ErroGemini, match="600"):
+    abrir_para_todos(seg)
+    with pytest.raises(gemini.ErroGemini, match="outras contas"):
         gemini.ler_chave({"ALICE_HOME": str(tmp_path)})
     with pytest.raises(gemini.ErroGemini, match="sem chave"):
         gemini.ler_chave({"ALICE_HOME": str(tmp_path / "nada")})

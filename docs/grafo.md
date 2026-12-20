@@ -82,7 +82,7 @@ gasto medido por caractere em vez do número do spike.
 
 ## Rodar no PC
 
-1. **Neo4j** (5.26 ou mais novo). Por exemplo, no WSL com Docker:
+1. **Neo4j** (5.26 ou mais novo). Por exemplo, com Docker (na etapa 7b ele vira uma peça que a Alice instala):
    ```bash
    install -m 600 /dev/null ~/.alice/neo4j.senha && echo 'uma-senha-forte' > ~/.alice/neo4j.senha
    docker run -d --name alice-neo4j --restart unless-stopped -p 127.0.0.1:7687:7687 \
@@ -100,7 +100,7 @@ gasto medido por caractere em vez do número do spike.
    próprio, apagado no fim). Com o Neo4j e o serviço da GPU de pé:
    ```bash
    export ALICE_GRAFO=neo4j ALICE_NEO4J_SENHA_ARQUIVO=~/.alice/neo4j.senha
-   export ALICE_SERVICO_TOKEN_ARQUIVO=~/projetos/exportia/token
+   export ALICE_SERVICO_TOKEN_ARQUIVO=<arquivo de token do seu serviço de busca>
    alice-avaliar-grafo --provedor gemini --modelo-sintese haiku          # mostra a estimativa e para
    alice-avaliar-grafo --provedor gemini --modelo-sintese haiku --sim-gastar --limite-usd 1 \
      --saida grafo-gemini.json

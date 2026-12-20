@@ -67,8 +67,7 @@ Reinicie a Alice (`alice parar && alice iniciar`) para ela achar o conector. Dep
 .venv/bin/alice-conexao conectar google-agenda
 ```
 
-No WSL, se o navegador do Windows não abrir sozinho, copie o endereço que aparece; o Windows alcança o
-`127.0.0.1` do WSL. Pelo celular, nesta versão, a tela manda terminar no PC (a volta do Google é em
+Se o navegador não abrir sozinho, copie o endereço que aparece e abra no navegador deste computador. Pelo celular, nesta versão, a tela manda terminar no PC (a volta do Google é em
 `127.0.0.1`, que só existe no PC).
 
 `alice-conexao estado google-agenda` mostra a situação, o que a Alice fez e os convites esperando.

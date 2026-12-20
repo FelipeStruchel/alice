@@ -4,6 +4,9 @@
   "private": true,
   "license": "SEE LICENSE IN ../LICENSE.md",
   "main": "index",
+  "engines": {
+    "node": "^22.18.0 || ^24.3.0 || >=26.0.0"
+  },
   "scripts": {
     "pc": "expo start --web",
     "celular": "expo start",

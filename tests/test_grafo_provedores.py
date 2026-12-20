@@ -1,6 +1,6 @@
-import os
-
 import pytest
+
+from conftest import abrir_para_todos, deixar_privado
 
 pytest.importorskip("graphiti_core")
 
@@ -20,10 +20,10 @@ def test_chave_por_arquivo_modo_600_ou_variavel(tmp_path):
     vazio = {"ALICE_HOME": str(tmp_path)}  # sem segredos.env
     arq = tmp_path / "chave"
     arq.write_text("sk-teste\n")
-    os.chmod(arq, 0o644)
-    with pytest.raises(ErroProvedor, match="600"):
+    abrir_para_todos(arq)
+    with pytest.raises(ErroProvedor, match="outras contas"):
         ler_chave(PROVEDORES["openai"], {**vazio, "ALICE_GRAFO_CHAVE_ARQUIVO": str(arq)})
-    os.chmod(arq, 0o600)
+    deixar_privado(arq)
     assert ler_chave(PROVEDORES["openai"], {**vazio, "ALICE_GRAFO_CHAVE_ARQUIVO": str(arq)}) == "sk-teste"
     assert ler_chave(PROVEDORES["deepseek"], {**vazio, "DEEPSEEK_API_KEY": "ds"}) == "ds"
     assert ler_chave(PROVEDORES["gemini"], {**vazio, "GOOGLE_API_KEY": "g1", "GEMINI_API_KEY": "g2"}) == "g1"
@@ -36,12 +36,12 @@ def test_chave_por_arquivo_modo_600_ou_variavel(tmp_path):
 def test_chave_no_segredos_env(tmp_path):
     seg = tmp_path / "segredos.env"
     seg.write_text("# chaves da Alice\nexport GOOGLE_API_KEY='do-arquivo'\nOUTRA=x\n")
-    os.chmod(seg, 0o600)
+    deixar_privado(seg)
     env = {"ALICE_HOME": str(tmp_path)}
     assert ler_chave(PROVEDORES["gemini"], env) == "do-arquivo"
     assert ler_chave(PROVEDORES["gemini"], {**env, "GEMINI_API_KEY": "do-ambiente"}) == "do-ambiente"
-    os.chmod(seg, 0o644)
-    with pytest.raises(ErroProvedor, match="600"):
+    abrir_para_todos(seg)
+    with pytest.raises(ErroProvedor, match="outras contas"):
         ler_chave(PROVEDORES["gemini"], env)
 
 
