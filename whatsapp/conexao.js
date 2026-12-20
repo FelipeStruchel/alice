@@ -53,8 +53,8 @@ export class Conexao {
     this.enviadas = new Set(); // ids das mensagens que a Alice mandou (para as entregas)
     this.cliente = null;
     this.subindo = null;
-    // Algumas versões do WhatsApp Web não têm o módulo que dá nome ao aparelho, e o whatsapp-web.js quebra ao
-    // abrir ("reading 'info'"). Aí a conexão sobe sem o nome, que fica o padrão do WhatsApp.
+    // Se o módulo que dá nome ao aparelho não aparece no WhatsApp Web (o index.js espera por ele), o
+    // whatsapp-web.js quebra ao abrir ("reading 'info'"). Aí a conexão sobe sem o nome, o padrão do WhatsApp.
     this.semNome = false;
   }
 

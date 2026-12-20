@@ -34,9 +34,33 @@ const jaVinculado = existsSync(join(SESSAO, "session-alice"));
 const { default: wwebjs } = await import("whatsapp-web.js");
 const { Client, LocalAuth } = wwebjs;
 
+// O whatsapp-web.js dá o nome ao aparelho assim que a página diz a versão, e às vezes o módulo do nome ainda não
+// carregou ("reading 'info'"). Aqui ele espera o módulo antes; se nem assim, a Conexao sobe sem o nome.
+class ClienteDaAlice extends Client {
+  async setDeviceName(deviceName, browserName) {
+    if (deviceName || browserName) {
+      await this.pupPage
+        .waitForFunction(
+          () => {
+            try {
+              return !!window.require?.("WAWebMiscBrowserUtils");
+            } catch {
+              return false;
+            }
+          },
+          { timeout: 30_000 },
+        )
+        .catch(() => {});
+    }
+    return super.setDeviceName(deviceName, browserName);
+  }
+}
+
 const criarCliente = ({ semNome = false } = {}) =>
-  new Client({
+  new ClienteDaAlice({
     authStrategy: new LocalAuth({ clientId: "alice", dataPath: SESSAO }),
+    // a cópia da página do WhatsApp Web fica na pasta da Alice, não na pasta de onde o worker roda
+    webVersionCache: { type: "local", path: join(PASTA, "whatsapp-cache") },
     deviceName: semNome ? undefined : APARELHO,
     browserName: semNome ? undefined : "Chrome",
     puppeteer: {
