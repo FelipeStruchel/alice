@@ -1089,6 +1089,17 @@ class Frentes:
             return None
         if self.por_nome(nome) and sem_acento(self.por_nome(nome)["nome"]) == sem_acento(nome):
             return None
+        # Mesmo assunto com outro nome ("Folga do ano novo" e "Folga de fim de ano"): quem decide são os trechos.
+        # Se metade ou mais dos trechos marcados já está numa frente ou numa sugestão que ele ainda não aceitou
+        # (pendente, "Agora não" ou recusada), é a mesma sugestão de novo. Se é menos, os repetidos saem e o
+        # resto segue como sugestão nova.
+        ja = self.episodios_sugeridos() | set(self.frentes_do_episodio(t["episodio_id"] for t in trechos))
+        marcados = [t for t in trechos if t.get("marcado", True)]
+        if marcados and 2 * sum(t["episodio_id"] in ja for t in marcados) >= len(marcados):
+            return None
+        trechos = [t for t in trechos if t["episodio_id"] not in ja]
+        if not any(t.get("marcado", True) for t in trechos):
+            return None
         dados = {
             "titulo": f"Criar a frente {nome.strip()}",
             "nome": nome.strip(),
@@ -1127,6 +1138,25 @@ class Frentes:
             (sid, "mover_trecho", json.dumps(dados, ensure_ascii=False), assunto, self._agora()),
         )
         return self.sugestao(sid)
+
+    def episodios_sugeridos(self) -> set[str]:
+        """Trechos que já estão numa sugestão de frente nova que ele não aceitou: pendente, adiada ("Agora não")
+        ou recusada. Esses não voltam numa sugestão nova."""
+        out: set[str] = set()
+        for (dados,) in self._q(
+            "SELECT dados FROM sugestao WHERE tipo='criar_frente' AND status IN ('pendente','adiada','recusada')"
+        ):
+            out.update(t["episodio_id"] for t in json.loads(dados).get("trechos") or [])
+        return out
+
+    def nomes_sugeridos(self, limite: int = 20) -> list[str]:
+        """Nomes das sugestões de frente nova ainda sem um sim dele, as mais recentes primeiro."""
+        rows = self._q(
+            "SELECT dados FROM sugestao WHERE tipo='criar_frente' AND status IN ('pendente','adiada','recusada')"
+            " ORDER BY criada_em DESC LIMIT ?",
+            (limite,),
+        )
+        return [json.loads(r[0])["nome"] for r in rows]
 
     def sugestao(self, sugestao_id: str) -> dict[str, Any]:
         r = self._q("SELECT * FROM sugestao WHERE id=?", (sugestao_id,))

@@ -280,11 +280,13 @@ def test_sugestao_de_frente_nova_trecho_a_trecho(ctx):
     assert f["nome"] == "Carro" and f["cor"] == "azul" and n.frentes.contar_lembrancas(f["id"]) == 2
     assert c.post(f"/api/frentes/sugestoes/{s['id']}/aceitar", json={}).status_code == 409
     # recusar com "não sugerir de novo": o mesmo assunto não volta
-    assert n.trabalhador.sugerir([{**t, "episodio_id": "x" + t["episodio_id"]} for t in trechos]) == []  # já existe
+    outros = [{**t, "episodio_id": "x" + t["episodio_id"]} for t in trechos]
+    assert n.trabalhador.sugerir(outros) == []  # a frente Carro já existe
     n.frentes.editar(f["id"], nome="Carro velho")
-    (s2,) = n.trabalhador.sugerir(trechos)
+    (s2,) = n.trabalhador.sugerir(outros)
     c.post(f"/api/frentes/sugestoes/{s2['id']}/recusar", json={"nao_sugerir": True})
-    assert n.trabalhador.sugerir(trechos) == []
+    mais = [{**t, "episodio_id": "y" + t["episodio_id"]} for t in trechos]
+    assert n.trabalhador.sugerir(mais) == []
 
 
 def test_guardar_resumo_na_memoria_da_frente(ctx):
@@ -388,3 +390,95 @@ def test_trechos_soltos_viram_sugestao_depois_de_alguns(ctx):
     assert s["nome"] == "Carro" and [t["quem"] for t in s["trechos"]] == ["Você"] * 3
     n.trabalhador.rodar_pendentes()  # os mesmos trechos não pedem sugestão de novo
     assert len(c.get("/api/frentes").json()["sugestoes"]) == 1
+
+
+# ------------------------------------------------------------------ sugestão repetida (1º teste pelo celular, 20/12)
+
+FOLGA = [
+    "Vou pedir a folga do dia 31 pro chefe.",
+    "Compenso as horas da folga em janeiro, 1h a mais por dia.",
+    "Me lembra dia 30 de confirmar a folga do dia 31.",
+    "Quanto custa trocar o pneu do Corsa?",
+    "Pneu aro 14 ou 15 pro Corsa 2013?",
+    "Achei pneu por R$ 320 na loja do centro.",
+]
+
+
+def _trechos(textos, prefixo="f"):
+    return [
+        {"episodio_id": f"{prefixo}{i}", "conversa_id": "c1", "mensagem_id": i, "chat": "Folga", "origem": "app",
+         "quem": "Você", "em": "2026-12-19T22:00:00", "texto": t}
+        for i, t in enumerate(textos, 1)
+    ]  # fmt: skip
+
+
+def _modelo(falso, *sugestoes):
+    """Troca o que o modelo responde quando pedem sugestão de frente nova."""
+    falso._resposta = lambda _p, sistema: (
+        json.dumps({"sugestoes": list(sugestoes)}) if "frente nova" in sistema else "certo"
+    )
+
+
+ANO_NOVO = {"nome": "Folga do ano novo", "motivo": "Folga do dia 31 em 3 trechos.", "trechos": [1, 2, 3]}
+FIM_DE_ANO = {"nome": "Folga de fim de ano", "motivo": "Folga do dia 31 e horas.", "trechos": [1, 2], "incertos": [3]}
+
+
+def test_mesma_frente_com_outro_nome_nao_vira_segunda_sugestao(ctx):
+    c, n, falso = ctx
+    trechos = _trechos(FOLGA[:3])
+    _modelo(falso, ANO_NOVO)
+    (s,) = n.trabalhador.sugerir(trechos)
+    # o núcleo reinicia (ou chegam mais trechos soltos) e o modelo dá outro nome para o mesmo assunto
+    _modelo(falso, FIM_DE_ANO)
+    assert n.trabalhador.sugerir(trechos) == []
+    assert [x["nome"] for x in c.get("/api/frentes").json()["sugestoes"]] == ["Folga do ano novo"]
+    assert n.frentes.nomes_sugeridos() == ["Folga do ano novo"]
+    # direto no Frentes também (o modelo pode mandar as duas na mesma resposta)
+    assert n.frentes.sugerir_frente("Folga de fim de ano", motivo="", trechos=trechos[:2]) is None
+    assert s["id"] == c.get("/api/frentes").json()["sugestoes"][0]["id"]
+
+
+def test_duas_sugestoes_iguais_na_mesma_resposta_viram_uma(ctx):
+    c, n, falso = ctx
+    _modelo(falso, ANO_NOVO, FIM_DE_ANO)
+    assert [s["nome"] for s in n.trabalhador.sugerir(_trechos(FOLGA[:3]))] == ["Folga do ano novo"]
+    assert len(c.get("/api/frentes").json()["sugestoes"]) == 1
+
+
+@pytest.mark.parametrize("acao", ["adiar", "recusar"])
+def test_agora_nao_ou_recusada_nao_volta_com_outro_nome(ctx, acao):
+    c, n, falso = ctx
+    trechos = _trechos(FOLGA[:3])
+    _modelo(falso, ANO_NOVO)
+    (s,) = n.trabalhador.sugerir(trechos)
+    c.post(f"/api/frentes/sugestoes/{s['id']}/{acao}", json={})
+    _modelo(falso, FIM_DE_ANO)
+    assert n.trabalhador.sugerir(trechos) == []
+    assert c.get("/api/frentes").json()["sugestoes"] == []
+
+
+def test_trechos_que_ja_estao_numa_frente_nao_viram_sugestao(ctx):
+    _, n, falso = ctx
+    trechos = _trechos(FOLGA[:3])
+    f = n.frentes.criar("Folga")
+    for t in trechos[:2]:
+        n.frentes.ligar_trecho(f["id"], t["episodio_id"], conversa_id="c1", mensagem_id=t["mensagem_id"])
+    _modelo(falso, FIM_DE_ANO)
+    assert n.frentes.sugerir_frente("Folga de fim de ano", motivo="", trechos=trechos) is None
+
+
+def test_assunto_novo_com_um_trecho_repetido_segue_sem_ele(ctx):
+    _, n, falso = ctx
+    trechos = _trechos(FOLGA)
+    _modelo(falso, ANO_NOVO)
+    n.trabalhador.sugerir(trechos[:3])
+    # o pneu é outro assunto; o modelo pôs junto um trecho da folga, que sai da sugestão nova
+    s = n.frentes.sugerir_frente("Pneu do Corsa", motivo="", trechos=[{**t, "marcado": True} for t in trechos[2:]])
+    assert s is not None and [t["episodio_id"] for t in s["trechos"]] == ["f4", "f5", "f6"]
+    # e o trabalhador já nem manda ao modelo o que está numa sugestão esperando resposta
+    vistos = []
+    falso._resposta = lambda p, _s: vistos.append(p) or json.dumps({"sugestoes": []})
+    n.trabalhador.sugerir(trechos + _trechos(["outro", "mais um", "e outro"], "g"))
+    enviados = vistos[0].split("<trechos>")[1]
+    assert "dia 31" not in enviados and "pneu" not in enviados.lower() and "mais um" in enviados
+    assert "Folga do ano novo" in vistos[0] and "Pneu do Corsa" in vistos[0]
