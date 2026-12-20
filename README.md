@@ -119,6 +119,24 @@ nem Node, num Windows e num Mac, liga a Alice, conversa com um modelo de mentira
 fora de `~/.alice`. E o teste de amarração (`tests/test_amarracao.py`) falha se o código citar caminhos de uma
 máquina em particular.
 
+### Chaves de assinatura (uma vez, para quem publica a Alice)
+
+As telas e o catálogo das peças saem assinados, e o app só abre o que bate com a chave pública que está no código.
+Um comando cria as duas chaves e grava cada privada como segredo no GitHub, direto da memória para o
+`gh secret set`: ela não fica em arquivo nenhum e não aparece no terminal. Precisa do
+[GitHub CLI](https://cli.github.com) logado (`gh auth login`) com acesso de admin aos dois repositórios, e do
+[uv](https://docs.astral.sh/uv/). O mesmo comando serve no Linux, no Mac e no Windows (PowerShell ou cmd):
+
+```bash
+uvx --from git+https://github.com/felipestruchel/alice alice-assinaturas
+```
+
+No fim ele mostra as duas chaves públicas e onde cada uma entra no código; elas não são segredo e entram num PR.
+Se um segredo já existe, ele fica como está, porque uma chave nova invalida o que já foi assinado com a velha
+(`--trocar` cria outra mesmo assim). Para um fork, passe `--repo-telas dono/alice` e
+`--repo-catalogo dono/alice-conectores`. O GitHub Actions só lê esses segredos; nenhum workflow tem permissão
+para gravá-los.
+
 ## Rodar
 
 O jeito curto, depois de instalar: um comando sobe tudo na ordem (serviço de embedding, se configurado,
