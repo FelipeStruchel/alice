@@ -43,7 +43,7 @@ def test_as_tres_paginas_saem_com_os_cabecalhos_de_seguranca(com_site):
         assert r.headers["content-type"].startswith("text/html")
         assert "default-src 'none'" in r.headers["content-security-policy"]
         assert r.headers["x-content-type-options"] == "nosniff"
-        assert r.text == (SITE / arquivo).read_text(encoding="utf-8")
+        assert r.content == (SITE / arquivo).read_bytes()
     assert cliente.head("/privacidade").status_code == 200
     css = cliente.get("/arquivos/estilo.css")
     assert css.status_code == 200 and "@font-face" in css.text
@@ -182,7 +182,7 @@ def test_links_internos_e_ancoras_existem():
             assert destino, (arquivo, alvo)
             if ancora:
                 assert ancora in ids[destino], (arquivo, alvo)
-    for fonte in re.findall(r"url\(([^)]+)\)", (SITE / "arquivos" / "estilo.css").read_text()):
+    for fonte in re.findall(r"url\(([^)]+)\)", (SITE / "arquivos" / "estilo.css").read_text(encoding="utf-8")):
         assert (SITE / "arquivos" / fonte).is_file(), fonte
 
 
@@ -206,5 +206,5 @@ def test_markdown_do_repositorio_acompanha_a_pagina(pagina, markdown):
 
 
 def test_imagem_do_relay_leva_as_paginas():
-    dockerfile = (RAIZ / "deploy" / "relay" / "Dockerfile").read_text()
+    dockerfile = (RAIZ / "deploy" / "relay" / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY site /app/site" in dockerfile
