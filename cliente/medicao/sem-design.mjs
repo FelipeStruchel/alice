@@ -170,7 +170,14 @@ await tela("revisao", PC, async (page) => {
   const botoes = page.locator("#barra nav button");
   for (const [i, texto] of NA_REVISAO.entries()) {
     await botoes.nth(i).click();
-    await page.getByText(texto, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 10000 });
+    try {
+      await page.getByText(texto, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 10000 });
+    } catch (e) {
+      // o que a página mostrava, para achar a causa sem a foto
+      const corpo = await page.locator("body").innerText();
+      console.log(`revisao ${i + 1}: ${page.url()}\n${corpo.slice(0, 1500)}`);
+      throw e;
+    }
     await page.screenshot({ path: join(SAIDA, `revisao-${i + 1}.png`), fullPage: true, animations: "disabled" });
   }
 });
