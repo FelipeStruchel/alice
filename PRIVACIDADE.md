@@ -1,53 +1,101 @@
 # Política de privacidade da Alice
 
-Última atualização: 19 de dezembro de 2026.
+> Versão publicada: https://alice.afrescodigital.com.br/privacidade. Este arquivo repete o texto da página
+> (`site/privacidade.html`); quando um mudar, o outro muda junto no mesmo PR.
 
-A Alice é um assistente pessoal de código aberto que cada pessoa instala e roda no próprio computador. Esta política explica o que a Alice faz com os dados da sua conta Google quando você conecta o Google Agenda.
+Última atualização: 19 de dezembro de 2026
 
-## O que a Alice acessa no Google
+**Em resumo**
 
-A Alice pede uma única permissão: `https://www.googleapis.com/auth/calendar.events.owned`. Com ela, a Alice pode ver, criar e editar eventos nas agendas que você possui.
+- Sua memória, suas conversas e suas senhas ficam no seu computador.
+- O servidor só repassa pacotes cifrados e não tem a chave para abrir nenhum deles.
+- Serviços de fora só recebem dados quando você liga cada um.
+- Nada é vendido nem usado para anúncios.
 
-A Alice usa essa permissão para:
+## Quem é o responsável
 
-- ver os eventos que você já tem, quando você pergunta sobre a sua agenda;
-- criar eventos para você, com o lembrete que você escolheu;
-- convidar outras pessoas para um evento, só depois que você aprovar o pedido.
+A Alice é um programa de código aberto que cada pessoa instala e roda no próprio computador. Ela é mantida por Felipe Struchel, que também opera o servidor que fica em alice.afrescodigital.com.br. Para falar sobre esta política ou sobre os seus dados, escreva para felipestruchel@gmail.com.
 
-A Alice não acessa seu e-mail, seus contatos, seus arquivos nem agendas de outras pessoas que foram compartilhadas com você.
+Quem instala a Alice no próprio computador é quem controla o que fica lá. O responsável não tem acesso ao seu computador, à sua memória, às suas conversas nem ao seu cofre.
 
-## Onde os dados ficam
+## O que fica no seu computador
 
-Tudo roda e fica no seu computador:
+Quase tudo. A Alice guarda numa pasta só sua, chamada .alice, dentro da pasta do seu usuário:
 
-- os tokens de acesso do Google ficam no cofre local da Alice, criptografado, na pasta `~/.alice` do seu computador;
-- o histórico de conversas e de atividade do conector também fica nessa pasta;
-- não existe um servidor da Alice que guarde dados da sua conta Google.
+- a memória: o que você contou, os fatos e as regras que ela aprendeu, com a data e a conversa de onde vieram;
+- as conversas com a Alice, as frentes e a fila de aprovação;
+- o cofre de senhas, cifrado, com a chave guardada no cofre do próprio sistema (Gerenciador de Credenciais no Windows, Chaveiro no Mac, Secret Service no Linux);
+- os acessos às contas que você conectar, como o Google Agenda, guardados dentro do cofre;
+- as mensagens das conversas de WhatsApp que você ligou, se você usar o WhatsApp com a Alice.
 
-O app da Alice no celular conversa com o seu computador por um relay. Esse tráfego é criptografado de ponta a ponta entre o celular e o computador, e o relay não consegue ler o conteúdo.
+Antes de gravar qualquer coisa ou mandar texto para um modelo de linguagem, a Alice procura senhas, tokens, números de cartão e códigos e troca por uma marca. O valor só fica no cofre.
 
-## Com quem os dados são compartilhados
+## O que passa pelo nosso servidor
 
-A Alice não vende, não aluga e não compartilha dados da sua conta Google com terceiros para publicidade ou qualquer outro fim.
+O servidor existe para o seu celular achar o seu computador sem você abrir nenhuma porta em casa. O conteúdo vai cifrado de ponta a ponta entre o celular e o computador, com uma chave trocada no pareamento. O servidor só repassa os pacotes fechados e não tem como abrir nenhum deles.
 
-Para responder ao que você pede, a Alice usa um modelo de linguagem escolhido por você na configuração (hoje, o Claude, da Anthropic, pelo Claude Code instalado no seu computador). Quando você pergunta sobre a sua agenda, os dados dos eventos que a Alice leu fazem parte da conversa enviada a esse modelo, e o tratamento deles segue a política de privacidade desse provedor. A Alice não usa dados do Google para treinar modelos.
+O que o servidor guarda:
+
+| Dado | Para quê | Por quanto tempo |
+|---|---|---|
+| Nome da conta e data de criação | Saber de quem são os aparelhos | Até você pedir para apagar a conta |
+| Computadores e celulares pareados: o nome que você deu, a chave pública de cada um, quando foi criado e quando apareceu pela última vez | Entregar cada pacote só ao aparelho certo e deixar você revogar um aparelho perdido | Até você revogar o aparelho ou apagar a conta |
+| Código para notificações do celular | Avisar o celular quando algo espera você | Até você revogar o aparelho ou desinstalar o app |
+| Pacotes cifrados para um aparelho desligado | Entregar quando o aparelho voltar | Até 10 minutos, depois são apagados |
+| Convites, guardados só como resumo (hash) | Criar uma conta nova | Até o convite ser usado ou vencer |
+| Registros de acesso: endereço IP, horário e endereço pedido | Segurança e limitar tentativas erradas de pareamento | 90 dias, depois são apagados |
+
+As notificações passam pelo serviço de notificações da Expo, que usa o da Apple ou do Google para chegar ao celular. O texto vai cifrado e o próprio celular decifra antes de mostrar. Se não conseguir, aparece só um aviso genérico.
+
+Este site não usa cookies de rastreamento nem ferramentas de análise de visitas.
+
+## Serviços de fora, só os que você ligar
+
+Algumas tarefas usam um serviço de outra empresa. Cada um depende de uma escolha sua, e a tela da Alice diz o que vai para ele antes de você ligar. O que esses serviços fazem com os dados segue a política de cada um. As empresas desses serviços ficam fora do Brasil, então o que vai para elas pode ser tratado em outros países.
+
+Serviços que só recebem dados quando você liga:
+
+| Serviço | O que recebe | Quando |
+|---|---|---|
+| Modelo de linguagem (hoje o Claude, da Anthropic, pelo Claude Code com o seu login) | O que você escreveu e as lembranças usadas na resposta, já sem senhas e códigos | Em toda resposta |
+| Gemini, do Google, para a memória em grafo | Trechos das conversas, em blocos de tempo, para organizar quem é quem e o que mudou | Só se você ligar a memória em grafo, com a sua chave |
+| Gemini, do Google, para áudios | Os áudios do WhatsApp, para virar texto | Só se você escolher a transcrição na nuvem. Vem desligada, e dá para transcrever no próprio computador |
+| Voyage AI | O texto das lembranças e das perguntas, para buscar pelo sentido | Só se você escolher a busca na nuvem. Por padrão a Voyage pode guardar e usar esse texto para treinar modelos, e isso se desliga no painel da Voyage |
+
+## Dados da sua conta Google
+
+Quando você conecta o Google Agenda, a Alice pede uma única permissão, a de ver, criar, alterar e apagar eventos nas agendas que você possui (calendar.events.owned). Ela usa essa permissão para responder o que você tem na agenda, criar eventos que você pede e mandar convites a outras pessoas, sempre depois da sua aprovação.
+
+A Alice não acessa o seu e-mail, os seus contatos, os seus arquivos nem as agendas de outras pessoas compartilhadas com você. O acesso fica no cofre do seu computador. Não existe servidor da Alice que guarde dados da sua conta Google.
+
+Quando você pergunta sobre a sua agenda, os eventos lidos entram na conversa enviada ao modelo de linguagem que você escolheu, só para responder a você. A Alice não vende, não aluga e não usa dados do Google para anúncios nem para treinar modelos.
 
 O uso e a transferência, para qualquer outro app, de informações recebidas das APIs do Google seguem a [Política de Dados do Usuário dos Serviços de API do Google](https://developers.google.com/terms/api-services-user-data-policy), incluindo os requisitos de Uso Limitado.
 
-## Como desconectar e apagar
+## WhatsApp e mensagens de outras pessoas
 
-Você pode tirar o acesso da Alice a qualquer momento:
+Se você ligar o WhatsApp, a Alice entra no seu número como mais um aparelho vinculado, igual ao WhatsApp Web, rodando no seu computador. Toda conversa começa desligada: a Alice só lê e lembra das conversas que você ligar, uma por uma.
 
-- na tela Conectores da Alice, em Google Agenda, com o botão Desconectar;
-- no terminal, com `alice-conexao desconectar google-agenda`;
-- na sua conta Google, em [myaccount.google.com/connections](https://myaccount.google.com/connections), removendo o acesso da Alice.
+O que outra pessoa escreveu fica guardado com o nome de quem escreveu, e uma mensagem recebida nunca vira ordem para a Alice. Você pode esquecer qualquer mensagem guardada. Se você ligar uma conversa com alguém, cabe a você decidir se essa pessoa precisa saber.
 
-Ao desconectar pela Alice, o token é revogado no Google e apagado do cofre local. Para apagar todos os dados locais, basta apagar a pasta `~/.alice` do seu computador. Os eventos que a Alice criou continuam na sua agenda até você apagá-los.
+Nenhuma mensagem sai em seu nome sem a sua aprovação. A aprovação vale para o texto exato que você viu e vence em 30 minutos.
 
-## Contato
+## Navegador
 
-Dúvidas sobre esta política podem ser enviadas para o e-mail de suporte informado na tela de consentimento do Google.
+Se você ligar o navegador, a Alice usa o Chrome do seu computador para fazer o que você pede em sites. Quando um site pede login, você digita no app e o login vai direto para o navegador, sem ser gravado pela Alice. Ações que pedem o seu sim passam pela mesma fila de aprovação.
 
-## Mudanças
+## Seus direitos e como apagar
 
-Se esta política mudar, a nova versão fica neste arquivo, com a data de atualização no topo.
+No seu computador, quem decide é você: dá para esquecer uma lembrança, desconectar uma conta ou apagar a pasta .alice inteira, e com ela tudo o que a Alice guardou.
+
+No servidor, você pode revogar um aparelho pelo app a qualquer momento. Para ver, corrigir ou apagar os dados da sua conta no servidor, ou para exercer os outros direitos que a Lei Geral de Proteção de Dados (LGPD, Lei 13.709/2018) garante a você, escreva para felipestruchel@gmail.com. Esse e-mail é o canal para falar com o responsável sobre os seus dados. A resposta vem em até 15 dias a partir do seu pedido, como pede a LGPD.
+
+Para tirar o acesso ao Google, use Desconectar na tela Conectores da Alice ou remova a Alice em myaccount.google.com/connections. Desconectar pela Alice cancela o acesso no Google e apaga a chave do cofre. Os eventos que a Alice criou continuam na sua agenda até você apagar.
+
+## Segurança
+
+O conteúdo entre o celular e o computador é cifrado de ponta a ponta (libsodium). O cofre é cifrado, e a chave fica fora do banco de dados. Cada aprovação é assinada pelo seu computador, para que nada saia com um texto diferente do que você aprovou. Nenhum sistema é perfeito: se descobrirmos um problema que afete os seus dados no servidor, avisamos pelo app.
+
+## Mudanças nesta política
+
+Quando esta política mudar, a versão nova fica nesta página com a data no topo. Se a mudança for importante, avisamos também pelo app antes de ela valer.

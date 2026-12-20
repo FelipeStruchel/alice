@@ -1,0 +1,12 @@
+/* Páginas públicas da Alice (início, privacidade, termos). Desenho aprovado em 19/12/2026, canvas
+   "Alice: páginas do site". As fontes são servidas daqui mesmo, sem chamar o Google Fonts, para nenhuma
+   visita passar o IP a outra empresa (licença SIL OFL 1.1, ao lado em fontes/). */
+@font-face{font-family:'Instrument Sans';font-style:normal;font-weight:400;font-display:swap;src:url(fontes/instrument-sans-400.woff2) format('woff2')}
+@font-face{font-family:'Instrument Sans';font-style:normal;font-weight:500;font-display:swap;src:url(fontes/instrument-sans-500.woff2) format('woff2')}
+@font-face{font-family:'Instrument Sans';font-style:normal;font-weight:600;font-display:swap;src:url(fontes/instrument-sans-600.woff2) format('woff2')}
+@font-face{font-family:Newsreader;font-style:normal;font-weight:200 800;font-display:swap;src:url(fontes/newsreader.woff2) format('woff2')}
+@font-face{font-family:Newsreader;font-style:italic;font-weight:200 800;font-display:swap;src:url(fontes/newsreader-italico.woff2) format('woff2')}
+body{margin:0;background:#F4F4FA}
+a:focus-visible,button:focus-visible{outline:3px solid #3438D1;outline-offset:2px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #DCDDEA;border-radius:12px;background:#fff}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}

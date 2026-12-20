@@ -27,3 +27,11 @@ push_texto = "Nova mensagem"
 
 # IPs do proxy reverso, de quem o X-Forwarded-For é aceito.
 ips_do_proxy = ["127.0.0.1"]
+
+# Por quantos dias ficam os registros de acesso (IP, horário e endereço pedido). Depois são apagados.
+registros_dias = 90
+
+# Páginas públicas (início, privacidade e termos). Elas falam do relay de alice.afrescodigital.com.br, com o
+# responsável e o contato de lá: num relay próprio, deixe vazio ou aponte para uma pasta com as suas páginas.
+# Na imagem Docker as do repositório ficam em /app/site.
+site = ""
