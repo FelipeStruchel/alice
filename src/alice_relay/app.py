@@ -233,6 +233,8 @@ def criar_app(cfg: Config, banco: Banco, push: EnviadorPush | None = None) -> Fa
     app.state.roteador = r
     if cfg.site:
         _paginas(app, Path(cfg.site))
+    if cfg.telas:
+        _telas(app, Path(cfg.telas), cfg.telas_chaves)
 
     def ip_de(origem: Request | WebSocket) -> str:
         return origem.client.host if origem.client else "?"
@@ -522,3 +524,53 @@ def _paginas(app: FastAPI, pasta: Path) -> None:
     for caminho, nome in PAGINAS.items():
         app.add_api_route(caminho, rota(pasta / nome), methods=["GET", "HEAD"], include_in_schema=False)
     app.mount("/arquivos", _Arquivos(directory=pasta / "arquivos"), name="arquivos")
+
+
+class _Telas:
+    """O build conferido das telas. Confere de novo quando o manifesto muda (a pasta foi trocada por uma versão
+    nova); enquanto a versão nova não confere, nada é servido."""
+
+    def __init__(self, pasta: Path, chaves: list[str]):
+        self.pasta, self.chaves = pasta, chaves
+        self._marca: tuple[float, int] | None = None
+        self.lista: set[str] = set()
+        self.erro = ""
+
+    def atualizar(self) -> bool:
+        from alice import telas
+
+        try:
+            st = (self.pasta / telas.MANIFESTO).stat()
+        except OSError:
+            self.lista, self.erro, self._marca = set(), "sem manifesto", None
+            return False
+        marca = (st.st_mtime, st.st_size)
+        if marca != self._marca:
+            self._marca = marca
+            try:
+                m = telas.conferir(self.pasta, [*telas.chaves_confiaveis(), *self.chaves])
+                self.lista, self.erro = set(m.arquivos), ""
+            except (telas.TelasNaoConferem, OSError) as e:
+                self.lista, self.erro = set(), str(e)
+                log.error("telas não conferem: %s", e)
+        return bool(self.lista)
+
+
+def _telas(app: FastAPI, pasta: Path, chaves: list[str]) -> None:
+    from alice import telas
+
+    t = _Telas(pasta, chaves)
+    t.atualizar()
+
+    @app.get("/telas/{caminho:path}", include_in_schema=False)
+    def servir_telas(caminho: str):
+        if not t.atualizar():
+            return JSONResponse({"erro": "as telas deste servidor não conferem"}, status_code=503)
+        if caminho not in t.lista and caminho not in (telas.MANIFESTO, telas.ASSINATURA):
+            return JSONResponse({"erro": "não existe"}, status_code=404)
+        fixo = caminho.startswith("_expo/static/")  # nome com hash: não muda
+        cab = {
+            "Cache-Control": "public, max-age=31536000, immutable" if fixo else "no-cache",
+            "X-Content-Type-Options": "nosniff",
+        }
+        return FileResponse(pasta / caminho, headers=cab)

@@ -43,6 +43,14 @@ jobs:
         run: npm run teste
       - name: Build do PC
         run: npm run build:pc
+      - name: Telas conferidas (manifesto assinado com chave descartável)
+        working-directory: .
+        run: |
+          python3 -m pip install --quiet "pynacl>=1.5"
+          export PYTHONPATH=src
+          read PRIV PUB < <(python3 -c "from alice.telas import chave_nova; print(*chave_nova())")
+          ALICE_TELAS_CHAVE_PRIVADA="$PRIV" python3 -m alice.telas montar cliente/dist --versao teste
+          python3 -m alice.telas conferir cliente/dist --chave "$PUB"
 
   relay:
     name: app pelo relay (ponta a ponta, com o nó em Python)
