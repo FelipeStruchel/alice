@@ -167,6 +167,9 @@ const NA_REVISAO = [
 ];
 await tela("revisao", PC, async (page) => {
   await page.goto(`${cel}/revisao.html`);
+  // Os botões das telas entram depois que o módulo carrega; antes disso o primeiro botão da barra é o
+  // "Aprovado e não construído", que já vem no HTML. Esperar por eles evita clicar no botão errado.
+  await page.locator("#botoes-pc button").first().waitFor();
   const botoes = page.locator("#barra nav button");
   for (const [i, texto] of NA_REVISAO.entries()) {
     await botoes.nth(i).click();
