@@ -89,13 +89,12 @@ lançador copia para a peça na primeira vez.
 
 ## WhatsApp
 
-O worker continua na pasta `whatsapp/` deste repositório; cada release com tag `whatsapp-v*` publica um pacote
-por sistema (Linux x64, Windows x64, Mac com chip da Apple e Mac Intel) com o código, o package-lock e o Chrome
-for Testing que o WhatsApp Web usa, mais o `peca.json` para o alice-conectores. A Alice instala as dependências
-com o npm dela sem rodar scripts, então o puppeteer não baixa nada por fora do catálogo. O vínculo continua em
-`~/.alice/whatsapp-sessao`: quem já vinculou não precisa ler o QR de novo. Linux ARM e Windows ARM ficam sem a
-peça, porque o Chrome for Testing não sai para eles. No Linux, o Chrome precisa das bibliotecas de sistema de
-sempre (as que um desktop já tem).
+O worker continua na pasta `whatsapp/` deste repositório, com o Baileys, que fala direto com o WhatsApp, sem
+navegador. Cada release com tag `whatsapp-v*` publica um pacote só, que serve em todos os sistemas (o código e o
+package-lock), e o `peca.json` para o alice-conectores; o CI liga o pacote no Linux, no Windows e no Mac e pede o
+QR ao WhatsApp antes. A Alice instala as dependências com o npm dela sem rodar scripts, conferidas pelo
+package-lock. A sessão fica em `~/.alice/whatsapp-baileys`, num SQLite. Quem usava a versão com o
+whatsapp-web.js (antes da 0.2.0) vincula de novo uma vez: aquela sessão não serve para o Baileys.
 
 ## Busca: neste PC, na Voyage ou só por palavras
 

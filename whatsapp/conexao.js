@@ -1,5 +1,5 @@
-// A conexão com o WhatsApp do Felipe, como mais um aparelho vinculado (whatsapp-web.js, portado do bot
-// comojaedia), traduzida para o contrato da Alice: estado, eventos, envio, vincular, desvincular e religar.
+// A conexão com o WhatsApp do Felipe, como mais um aparelho vinculado (o cliente do Baileys, em baileys.js),
+// traduzida para o contrato da Alice: estado, eventos, envio, vincular, desvincular e religar.
 //
 // Nada aqui decide o que vai para a memória ou o que sai em nome dele: isso é da Alice, no PC. O worker só
 // repassa o que chega e só envia o que vem com a aprovação assinada.
@@ -31,7 +31,7 @@ export class Conexao {
 
   /**
    * @param {object} o
-   * @param {() => any} o.criarCliente  fábrica do cliente (whatsapp-web.js ou um falso nos testes)
+   * @param {() => any} o.criarCliente  fábrica do cliente (ClienteBaileys ou um falso nos testes)
    * @param {import("./eventos.js").FilaDeEventos} o.fila
    * @param {boolean} o.jaVinculado  havia sessão guardada quando o worker subiu
    * @param {string|null} o.numero  número do Felipe (só para o código de 8 letras)
@@ -53,15 +53,12 @@ export class Conexao {
     this.enviadas = new Set(); // ids das mensagens que a Alice mandou (para as entregas)
     this.cliente = null;
     this.subindo = null;
-    // Se o módulo que dá nome ao aparelho não aparece no WhatsApp Web (o index.js espera por ele), o
-    // whatsapp-web.js quebra ao abrir ("reading 'info'"). Aí a conexão sobe sem o nome, o padrão do WhatsApp.
-    this.semNome = false;
   }
 
   // ---------- ciclo de vida ----------
   async ligar() {
     if (this.subindo) return this.subindo;
-    const c = this.criarCliente({ semNome: this.semNome });
+    const c = this.criarCliente();
     this.cliente = c;
     c.on("qr", (qr) => {
       this.qr = { qr, em: this.agora().getTime() };
@@ -92,6 +89,11 @@ export class Conexao {
       this.#religarDepois();
     });
     // uma de cada vez, para os eventos saírem na ordem em que as mensagens chegaram
+    // uma queda que o próprio cliente religa: mostra parado, mas sem abrir outro cliente por cima
+    c.on("reconectando", (motivo) => {
+      this.motivo = motivo;
+      this.#mudar("parado");
+    });
     c.on("message_create", (m) => {
       this.#cadeia = this.#cadeia.then(() => this.#mensagem(m)).catch(() => {});
     });
@@ -99,12 +101,8 @@ export class Conexao {
     this.subindo = c
       .initialize()
       .catch((e) => {
-        const msg = String(e?.message ?? e);
-        if (!this.semNome && msg.includes("reading 'info'")) {
-          this.semNome = true;
-          console.warn("[whatsapp] o WhatsApp Web não aceitou o nome do aparelho; tentando sem ele");
-        } else this.tentativas += 1;
-        this.motivo = `o WhatsApp Web não abriu (${msg})`;
+        this.tentativas += 1;
+        this.motivo = `a conexão com o WhatsApp não abriu (${e?.message ?? e})`;
         this.#mudar("parado");
         this.#religarDepois();
       })
@@ -158,7 +156,7 @@ export class Conexao {
       conexao: this.conexao,
       desde: this.desde,
       numero_final: this.numeroFinal,
-      aparelho: this.semNome ? null : this.aparelho, // sem o nome, o WhatsApp mostra o dele
+      aparelho: this.aparelho,
       motivo: ok ? null : this.motivo,
       tentativas: this.tentativas,
       pecas: [
@@ -195,7 +193,7 @@ export class Conexao {
       if (this.qr && this.agora().getTime() - this.qr.em < QR_VALE_MS) return this.qr;
       await new Promise((ok) => setTimeout(ok, 200));
     }
-    throw new ErroDoWorker(503, "o WhatsApp Web ainda não mostrou o QR");
+    throw new ErroDoWorker(503, "o WhatsApp ainda não mandou o QR");
   }
 
   async enviar(conversa, texto) {

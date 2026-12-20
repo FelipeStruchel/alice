@@ -1,8 +1,8 @@
 """Achar, conferir e parar processos, do mesmo jeito no Linux, no Windows e no Mac.
 
 Tudo passa pelo psutil, que lê o que cada sistema oferece (Linux, Windows e Mac têm cada um o seu jeito).
-Parar um processo é parar a árvore toda: um serviço que abriu filhos (o Node do WhatsApp abre um Chromium, o
-``claude`` abre ferramentas) não deixa nada para trás.
+Parar um processo é parar a árvore toda: um serviço que abriu filhos (o ``claude`` abre ferramentas, o navegador da
+Alice abre o Chrome) não deixa nada para trás.
 
 Atenção a ``os.kill(pid, 0)``: no Linux só pergunta se o processo existe, mas no Windows o 0 é o Ctrl+C e
 interrompe o processo de verdade. Por isso a Alice nunca usa isso; usa ``existe``.

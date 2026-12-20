@@ -532,15 +532,12 @@ def test_manifesto_do_whatsapp_vale_para_a_alice(tmp_path):
     spec = importlib.util.spec_from_file_location("manifesto_wa", raiz / "whatsapp" / "ferramentas" / "manifesto.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    pacotes = []
-    for plat in ("linux-x64", "win-x64", "darwin-arm64"):
-        p = tmp_path / f"alice-whatsapp-0.2.0-{plat}.tar.gz"
-        p.write_bytes(_tar({"index.js": b"//"}, raiz="alice-whatsapp-0.2.0"))
-        pacotes.append(p)
-    dados = mod.manifesto("whatsapp-v0.2.0", "exemplo/alice", pacotes)
+    pacote = tmp_path / "alice-whatsapp-0.2.0.tar.gz"
+    pacote.write_bytes(_tar({"index.js": b"//"}, raiz="alice-whatsapp-0.2.0"))
+    dados = mod.manifesto("whatsapp-v0.2.0", "exemplo/alice", pacote)
     m = mf.de_dict(dados)
     assert m.contrato == "alice.whatsapp/1" and m.runtime == "node" and m.sob_demanda
-    assert {p.plataforma for p in m.pacotes} == {"linux-x64", "win-x64", "darwin-arm64"}
-    assert mf.escolher(list(m.pacotes), "linux-arm64") is None  # sem Chrome for Testing para ele
+    assert [p.plataforma for p in m.pacotes] == ["todas"]
+    assert mf.escolher(list(m.pacotes), "linux-arm64") is not None  # JavaScript puro: serve em qualquer sistema
     with pytest.raises(SystemExit):
-        mod.manifesto("whatsapp-v0.3.0", "exemplo/alice", pacotes)
+        mod.manifesto("whatsapp-v0.3.0", "exemplo/alice", pacote)

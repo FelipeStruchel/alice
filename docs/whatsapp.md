@@ -1,7 +1,7 @@
 # WhatsApp e fila de aprovação (etapa 5)
 
 A Alice usa o seu número de WhatsApp vinculado como mais um aparelho, por um worker com
-[whatsapp-web.js](https://github.com/pedroslopez/whatsapp-web.js), na pasta [`whatsapp/`](../whatsapp/README.md)
+[Baileys](https://github.com/WhiskeySockets/Baileys) (fala direto com o WhatsApp, sem navegador), na pasta [`whatsapp/`](../whatsapp/README.md)
 deste repositório: um processo só da Alice, que roda no PC. O worker só mantém a conexão e repassa eventos; quem decide
 o que entra na memória e o que sai em seu nome é a Alice, no PC.
 
@@ -35,8 +35,11 @@ flowchart LR
 
 ## Ligar no PC
 
+O jeito normal é a peça: `alice pecas instalar whatsapp` (veja [`docs/pecas.md`](pecas.md)). Para desenvolver
+o worker:
+
 ```bash
-cd whatsapp && npm ci          # uma vez: instala o whatsapp-web.js (e o Chromium que ele usa)
+cd whatsapp && npm ci          # uma vez: instala o Baileys
 ```
 
 Em `~/.alice/config.toml`, `[whatsapp] ativo = true` (e `numero` com DDI, se quiser vincular com o código de 8
@@ -78,7 +81,7 @@ Eventos:
 - Áudio chega como `mensagem` com o texto já transcrito pelo worker (transcrição na GPU do PC).
 - O worker não deve guardar conteúdo depois de entregar o evento: a memória é da Alice.
 
-O worker (`whatsapp/`, Node, whatsapp-web.js portado do bot comojaedia) cumpre este contrato e tem também
+O worker (`whatsapp/`, Node, com o Baileys) cumpre este contrato e tem também
 `GET /saude`, que o `alice status` usa. Ele confere a aprovação de novo com a chave pública que a Alice grava em
 `~/.alice/aprovacao.pub` (a privada nunca sai de `aprovacao.key`) e recusa reusar uma aprovação. Sem o worker,
 `ALICE_WHATSAPP=falso` usa o `WorkerFalso`, que cumpre o mesmo contrato em memória.

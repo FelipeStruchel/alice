@@ -1,4 +1,4 @@
-"""WhatsApp da Alice: o número do Felipe, vinculado como mais um aparelho por um worker com whatsapp-web.js.
+"""WhatsApp da Alice: o número do Felipe, vinculado como mais um aparelho por um worker com Baileys.
 
 Divisão de trabalho:
 

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { chavePublica } from "./aprovacao.js";
-import { chromeDaPeca } from "./chrome.js";
+import { ClienteBaileys, vinculado } from "./baileys.js";
 import { Conexao } from "./conexao.js";
 import { FilaDeEventos } from "./eventos.js";
 import { criarServidor } from "./servidor.js";
@@ -16,7 +16,7 @@ const PASTA = casa(process.env.ALICE_HOME ?? "~/.alice");
 const PORTA = Number(process.env.ALICE_WHATSAPP_PORTA ?? 8767);
 const ARQ_TOKEN = casa(process.env.ALICE_WHATSAPP_TOKEN ?? join(PASTA, "whatsapp.token"));
 const ARQ_PUBLICA = casa(process.env.ALICE_CHAVE_PUBLICA_ARQUIVO ?? join(PASTA, "aprovacao.pub"));
-const SESSAO = casa(process.env.ALICE_WHATSAPP_SESSAO ?? join(PASTA, "whatsapp-sessao"));
+const SESSAO = casa(process.env.ALICE_WHATSAPP_SESSAO ?? join(PASTA, "whatsapp-baileys"));
 const APARELHO = process.env.ALICE_WHATSAPP_APARELHO || "Alice · PC de casa";
 
 mkdirSync(PASTA, { recursive: true, mode: 0o700 });
@@ -30,51 +30,16 @@ const publica = process.env.ALICE_CHAVE_PUBLICA ?? (existsSync(ARQ_PUBLICA) ? re
 if (publica.trim()) chave = chavePublica(publica);
 else console.warn(`[whatsapp] sem a chave pública da Alice (${ARQ_PUBLICA}): nenhum envio vai sair`);
 
-const jaVinculado = existsSync(join(SESSAO, "session-alice"));
-const { default: wwebjs } = await import("whatsapp-web.js");
-const { Client, LocalAuth } = wwebjs;
-
-// O whatsapp-web.js dá o nome ao aparelho assim que a página diz a versão, e às vezes o módulo do nome ainda não
-// carregou ("reading 'info'"). Aqui ele espera o módulo antes; se nem assim, a Conexao sobe sem o nome.
-class ClienteDaAlice extends Client {
-  async setDeviceName(deviceName, browserName) {
-    if (deviceName || browserName) {
-      await this.pupPage
-        .waitForFunction(
-          () => {
-            try {
-              return !!window.require?.("WAWebMiscBrowserUtils");
-            } catch {
-              return false;
-            }
-          },
-          { timeout: 30_000 },
-        )
-        .catch(() => {});
-    }
-    return super.setDeviceName(deviceName, browserName);
-  }
+// Até a versão 0.1 o worker usava o whatsapp-web.js, com outra sessão: quem já tinha vinculado lê o QR uma vez.
+if (!vinculado(SESSAO) && existsSync(join(PASTA, "whatsapp-sessao"))) {
+  console.warn("[whatsapp] o vínculo antigo (whatsapp-web.js) não serve para o Baileys: vincule de novo uma vez");
 }
-
-const criarCliente = ({ semNome = false } = {}) =>
-  new ClienteDaAlice({
-    authStrategy: new LocalAuth({ clientId: "alice", dataPath: SESSAO }),
-    // a cópia da página do WhatsApp Web fica na pasta da Alice, não na pasta de onde o worker roda
-    webVersionCache: { type: "local", path: join(PASTA, "whatsapp-cache") },
-    deviceName: semNome ? undefined : APARELHO,
-    browserName: semNome ? undefined : "Chrome",
-    puppeteer: {
-      headless: true,
-      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || chromeDaPeca() || undefined,
-      args: ["--no-sandbox", "--disable-dev-shm-usage"],
-    },
-  });
 
 const fila = new FilaDeEventos({ arquivo: join(PASTA, "whatsapp-worker.json") });
 const conexao = new Conexao({
-  criarCliente,
+  criarCliente: () => new ClienteBaileys({ pasta: SESSAO, aparelho: APARELHO }),
   fila,
-  jaVinculado,
+  jaVinculado: vinculado(SESSAO),
   numero: process.env.ALICE_WHATSAPP_NUMERO?.replace(/\D/g, "") || null,
   aparelho: APARELHO,
 });

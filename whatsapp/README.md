@@ -1,8 +1,7 @@
 # Worker do WhatsApp da Alice
 
-Liga a Alice ao seu WhatsApp como mais um aparelho vinculado, com o
-[whatsapp-web.js](https://github.com/pedroslopez/whatsapp-web.js) (o mesmo do bot comojaedia, de onde a conexão foi
-portada). É um processo só da Alice: roda no PC, ao lado da `alice-api`, e só escuta em `127.0.0.1`.
+Liga a Alice ao seu WhatsApp como mais um aparelho vinculado, com o [Baileys](https://github.com/WhiskeySockets/Baileys), que fala direto
+com o WhatsApp, sem navegador. É um processo só da Alice: roda no PC, ao lado da `alice-api`, e só escuta em `127.0.0.1`.
 
 O worker não decide nada. Ele repassa o que chega e só envia o que vem com a aprovação assinada pela Alice:
 
@@ -26,7 +25,7 @@ para ele. Na primeira vez ele sobe esperando vínculo: abra Conectores > WhatsAp
 Para desenvolver o worker:
 
 ```bash
-cd whatsapp && npm ci          # o puppeteer baixa o Chrome que o WhatsApp Web usa
+cd whatsapp && npm ci          # instala o Baileys
 ```
 
 e, em `~/.alice/config.toml`, `[whatsapp]` com `ativo = true` (vale enquanto a peça não está instalada).
@@ -39,10 +38,9 @@ Sem o `alice`, à mão: `npm start` aqui e, na `alice-api`, `ALICE_WHATSAPP=http
 | `ALICE_WHATSAPP_PORTA` | `8767` | Porta local. |
 | `ALICE_WHATSAPP_TOKEN` | `$ALICE_HOME/whatsapp.token` | Arquivo do token. |
 | `ALICE_CHAVE_PUBLICA_ARQUIVO` | `$ALICE_HOME/aprovacao.pub` | Chave pública das aprovações (ou `ALICE_CHAVE_PUBLICA` com o valor). |
-| `ALICE_WHATSAPP_SESSAO` | `$ALICE_HOME/whatsapp-sessao` | Sessão do WhatsApp Web (o vínculo). Apagar = vincular de novo. |
+| `ALICE_WHATSAPP_SESSAO` | `$ALICE_HOME/whatsapp-baileys` | A sessão (o vínculo), num SQLite. Apagar = vincular de novo. |
 | `ALICE_WHATSAPP_NUMERO` | | Seu número com DDI, só para o código de 8 letras. |
 | `ALICE_WHATSAPP_APARELHO` | `Alice · PC de casa` | Nome do aparelho no seu WhatsApp. |
-| `PUPPETEER_EXECUTABLE_PATH` | | Outro Chrome. Sem ele, o do pacote da peça (`chrome/`) ou o que o puppeteer baixou. |
 
 ## Release
 
@@ -59,5 +57,5 @@ npm test                       # node --test, sem WhatsApp, sem rede e sem npm c
 ## Ainda falta
 
 - **Áudio transcrito:** o áudio chega como `[áudio]`; a transcrição na GPU do PC fica para depois.
-- **Mensagens de quando o worker estava fora:** o whatsapp-web.js não entrega o que chegou nesse intervalo como
-  evento. A Alice avisa que pode faltar algo.
+- **Mensagens de quando o worker estava fora:** o WhatsApp guarda o que chegou nesse intervalo e entrega quando o
+  worker volta, mas só por um tempo. A Alice continua avisando que pode faltar algo.

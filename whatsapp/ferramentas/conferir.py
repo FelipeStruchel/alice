@@ -1,9 +1,9 @@
 """Confere um pacote do worker como a Alice vai usar: abre, instala sem scripts, liga e pede o QR.
 
-    python ferramentas/conferir.py dist/alice-whatsapp-0.2.0-linux-x64.tar.gz
+    python ferramentas/conferir.py dist/alice-whatsapp-0.2.0.tar.gz
 
-O QR só aparece se o Chrome do pacote abriu o WhatsApp Web de verdade, então isso prova o pacote inteiro. Nada é
-vinculado: o QR é descartado.
+O QR só aparece se o worker falou com o WhatsApp de verdade (o Baileys conectou e o WhatsApp mandou o QR), então
+isso prova o pacote inteiro no sistema em que roda. Nada é vinculado: o QR é descartado.
 """
 
 from __future__ import annotations
@@ -58,9 +58,7 @@ def main() -> None:
             "ALICE_HOME": str(casa),
             "ALICE_WHATSAPP_PORTA": str(porta),
             "ALICE_WHATSAPP_TOKEN": str(token_arq),
-            "PUPPETEER_SKIP_DOWNLOAD": "1",
         }
-        amb.pop("PUPPETEER_EXECUTABLE_PATH", None)
         proc = subprocess.Popen(["node", "index.js"], cwd=pasta, env=amb)
         base = f"http://127.0.0.1:{porta}"
         try:
@@ -79,13 +77,11 @@ def main() -> None:
             while True:
                 codigo, resp = pedir(base + "/vincular", "token-de-teste", {"modo": "qr"}, espera=30)
                 if codigo == 200 and resp.get("qr"):
-                    print("== o Chrome do pacote abriu o WhatsApp Web e mostrou o QR")
+                    print("== o worker conectou ao WhatsApp e recebeu o QR")
                     break
                 _, estado = pedir(base + "/estado", "token-de-teste")
                 print(f"   ainda não: {codigo} {resp} | {estado.get('conexao')} {estado.get('motivo')}")
                 if time.monotonic() > fim or proc.poll() is not None:
-                    diagnostico = Path(__file__).with_name("diagnostico.mjs")
-                    subprocess.run(["node", str(diagnostico), str(pasta)], cwd=pasta, check=False, timeout=180)
                     raise SystemExit("o QR não apareceu")
                 time.sleep(3)
         finally:
