@@ -314,9 +314,14 @@ class Instalador:
         if lock is not None:
             arq = tmp / "requisitos.txt"
             self._buscar(lock.url, lock.sha256, arq)
+            # Um lock pode trazer mais de um índice (o torch do PyTorch, o resto do PyPI): cada pacote sai de onde
+            # tiver a versão fixada, e o hash de cada arquivo continua conferido.
             self._rodar(
-                [exe, "pip", "install", "--quiet", "--python", py, "--require-hashes", "-r", str(arq)], pasta, amb
-            )
+                [exe, "pip", "install", "--quiet", "--python", py, "--require-hashes", "--index-strategy",
+                 "unsafe-best-match", "-r", str(arq)],
+                pasta,
+                amb,
+            )  # fmt: skip
         rodas = sorted(pasta.glob("*.whl"))
         if rodas:
             self._rodar([exe, "pip", "install", "--quiet", "--python", py, "--no-deps", *map(str, rodas)], pasta, amb)
