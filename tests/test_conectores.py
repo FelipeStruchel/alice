@@ -1,5 +1,6 @@
 import json
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -94,13 +95,13 @@ def test_claude_cli_recebe_o_conector(tmp_path, monkeypatch):
     monkeypatch.setenv("ALICE_HOME", str(tmp_path))
     conectores = carregar([manifesto_agenda], escolha="")
     cli = ClaudeCLI(binario="claude", pasta=tmp_path, db=tmp_path / "m.db", conectores=conectores)
-    cmd = cli.montar_comando("oi", "SISTEMA", None)
-    cfg = json.loads(cmd[cmd.index("--mcp-config") + 1])
+    cmd = cli.montar_comando("SISTEMA", None, tmp_path)
+    cfg = json.loads(Path(cmd[cmd.index("--mcp-config") + 1]).read_text(encoding="utf-8"))
     assert set(cfg["mcpServers"]) == {"alice-memoria", "google-agenda"}
     assert cfg["mcpServers"]["google-agenda"]["args"] == ["-m", "alice_google_agenda.servidor"]
     permitidas = cmd[cmd.index("--allowedTools") + 1 : cmd.index("--permission-mode")]
     assert {"mcp__google-agenda__criar_evento", "mcp__google-agenda__convidar_pessoas"} <= set(permitidas)
-    sistema = cmd[cmd.index("--system-prompt") + 1]
+    sistema = Path(cmd[cmd.index("--system-prompt-file") + 1]).read_text(encoding="utf-8")
     assert sistema.startswith("SISTEMA") and instrucoes(conectores) in sistema
 
 
@@ -108,5 +109,5 @@ def test_sintese_nao_recebe_conectores(tmp_path):
     cli = ClaudeCLI(
         binario="claude", pasta=tmp_path, memoria=False, conectores=carregar([manifesto_agenda], escolha="")
     )
-    cmd = cli.montar_comando("oi", "S", None)
-    assert json.loads(cmd[cmd.index("--mcp-config") + 1]) == {"mcpServers": {}}
+    cmd = cli.montar_comando("S", None, tmp_path)
+    assert json.loads(Path(cmd[cmd.index("--mcp-config") + 1]).read_text(encoding="utf-8")) == {"mcpServers": {}}

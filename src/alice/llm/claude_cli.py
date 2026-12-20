@@ -8,18 +8,20 @@ passa (--strict-mcp-config) e só as ferramentas de leitura da memória.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from alice_sistema import processos
+from alice_sistema import arquivos, processos
 
 from ..conectores import Conector, instrucoes
 from . import Evento, ProvedorIndisponivel
@@ -147,11 +149,16 @@ class ClaudeCLI:
             servidores[c.id] = c.servidor_mcp(self.pasta_alice)
         return json.dumps({"mcpServers": servidores})
 
-    def montar_comando(self, prompt: str, sistema: str, sessao_id: str | None) -> list[str]:
+    def montar_comando(self, sistema: str, sessao_id: str | None, pasta: Path) -> list[str]:
+        """O comando do claude, sem nenhum texto da conversa na linha de comando: a mensagem vai pela entrada
+        padrão, e as instruções e a configuração do MCP vão em arquivos só do usuário dentro de ``pasta`` (que
+        quem chama apaga no fim). A linha de comando tem limite de tamanho (no Windows, uns 32 mil caracteres) e
+        fica visível para outros programas do computador; a conversa não pode depender dela."""
+        mcp = pasta / "mcp.json"
+        arquivos.gravar_privado(mcp, self._mcp_config())
         cmd = [
             self.binario,
             "-p",
-            prompt,
             "--output-format",
             "stream-json",
             "--verbose",
@@ -162,7 +169,7 @@ class ClaudeCLI:
             "",
             "--strict-mcp-config",
             "--mcp-config",
-            self._mcp_config(),
+            str(mcp),
         ]
         if self.memoria:
             extras = [f for c in self.conectores for f in c.ferramentas_qualificadas()]
@@ -175,9 +182,10 @@ class ClaudeCLI:
             "dontAsk",
             "--permission-prompts",
             "none",
-            "--system-prompt",
-            sistema,
+            "--system-prompt-file",
+            str(pasta / "sistema.txt"),
         ]
+        arquivos.gravar_privado(pasta / "sistema.txt", sistema)
         cmd += ["--resume", sessao_id] if sessao_id else ["--session-id", str(uuid.uuid4())]
         if self.modelo:
             cmd += ["--model", self.modelo]
@@ -202,13 +210,29 @@ class ClaudeCLI:
         cancelar: threading.Event | None = None,
     ) -> Iterator[Evento]:
         self.pasta.mkdir(parents=True, exist_ok=True)
-        cmd = self.montar_comando(prompt, sistema, sessao_id)
+        pedido = Path(tempfile.mkdtemp(prefix="pedido-", dir=self.pasta))  # 700 no Linux e no Mac
+        try:
+            yield from self._conversar(prompt, sistema, sessao_id, cancelar, pedido)
+        finally:
+            shutil.rmtree(pedido, ignore_errors=True)
+
+    def _conversar(
+        self,
+        prompt: str,
+        sistema: str,
+        sessao_id: str | None,
+        cancelar: threading.Event | None,
+        pedido: Path,
+    ) -> Iterator[Evento]:
+        with contextlib.suppress(OSError):
+            arquivos.restringir(pedido)  # no Windows, a pasta temporária fica só do usuário também
+        cmd = self.montar_comando(sistema, sessao_id, pedido)
         cmd[0] = _executavel(cmd[0])
         try:
             proc = subprocess.Popen(  # noqa: S603 (lista montada aqui, sem shell)
                 cmd,
                 cwd=self.pasta,
-                stdin=subprocess.DEVNULL,
+                stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
@@ -218,6 +242,16 @@ class ClaudeCLI:
             )
         except FileNotFoundError as e:
             raise ProvedorIndisponivel(f"claude-cli não encontrado ({self.binario})") from e
+
+        def entregar() -> None:  # a mensagem pela entrada padrão, em bytes (sem trocar \n por \r\n no Windows)
+            assert proc.stdin is not None  # noqa: S101 (stdin=PIPE)
+            with contextlib.suppress(OSError, ValueError):
+                proc.stdin.buffer.write(prompt.encode("utf-8"))
+                proc.stdin.buffer.flush()
+            with contextlib.suppress(OSError, ValueError):
+                proc.stdin.close()
+
+        threading.Thread(target=entregar, name="claude-entrada", daemon=True).start()
         sessao: str | None = None
         uso: dict[str, Any] | None = None
         falhou = False
