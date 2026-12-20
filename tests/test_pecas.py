@@ -339,7 +339,9 @@ def test_supervisor_monta_pelo_manifesto(tmp_path):
     ((m, info),) = sup.ligadas()
     d = sup.montar(m, info)
     porta = d["portas"]["porta"]
-    assert d["comando"] == [sys.executable, str(dev.resolve() / "servidor.py"), str(porta), str(d["token"])]
+    # "{pasta}/servidor.py": no Windows a barra fica misturada, o que o Windows aceita.
+    assert [Path(a) for a in d["comando"][:2]] == [Path(sys.executable), dev.resolve() / "servidor.py"]
+    assert d["comando"][2:] == [str(porta), str(d["token"])]
     assert d["ambiente"]["SENHA"] == inst.cofre().ler("peca:busca:senha")
     assert "SENHA" not in " ".join(d["comando"])
     # A mesma porta da próxima vez, enquanto estiver livre.
@@ -382,8 +384,11 @@ def test_lancador_sobe_e_para_a_peca(tmp_path, monkeypatch):
     assert c.peca
     api = g.componente("api")
     assert api.ambiente["ALICE_SERVICO_URL"].startswith("http://127.0.0.1:")
+    avisos: list[str] = []
     try:
-        assert g.iniciar(c, avisar=lambda _t: None)
+        subiu = g.iniciar(c, avisar=avisos.append)
+        log = g.arquivo_log("busca")
+        assert subiu, (avisos, log.read_text(encoding="utf-8", errors="replace") if log.exists() else "sem log")
         assert g.situacao(c).de_pe
         dados = tmp_path / "alice" / "pecas" / "busca" / "dados"
         conf = (dados / "conf" / "peca.conf").read_text(encoding="utf-8")
