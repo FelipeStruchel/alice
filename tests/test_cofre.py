@@ -165,3 +165,21 @@ def test_apagar_tira_valor_do_arquivo(cofre, tmp_path):
     cofre.apagar("a")
     cofre.fechar()
     assert all(VALOR.encode() not in p.read_bytes() for p in tmp_path.iterdir())
+
+
+def test_cofre_do_sistema_sem_resposta_nao_cria_outra_chave(tmp_path, monkeypatch, chaveiro):
+    """Se o Chaveiro trancou na hora de abrir, a chave que está lá não some: a Alice avisa em vez de criar outra."""
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    Cofre(tmp_path / "cofre.db").cadastrar("a", VALOR)
+    from alice_sistema import chaveiro as ch
+
+    def travado(*_a):
+        raise ch.ChaveiroSemResposta("não respondeu")
+
+    monkeypatch.setattr(ch, "ler", travado)
+    with pytest.raises(ChaveMestraInvalida, match="tente de novo"):
+        Cofre(tmp_path / "cofre.db")
+    assert not (tmp_path / "cofre.key").exists()
+    novo = Cofre(tmp_path / "novo" / "cofre.db")  # cofre vazio: segue com o arquivo de reserva
+    novo.cadastrar("b", VALOR)
+    assert (tmp_path / "novo" / "cofre.key").exists()

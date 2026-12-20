@@ -178,3 +178,19 @@ def test_chaveiro_desligado_ou_ausente(monkeypatch, tmp_path):
 
     monkeypatch.setattr(keyring, "get_keyring", lambda: fail.Keyring())
     assert not chaveiro.disponivel()
+
+
+def test_chaveiro_que_nao_responde_nao_segura_a_alice(monkeypatch, tmp_path, chaveiro):
+    import threading
+
+    trava = threading.Event()
+    monkeypatch.setattr(chaveiro, "get_password", lambda *a: trava.wait(5))
+    import keyring
+
+    monkeypatch.setattr(keyring, "get_password", chaveiro.get_password)
+    monkeypatch.setenv("ALICE_CHAVEIRO_ESPERA", "0.2")
+    from alice_sistema import chaveiro as ch
+
+    with pytest.raises(ch.ChaveiroSemResposta):
+        ch.ler(tmp_path, "x")
+    trava.set()

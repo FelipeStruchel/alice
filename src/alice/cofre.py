@@ -52,22 +52,28 @@ def _agora() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-def _abre(chave: bytes, db: Path) -> bool:
-    """Se a chave abre o cofre que já existe (ou se ainda não há nada para abrir)."""
+def _um_segredo(db: Path) -> bytes | None:
+    """Um valor cifrado qualquer do banco, para conferir uma chave; None se ainda não há nenhum."""
     if not db.exists():
-        return True
+        return None
     try:
-        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)
+        con = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
         try:
             r = con.execute("SELECT valor_cifrado FROM segredo LIMIT 1").fetchone()
         finally:
             con.close()
     except sqlite3.Error:
-        return True
-    if r is None:
+        return None
+    return r[0] if r else None
+
+
+def _abre(chave: bytes, db: Path) -> bool:
+    """Se a chave abre o cofre que já existe (ou se ainda não há nada para abrir)."""
+    cifrado = _um_segredo(db)
+    if cifrado is None:
         return True
     try:
-        Fernet(chave).decrypt(r[0])
+        Fernet(chave).decrypt(cifrado)
     except (InvalidToken, ValueError):
         return False
     return True
@@ -86,6 +92,12 @@ def _carregar_chave(arquivo: Path, db: Path) -> bytes:
     base, nome = arquivo.parent, f"chave-do-cofre:{arquivo.name}"
     try:
         no_sistema = chaveiro.ler(base, nome)
+    except chaveiro.ChaveiroSemResposta as e:
+        # Pode haver uma chave lá que só não respondeu agora: criar outra deixaria o cofre ilegível.
+        if not arquivo.exists() and _um_segredo(db) is not None:
+            raise ChaveMestraInvalida(f"não consegui ler a chave do cofre: {e}; tente de novo") from None
+        log.warning("cofre: %s; uso o arquivo de reserva", e)
+        no_sistema, sistema_ok = None, False
     except chaveiro.ChaveiroIndisponivel as e:
         log.debug("cofre: %s; uso o arquivo de reserva", e)
         no_sistema, sistema_ok = None, False

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -20,7 +21,40 @@ SERVICO = "Alice"
 
 
 class ChaveiroIndisponivel(RuntimeError):
-    pass
+    """Não há cofre do sistema aqui (ou ele foi desligado): é assim sempre, use o arquivo de reserva."""
+
+
+class ChaveiroSemResposta(ChaveiroIndisponivel):
+    """O cofre do sistema existe, mas não respondeu agora (travado, esperando senha, demorando). Pode voltar:
+    quem chama não deve concluir que o segredo não existe."""
+
+
+def _espera() -> float:
+    try:
+        return float(os.environ.get("ALICE_CHAVEIRO_ESPERA", "15"))
+    except ValueError:
+        return 15.0
+
+
+def _com_limite(funcao, *args):  # noqa: ANN001, ANN202
+    """Roda uma chamada ao cofre do sistema com limite de tempo: um Chaveiro trancado esperando a senha não pode
+    segurar a Alice para sempre."""
+    resultado: dict = {}
+
+    def rodar() -> None:
+        try:
+            resultado["valor"] = funcao(*args)
+        except BaseException as e:  # noqa: BLE001 (devolvido para quem chamou)
+            resultado["erro"] = e
+
+    fio = threading.Thread(target=rodar, name="chaveiro", daemon=True)
+    fio.start()
+    fio.join(_espera())
+    if fio.is_alive():
+        raise ChaveiroSemResposta(f"o cofre do sistema não respondeu em {_espera():.0f} s")
+    if "erro" in resultado:
+        raise ChaveiroSemResposta(f"o cofre do sistema deu erro: {type(resultado['erro']).__name__}")
+    return resultado.get("valor")
 
 
 def _keyring():  # noqa: ANN202
@@ -50,23 +84,18 @@ def disponivel() -> bool:
 
 
 def ler(base: Path, chave: str) -> str | None:
-    """O valor guardado, ou None se não há. Sobe ``ChaveiroIndisponivel`` se o cofre do sistema não responde."""
+    """O valor guardado, ou None se não há. Sobe ``ChaveiroIndisponivel`` se não há cofre do sistema e
+    ``ChaveiroSemResposta`` se ele existe mas não respondeu."""
     kr = _keyring()
-    try:
-        return kr.get_password(SERVICO, _nome(base, chave))
-    except Exception as e:  # noqa: BLE001 (cada sistema tem os próprios erros)
-        raise ChaveiroIndisponivel(f"o cofre do sistema não respondeu: {type(e).__name__}") from None
+    return _com_limite(kr.get_password, SERVICO, _nome(base, chave))
 
 
 def gravar(base: Path, chave: str, valor: str) -> None:
     """Guarda e lê de volta; sobe ``ChaveiroIndisponivel`` se não ficou guardado igual."""
     kr = _keyring()
     nome = _nome(base, chave)
-    try:
-        kr.set_password(SERVICO, nome, valor)
-        lido = kr.get_password(SERVICO, nome)
-    except Exception as e:  # noqa: BLE001
-        raise ChaveiroIndisponivel(f"o cofre do sistema não guardou: {type(e).__name__}") from None
+    _com_limite(kr.set_password, SERVICO, nome, valor)
+    lido = _com_limite(kr.get_password, SERVICO, nome)
     if lido != valor:
         raise ChaveiroIndisponivel("o cofre do sistema guardou, mas devolveu outro valor")
 
@@ -74,6 +103,6 @@ def gravar(base: Path, chave: str, valor: str) -> None:
 def apagar(base: Path, chave: str) -> None:
     kr = _keyring()
     try:
-        kr.delete_password(SERVICO, _nome(base, chave))
-    except Exception as e:  # noqa: BLE001
-        log.debug("chaveiro: nada para apagar (%s)", type(e).__name__)
+        _com_limite(kr.delete_password, SERVICO, _nome(base, chave))
+    except ChaveiroSemResposta as e:
+        log.debug("chaveiro: nada para apagar (%s)", e)
