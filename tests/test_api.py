@@ -154,6 +154,15 @@ def test_reenviar_sem_pendencia_da_409_e_texto_vazio_422(ctx):
     assert c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "  "}).status_code == 422
 
 
+def test_gasto_do_grafo_no_mes_e_no_dia(ctx, monkeypatch):
+    c, _, _ = ctx
+    monkeypatch.setenv("ALICE_GRAFO_LIMITE_MES_USD", "7")
+    g = c.get("/api/grafo/gasto").json()
+    assert g["mes_usd"] == 0 and g["dia_usd"] == 0
+    assert (g["limite_mes_usd"], g["limite_dia_usd"]) == (7.0, 1.0)
+    assert 1 <= g["mes"] <= 12
+
+
 def test_cabecalhos_de_seguranca(ctx):
     c, _, _ = ctx
     assert "default-src 'self'" in c.get("/api/saude").headers["content-security-policy"]

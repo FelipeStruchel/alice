@@ -1,0 +1,142 @@
+"""As peças pela porta de controle do supervisor (tela Este computador, aprovada em 19/12/2026).
+
+``GET /pecas`` lista o que está instalado, a versão guardada para voltar, se a peça usa um serviço seu (modo
+avançado) e a atualização que espera o seu sim, com o motivo. ``POST /pecas/<id>/<ação>`` faz uma de
+quatro coisas: ``atualizar``, ``voltar`` (para a versão guardada), ``desinstalar`` (os dados da peça ficam)
+e ``ficar`` (ficar na versão de agora: a atualização para de pedir até sair uma mais nova).
+
+Atualizar e desinstalar levam tempo: rodam num fio próprio e ``GET /pecas`` mostra ``trabalhando`` até
+terminar. Trocar de versão ou tirar uma peça pede a Alice religada, então quem chama passa ``religar``.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from alice_pecas import catalogo as cat_mod
+from alice_pecas import manifesto as mf
+from alice_pecas.estado import Estado
+from alice_pecas.instalador import ErroInstalacao, Instalador
+
+ACOES = ("atualizar", "voltar", "desinstalar", "ficar")
+_CACHE_S = 600
+
+
+class AcaoInvalida(ValueError):
+    """Pedido que não cabe no estado da peça (409 na porta de controle)."""
+
+
+class Pecas:
+    def __init__(
+        self,
+        base: Path,
+        *,
+        catalogo: Callable[[], cat_mod.Catalogo] | None = None,
+        instalador: Callable[[cat_mod.Catalogo], Instalador] | None = None,
+        registrar: Callable[[str, str, str], None] | None = None,
+    ):
+        self.base = Path(base)
+        self.estado = Estado(self.base)
+        self._catalogo = catalogo or (lambda: cat_mod.carregar(max_idade_s=3600))
+        self._instalador = instalador or (lambda cat: Instalador(cat, self.base, avisar=lambda _t: None))
+        self._registrar = registrar or (lambda _n, _p, _m: None)
+        self._trava = threading.Lock()
+        self._cat: tuple[float, cat_mod.Catalogo | None, str] | None = None
+        self.trabalhando: dict[str, str] = {}  # id -> ação em andamento
+        self.erros: dict[str, str] = {}  # id -> o último erro de uma ação
+
+    # ------------------------------------------------------------------ catálogo
+    def catalogo(self, *, novo: bool = False) -> tuple[cat_mod.Catalogo | None, str]:
+        with self._trava:
+            if novo or self._cat is None or time.monotonic() - self._cat[0] > _CACHE_S:
+                try:
+                    self._cat = (time.monotonic(), self._catalogo(), "")
+                except (cat_mod.CatalogoInvalido, OSError) as e:
+                    self._cat = (time.monotonic(), None, str(e))
+            return self._cat[1], self._cat[2]
+
+    # ------------------------------------------------------------------ listar
+    def listar(self) -> dict[str, Any]:
+        instaladas = self.estado.instaladas()
+        cat, erro = self.catalogo()
+        novas: dict[str, dict[str, Any]] = {}
+        if cat is not None:
+            for a in self._instalador(cat).atualizacoes():
+                novas[a["id"]] = a
+        pecas = []
+        for pid, info in sorted(instaladas.items()):
+            m = mf.de_dict(info["manifesto"]) if info.get("manifesto") else None
+            nova = novas.get(pid)
+            if nova and info.get("ficar_em") == nova["para"]:
+                nova = None
+            pecas.append(
+                {
+                    "id": pid,
+                    "titulo": m.titulo if m else pid,
+                    "versao": info.get("versao"),
+                    "anterior": info.get("anterior"),
+                    "ligada": bool(info.get("ligada")),
+                    "servico_seu": bool(info.get("pasta_dev")),
+                    "variante": info.get("variante"),
+                    "atualizacao": {"para": nova["para"], "espera_voce": nova["espera_voce"]} if nova else None,
+                    "trabalhando": self.trabalhando.get(pid),
+                    "erro": self.erros.get(pid, ""),
+                }
+            )
+        return {"pecas": pecas, "catalogo_erro": erro}
+
+    # ------------------------------------------------------------------ agir
+    def agir(
+        self, pid: str, acao: str, *, religar: Callable[[], None], parar: Callable[[str], None] | None = None
+    ) -> None:
+        if acao not in ACOES:
+            raise AcaoInvalida(f"ação desconhecida: {acao}")
+        info = self.estado.info(pid)
+        if not info:
+            raise AcaoInvalida(f"{pid} não está instalada")
+        if pid in self.trabalhando:
+            raise AcaoInvalida(f"{pid} já está em {self.trabalhando[pid]}")
+        if acao == "voltar" and not info.get("anterior"):
+            raise AcaoInvalida(f"{pid} não tem versão anterior guardada")
+        if acao in ("atualizar", "ficar") and info.get("pasta_dev"):
+            raise AcaoInvalida(f"{pid} usa um serviço seu; atualize por lá")
+        if acao == "ficar":
+            cat, _ = self.catalogo()
+            nova = next((a for a in self._instalador(cat).atualizacoes() if a["id"] == pid), None) if cat else None
+            if not nova:
+                raise AcaoInvalida(f"{pid} não tem atualização esperando")
+            with self.estado.mudar() as d:
+                d["pecas"][pid]["ficar_em"] = nova["para"]
+            self._registrar("info", pid, f"fica na {info.get('versao')} (não atualiza para a {nova['para']})")
+            return
+        self.trabalhando[pid] = acao
+        self.erros.pop(pid, None)
+        threading.Thread(target=self._fazer, args=(pid, acao, religar, parar), name=f"peca-{pid}", daemon=True).start()
+
+    def _fazer(self, pid: str, acao: str, religar: Callable[[], None], parar: Callable[[str], None] | None) -> None:
+        try:
+            if acao == "atualizar":
+                cat, erro = self.catalogo(novo=True)
+                if cat is None:
+                    raise ErroInstalacao(f"catálogo indisponível: {erro}")
+                self._registrar("info", pid, "atualizando")
+                info = self._instalador(cat).instalar(pid, ligar=bool((self.estado.info(pid) or {}).get("ligada")))
+                self._registrar("info", pid, f"atualizada para a {info['versao']}")
+            elif acao == "voltar":
+                info = self._instalador(cat_mod.Catalogo()).voltar(pid)
+                self._registrar("info", pid, f"voltou para a {info['versao']}")
+            elif acao == "desinstalar":
+                if parar:  # no Windows, a pasta de uma peça rodando não sai
+                    parar(pid)
+                self._instalador(cat_mod.Catalogo()).remover(pid)
+                self._registrar("info", pid, "desinstalada (os dados ficaram guardados)")
+            religar()
+        except (ErroInstalacao, OSError, RuntimeError, KeyError) as e:
+            self.erros[pid] = str(e)
+            self._registrar("erro", pid, f"não deu para {acao}: {e}")
+        finally:
+            self.trabalhando.pop(pid, None)

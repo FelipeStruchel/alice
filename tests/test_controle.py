@@ -72,6 +72,7 @@ def test_ligar_sobe_na_ordem_e_marca_cada_parte(tmp_path):
     assert g[0].carimbar  # as partes que o supervisor sobe ganham hora em cada linha de log
     est = sup.instantaneo()
     assert est["alice"]["estado"] == "ligada" and est["alice"]["como"] == "bandeja"
+    assert est["alice"]["api"].startswith("http://127.0.0.1:")  # o app de PC fala com a API por aqui
     assert set(_situacoes(sup).values()) == {"funcionando"}
     assert not sup.ligar("de novo")  # já ligada: nada muda
 
@@ -182,6 +183,13 @@ def test_registros_juntam_as_partes_em_ordem_e_filtram(tmp_path):
     assert all(d["nivel"] != "info" for d in so)
     assert [d["parte"] for d in ler_registros(logs, ["supervisor"])] == ["supervisor"]
     assert ler_registros(logs, ["../fora"]) == []
+    # O acesso de pedidos que deram certo (o app pergunta a cada 2 s) fica de fora; os que falharam ficam.
+    (logs / "api.log").write_text(
+        '2026-12-20 13:41:00 INFO:     127.0.0.1:60202 - "GET /api/saude HTTP/1.1" 200 OK\n'
+        '2026-12-20 13:41:01 INFO:     127.0.0.1:60203 - "POST /api/conversas HTTP/1.1" 500 Internal Server Error\n',
+        encoding="utf-8",
+    )
+    assert [d["texto"][-25:] for d in ler_registros(logs, ["api"])] == ['1.1" 500 Internal Server Error'[-25:]]
 
 
 def test_ao_copiar_tira_cofre_segredos_e_telefones(tmp_path):

@@ -42,6 +42,7 @@ from urllib.parse import parse_qs, urlsplit
 from alice_sistema import arquivos
 
 from .config import Config, carregar
+from .pecas_controle import AcaoInvalida, Pecas
 from .processos import Gerente
 
 ESPERA_ENTRE_TENTATIVAS_S = 30
@@ -130,6 +131,10 @@ class Supervisao:
         self.pasta_logs.mkdir(parents=True, exist_ok=True)
         self._avisar = avisar or (lambda _t: None)
         self.fim = threading.Event()  # pedido de sair (POST /sair ou SIGTERM)
+        try:
+            self.api_url = carregar(self.base, criar=False).api.url
+        except (ValueError, OSError):
+            self.api_url = "http://127.0.0.1:8766"
 
     # --- registro do próprio supervisor ------------------------------------------------------------------------
     def registrar(self, nivel: str, parte: str, msg: str) -> None:
@@ -153,6 +158,7 @@ class Supervisao:
                     "como": self.como,
                     "problema": problema,
                     "versao": versao_alice(),
+                    "api": self.api_url,
                 },
                 "partes": partes,
             }
@@ -183,6 +189,7 @@ class Supervisao:
                 self.registrar("aviso", "supervisor", linha.strip())
         g.carimbar = True
         self.g = g
+        self.api_url = cfg.api.url
         ativos, fora = [], []
         for c in g.componentes:
             if c.nome == "no" and not g.no_registrado():
@@ -387,6 +394,10 @@ def _nivel(texto: str) -> tuple[str, str]:
     return "info", texto
 
 
+# Linha de acesso do uvicorn de um pedido que deu certo: '127.0.0.1:60202 - "GET /api/saude HTTP/1.1" 200 OK'.
+_ACESSO_OK = re.compile(r'^\S+:\d+ - "[A-Z]+ \S+ HTTP/[\d.]+" [123]\d\d\b')
+
+
 def ler_registros(
     pasta_logs: Path,
     partes: Iterable[str] | None = None,
@@ -417,6 +428,8 @@ def ler_registros(
                 nivel, msg = _nivel(m.group(2))
             else:
                 msg = bruta.rstrip()  # continuação (um traceback): a hora e o nível da linha de cima
+            if _ACESSO_OK.match(msg):  # o acesso de cada pedido que deu certo (o app pergunta a cada 2 s) só polui
+                continue
             d = {"hora": hora[11:], "data": hora[:10], "nivel": nivel, "parte": nome, "texto": msg}
             todas.append((hora, nome == "supervisor", i, d))
     todas.sort(key=lambda t: t[:3])  # no mesmo segundo, o supervisor por último: ele reage ao que as partes disseram
@@ -556,7 +569,37 @@ def ler_controle(base: Path) -> tuple[str, str] | None:
     return f"http://127.0.0.1:{int(d['porta'])}", token
 
 
-def servir(sup: Supervisao, base: Path, porta: int = 0) -> Porta:
+def _religar_se_ligada(sup: Supervisao) -> None:
+    if sup.estado in ("ligada", "ligando"):
+        sup.reiniciar("peças")
+
+
+def _parar_parte(sup: Supervisao, nome: str) -> None:
+    with contextlib.suppress(EstadoErrado, KeyError, ValueError):
+        sup.conferir_parte(nome, "desligar")
+        sup.parte(nome, "desligar")
+
+
+def sobre(base: Path) -> dict[str, Any]:
+    """O que Este computador mostra além das partes: quem pensa e a ligação com o celular (o relay)."""
+    try:
+        cfg = carregar(base, criar=False)
+        llm = cfg.api.ambiente.get("ALICE_LLM", "claude-cli")
+        no_ativo = cfg.no.ativo
+    except (ValueError, OSError):
+        llm, no_ativo = "claude-cli", False
+    relay = None
+    with contextlib.suppress(OSError, ValueError):
+        relay = json.loads((base / "no" / "no.json").read_text(encoding="utf-8")).get("relay")
+    nomes = {
+        "claude-cli": ("Claude", "Com a sua assinatura."),
+        "falso": ("Modelo de teste", "Responde um texto fixo, sem rede."),
+    }
+    nome, detalhe = nomes.get(llm, (llm, ""))
+    return {"llm": {"id": llm, "nome": nome, "detalhe": detalhe}, "relay": relay, "no_ativo": no_ativo}
+
+
+def servir(sup: Supervisao, base: Path, porta: int = 0, pecas: Pecas | None = None) -> Porta:
     token = secrets.token_urlsafe(32)
     base = Path(base)
 
@@ -620,6 +663,10 @@ def servir(sup: Supervisao, base: Path, porta: int = 0) -> Porta:
                         "pasta": str(sup.pasta_logs),
                     },
                 )
+            if u.path == "/sobre":
+                return self._responder(200, sobre(base))
+            if u.path == "/pecas":
+                return self._responder(200, pecas.listar() if pecas else {"pecas": [], "catalogo_erro": ""})
             if u.path == "/config":
                 arq = base / "config.toml"
                 texto = arq.read_text(encoding="utf-8") if arq.exists() else ""
@@ -653,6 +700,15 @@ def servir(sup: Supervisao, base: Path, porta: int = 0) -> Porta:
                     return self._responder(409, {"erro": str(e)})
                 threading.Thread(target=sup.parte, args=m.groups(), daemon=True).start()
                 return self._responder(202, sup.instantaneo())
+            m = re.fullmatch(r"/pecas/([a-z0-9_-]+)/(atualizar|voltar|desinstalar|ficar)", caminho)
+            if m and pecas:
+                try:
+                    pecas.agir(
+                        *m.groups(), religar=lambda: _religar_se_ligada(sup), parar=lambda n: _parar_parte(sup, n)
+                    )
+                except AcaoInvalida as e:
+                    return self._responder(409, {"erro": str(e)})
+                return self._responder(202, pecas.listar())
             if caminho == "/sair":  # o app de PC fecha: desliga tudo e o supervisor sai (igual nos 3 sistemas)
                 sup.fim.set()
                 return self._responder(202, {"saindo": True})
@@ -710,7 +766,7 @@ def supervisor(base: Path, *, ligar: bool = False, porta: int = 0) -> int:
         print("O supervisor da Alice já está rodando neste PC.")
         return 0
     sup = Supervisao(base, avisar=lambda t: print(t, flush=True))
-    p = servir(sup, base, porta)
+    p = servir(sup, base, porta, pecas=Pecas(base, registrar=sup.registrar))
     print(f"Supervisor da Alice em 127.0.0.1:{p.porta}", flush=True)
     fim = sup.fim
     for sinal in (signal.SIGTERM, signal.SIGINT):

@@ -86,6 +86,23 @@ def test_trava_conta_o_dia_pelo_livro(tmp_path):
     repo.fechar()
 
 
+def test_limite_por_mes_conta_desde_o_dia_1():
+    class Livro:
+        gastos = [("2026-11-30T23:00:00+00:00", 4.0), ("2026-12-02T10:00:00+00:00", 4.95)]
+
+        def gasto_desde(self, quando_iso: str, uso: str) -> float:
+            return sum(u for q, u in self.gastos if q >= quando_iso)
+
+    agora = datetime(2026, 12, 20, 15, 0, tzinfo=UTC)
+    lim = Limites(usd_execucao=1, usd_dia=1.0, usd_mes=5.0)
+    t = TravaCusto(Preco(1.0, 1.0), "m", lim, livro=Livro(), relogio=lambda: agora)  # type: ignore[arg-type]
+    with pytest.raises(CustoExcedido, match="no mês"):
+        t.reservar(100_000, 0)  # US$ 0,10 passa dos US$ 5 de dezembro (o gasto de novembro não conta)
+    janeiro = datetime(2027, 1, 1, 0, 30, tzinfo=UTC)
+    TravaCusto(Preco(1.0, 1.0), "m", lim, livro=Livro(), relogio=lambda: janeiro).reservar(100_000, 0)  # type: ignore[arg-type]
+    assert Limites.do_ambiente({"ALICE_GRAFO_LIMITE_MES_USD": "12.5"}).usd_mes == 12.5
+
+
 def test_fechar_janela_grava_real_ou_estimado(tmp_path):
     repo = RepositorioSQLite(tmp_path / "m.db")
     t = TravaCusto(Preco(1.0, 2.0), "m", livro=repo)

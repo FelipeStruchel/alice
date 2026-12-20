@@ -379,7 +379,11 @@ def main(argv: list[str] | None = None) -> int:
                 provedor=a.provedor,
                 modelo=a.modelo,
                 sim_gastar=a.sim_gastar,
-                limites=Limites(usd_execucao=a.limite_usd, usd_dia=a.limite_usd) if a.limite_usd else None,
+                limites=Limites(
+                    usd_execucao=a.limite_usd, usd_dia=a.limite_usd, usd_mes=max(a.limite_usd, Limites.usd_mes)
+                )
+                if a.limite_usd
+                else None,
                 progresso=lambda t: print(t, flush=True),
             )
     except (ErroConfig, ErroProvedor, SemPreco, ErroServico) as e:
