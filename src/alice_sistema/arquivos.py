@@ -11,9 +11,11 @@ recusa o arquivo se outra pessoa do mesmo computador puder lê-lo.
 from __future__ import annotations
 
 import contextlib
+import functools
 import os
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 WINDOWS = sys.platform == "win32"
@@ -37,11 +39,12 @@ _SIDS_DO_SISTEMA = {"SY", "S-1-5-18", "BA", "S-1-5-32-544"}  # SYSTEM e Administ
 _ACE = re.compile(r"\(([^()]*)\)")
 
 
-def sddl_privado(sddl: str, sid_usuario: str) -> bool:
+def sddl_privado(sddl: str, sid_usuario: str, resolver: Callable[[str], str] = lambda sid: sid) -> bool:
     """Se a parte D: de um descritor em SDDL só libera o usuário, o SYSTEM e os Administradores.
 
     Entradas só de herança (IO) não valem para o próprio arquivo e ficam de fora; entradas de negar não abrem nada.
-    Sem lista (D:NO_ACCESS_CONTROL ou sem D:), qualquer um entra.
+    Sem lista (D:NO_ACCESS_CONTROL ou sem D:), qualquer um entra. ``resolver`` troca um apelido do SDDL (como LA,
+    a conta Administrador do próprio computador) pelo SID completo, para comparar com o do usuário.
     """
     m = re.search(r"D:([^()]*)((?:\([^()]*\))*)", sddl)
     if not m or "NO_ACCESS_CONTROL" in m.group(1):
@@ -55,8 +58,11 @@ def sddl_privado(sddl: str, sid_usuario: str) -> bool:
             continue  # negar, auditar, rótulo: não dão acesso
         if "IO" in flags:
             continue
-        if sid != sid_usuario and sid not in _SIDS_DO_SISTEMA:
-            return False
+        if sid in _SIDS_DO_SISTEMA or sid == sid_usuario:
+            continue
+        if not sid.startswith("S-") and resolver(sid) == sid_usuario:
+            continue
+        return False
     return True
 
 
@@ -82,6 +88,8 @@ def _win():  # noqa: ANN202 (as bibliotecas só existem no Windows)
     advapi32.GetTokenInformation.restype = wintypes.BOOL
     advapi32.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
     advapi32.ConvertSidToStringSidW.restype = wintypes.BOOL
+    advapi32.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
+    advapi32.ConvertStringSidToSidW.restype = wintypes.BOOL
     advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
         wintypes.LPCWSTR,
         wintypes.DWORD,
@@ -169,6 +177,33 @@ def sid_do_usuario() -> str:
     return _sid_cache
 
 
+@functools.lru_cache(maxsize=64)
+def _resolver_apelido(apelido: str) -> str:
+    """O SID completo de um apelido do SDDL (LA, LG, ...), ou o próprio apelido se o Windows não conhece."""
+    ctypes, wintypes, advapi32, kernel32 = _win()
+    psid = ctypes.c_void_p()
+    if not advapi32.ConvertStringSidToSidW(apelido, ctypes.byref(psid)):
+        return apelido
+    try:
+        texto = wintypes.LPWSTR()
+        if not advapi32.ConvertSidToStringSidW(psid, ctypes.byref(texto)):
+            return apelido
+        try:
+            return texto.value or apelido
+        finally:
+            kernel32.LocalFree(texto)
+    finally:
+        kernel32.LocalFree(psid)
+
+
+def descrever(caminho: str | os.PathLike[str]) -> str:
+    """A permissão do arquivo, para mensagens de erro e testes: o modo no POSIX, o SDDL no Windows."""
+    p = Path(caminho)
+    if WINDOWS:
+        return _sddl_windows(p)
+    return oct(os.stat(p).st_mode & 0o777)
+
+
 def _restringir_windows(caminho: Path) -> None:
     ctypes, wintypes, advapi32, kernel32 = _win()
     sid = sid_do_usuario()
@@ -228,7 +263,7 @@ def e_privado(caminho: str | os.PathLike[str]) -> bool:
     """Se só o seu usuário (e o administrador do computador) pode ler o arquivo. Sobe OSError se ele não existe."""
     p = Path(caminho)
     if WINDOWS:
-        return sddl_privado(_sddl_windows(p), sid_do_usuario())
+        return sddl_privado(_sddl_windows(p), sid_do_usuario(), _resolver_apelido)
     return not (os.stat(p).st_mode & 0o077)
 
 

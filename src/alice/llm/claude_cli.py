@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -97,6 +98,18 @@ def uso_da_linha(linha: str) -> dict[str, Any] | None:
 def _matar_grupo(proc: subprocess.Popen) -> None:
     """Para o claude com tudo o que ele abriu (ferramentas, servidores MCP), em qualquer sistema."""
     processos.encerrar_popen(proc)
+
+
+def _executavel(binario: str) -> str:
+    """O caminho do claude. No Windows, recusa o claude.cmd do npm: um .cmd passa pelo interpretador de comandos
+    do Windows, que lê caracteres da mensagem (o texto da conversa vai como argumento) em vez de entregá-los ao
+    programa."""
+    achado = shutil.which(binario) or binario
+    if sys.platform == "win32" and achado.lower().endswith((".cmd", ".bat")):
+        raise ProvedorIndisponivel(
+            "o Claude Code deste PC é o do npm (claude.cmd); instale pelo instalador oficial, que traz o claude.exe"
+        )
+    return achado
 
 
 class ClaudeCLI:
@@ -190,6 +203,7 @@ class ClaudeCLI:
     ) -> Iterator[Evento]:
         self.pasta.mkdir(parents=True, exist_ok=True)
         cmd = self.montar_comando(prompt, sistema, sessao_id)
+        cmd[0] = _executavel(cmd[0])
         try:
             proc = subprocess.Popen(  # noqa: S603 (lista montada aqui, sem shell)
                 cmd,

@@ -7,6 +7,7 @@ nó (``alice-no registrar``); aqui ficam os serviços locais e como subi-los.
 from __future__ import annotations
 
 import shlex
+import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,7 +33,7 @@ espera_segundos = 180           # carregar os modelos na placa de vídeo pode de
 
 [api]
 porta = 8766
-espera_segundos = 30
+espera_segundos = 60            # a primeira vez depois de instalar é mais lenta
 # Variáveis extras para a alice-api, ex.: ALICE_LLM = "claude-cli"
 [api.ambiente]
 
@@ -58,6 +59,14 @@ espera_segundos = 30
 """
 
 
+def dividir_comando(texto: str) -> list[str]:
+    """Separa um comando do config.toml em argumentos. No Windows a barra invertida é separador de pasta, não
+    escape: ``C:\\Alice\\servico.exe --porta 1`` fica como está, e as aspas só agrupam."""
+    if sys.platform != "win32":
+        return shlex.split(texto)
+    return [p[1:-1] if len(p) > 1 and p[0] == p[-1] and p[0] in "\"'" else p for p in shlex.split(texto, posix=False)]
+
+
 @dataclass
 class ConfigEmbedding:
     pasta: str = ""
@@ -72,7 +81,7 @@ class ConfigEmbedding:
         return bool(self.comando.strip())
 
     def argv(self, qual: str = "comando") -> list[str]:
-        return shlex.split(getattr(self, qual))
+        return dividir_comando(getattr(self, qual))
 
     def caminho_pasta(self) -> Path | None:
         return Path(self.pasta).expanduser() if self.pasta else None
@@ -84,7 +93,7 @@ class ConfigEmbedding:
 @dataclass
 class ConfigApi:
     porta: int = 8766
-    espera_segundos: float = 30
+    espera_segundos: float = 60
     ambiente: dict[str, str] = field(default_factory=dict)
 
     @property

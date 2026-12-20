@@ -18,6 +18,8 @@ dependencies = [
     # nativo em Linux, Windows e Mac (etapa 7a): processos sem depender do Linux, e o cofre do sistema
     "psutil>=5.9",
     "keyring>=25",
+    # o Windows não traz a base de fusos horários (America/Sao_Paulo); Linux e Mac já têm
+    "tzdata; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
