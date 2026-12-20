@@ -46,6 +46,8 @@ type Opcoes = {
   /** a primeira busca dos trechos falha (o núcleo não respondeu) */
   falharAoCarregar?: boolean;
   falharAoTirar?: boolean;
+  /** os trechos não chegam nunca (para ver o carregando) */
+  semResposta?: boolean;
   vazio?: boolean;
 };
 
@@ -108,6 +110,7 @@ export function servidorDeTrechos(o: Opcoes = {}) {
     if (m && m[1] === "marina" && (m[2] === "natal" || m[2] === "rotina")) {
       const fid = m[2];
       if (!m[3]) {
+        if (o.semResposta) return new Promise<Response>(() => {});
         if (falhas > 0) {
           falhas -= 1;
           return json({ detail: "a Alice no PC não respondeu" }, 503);

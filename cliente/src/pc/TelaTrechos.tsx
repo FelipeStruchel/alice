@@ -166,8 +166,7 @@ export function TelaTrechos({ api, conversa, frente, anunciar }: Props) {
                 href={hashDosTrechos(conversa, a.id)}
                 aria-current={a.id === frente ? "page" : undefined}
               >
-                {a.nome}
-                <span>{a.trechos}</span>
+                {a.nome} <span>{a.trechos}</span>
               </a>
             ))}
           </nav>

@@ -77,9 +77,8 @@ describe("Ver trechos (PC)", () => {
     abrir(NATAL, s.buscar);
     const t = await trecho("Perfeito. Alguém já viu o presente do Pedro?");
     fireEvent.click(within(t).getByRole("button", { name: "Tirar de Natal 2026 o trecho de Marina das 09:21" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Trecho tirado de Natal 2026. A Alice para de usá-lo nesta frente; a mensagem continua guardada.",
-    );
+    const aviso = "Trecho tirado de Natal 2026. A Alice para de usá-lo nesta frente; a mensagem continua guardada.";
+    expect(await screen.findByText(aviso)).toBeInTheDocument();
     expect(s.pedidos).toContain("DELETE /api/whatsapp/conversas/marina/frentes/natal/trechos/n3");
     expect(screen.queryByText("Perfeito. Alguém já viu o presente do Pedro?")).toBeNull();
     expect(screen.getByRole("heading", { name: "30 trechos em Natal 2026" })).toBeInTheDocument();
@@ -88,7 +87,7 @@ describe("Ver trechos (PC)", () => {
     expect(await screen.findByText("Perfeito. Alguém já viu o presente do Pedro?")).toBeInTheDocument();
     expect(s.pedidos).toContain("POST /api/whatsapp/conversas/marina/frentes/natal/trechos/n3");
     expect(screen.getByRole("heading", { name: "31 trechos em Natal 2026" })).toBeInTheDocument();
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(aviso)).toBeNull();
   });
 
   it("se tirar falha, o trecho fica e a tela diz por quê", async () => {
@@ -102,10 +101,15 @@ describe("Ver trechos (PC)", () => {
     expect(screen.getByRole("heading", { name: "31 trechos em Natal 2026" })).toBeInTheDocument();
   });
 
-  it("carregando e erro ao carregar, com Tentar de novo", async () => {
+  it("carregando: o cabeçalho já aparece enquanto o PC busca os trechos", async () => {
+    abrir(NATAL, servidorDeTrechos({ semResposta: true }).buscar);
+    expect(await screen.findByText("Buscando os trechos no PC…")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Marina em Natal 2026", level: 1 })).toBeInTheDocument();
+  });
+
+  it("erro ao carregar, com Tentar de novo", async () => {
     const s = servidorDeTrechos({ falharAoCarregar: true });
     abrir(NATAL, s.buscar);
-    expect(screen.getByText("Buscando os trechos no PC…")).toBeInTheDocument();
     const alerta = await screen.findByRole("alert");
     expect(alerta).toHaveTextContent("Não deu para mostrar os trechos.");
     expect(alerta).toHaveTextContent("Os trechos continuam ligados à frente; só não consegui buscá-los agora.");
