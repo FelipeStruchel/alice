@@ -84,6 +84,8 @@ def main() -> None:
                 _, estado = pedir(base + "/estado", "token-de-teste")
                 print(f"   ainda não: {codigo} {resp} | {estado.get('conexao')} {estado.get('motivo')}")
                 if time.monotonic() > fim or proc.poll() is not None:
+                    diagnostico = Path(__file__).with_name("diagnostico.mjs")
+                    subprocess.run(["node", str(diagnostico), str(pasta)], cwd=pasta, check=False, timeout=180)
                     raise SystemExit("o QR não apareceu")
                 time.sleep(3)
         finally:
