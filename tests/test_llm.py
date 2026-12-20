@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -34,21 +35,26 @@ def test_resultado_com_erro_vira_evento_de_erro():
     assert evs == [Evento("erro", "limite")]
 
 
+def _arquivo(cmd, opcao):
+    return Path(cmd[cmd.index(opcao) + 1]).read_text(encoding="utf-8")
+
+
 def test_comando_isola_o_cli(tmp_path):
     cli = ClaudeCLI(pasta=tmp_path, db=tmp_path / "m.db")
-    cmd = cli.montar_comando("oi", "sou a Alice", None)
+    cmd = cli.montar_comando("sou a Alice", None, tmp_path)
     assert cmd[cmd.index("--setting-sources") + 1] == ""
     assert cmd[cmd.index("--tools") + 1] == ""
     assert "--strict-mcp-config" in cmd and "--bare" not in cmd
     assert "--session-id" in cmd and "--resume" not in cmd
     permitidas = cmd[cmd.index("--allowedTools") + 1 : cmd.index("--allowedTools") + 1 + len(FERRAMENTAS_PERMITIDAS)]
     assert not any("esquecer" in p or "registrar" in p for p in permitidas)
-    cfg = json.loads(cmd[cmd.index("--mcp-config") + 1])
+    cfg = json.loads(_arquivo(cmd, "--mcp-config"))
     assert cfg["mcpServers"]["alice-memoria"]["env"]["ALICE_DB"] == str(tmp_path / "m.db")
+    assert _arquivo(cmd, "--system-prompt-file") == "sou a Alice"
 
 
 def test_retoma_sessao(tmp_path):
-    cmd = ClaudeCLI(pasta=tmp_path).montar_comando("oi", "x", "abc")
+    cmd = ClaudeCLI(pasta=tmp_path).montar_comando("x", "abc", tmp_path)
     assert cmd[cmd.index("--resume") + 1] == "abc" and "--session-id" not in cmd
 
 
@@ -85,9 +91,9 @@ def test_cli_pendurado_vira_erro_de_tempo(tmp_path):
 
 
 def test_sintese_roda_sem_nenhuma_ferramenta(tmp_path):
-    cmd = ClaudeCLI(pasta=tmp_path, memoria=False, modelo="haiku").montar_comando("p", "s", None)
+    cmd = ClaudeCLI(pasta=tmp_path, memoria=False, modelo="haiku").montar_comando("s", None, tmp_path)
     assert "--allowedTools" not in cmd
-    assert json.loads(cmd[cmd.index("--mcp-config") + 1]) == {"mcpServers": {}}
+    assert json.loads(_arquivo(cmd, "--mcp-config")) == {"mcpServers": {}}
     assert cmd[cmd.index("--tools") + 1] == "" and cmd[cmd.index("--model") + 1] == "haiku"
 
 
@@ -174,3 +180,37 @@ def test_falso_para_quando_pedem():
     cancelar.set()
     evs = list(ProvedorFalso("uma resposta longa").conversar("p", sistema="s", cancelar=cancelar))
     assert evs == [Evento("parada")]
+
+
+# Um claude de mentira em Python: lê a mensagem da entrada padrão e as instruções do arquivo, como o de verdade,
+# e responde em stream-json com o tamanho do que recebeu.
+CLAUDE_ECO = r"""
+import json, sys
+args = sys.argv[1:]
+sistema = open(args[args.index("--system-prompt-file") + 1], encoding="utf-8").read()
+json.load(open(args[args.index("--mcp-config") + 1], encoding="utf-8"))
+msg = sys.stdin.buffer.read().decode("utf-8")
+texto = f"{len(msg)} {len(sistema)} {msg[:3]} {msg[-3:]} {chr(13) in msg} {len(' '.join(sys.argv))}"
+delta = {"type": "content_block_delta", "delta": {"type": "text_delta", "text": texto}}
+for ev in ({"type": "stream_event", "event": delta}, {"type": "result", "is_error": False, "session_id": "s1"}):
+    print(json.dumps(ev), flush=True)
+"""
+
+
+def test_mensagem_e_instrucoes_grandes_nao_passam_pela_linha_de_comando(tmp_path):
+    """No Windows a linha de comando aceita uns 32 mil caracteres. A mensagem (com as lembranças e os fatos do
+    grafo) e as instruções vão pela entrada padrão e por arquivo, então nenhum tamanho estoura nada."""
+    script = tmp_path / "claude_eco.py"
+    script.write_text(CLAUDE_ECO, encoding="utf-8")
+    cli = ClaudeCLI(binario=sys.executable, pasta=tmp_path / "cli", db=tmp_path / "m.db", timeout=60)
+    montar = cli.montar_comando
+    cli.montar_comando = lambda *a: [montar(*a)[0], str(script), *montar(*a)[1:]]
+    mensagem = "ção " + "lembrança antiga com acento e linha\n" * 6000 + " fim"  # ~200 mil caracteres
+    sistema = "regra " * 20000
+    evs = list(cli.conversar(mensagem, sistema=sistema))
+    assert evs[-1].tipo == "fim", evs
+    recebido, sis, comeco, fim, tem_cr, linha = "".join(e.texto for e in evs if e.tipo == "texto").split()
+    assert int(recebido) == len(mensagem) and int(sis) == len(sistema)
+    assert comeco == "ção" and fim == "fim" and tem_cr == "False"  # sem \r\n no Windows
+    assert int(linha) < 2000  # a linha de comando fica pequena
+    assert not [p for p in (tmp_path / "cli").iterdir() if p.name.startswith("pedido-")]  # arquivos apagados
