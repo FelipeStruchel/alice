@@ -1,4 +1,5 @@
-"""SQLite do relay. Nada de conteúdo: contas, nós, aparelhos, convites e a fila curta de envelopes cifrados."""
+"""SQLite do relay. Nada de conteúdo: contas, nós, aparelhos, convites, a fila curta de envelopes cifrados e os
+registros de acesso (IP, horário e endereço pedido), que vencem no prazo de ``registros_dias``."""
 
 from __future__ import annotations
 
@@ -53,6 +54,14 @@ CREATE TABLE IF NOT EXISTS fila (
     expira_em INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS fila_destino ON fila(destino, criado_em);
+CREATE TABLE IF NOT EXISTS acessos (
+    horario INTEGER NOT NULL,
+    ip TEXT NOT NULL,
+    metodo TEXT NOT NULL,
+    caminho TEXT NOT NULL,
+    status INTEGER
+);
+CREATE INDEX IF NOT EXISTS acessos_horario ON acessos(horario);
 """
 
 
@@ -204,3 +213,26 @@ class Banco:
 
     def descartar_fila(self, destino: str) -> None:
         self._exec("DELETE FROM fila WHERE destino = ?", destino)
+
+    def apagar_fila_vencida(self) -> int:
+        return self._exec("DELETE FROM fila WHERE expira_em < ?", int(time.time()))
+
+    # --- registros de acesso -------------------------------------------------------------
+    def registrar_acesso(self, ip: str, metodo: str, caminho: str, status: int | None) -> None:
+        """Um registro por pedido ou conexão: IP, horário e endereço pedido (sem a parte depois do ``?``)."""
+        self._exec(
+            "INSERT INTO acessos (horario, ip, metodo, caminho, status) VALUES (?, ?, ?, ?, ?)",
+            int(time.time()),
+            ip[:64],
+            metodo[:16],
+            caminho[:200],
+            status,
+        )
+
+    def acessos(self) -> list[dict]:
+        return self._todos("SELECT horario, ip, metodo, caminho, status FROM acessos ORDER BY horario")
+
+    def apagar_acessos_antigos(self, dias: int, agora: float | None = None) -> int:
+        """Apaga os registros de acesso com mais de ``dias`` dias. Devolve quantos apagou."""
+        limite = int((time.time() if agora is None else agora) - dias * 86400)
+        return self._exec("DELETE FROM acessos WHERE horario < ?", limite)
