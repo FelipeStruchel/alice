@@ -1,7 +1,8 @@
 // A alice-api de mentira dos testes (com os exemplos do design), num estado do WhatsApp escolhido pela URL:
 // ?estado=conectado|pausado|parado|vincular|desvinculado|sem-whatsapp
-import type { ConversaZap, Pedido, ResumoWhatsApp } from "../../../src/nucleo";
+import type { ConversaZap, Pedido, ResumoNavegador, ResumoWhatsApp } from "../../../src/nucleo";
 import { servidorComFila } from "../../../teste/servidorAprovacoes";
+import { pedidosDoNavegador } from "../../../teste/servidorNavegador";
 
 // Um QR de enfeite (25 × 25, com os três quadrados de canto), no lugar do 3 × 3 dos testes.
 function qrDeEnfeite(): string[] {
@@ -268,9 +269,38 @@ const CONVERSAS_ZAP_DO_DESIGN: ConversaZap[] = [
 
 const resposta = (d: unknown) => new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json" } });
 
-export const servidorDaUrl = () => servidorPara(new URLSearchParams(location.search).get("estado") ?? "conectado");
+export const servidorDaUrl = () => {
+  const q = new URLSearchParams(location.search);
+  return servidorPara(q.get("estado") ?? "conectado", { nav: q.get("nav"), agenda: q.get("agenda") });
+};
 
-export function servidorPara(estado: string) {
+/** ?nav= mostra a linha do Navegador em Conectores num estado (pronto, pedido, pedidos, extensao, parado, desligado). */
+function navegadorDaVitrine(nav: string | null): ResumoNavegador {
+  if (!nav) return { instalado: false };
+  return {
+    instalado: true,
+    online: nav !== "desligado",
+    parado: nav === "parado",
+    modo: nav === "extensao" ? "extensao" : "cdp",
+    conexao: { estado: nav === "extensao" ? "conectando" : "conectado" },
+    config: {
+      modo: nav === "extensao" ? "extensao" : "cdp",
+      sites: {
+        "github.com": "confirmar",
+        "wikipedia.org": "livre",
+        "mercadolivre.com.br": "livre",
+        "g1.globo.com": "livre",
+        "amazon.com.br": "livre",
+        "google.com": "livre",
+        "youtube.com": "livre",
+      },
+      sempreBloqueados: 22,
+      extensao: { perfil: "Default", cor: "purple", comToken: false },
+    },
+  };
+}
+
+export function servidorPara(estado: string, o: { nav?: string | null; agenda?: string | null } = {}) {
   const conexao = (
     estado === "pausado" || estado === "sem-whatsapp" ? "conectado" : estado
   ) as ResumoWhatsApp["conexao"];
@@ -282,11 +312,25 @@ export function servidorPara(estado: string) {
     // A barra lateral do design tem Frentes (a lista em si não é fotografada aqui) e as conversas do exemplo.
     if (caminho === "/api/frentes") return resposta({ frentes: [], sugestoes: [], cores: [] });
     if (caminho === "/api/conversas" && metodo === "GET") return resposta(CONVERSAS_DO_DESIGN);
-    // Um conector instalado (o Google Agenda da main), para o "‹ Conectores" do design aparecer.
+    // Um conector instalado (o Google Agenda da main); ?agenda= muda a situação dele na lista de Conectores.
     if (caminho === "/api/conectores")
       return resposta([
-        { nome: "google-agenda", titulo: "Google Agenda", situacao: "conectado", conta: "", motivo: "" },
+        {
+          nome: "google-agenda",
+          titulo: "Google Agenda",
+          situacao: o.agenda ?? "conectado",
+          conta: o.agenda === "desconectado" ? "" : "felipe@exemplo.com",
+          motivo: "",
+        },
       ]);
+    if (caminho === "/api/navegador" && metodo === "GET") return resposta(navegadorDaVitrine(o.nav ?? null));
+    if (caminho === "/api/navegador/retomar") return resposta(navegadorDaVitrine("pronto"));
+    if (caminho === "/api/aprovacoes" && (o.nav === "pedido" || o.nav === "pedidos")) {
+      const d = await (await s.buscar(url, init)).json();
+      const nav = pedidosDoNavegador().filter((p) => p.aba === "pendentes");
+      d.itens = [...(o.nav === "pedido" ? nav.slice(1, 2) : nav.slice(0, 2)), ...d.itens];
+      return resposta(d);
+    }
     const r = await s.buscar(url, init);
     if (caminho === "/api/aprovacoes/p-marina" && metodo === "GET") {
       const d = await r.json();

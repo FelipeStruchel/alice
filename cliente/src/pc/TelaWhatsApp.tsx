@@ -30,14 +30,6 @@ export function TelaWhatsApp({ api, anunciar, aoMudar }: Props) {
   const [r, setR] = useState<ResumoWhatsApp | { erro: string } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [agora, setAgora] = useState(Date.now());
-  // "‹ Conectores" do design: só com a tela de Conectores existindo (algum conector instalado).
-  const [comConectores, setComConectores] = useState(false);
-  useEffect(() => {
-    api.conectores().then(
-      (l) => setComConectores(l.length > 0),
-      () => {},
-    );
-  }, [api]);
 
   const recarregar = useCallback(async () => {
     try {
@@ -194,13 +186,12 @@ export function TelaWhatsApp({ api, anunciar, aoMudar }: Props) {
   return (
     <div className="pagina">
       <div className="zap-miolo">
-        {comConectores && (
-          <a className="voltar-aprov" href="#/conectores">
-            <Ic n="back" t={20} e="2" />
-            Conectores
-          </a>
-        )}
-        <h1 className={comConectores ? "depois-voltar" : undefined}>WhatsApp</h1>
+        {/* "‹ Conectores" do design: a página Conectores sempre lista o WhatsApp, então a volta é sempre para ela. */}
+        <a className="voltar-aprov" href="#/conectores">
+          <Ic n="back" t={20} e="2" />
+          Conectores
+        </a>
+        <h1 className="depois-voltar">WhatsApp</h1>
         <p className="lide-larga">
           O seu número, vinculado como mais um aparelho. A Alice lê só as conversas que você liga e só envia com o seu
           sim.

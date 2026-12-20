@@ -187,6 +187,8 @@ async function fotografarCelulares(browser, base) {
     { nome: "proposta", hash: "#/aprovacoes/p/p-marina", espera: "text=Rascunho da Alice · ainda não enviado" },
     { nome: "whatsapp", hash: "#/whatsapp", espera: "text=Escolher conversas ligadas" },
     { nome: "conversas-whatsapp", hash: "#/whatsapp/conversas", espera: "text=Frentes que esta conversa alimenta" },
+    // Conectores com o WhatsApp em Ligados (canvas "Alice: conectores")
+    { nome: "conectores", hash: "#/conectores", espera: "text=Seu número" },
   ];
   const tamanhos = [{ nome: "1360x1000", width: 1360, height: 1000 }, TAMANHOS[4]];
   const res = [];
@@ -220,7 +222,7 @@ async function fotografarCelulares(browser, base) {
 function relatorioCelulares(telas) {
   if (!telas.length) return "";
   const ok = telas.filter((t) => !t.erros.length).length;
-  return `\n\n**Telas novas (Celulares, Parear um celular, Frentes, Aprovações e WhatsApp):** ${ok} de ${telas.length} abriram sem erro no navegador, com a CSP da alice-api. Fotos em telas-novas/.\n`;
+  return `\n\n**Telas novas (Celulares, Parear um celular, Frentes, Aprovações, WhatsApp e Conectores):** ${ok} de ${telas.length} abriram sem erro no navegador, com a CSP da alice-api. Fotos em telas-novas/.\n`;
 }
 
 // Até 3 tentativas: o ruído de suavização muda de uma captura para outra; uma diferença de verdade não muda.

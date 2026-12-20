@@ -64,3 +64,39 @@
 .aviso-info svg{flex:0 0 18px;margin-top:2px}
 .aviso-info strong{font-weight:600}
 .pagina-conectores code{background:#ECEDF6;border-radius:4px;padding:1px 6px;font-size:14px}
+/* Lista de Conectores: Ligados e Disponíveis (canvas "Alice: conectores", linha do Navegador do canvas do navegador) */
+.pagina-conectores.larga{max-width:1080px}
+.secao-con{margin-top:36px}
+.secao-con+.secao-con{margin-top:44px}
+.cab-secao{display:flex;align-items:baseline;gap:10px;border-bottom:1px solid #BFC1D8;padding-bottom:8px}
+.cab-secao h2{margin:0;font-size:19px;font-weight:600}
+.cab-secao span{font-size:14px;color:var(--nevoa)}
+.ligados{list-style:none;margin:0;padding:0}
+.ligados li{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;padding:16px 4px;border-top:1px solid var(--linha)}
+.ligados li:first-child{border-top:0}
+.ligados .info{flex:1 1 240px;min-width:0}
+.ligados .nome{font-size:16px;font-weight:600}
+.ligados .sub{font-size:14px;color:var(--nevoa);line-height:1.45}
+.ligados .estado-linha{flex:0 0 210px}
+.ligados .acoes-linha{flex:0 0 auto;min-width:150px;display:flex;gap:14px;justify-content:flex-end;align-items:center}
+.ligados .acoes-linha a,.ligados .acoes-linha .como-link{color:var(--ultramar);font-weight:500;text-decoration:underline;text-underline-offset:3px;font-size:14px}
+.como-link{background:none;border:0;padding:0;font:inherit;cursor:pointer}
+.ponto-estado{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;white-space:nowrap}
+.ponto-estado i{width:10px;height:10px;border-radius:50%}
+.ponto-estado.ok{color:#1E7B4B}.ponto-estado.ok i{background:#7BE0A0;box-shadow:0 0 0 2px #1E7B4B33}
+.ponto-estado.warn{color:#8A5200}.ponto-estado.warn i{background:#F2B544;box-shadow:0 0 0 2px #8A520033}
+.ponto-estado.bad{color:#B3261E}.ponto-estado.bad i{background:#FF8A80}
+.ponto-estado.neutro{color:#3A3F63}.ponto-estado.neutro i{background:#BFC1D8;box-shadow:0 0 0 2px #3A3F6333}
+.marca-con{flex:0 0 40px;width:40px;height:40px;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;font-family:Newsreader,Georgia,serif;font-size:20px;line-height:1}
+.marca-con.pequena{flex:0 0 36px;width:36px;height:36px;border-radius:10px;font-size:18px}
+.marca-con.verde{background:#DDF3E6;color:#1E6B42}
+.marca-con.indigo{background:#E6E7FB;color:#2A2EB0}
+.marca-con.azul{background:#DCEBFA;color:#1D4F86}
+.marca-con.cinza{background:#ECEDF6;color:#3A3F63}
+.disponiveis{margin-top:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.disponiveis article{background:var(--branco);border:1px solid var(--linha);border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+.disponiveis .topo{display:flex;align-items:center;gap:10px}
+.disponiveis h3{margin:0;font-size:16px;font-weight:600}
+.disponiveis .desc{margin:0;font-size:15px;line-height:1.5;color:#3A3F63;flex:1}
+.disponiveis .pede{margin:0;display:flex;gap:6px;align-items:center;font-size:13px;color:var(--nevoa)}
+.pagina-conectores .btn.pequeno{min-height:40px;font-size:14px;padding:0 18px}

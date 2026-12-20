@@ -1,29 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import type { Conector } from "../../nucleo/tipos";
+import type { Conector, Pedido, ResumoNavegador, ResumoWhatsApp } from "../../nucleo/tipos";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { estilos as base, T } from "../componentes/base";
-import { Calendario, Seta, Voltar } from "../componentes/icones";
+import { Seta, Voltar } from "../componentes/icones";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
-import { cor, fonte } from "../tema";
+import { cor, corDeFrente, fonte, tom } from "../tema";
 
 const ddmm = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" });
 const aviso = (m: number) => (m >= 1440 ? `${m / 1440} dia antes` : m >= 60 ? `${m / 60} h antes` : `${m} min antes`);
-
-function Selo({ c }: { c: Conector }) {
-  const [fundo, texto, rotulo] =
-    c.situacao === "conectado"
-      ? ["#E3F4EA", cor.verde, "Conectado"]
-      : c.situacao === "reconectar"
-        ? ["#FDF3DC", "#8A5200", "Precisa conectar de novo"]
-        : [cor.linhaSuave, cor.tinta, "Desconectado"];
-  return (
-    <View style={[estilos.selo, { backgroundColor: fundo }]}>
-      <T style={[estilos.seloTexto, { color: texto }]}>{rotulo}</T>
-    </View>
-  );
-}
 
 function VoltarPara({ rotulo, voltar }: { rotulo: string; voltar: () => void }) {
   return (
@@ -34,53 +20,225 @@ function VoltarPara({ rotulo, voltar }: { rotulo: string; voltar: () => void }) 
   );
 }
 
-/** Lista de conectores (a partir de Mais). Conectar o Google é feito no PC, nesta versão. */
-export function Conectores({ voltar, abrir }: { voltar: () => void; abrir: (nome: string) => void }) {
+type Tom = "ok" | "warn" | "bad" | "neutro";
+const PONTO: Record<Tom, { fundo: string; borda?: string }> = {
+  ok: { fundo: tom.pontoConcluida, borda: "#1E7B4B33" },
+  warn: { fundo: tom.pontoProposta },
+  bad: { fundo: "#FF8A80" },
+  neutro: { fundo: cor.linhaForte, borda: "#3A3F6333" },
+};
+type Marca = { letra: string; cor: keyof typeof corDeFrente };
+type LinhaCel = {
+  chave: string;
+  marca: Marca;
+  titulo: string;
+  sub: string;
+  /** cor do texto de baixo quando ele é o estado (ex.: "1 ação espera seu sim") */
+  subCor?: string;
+  ponto?: { tom: Tom; rotulo: string };
+  botao?: { rotulo: string; onPress: () => void };
+  seta?: boolean;
+  onPress?: () => void;
+};
+
+const MARCA_AGENDA: Marca = { letra: "A", cor: "azul" };
+
+/** A linha do WhatsApp em Ligados (canvas "Alice: conectores", celular). */
+function linhaDoZap(z: ResumoWhatsApp, abrir: () => void): LinhaCel | null {
+  if (!z.configurado) return null;
+  const ligadas = z.ligadas === 1 ? "1 conversa ligada" : `${z.ligadas} conversas ligadas`;
+  const [t, texto]: [Tom, string] =
+    z.conexao === "conectado"
+      ? z.pausado
+        ? ["warn", "Leitura pausada"]
+        : ["ok", "Conectado"]
+      : z.conexao === "vincular"
+        ? ["warn", "Vincular de novo"]
+        : z.conexao === "parado"
+          ? ["bad", "Parado"]
+          : ["neutro", "Desvinculado"];
+  return {
+    chave: "whatsapp",
+    marca: { letra: "W", cor: "verde" },
+    titulo: "WhatsApp",
+    sub: t === "ok" ? ligadas : texto,
+    ponto: { tom: t, rotulo: texto },
+    onPress: abrir,
+  };
+}
+
+/**
+ * A linha do Navegador (canvas "Alice: navegador no app", celular): pronto, ação esperando o seu sim e parado por
+ * você. Os estados da peça instalável (religando, não religou, falta o Chrome, versão nova, baixando) vêm na 7b.
+ */
+function linhaDoNavegador(
+  r: ResumoNavegador,
+  pedidos: Pedido[],
+  o: { abrir: () => void; abrirPedido: (p: Pedido) => void; abrirFila: () => void; retomar: () => void },
+): LinhaCel | null {
+  if (!r.instalado) return null;
+  const base = { chave: "navegador", marca: { letra: "N", cor: "indigo" } as Marca, titulo: "Navegador" };
+  if (!r.online)
+    return { ...base, sub: "Desligado no PC", ponto: { tom: "neutro", rotulo: "Desligado" }, onPress: o.abrir };
+  if (r.parado)
+    return {
+      ...base,
+      sub: "Parado por você",
+      botao: { rotulo: "Retomar", onPress: o.retomar },
+      onPress: o.abrir,
+    };
+  const esperando = pedidos.filter((p) => p.tipo === "navegador" && p.aba === "pendentes");
+  if (esperando.length)
+    return {
+      ...base,
+      sub: esperando.length === 1 ? "1 ação espera seu sim" : `${esperando.length} ações esperam seu sim`,
+      subCor: tom.ambar,
+      seta: true,
+      onPress: esperando.length === 1 ? () => o.abrirPedido(esperando[0]) : o.abrirFila,
+    };
+  if (r.modo === "extensao" && r.conexao.estado === "conectando")
+    return { ...base, sub: "Aprove no seu Chrome, no PC", subCor: tom.ambar, onPress: o.abrir };
+  return { ...base, sub: "Pronto, abre quando precisar", ponto: { tom: "ok", rotulo: "Pronto" }, onPress: o.abrir };
+}
+
+/**
+ * Conectores (a partir de Mais), em Ligados e Disponíveis como no desenho aprovado: o WhatsApp, o Navegador e os
+ * plugins (hoje, o Google Agenda). Conectar o Google é feito no PC, nesta versão.
+ */
+export function Conectores({
+  voltar,
+  abrir,
+  abrirWhatsApp,
+  abrirNavegador,
+  abrirPedido,
+  abrirFila,
+}: {
+  voltar: () => void;
+  abrir: (nome: string) => void;
+  abrirWhatsApp: () => void;
+  abrirNavegador: () => void;
+  abrirPedido: (p: Pedido) => void;
+  abrirFila: () => void;
+}) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, canal } = conexao;
   const [lista, setLista] = useState<Conector[] | null>(null);
+  const [zap, setZap] = useState<ResumoWhatsApp | null>(null);
+  const [nav, setNav] = useState<ResumoNavegador | null>(null);
+  const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
 
   useEffect(() => {
     if (!pcLigado) return;
     api.conectores().then(setLista, (e) => setErro((e as Error).message));
+    api.whatsapp().then(setZap, () => setZap(null));
+    api.navegador().then(setNav, () => setNav(null));
+    api.aprovacoes("pendentes").then(
+      (l) => setPedidos(l.itens),
+      () => setPedidos([]),
+    );
   }, [api, pcLigado]);
+
+  const retomar = () =>
+    api.retomarNavegador().then(setNav, (e) => setErro(`Não consegui retomar: ${(e as Error).message}`));
+
+  const plugins = lista ?? [];
+  const ligados: LinhaCel[] = [];
+  const z = zap && linhaDoZap(zap, abrirWhatsApp);
+  if (z) ligados.push(z);
+  const n = nav && linhaDoNavegador(nav, pedidos, { abrir: abrirNavegador, abrirPedido, abrirFila, retomar });
+  if (n) ligados.push(n);
+  for (const c of plugins) {
+    if (c.situacao === "conectado")
+      ligados.push({
+        chave: c.nome,
+        marca: MARCA_AGENDA,
+        titulo: c.titulo,
+        sub: "Lembretes e compromissos",
+        ponto: { tom: "ok", rotulo: "Conectado" },
+        onPress: () => abrir(c.nome),
+      });
+    else if (c.situacao === "reconectar")
+      ligados.push({
+        chave: c.nome,
+        marca: MARCA_AGENDA,
+        titulo: c.titulo,
+        sub: "Precisa reconectar",
+        botao: { rotulo: "Reconectar", onPress: () => abrir(c.nome) },
+        onPress: () => abrir(c.nome),
+      });
+  }
+  const disponiveis: LinhaCel[] = plugins
+    .filter((c) => c.situacao === "desconectado" || c.situacao === "sem_cliente")
+    .map((c) => ({
+      chave: c.nome,
+      marca: MARCA_AGENDA,
+      titulo: c.titulo,
+      sub: "Sua conta Google",
+      botao: { rotulo: "Conectar", onPress: () => abrir(c.nome) },
+      onPress: () => abrir(c.nome),
+    }));
 
   return (
     <Tela>
-      <ScrollView contentContainerStyle={{ paddingTop: 4, paddingHorizontal: 16, paddingBottom: 24 }}>
+      <ScrollView contentContainerStyle={{ paddingTop: 4, paddingHorizontal: 16, paddingBottom: 24, gap: 10 }}>
         <VoltarPara rotulo="Mais" voltar={voltar} />
         <T accessibilityRole="header" style={[base.titulo, { marginTop: 4, paddingHorizontal: 4 }]}>
           Conectores
         </T>
         <AvisoDoPc estado={estado} tentarAgora={() => canal.tentarAgora()} />
         {erro && <T style={estilos.nota}>{`Não consegui abrir: ${erro}`}</T>}
-        {lista && (
-          <View style={[estilos.grupo, { marginTop: 14 }]}>
-            {lista.map((c, i) => (
-              <Pressable
-                key={c.nome}
-                accessibilityRole="button"
-                onPress={() => abrir(c.nome)}
-                style={[estilos.item, i < lista.length - 1 && estilos.divisa]}
-              >
-                <View style={estilos.icone}>
-                  <Calendario tamanho={20} cor={cor.tinta} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <T style={estilos.nome}>{c.titulo}</T>
-                  <T style={estilos.sub}>Lembretes e compromissos</T>
-                </View>
-                <Selo c={c} />
-                <Seta tamanho={18} cor={cor.nevoa} />
-              </Pressable>
-            ))}
-          </View>
-        )}
+        {ligados.length > 0 && <Secao titulo={`Ligados · ${ligados.length}`} linhas={ligados} />}
+        {disponiveis.length > 0 && <Secao titulo={`Disponíveis · ${disponiveis.length}`} linhas={disponiveis} />}
       </ScrollView>
     </Tela>
+  );
+}
+
+function Secao({ titulo, linhas }: { titulo: string; linhas: LinhaCel[] }) {
+  return (
+    <View style={estilos.secaoCon} accessibilityLabel={titulo.split(" · ")[0]}>
+      <T accessibilityRole="header" style={estilos.secaoTitulo}>
+        {titulo}
+      </T>
+      {linhas.map((l) => (
+        <Pressable
+          key={l.chave}
+          accessibilityRole="button"
+          accessibilityLabel={`${l.titulo}, ${l.ponto ? l.ponto.rotulo : l.sub}`}
+          onPress={l.onPress}
+          style={estilos.linhaCon}
+        >
+          <View style={[estilos.marca, { backgroundColor: corDeFrente[l.marca.cor].fundo }]}>
+            <T style={[estilos.marcaLetra, { color: corDeFrente[l.marca.cor].letra }]}>{l.marca.letra}</T>
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T style={estilos.nomeCon}>{l.titulo}</T>
+            <T style={[estilos.subCon, l.subCor ? { color: l.subCor } : null]}>{l.sub}</T>
+          </View>
+          {l.botao && (
+            <Pressable accessibilityRole="button" onPress={l.botao.onPress} style={estilos.botaoCon}>
+              <T style={estilos.botaoConTexto}>{l.botao.rotulo}</T>
+            </Pressable>
+          )}
+          {l.ponto && !l.botao && (
+            <View
+              accessibilityLabel={l.ponto.rotulo}
+              style={[
+                estilos.pontoCon,
+                { backgroundColor: PONTO[l.ponto.tom].fundo },
+                PONTO[l.ponto.tom].borda
+                  ? { borderWidth: 2, borderColor: PONTO[l.ponto.tom].borda, width: 14, height: 14, borderRadius: 7 }
+                  : null,
+              ]}
+            />
+          )}
+          {l.seta && <Seta tamanho={18} cor={cor.nevoa} />}
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -256,6 +414,41 @@ const estilos = StyleSheet.create({
     paddingHorizontal: 16,
   },
   ponto: { width: 12, height: 12, borderRadius: 6 },
+  secaoCon: {
+    backgroundColor: cor.branco,
+    borderWidth: 1,
+    borderColor: cor.linha,
+    borderRadius: 14,
+    paddingTop: 14,
+    paddingBottom: 2,
+    paddingHorizontal: 16,
+  },
+  secaoTitulo: { fontSize: 14, fontFamily: fonte.sansForte, color: cor.apoio, marginBottom: 4 },
+  linhaCon: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: cor.linhaSuave,
+    minHeight: 60,
+  },
+  marca: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  marcaLetra: { fontFamily: fonte.serif, fontSize: 18, lineHeight: 22 },
+  nomeCon: { fontSize: 16, fontFamily: fonte.sansForte },
+  subCon: { fontSize: 13, lineHeight: 18, color: cor.nevoa },
+  pontoCon: { width: 10, height: 10, borderRadius: 5 },
+  botaoCon: {
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: cor.linhaForte,
+    backgroundColor: cor.branco,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  botaoConTexto: { fontSize: 13, fontFamily: fonte.sansForte, color: cor.tinta },
   estadoTitulo: { fontSize: 18, fontFamily: fonte.sansForte },
   estadoTexto: { marginTop: 2, fontSize: 14, lineHeight: 20, color: cor.apoio },
   linha: {
