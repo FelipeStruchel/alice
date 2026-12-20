@@ -60,7 +60,7 @@ flowchart LR
 | `alice.avaliacao` | `alice-avaliar`: conjunto semente com positivas, negativas, vizinhas e ruído (perguntas antigas que nunca podem voltar como lembrança), num banco temporário. |
 | `alice.ids` | Ids determinísticos: reingerir o mesmo episódio não duplica. |
 | `alice.redacao` | Redação de segredos por padrões conhecidos e por entropia. |
-| `alice.cofre` | Valores cifrados com Fernet, chave mestra em arquivo 0600 fora do banco, só metadados fora do núcleo, máscara também no streaming. |
+| `alice.cofre` | Valores cifrados com Fernet, chave mestra fora do banco (no cofre do sistema: Gerenciador de Credenciais, Chaveiro do Mac ou Secret Service; sem ele, num arquivo só do seu usuário), só metadados fora do núcleo, máscara também no streaming. |
 | `alice.nucleo` | Junta memória, cofre, conversas e LLM. Busca lembranças antes de cada resposta e grava cada mensagem como episódio. |
 | `alice.grafo` | Memória em grafo (Graphiti + Neo4j) derivada do log: janelas por conversa, trava de custo, esquecer propagado, roteador de perguntas de tempo e `alice-avaliar-grafo`. Opcional (extra `grafo`). Ver [docs/grafo.md](docs/grafo.md). |
 | `alice.transcricao` | Whisper local (faster-whisper) e `alice-avaliar-transcricao`, que compara modelos em áudio em português (WER e tempo, na GPU e na CPU, em WAV e em Opus como o WhatsApp manda). Opcional (extra `transcricao`). Ver [docs/transcricao.md](docs/transcricao.md). |
@@ -71,6 +71,7 @@ flowchart LR
 | `alice.whatsapp` / `alice.redator` | WhatsApp: contrato com o worker (HTTP local com token) e um worker falso; opt-in por conversa, espelho só das ligadas, memória com autor, rascunhos de resposta (o modelo sem ferramentas, com a conversa como dado), prazo, esquecer e a porta de envio que confere a assinatura. Veja [docs/whatsapp.md](docs/whatsapp.md). |
 | `alice.navegador` | Liga o [alice-navegador](https://github.com/FelipeStruchel/alice-navegador) à fila: cada ação que pede o seu sim e cada passo seu (login, código, desafio) vira um pedido, e a resposta volta pelo canal de controle dele. Login digitado no app passa direto para o navegador, sem ser gravado; senha pelo celular pede a digital. O `alice iniciar` sobe o navegador junto com `[navegador] ativo = true` e a `pasta` dele. |
 | `alice.frentes` | Base mínima de frentes: vínculo por trecho, uma conversa alimentando várias frentes. |
+| `alice_sistema` | O que muda entre Linux, Windows e Mac, num lugar só: a pasta `~/.alice`, arquivos só do seu usuário (modo 600 ou a permissão do Windows), processos (achar e parar com tudo o que abriram, pelo psutil) e o cofre do sistema. |
 | `alice_ponte` | Protocolo compartilhado: identidades (Ed25519 + X25519), envelope `crypto_box`, pareamento por QR ou código curto com 6 dígitos de conferência. Veja [docs/protocolo.md](docs/protocolo.md). |
 | `alice_relay` | `alice-relay`: relay multiusuário para a VPS. Contas, convites, nós, aparelhos, fila curta cifrada para quem está offline e push pela Expo com conteúdo cifrado. Um arquivo de configuração ([deploy/relay](deploy/relay)). |
 | `alice_no` | `alice-no`: roda no PC como serviço, conecta ao relay, pareia e revoga aparelhos e repassa os pedidos deles à `alice-api` local. `painel` faz o mesmo para a tela Celulares do PC: QR e código ao mesmo tempo, com conferência dos 6 dígitos nos dois casos. |
@@ -80,6 +81,29 @@ flowchart LR
 | `alice.conectores` | Acha os conectores instalados (manifesto `server.json` do registro do MCP com o bloco `alice`), monta o servidor MCP de cada um, libera ao modelo só o que o portão deixaria passar e serve a tela Conectores. `ALICE_CONECTORES` liga e desliga. |
 | `conectores/google-agenda` | Conector do Google Agenda: o modelo cria evento só seu na hora; convite vira pedido de aprovação. Veja [docs/conectores.md](docs/conectores.md). |
 | `cliente/` | O app, em Expo e TypeScript. `src/nucleo` é o que o PC e o celular dividem: transporte (HTTP local; o relay entra pela mesma interface), API, leitura do SSE, marcação das lembranças e formatos. `src/pc` são as telas do PC, em React DOM com o mesmo HTML e CSS aprovados, sem fontes externas. `src/celular` são as telas nativas. |
+
+## Instalar
+
+A Alice roda direto no Linux, no Windows e no Mac, nativa em cada um, para o seu usuário e sem pedir administrador. O
+instalador põe tudo em `~/.alice` (no Windows, `C:\Users\<você>\.alice`): o uv e o Python em `runtimes/`, o
+núcleo em `nucleo/` e o Node em `runtimes/node`. Nada entra no PATH, no registro nem em pastas do sistema, e cada
+download tem versão e hash fixos. Desinstalar é apagar a pasta. O app de PC (etapa 7c) vai chamar o mesmo
+instalador; pela linha de comando ele é o modo avançado.
+
+```bash
+sh instalar/instalar.sh            # Linux e Mac (a main do GitHub; passe uma pasta para instalar uma cópia local)
+~/.alice/nucleo/bin/alice iniciar
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File instalar\instalar.ps1
+& "$env:USERPROFILE\.alice\nucleo\Scripts\alice.exe" iniciar
+```
+
+O GitHub confere isso a cada PR que mexe na instalação: o teste de máquina limpa instala num Ubuntu sem Python
+nem Node, num Windows e num Mac, liga a Alice, conversa com um modelo de mentira, desliga e falha se algo ficou
+fora de `~/.alice`. E o teste de amarração (`tests/test_amarracao.py`) falha se o código citar caminhos de uma
+máquina em particular.
 
 ## Rodar
 
@@ -92,8 +116,9 @@ houver aparelho pareado, mostra o QR.
 ```
 
 A configuração fica em `~/.alice/config.toml` (criada na primeira vez, com comentários): onde está e como sobe
-o serviço de embedding, a porta da API e se o nó sobe. `alice servico` mostra a unidade do systemd de usuário
-para a Alice subir com o PC (no WSL, com systemd ligado).
+o serviço de embedding, a porta da API e se o nó sobe. `alice servico` mostra como deixar a Alice subindo com o
+computador (systemd no Linux, launchd no Mac, tarefa agendada no Windows). `alice runtimes` mostra o Python e o
+Node que a Alice usa; `alice runtimes instalar` baixa o Node portátil para o WhatsApp e o navegador.
 
 Depois de um `git pull`, rode `alice parar && alice iniciar`. O `alice parar` derruba também uma `alice-api`
 subida por fora (à mão ou por testes) que esteja na mesma porta, e o `alice iniciar` troca sozinho uma API de
