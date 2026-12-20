@@ -371,6 +371,10 @@ def test_porta_preferida_ocupada_vai_para_outra():
         assert porta_livre(ocupada) != ocupada
 
 
+def api_porta(c) -> str:
+    return c.detalhe().rsplit(":", 1)[-1]
+
+
 def test_lancador_sobe_e_para_a_peca(tmp_path, monkeypatch):
     from alice_lancador.config import carregar
     from alice_lancador.processos import Gerente
@@ -387,8 +391,16 @@ def test_lancador_sobe_e_para_a_peca(tmp_path, monkeypatch):
     avisos: list[str] = []
     try:
         subiu = g.iniciar(c, avisar=avisos.append)
-        log = g.arquivo_log("busca")
-        assert subiu, (avisos, log.read_text(encoding="utf-8", errors="replace") if log.exists() else "sem log")
+        if not subiu:
+            import httpx
+
+            log = g.arquivo_log("busca")
+            texto = log.read_text(encoding="utf-8", errors="replace") if log.exists() else "sem log"
+            try:
+                tentativa = repr(httpx.get(f"http://127.0.0.1:{api_porta(c)}/saude", timeout=3))
+            except httpx.HTTPError as e:
+                tentativa = repr(e)
+            pytest.fail(f"a peça não subiu: {avisos} / log: {texto} / pedido direto: {tentativa} / {c.comando}")
         assert g.situacao(c).de_pe
         dados = tmp_path / "alice" / "pecas" / "busca" / "dados"
         conf = (dados / "conf" / "peca.conf").read_text(encoding="utf-8")
