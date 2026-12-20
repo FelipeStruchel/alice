@@ -67,7 +67,7 @@ describe("frentes no PC", () => {
     r.unmount();
   });
 
-  it("com frentes, a barra mostra Áreas só com o link Frentes", async () => {
+  it("com frentes, a barra mostra Áreas com Frentes e Tarefas agendadas", async () => {
     const s = comFrentes();
     const r = abrir("#/", s.buscar);
     const areas = await screen.findByRole("navigation", { name: "Áreas" });
@@ -75,8 +75,8 @@ describe("frentes no PC", () => {
       within(areas)
         .getAllByRole("link")
         .map((a) => a.textContent),
-    ).toEqual(["Frentes"]);
-    expect(within(areas).getByRole("link")).not.toHaveAttribute("aria-current");
+    ).toEqual(["Frentes", "Tarefas agendadas"]);
+    for (const a of within(areas).getAllByRole("link")) expect(a).not.toHaveAttribute("aria-current");
     expect(screen.queryByText("Aprovações")).toBeNull();
     expect(screen.queryByText("WhatsApp conectado")).toBeNull();
     // o link do estilo entra num efeito, que pode vir um instante depois da barra

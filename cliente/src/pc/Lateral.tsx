@@ -117,7 +117,9 @@ export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = fals
   );
 }
 
-/** Bloco "Áreas" do design: Frentes (com as frentes), Aprovações e Conectores (com a fila ativa). */
+/**
+ * Bloco "Áreas" do design: Frentes e Tarefas agendadas (com as frentes), Aprovações e Conectores (com a fila ativa).
+ */
 function Areas({
   rota,
   frentes,
@@ -146,6 +148,12 @@ function Areas({
           <Ic n="check" t={18} />
           Aprovações
           {aprovacoes.pendentes > 0 && <span className="conta-lateral">{aprovacoes.pendentes}</span>}
+        </a>
+      )}
+      {frentes && (
+        <a href="#/tarefas" id="link-tarefas" aria-current={rota?.tela === "tarefas" ? "page" : undefined}>
+          <Ic n="clock" t={18} />
+          Tarefas agendadas
         </a>
       )}
       {aprovacoes && (

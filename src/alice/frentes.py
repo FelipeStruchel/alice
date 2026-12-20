@@ -1153,6 +1153,73 @@ class Frentes:
         self._agendou()
         return ok
 
+    def todas_as_tarefas(self, *, proximas: int = 5) -> dict[str, Any]:
+        """A tela "Tarefas agendadas": as que ainda vão rodar, de todas as frentes que não foram finalizadas, cada
+        uma com a frente e a última rodada; e as próximas execuções (só de frentes ativas), em ordem."""
+        rows = self._q(
+            "SELECT t.*, f.nome AS frente_nome, f.inicial AS frente_inicial, f.cor AS frente_cor,"
+            " f.status AS frente_status FROM tarefa t JOIN frente f ON f.id=t.frente_id"
+            " WHERE t.status='ativa' AND t.encerrada_em IS NULL AND f.status!='finalizada'"
+            " ORDER BY (t.proxima_em IS NULL), t.proxima_em, t.criada_em"
+        )
+        tarefas: list[dict[str, Any]] = []
+        agenda: list[tuple[datetime, str, str]] = []
+        agora = self._agora_dt()
+        for r in rows:
+            d = self._tarefa(r)
+            d["frente"] = {"id": d.pop("frente_id"), "nome": d.pop("frente_nome"), "inicial": d.pop("frente_inicial"),
+                           "cor": d.pop("frente_cor"), "status": d.pop("frente_status")}  # fmt: skip
+            ult = self._q(
+                "SELECT id, status, disparada_em, concluida_em, motivo, relatorio_id FROM rodada WHERE tarefa_id=?"
+                " AND status!='parada' ORDER BY disparada_em DESC LIMIT 1",
+                (d["id"],),
+            )
+            d["ultima"] = dict(ult[0]) if ult else None
+            tarefas.append(d)
+            if d["frente"]["status"] == "ativa" and d["proxima_em"] and d["regra"]:
+                regra = Regra.de_json(d["regra"])
+                t = datetime.fromisoformat(d["proxima_em"])
+                for _ in range(proximas):
+                    agenda.append((t, d["id"], d["titulo"]))
+                    if not regra.repete:
+                        break
+                    seguinte = regra.proxima(max(t, agora), self.fuso)
+                    if seguinte is None or seguinte <= t:
+                        break
+                    t = seguinte
+        agenda.sort(key=lambda x: x[0])
+        return {
+            "tarefas": tarefas,
+            "proximas": [{"em": iso(t), "tarefa_id": tid, "titulo": tit} for t, tid, tit in agenda[:proximas]],
+        }
+
+    def rodar_agora(self, tarefa_id: str) -> dict[str, Any]:
+        """Rodar agora: a mesma rodada da hora marcada (aviso no celular + trabalho só de leitura), fora de hora.
+        Não muda a próxima vez. Se já tem uma rodada dela na fila ou rodando, devolve essa."""
+        t = self.tarefa(tarefa_id)
+        if t["status"] != "ativa" or t["encerrada_em"]:
+            raise Proibido("essa tarefa não está mais agendada")
+        f = self._linha(t["frente_id"])
+        if f["status"] != "ativa":
+            raise Proibido("tarefa de frente pausada não roda; reative a frente")
+        with self._lock:
+            aberta = self._con.execute(
+                "SELECT id FROM rodada WHERE tarefa_id=? AND status IN ('na_fila','rodando') LIMIT 1", (tarefa_id,)
+            ).fetchone()
+            if aberta is None:
+                rid = _id()
+                agora = self._agora()
+                self._con.execute(
+                    "INSERT INTO rodada(id,tarefa_id,frente_id,previsto_em,disparada_em,aviso_titulo,aviso_texto)"
+                    " VALUES (?,?,?,?,?,?,?)",
+                    (rid, tarefa_id, t["frente_id"], agora, agora, f"{f['nome']}: {t['titulo']}"[:120],
+                     "Você pediu para rodar agora."),
+                )  # fmt: skip
+            else:
+                rid = aberta[0]
+        self._agendou()
+        return self.rodada(rid)
+
     # ------------------------------------------------------------------ agendador (ver alice.agendador)
 
     def _retomar_tarefas(self, frente_id: str) -> None:

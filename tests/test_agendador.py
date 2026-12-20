@@ -374,3 +374,76 @@ def test_provedor_so_de_leitura_nem_deixa_rascunho(tmp_path):
     # a conversa continua como era
     normal = ClaudeCLI(pasta=tmp_path, conectores=[c]).montar_comando("s", None, tmp_path)
     assert "--disallowedTools" not in normal and "mcp__agenda__criar" in normal
+
+
+# ------------------------------------------------------------------ tela "Tarefas agendadas" e Rodar agora
+
+
+def test_todas_as_tarefas_junta_as_frentes_com_a_ultima_rodada_e_as_proximas(mundo):
+    rel, fr, ag, natal = mundo["rel"], mundo["fr"], mundo["ag"], mundo["natal"]
+    carro = fr.criar("Carro")
+    net = fr.criar("Troca da internet")
+    diaria = fr.agendar(natal["id"], "Conferir no grupo quem confirmou", "todo dia às 19h, até 23/12")
+    pave = fr.agendar(natal["id"], "Lembrar de tirar o pavê do congelador", "23/12 às 20h")
+    oficina = fr.agendar(carro["id"], "Ver se a oficina confirmou a revisão", "toda segunda às 9h")
+    planos = fr.agendar(net["id"], "Comparar os planos de internet", "dias úteis às 8h")
+    fim = fr.criar("Fim")
+    fr.agendar(fim["id"], "Some", "todo dia às 7h")
+    fr.finalizar(fim["id"], {"aconteceu": "Fim."}, destinos={fr.tarefas(fim["id"])[0]["id"]: "cancelar"})
+    rel.t = DOMINGO.replace(hour=19, minute=1)
+    ag.tick()
+    mundo["trab"].rodar_pendentes()
+    fr.pausar(net["id"])
+    tudo = fr.todas_as_tarefas()
+    por_id = {t["id"]: t for t in tudo["tarefas"]}
+    assert set(por_id) == {diaria["id"], pave["id"], oficina["id"], planos["id"]}  # a da finalizada não entra
+    d = por_id[diaria["id"]]
+    assert d["frente"] == {"id": natal["id"], "nome": "Natal 2026", "inicial": "N", "cor": natal["cor"],
+                           "status": "ativa"}  # fmt: skip
+    assert d["ultima"]["status"] == "concluida" and d["ultima"]["relatorio_id"]
+    assert por_id[pave["id"]]["ultima"] is None and por_id[planos["id"]]["frente"]["status"] == "pausada"
+    # próximas: só de frentes ativas, em ordem, com as repetições da diária
+    assert [(p["em"], p["titulo"]) for p in tudo["proximas"]] == [
+        ("2026-12-21T12:00:00+00:00", "Ver se a oficina confirmou a revisão"),
+        ("2026-12-21T22:00:00+00:00", "Conferir no grupo quem confirmou"),
+        ("2026-12-22T22:00:00+00:00", "Conferir no grupo quem confirmou"),
+        ("2026-12-23T22:00:00+00:00", "Conferir no grupo quem confirmou"),
+        ("2026-12-23T23:00:00+00:00", "Lembrar de tirar o pavê do congelador"),
+    ]
+
+
+def test_rodar_agora_faz_a_rodada_sem_mudar_a_proxima_vez(mundo):
+    fr, ag, natal = mundo["fr"], mundo["ag"], mundo["natal"]
+    t = fr.agendar(natal["id"], "Conferir no grupo quem confirmou", "todo dia às 19h")
+    r = fr.rodar_agora(t["id"])
+    assert r["status"] == "na_fila" and fr.rodar_agora(t["id"])["id"] == r["id"]  # não empilha
+    assert fr.todas_as_tarefas()["tarefas"][0]["ultima"]["status"] == "na_fila"
+    assert ag.tick() == 0  # nada venceu; só manda o aviso da rodada pedida
+    assert mundo["avisos"] == [("Natal 2026: Conferir no grupo quem confirmou", "Você pediu para rodar agora.",
+                                f"frentes/{natal['id']}")]  # fmt: skip
+    mundo["trab"].rodar_pendentes()
+    assert fr.rodada(r["id"])["status"] == "concluida"
+    assert fr.tarefa(t["id"])["proxima_em"] == "2026-12-20T22:00:00+00:00"
+    assert len(fr.relatorios(natal["id"])) == 1
+    fr.pausar(natal["id"])
+    with pytest.raises(ValueError, match="pausada"):
+        fr.rodar_agora(t["id"])
+
+
+def test_api_das_tarefas_agendadas_e_do_rodar_agora(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    n = Nucleo.abrir(tmp_path, ProvedorFalso("{}"), llm_leitura=ProvedorFalso('{"so_lembrete": true}'))
+    c = TestClient(criar_app(n), base_url="http://localhost:8766")
+    assert c.get("/api/frentes/tarefas").json() == {"tarefas": [], "proximas": []}
+    f = c.post("/api/frentes", json={"nome": "Natal"}).json()
+    t = c.post(f"/api/frentes/{f['id']}/tarefas", json={"titulo": "Ligar", "quando": "todo dia às 19h"}).json()
+    lista = c.get("/api/frentes/tarefas").json()
+    assert lista["tarefas"][0]["id"] == t["id"] and lista["tarefas"][0]["frente"]["nome"] == "Natal"
+    assert len(lista["proximas"]) == 5
+    r = c.post(f"/api/frentes/tarefas/{t['id']}/rodar")
+    assert r.status_code == 200 and r.json()["tarefa_id"] == t["id"]
+    assert c.post("/api/frentes/tarefas/nao-existe/rodar").status_code == 404
+    assert c.post(f"/api/frentes/{f['id']}/situacao", json={"status": "pausada"}).status_code == 200
+    r = c.post(f"/api/frentes/tarefas/{t['id']}/rodar")
+    assert r.status_code == 409 and "pausada" in r.json()["detail"]
+    n.fechar()

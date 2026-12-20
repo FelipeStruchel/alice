@@ -5,7 +5,8 @@ import type { AbaAprovacoes } from "../nucleo";
  * e as da etapa 5: #/aprovacoes(/aprovadas|/recusadas), #/aprovacoes/p/<id>, #/whatsapp, #/whatsapp/conversas(/<id>),
  * as do navegador: #/aprovacoes/n/<id> (detalhe de uma ação), #/navegador e #/navegador/entrar/<id>,
  * as dos conectores: #/conectores e #/conectores/<nome>, e as das frentes: #/frentes, #/frentes/<id>,
- * #/frentes/relatorios/<id>, #/frentes/nova, #/frentes/sugestoes/<id> e #/frentes/<id>/finalizar.
+ * #/frentes/relatorios/<id>, #/frentes/nova, #/frentes/sugestoes/<id> e #/frentes/<id>/finalizar, e a das
+ * tarefas agendadas de todas as frentes: #/tarefas.
  */
 export type Rota =
   | { tela: "conversa"; id: string | null }
@@ -17,6 +18,7 @@ export type Rota =
   | { tela: "whatsapp" }
   | { tela: "conversasZap"; id: string | null }
   | { tela: "frentes" }
+  | { tela: "tarefas" }
   | { tela: "frente"; id: string }
   | { tela: "relatorio"; id: string }
   | { tela: "nova-frente" }
@@ -47,6 +49,7 @@ export function lerRota(hash: string): Rota {
   if (h === "/conectores") return { tela: "conectores" };
   if (h.startsWith("/conectores/")) return { tela: "conector", nome: decodeURIComponent(h.slice(12)) };
   if (h.startsWith("/c/")) return { tela: "conversa", id: decodeURIComponent(h.slice(3)) };
+  if (h === "/tarefas") return { tela: "tarefas" };
   if (h === "/frentes" || h === "/frentes/") return { tela: "frentes" };
   if (h === "/frentes/nova") return { tela: "nova-frente" };
   const m = /^\/frentes\/(?:(relatorios|sugestoes)\/([^/]+)|([^/]+)(\/finalizar)?)$/.exec(h);

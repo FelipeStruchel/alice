@@ -313,6 +313,25 @@ export type Tarefa = {
   /** todo dia, toda semana, todo mês */
   repete?: boolean;
 };
+/** Uma rodada da tarefa agendada: a da hora marcada ou a de Rodar agora. */
+export type RodadaTarefa = {
+  id: string;
+  status: "na_fila" | "rodando" | "concluida" | "lembrete" | "falhou" | "parada";
+  disparada_em: string;
+  concluida_em: string | null;
+  motivo: string;
+  relatorio_id: string | null;
+};
+/** Linha da tela "Tarefas agendadas": a tarefa com a frente e a última rodada. */
+export type TarefaAgendada = Omit<Tarefa, "frente_id"> & {
+  frente: FrenteCurta & { status: StatusFrente };
+  ultima: RodadaTarefa | null;
+};
+export type TarefasAgendadas = {
+  tarefas: TarefaAgendada[];
+  /** as próximas execuções, em ordem, só de frentes ativas */
+  proximas: { em: string; tarefa_id: string; titulo: string }[];
+};
 export type Espera = { tipo: "proposta" | "pergunta" | "relatorio"; titulo: string; ref: string };
 
 export type DetalheFrente = Frente & {
