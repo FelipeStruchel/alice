@@ -43,12 +43,12 @@ ser preenchido só pelo app ou por uma UI conferida.
 
 ## Páginas públicas da Alice no domínio dela
 
-Quando a UI estiver na VPS, página inicial, política de privacidade e termos de serviço ganham páginas próprias
-da Alice no domínio dela, servidas pelo relay junto com o build. Hoje a tela de consentimento do Google aponta
-para [PRIVACIDADE.md](../PRIVACIDADE.md) e [TERMOS.md](../TERMOS.md) no GitHub; nessa hora os links passam para
-as páginas do domínio.
+A página inicial, a política de privacidade e os termos de serviço ficam em
+https://alice.afrescodigital.com.br/, `/privacidade` e `/termos`, servidos pelo relay a partir da pasta `site/`
+(opção `site` do `relay.toml`; desenho aprovado no canvas "Alice: páginas do site"). A tela de consentimento
+do Google deve apontar para elas. [PRIVACIDADE.md](../PRIVACIDADE.md) e [TERMOS.md](../TERMOS.md) repetem o texto, e um
+teste confere que as seções batem.
 
 Isso também destrava a verificação da marca no Google: para o app externo em produção mostrar nome e logo, o
 Google pede página inicial pública e política de privacidade no mesmo domínio, com o domínio verificado no
-Google Search Console. O texto dessas páginas continua vindo dos dois arquivos do repositório, para não haver
-duas versões.
+Google Search Console. Quando a UI vier para a VPS, ela entra ao lado dessas páginas, no mesmo relay.

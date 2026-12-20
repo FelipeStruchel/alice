@@ -324,8 +324,9 @@ Feito, na `main`:
 
 ## Privacidade e termos
 
-O que a Alice faz com os dados da sua conta Google está em [PRIVACIDADE.md](PRIVACIDADE.md). As regras de uso
-estão nos [termos de serviço](TERMOS.md).
+A política de privacidade e os termos de serviço estão publicados em
+https://alice.afrescodigital.com.br/privacidade e https://alice.afrescodigital.com.br/termos, servidos pelo
+próprio relay (pasta `site/`). O mesmo texto está em [PRIVACIDADE.md](PRIVACIDADE.md) e [TERMOS.md](TERMOS.md).
 
 ## Licença
 

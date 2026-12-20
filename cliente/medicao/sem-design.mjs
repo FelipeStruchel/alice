@@ -167,13 +167,56 @@ const NA_REVISAO = [
 ];
 await tela("revisao", PC, async (page) => {
   await page.goto(`${cel}/revisao.html`);
+  // Os botões das telas entram depois que o módulo carrega; antes disso o primeiro botão da barra é o
+  // "Aprovado e não construído", que já vem no HTML. Esperar por eles evita clicar no botão errado.
+  await page.locator("#botoes-pc button").first().waitFor();
   const botoes = page.locator("#barra nav button");
   for (const [i, texto] of NA_REVISAO.entries()) {
     await botoes.nth(i).click();
-    await page.getByText(texto, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 10000 });
+    try {
+      await page.getByText(texto, { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 10000 });
+    } catch (e) {
+      // o que a página mostrava, para achar a causa sem a foto
+      const corpo = await page.locator("body").innerText();
+      console.log(`revisao ${i + 1}: ${page.url()}\n${corpo.slice(0, 1500)}`);
+      throw e;
+    }
     await page.screenshot({ path: join(SAIDA, `revisao-${i + 1}.png`), fullPage: true, animations: "disabled" });
   }
 });
+
+// ---------- Conectores com o WhatsApp, o Navegador e o Google Agenda (telas adiadas, 20/12) ----------
+// As linhas do desenho aprovado ("Alice: conectores" e a linha do Navegador) e os estados que não têm quadro próprio
+// (WhatsApp fora de Conectado, Navegador desligado), para o Felipe conferir antes do merge.
+const CONECTORES = [
+  ["pc", "pronto", "pc.html?nav=pronto#/conectores", "Abre o Chrome dela quando uma tarefa pede"],
+  ["pc", "pedido", "pc.html?nav=pedido#/conectores", "1 ação espera seu sim"],
+  ["pc", "pedidos", "pc.html?nav=pedidos#/conectores", "2 ações esperam seu sim"],
+  ["pc", "extensao", "pc.html?nav=extensao#/conectores", "Aprove no seu Chrome"],
+  ["pc", "parado", "pc.html?nav=parado#/conectores", "Parado por você"],
+  ["pc", "desligado", "pc.html?nav=desligado#/conectores", "Sem ele, a Alice não abre sites"],
+  ["pc", "agenda-desconectada", "pc.html?nav=pronto&agenda=desconectado#/conectores", "Disponíveis"],
+  ["pc", "agenda-reconectar", "pc.html?nav=pronto&agenda=reconectar#/conectores", "Precisa reconectar"],
+  ["pc", "zap-vincular", "pc.html?estado=vincular&nav=pronto#/conectores", "Vincular de novo"],
+  ["pc", "zap-parado", "pc.html?estado=parado&nav=pronto#/conectores", "Parado"],
+  ["pc", "zap-pausado", "pc.html?estado=pausado&nav=pronto#/conectores", "Leitura pausada"],
+  ["cel", "pronto", `celular.html?nav=pronto&passos=${p("Mais|Conectores")}`, "Pronto, abre quando precisar"],
+  ["cel", "pedido", `celular.html?nav=pedido&passos=${p("Mais|Conectores")}`, "1 ação espera seu sim"],
+  ["cel", "parado", `celular.html?nav=parado&passos=${p("Mais|Conectores")}`, "Parado por você"],
+  ["cel", "desligado", `celular.html?nav=desligado&passos=${p("Mais|Conectores")}`, "Desligado no PC"],
+  [
+    "cel",
+    "agenda-desconectada",
+    `celular.html?nav=pronto&agenda=desconectado&passos=${p("Mais|Conectores")}`,
+    "Disponíveis",
+  ],
+  ["cel", "zap-vincular", `celular.html?estado=vincular&passos=${p("Mais|Conectores")}`, "Vincular de novo"],
+];
+for (const [onde, nome, q, texto] of CONECTORES)
+  await tela(`conectores-${onde}-${nome}`, onde === "pc" ? PC : CEL, async (page) => {
+    await page.goto(vit(q));
+    await page.getByText(texto, { exact: false }).first().waitFor({ timeout: 10000 });
+  });
 
 // Temporário: as fotos de cada tela no log do CI, para conferir com o design aprovado.
 if (process.env.FOTOS_NO_LOG) {

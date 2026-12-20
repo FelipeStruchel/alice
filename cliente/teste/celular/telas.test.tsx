@@ -7,14 +7,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { ApiAlice, transporteLocal } from "../../src/nucleo";
 import { AGORA, servidorFalso } from "../servidorFalso";
 
-// as conversas do servidor falso têm data fixa; sem congelar o relógio, "Hoje" some quando o dia vira
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date(AGORA) });
-});
-afterEach(() => {
-  vi.useRealTimers();
-});
-
 const conexao = {
   fase: "pareado" as const,
   api: new ApiAlice(transporteLocal("", servidorFalso())),
@@ -58,6 +50,15 @@ vi.mock("react-native-safe-area-context", () => ({
 
 const { AppCelular } = await import("../../src/celular/App");
 
+// Os dados falsos são de 19/12/2026: com o relógio de verdade, "Hoje" vira "Ontem" no dia seguinte. Só o Date
+// fica parado; os timers continuam os de verdade, para os findBy* esperarem como sempre.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(AGORA) });
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
+
 describe("app do celular", () => {
   it("abre na conversa nova, sem foco na caixa, e conversa com a Alice", async () => {
     render(<AppCelular />);
@@ -78,12 +79,19 @@ describe("app do celular", () => {
   });
 
   it("lista as conversas com a última mensagem e abre uma", async () => {
-    render(<AppCelular />);
-    fireEvent.click(await screen.findByRole("button", { name: "Conversas" }));
-    expect(await screen.findByText("Presente da Marina")).toBeInTheDocument();
-    expect(screen.getByText("Hoje")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Presente da Marina"));
-    expect(await screen.findByText("14 de março")).toBeInTheDocument();
+    // As conversas do servidor falso têm datas fixas: o relógio fica no dia delas, senão "Hoje" some.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-19T15:00:00-03:00"));
+    try {
+      render(<AppCelular />);
+      fireEvent.click(await screen.findByRole("button", { name: "Conversas" }));
+      expect(await screen.findByText("Presente da Marina")).toBeInTheDocument();
+      expect(screen.getByText("Hoje")).toBeInTheDocument();
+      fireEvent.click(screen.getByText("Presente da Marina"));
+      expect(await screen.findByText("14 de março")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("Mais leva ao cofre e o novo segredo volta para a lista", async () => {

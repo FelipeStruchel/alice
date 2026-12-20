@@ -39,9 +39,11 @@ def main(argv: list[str] | None = None) -> None:
     if args.comando == "rodar":
         import uvicorn
 
+        from .acessos import silenciar_ips_do_uvicorn
         from .app import criar_app
 
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+        silenciar_ips_do_uvicorn()
         banco = Banco(cfg.banco)
         # No Docker o relay escuta na rede do compose e confia no Caddy de lá; o resto vem do arquivo.
         endereco = os.environ.get("ALICE_RELAY_ENDERECO", cfg.endereco)
@@ -51,6 +53,9 @@ def main(argv: list[str] | None = None) -> None:
             host=endereco,
             port=cfg.porta,
             proxy_headers=True,
+            # sem log de acesso na saída (no Docker ele fica sem prazo): os acessos vão para o banco e vencem
+            # em registros_dias (acessos.py)
+            access_log=False,
             forwarded_allow_ips=ips_proxy,
             ws_max_size=2 * 1024 * 1024,
             ws_ping_interval=20,

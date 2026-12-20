@@ -62,7 +62,7 @@ export function Mais({
   const [segredos, setSegredos] = useState<number | null>(null);
   const [zap, setZap] = useState<ResumoWhatsApp | null>(null);
   const [nav, setNav] = useState<ResumoNavegador | null>(null);
-  // Conectores só aparece com um conector instalado no PC (como o link do PC).
+  // Conectores aparece com um conector instalado no PC, o WhatsApp ligado ou o navegador da Alice (como no PC).
   const [conectores, setConectores] = useState(0);
   const [ajustes, setAjustes] = useState<Ajustes | null>(null);
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
@@ -113,6 +113,7 @@ export function Mais({
     );
 
   const comNav = !!abrirNavegador && !!nav?.instalado;
+  const comConectores = conectores > 0 || !!zap?.configurado || !!nav?.instalado;
 
   const host = (() => {
     try {
@@ -135,7 +136,7 @@ export function Mais({
             rotulo="Cofre de segredos"
             valor={segredos === null ? undefined : String(segredos)}
             onPress={abrirCofre}
-            ultimo={!(zap?.configurado && abrirWhatsApp) && !comNav && !conectores}
+            ultimo={!(zap?.configurado && abrirWhatsApp) && !comNav && !comConectores}
           />
           {zap?.configurado && abrirWhatsApp && (
             <Item
@@ -146,7 +147,7 @@ export function Mais({
                 "",
               )}
               onPress={abrirWhatsApp}
-              ultimo={!comNav && !conectores}
+              ultimo={!comNav && !comConectores}
             />
           )}
           {comNav && nav?.instalado && (
@@ -155,10 +156,10 @@ export function Mais({
               rotulo="Navegador"
               valor={!nav.online ? "Desligado" : nav.parado ? "Parado" : "Conectado"}
               onPress={abrirNavegador}
-              ultimo={!conectores}
+              ultimo={!comConectores}
             />
           )}
-          {conectores > 0 && (
+          {comConectores && (
             <Item
               icone={<Tomada tamanho={22} cor={cor.ultramar} />}
               rotulo="Conectores"

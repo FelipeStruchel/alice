@@ -28,11 +28,18 @@ class Config:
     push_texto: str = "Nova mensagem"  # o que aparece se o celular não conseguir decifrar
     # Atrás de um proxy reverso (Caddy, nginx), confie no X-Forwarded-For só vindo dele.
     ips_do_proxy: list[str] = field(default_factory=lambda: ["127.0.0.1"])
+    # Por quantos dias o relay guarda os registros de acesso (IP, horário e endereço pedido). Depois são apagados.
+    registros_dias: int = 90
+    # Pasta com as páginas públicas (index.html, privacidade.html, termos.html e arquivos/). Vazio: sem páginas,
+    # e "/" responde 404. Na imagem Docker as do repositório ficam em /app/site.
+    site: str = ""
 
     def __post_init__(self) -> None:
         self.url_publica = normalizar_relay(self.url_publica)
         if self.cadastro not in ("convite", "aberto"):
             raise ValueError('cadastro deve ser "convite" ou "aberto"')
+        if self.registros_dias < 1:
+            raise ValueError("registros_dias deve ser pelo menos 1")
 
     @classmethod
     def ler(cls, arquivo: str | Path) -> Config:

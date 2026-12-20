@@ -170,6 +170,7 @@ class Nucleo:
                 llm,
                 llm_resumo=llm_resumo,
                 llm_tarefa=llm_leitura or _Preguicoso(criar_provedor_leitura),
+                avisar=aprovacoes.avisar if aprovacoes is not None else None,
                 lembrancas=lambda t: self.busca.buscar(t).itens,
                 trechos_soltos=self.trechos_soltos,
             )

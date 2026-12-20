@@ -127,6 +127,7 @@ class Trabalhador:
         *,
         llm_resumo: ProvedorLLM | None = None,
         llm_tarefa: ProvedorLLM | None = None,
+        avisar: Callable[[str, str, str], None] | None = None,
         lembrancas: Callable[[str], list[dict[str, Any]]] | None = None,
         intervalo_resumo: float = 120.0,
         trechos_soltos: Callable[[], list[dict[str, Any]]] | None = None,
@@ -137,6 +138,8 @@ class Trabalhador:
         self.llm_resumo = llm_resumo or llm
         # Tarefa agendada roda sem ninguém olhando: o núcleo passa um provedor só de leitura (ver Nucleo).
         self.llm_tarefa = llm_tarefa or llm
+        # "Me avisar quando terminar": aviso ao celular (o mesmo da fila de aprovação). None = sem aviso.
+        self.avisar = avisar
         self.lembrancas = lembrancas or (lambda _t: [])
         self.intervalo_resumo, self._relogio = intervalo_resumo, relogio
         # Sugestão de frente nova: a cada `soltos_para_sugerir` trechos novos fora de qualquer frente.
@@ -241,6 +244,30 @@ class Trabalhador:
         return "\n\n".join(partes)
 
     def executar(self, d: dict[str, Any]) -> dict[str, Any]:
+        r = self._executar(d)
+        if d.get("avisar"):
+            self._avisar_fim(r)
+        return r
+
+    def _avisar_fim(self, d: dict[str, Any]) -> None:
+        """ "Me avisar quando terminar": relatório pronto, pergunta esperando ele ou erro. Parar (ele mesmo) e
+        demanda que segue rodando não avisam."""
+        if self.avisar is None:
+            return
+        f = self.frentes.obter(d["frente_id"])
+        pedido = d["texto"].splitlines()[0]
+        if d["status"] == "concluida" and d.get("relatorio_id"):
+            titulo, texto = f"{f['nome']}: relatório pronto", self.frentes.relatorio(d["relatorio_id"])["titulo"]
+        elif d["status"] == "pergunta" and d.get("pergunta"):
+            titulo, texto = f"{f['nome']}: a Alice tem uma pergunta", d["pergunta"]["texto"]
+        elif d["status"] == "parada" and str(d.get("progresso", "")).startswith("Não deu certo"):
+            titulo, texto = f"{f['nome']}: a demanda parou com um erro", pedido
+        else:
+            return
+        with contextlib.suppress(Exception):  # sem aviso, o relatório continua na frente
+            self.avisar(titulo, texto, f"frentes/{f['id']}")
+
+    def _executar(self, d: dict[str, Any]) -> dict[str, Any]:
         did = d["id"]
         inicio = self._relogio()
         self.frentes.progresso(did, f"Começou às {_hora(d.get('iniciada_em'))}.")
