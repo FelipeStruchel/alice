@@ -136,7 +136,9 @@ jobs:
       - name: Retrato do disco e do registro antes
         run: &retrato_win |
           $fora = @("$env:CASA\.alice", "$env:LOCALAPPDATA\Temp", "$env:LOCALAPPDATA\Microsoft", "$env:APPDATA\Microsoft",
-                    "$env:LOCALAPPDATA\Packages", "$env:LOCALAPPDATA\ConnectedDevicesPlatform")
+                    "$env:LOCALAPPDATA\Packages", "$env:LOCALAPPDATA\ConnectedDevicesPlatform",
+                    # o Firefox da imagem do runner roda uma tarefa agendada que grava aqui; a Alice não usa o Firefox
+                    "$env:LOCALAPPDATA\Mozilla", "$env:APPDATA\Mozilla")
           $itens = @($env:CASA, $env:APPDATA, $env:LOCALAPPDATA) | ForEach-Object {
             Get-ChildItem -LiteralPath $_ -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
           } | Where-Object { $c = $_; -not ($fora | Where-Object { $c.StartsWith($_) }) }

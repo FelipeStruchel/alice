@@ -5,7 +5,15 @@
  */
 import { fireEvent, render, screen } from "@testing-library/react";
 import { ApiAlice, transporteLocal } from "../../src/nucleo";
-import { servidorFalso } from "../servidorFalso";
+import { AGORA, servidorFalso } from "../servidorFalso";
+
+// as conversas do servidor falso têm data fixa; sem congelar o relógio, "Hoje" some quando o dia vira
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(AGORA) });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const conexao = {
   fase: "pareado" as const,
