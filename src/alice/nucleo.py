@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .agendador import Agendador
 from .aprovacoes import Aprovacoes
 from .assinatura import Assinador
 from .busca import Busca, corte_relativo_do_ambiente, palavras_chave  # noqa: F401 (palavras_chave: compatibilidade)
@@ -19,7 +20,7 @@ from .grafo.alice_grafo import ligado as grafo_ligado
 from .grafo.consulta import ConsultaGrafo, SintetizadorComGrafo, validade
 from .grafo.derivador import FatoGrafo
 from .grafo.roteador import classificar, usa_grafo
-from .llm import Evento, ProvedorLLM
+from .llm import Evento, ProvedorLLM, criar_provedor_leitura
 from .memoria import Memoria
 from .navegador import ControleNavegador, Navegador
 from .redacao import redigir
@@ -126,7 +127,10 @@ class Nucleo:
         grafo: ConsultaGrafo | None = None,
         frentes: Frentes | None = None,
         llm_resumo: ProvedorLLM | None = None,
+        llm_leitura: ProvedorLLM | None = None,
     ):
+        """`llm_leitura`: o provedor das tarefas agendadas, que rodam sem ninguém olhando (só ler). Sem ele, o
+        núcleo cria o da configuração (``criar_provedor_leitura``) na primeira tarefa; nunca usa o da conversa."""
         self.memoria, self.cofre, self.conversas, self.llm = memoria, cofre, conversas, llm
         self.busca = busca or Busca(memoria.repo)
         self._llm_sintese = llm_sintese
@@ -135,6 +139,7 @@ class Nucleo:
         self._parar: dict[str, threading.Event] = {}  # conversa -> sinal do botão Parar da resposta em curso
         self._parar_lock = threading.Lock()
         self.trabalhador: Trabalhador | None = None
+        self.agendador: Agendador | None = None
         if frentes is not None:
             if self.busca.reordenar is None:
                 self.busca.reordenar = PesoDasFrentes(frentes, _fator_finalizada()).reordenar
@@ -143,8 +148,15 @@ class Nucleo:
                 memoria,
                 llm,
                 llm_resumo=llm_resumo,
+                llm_tarefa=llm_leitura or _Preguicoso(criar_provedor_leitura),
+                avisar=aprovacoes.avisar if aprovacoes is not None else None,
                 lembrancas=lambda t: self.busca.buscar(t).itens,
                 trechos_soltos=self.trechos_soltos,
+            )
+            self.agendador = Agendador(
+                frentes,
+                avisar=aprovacoes.avisar if aprovacoes is not None else None,
+                acordar=self.trabalhador.acordar,
             )
         self.aprovacoes = aprovacoes
         self.whatsapp: WhatsApp | None = None
@@ -221,6 +233,7 @@ class Nucleo:
         *,
         servico: ServicoVetorial | None = None,
         llm_sintese: ProvedorLLM | None = None,
+        llm_leitura: ProvedorLLM | None = None,
     ) -> Nucleo:
         """`servico` padrão: o da configuração (ALICE_SERVICO_URL); sem ela, a busca fica só por palavras."""
         pasta = Path(pasta).expanduser()
@@ -246,6 +259,7 @@ class Nucleo:
             aprovacoes=Aprovacoes(pasta / "aprovacoes.db", Assinador(pasta / "aprovacao.key")),
             grafo=grafo,
             frentes=Frentes(pasta / "frentes.db"),
+            llm_leitura=llm_leitura,
         )
 
     def lembrancas(self, texto: str, limite: int = 6) -> list[dict]:
@@ -490,6 +504,8 @@ class Nucleo:
     def fechar(self) -> None:
         if self.grafo is not None and hasattr(self.grafo, "fechar"):
             self.grafo.fechar()
+        if self.agendador:
+            self.agendador.parar()
         if self.trabalhador:
             self.trabalhador.parar()
         if self.frentes:

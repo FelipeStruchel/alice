@@ -33,6 +33,13 @@ FERRAMENTAS_PERMITIDAS = (
     "mcp__alice-memoria__ver_fonte",
     "mcp__alice-memoria__propor_mensagem_whatsapp",
 )
+# Sem ninguém olhando (tarefa agendada): só ler. Nem rascunho na fila.
+FERRAMENTAS_LEITURA = ("mcp__alice-memoria__recall", "mcp__alice-memoria__ver_fonte")
+FERRAMENTAS_MEMORIA_QUE_MUDAM = (
+    "mcp__alice-memoria__registrar",
+    "mcp__alice-memoria__esquecer",
+    "mcp__alice-memoria__propor_mensagem_whatsapp",
+)
 
 
 # O que a tela mostra enquanto cada ferramenta da memória roda: (agora, depois). Sem "depois", não entra na
@@ -125,6 +132,7 @@ class ClaudeCLI:
         timeout: float = 180,
         memoria: bool = True,
         conectores: list[Conector] | None = None,
+        so_leitura: bool = False,
     ):
         self.binario = binario or os.environ.get("ALICE_CLAUDE_BIN", "claude")
         self.pasta = Path(pasta or os.environ.get("ALICE_CLI_DIR", "~/.alice/cli")).expanduser()
@@ -133,6 +141,10 @@ class ClaudeCLI:
         self.timeout = timeout
         self.memoria = memoria  # False: nenhum MCP, nenhuma ferramenta (síntese e avaliação)
         self.conectores = list(conectores or []) if memoria else []  # sem memória, sem conectores também
+        # so_leitura: memória e conectores só com o que o manifesto marca como leitura (tarefa agendada).
+        self.so_leitura = so_leitura
+        if so_leitura:
+            self.conectores = [c for c in self.conectores if c.ferramentas_de_leitura]
         self.pasta_alice = Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
 
     def _mcp_config(self) -> str:
@@ -171,7 +183,20 @@ class ClaudeCLI:
             "--mcp-config",
             str(mcp),
         ]
-        if self.memoria:
+        if self.memoria and self.so_leitura:
+            leitura = [f"mcp__{c.id}__{f}" for c in self.conectores for f in c.ferramentas_de_leitura]
+            negadas = [
+                f"mcp__{c.id}__{f}"
+                for c in self.conectores
+                for f in c.alice.get("ferramentas") or {}
+                if f not in c.ferramentas_de_leitura
+            ]
+            cmd += ["--allowedTools", *FERRAMENTAS_LEITURA, *leitura]
+            cmd += ["--disallowedTools", *FERRAMENTAS_MEMORIA_QUE_MUDAM, *negadas]
+            extra = instrucoes(self.conectores)
+            if extra:
+                sistema = f"{sistema}\n\n{extra}"
+        elif self.memoria:
             extras = [f for c in self.conectores for f in c.ferramentas_qualificadas()]
             cmd += ["--allowedTools", *FERRAMENTAS_PERMITIDAS, *extras]
             extra = instrucoes(self.conectores)

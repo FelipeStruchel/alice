@@ -290,6 +290,8 @@ export type Relatorio = {
   novo: boolean;
   ajuste: string | null;
   guardado_episodio: string | null;
+  /** relatório de tarefa agendada: o "quando" dela, como ele escreveu ("todo dia às 19h") */
+  tarefa_quando?: string | null;
   /** só no GET de um relatório */
   pedido?: string;
   pedido_em?: string;
@@ -306,6 +308,10 @@ export type Tarefa = {
   quando: string;
   status: string;
   criada_em: string;
+  /** próxima vez que o agendador roda (UTC); null quando não vai rodar mais */
+  proxima_em?: string | null;
+  /** todo dia, toda semana, todo mês */
+  repete?: boolean;
 };
 export type Espera = { tipo: "proposta" | "pergunta" | "relatorio"; titulo: string; ref: string };
 

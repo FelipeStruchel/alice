@@ -801,7 +801,9 @@ def main() -> None:
     from .conexoes import Conexoes
 
     if nucleo.trabalhador and os.environ.get("ALICE_FRENTES_TRABALHO", "1") != "0":
-        nucleo.trabalhador.iniciar()  # demandas e resumos das frentes, em segundo plano
+        nucleo.trabalhador.iniciar()  # demandas, tarefas agendadas e resumos das frentes, em segundo plano
+        if nucleo.agendador:
+            nucleo.agendador.iniciar()  # o relógio das tarefas agendadas (ver alice.agendador)
     # O app (cliente/, Expo) é compilado com `npm run build:pc`; sem a pasta, a API sobe sem servir telas.
     web = pasta_web()
     uvicorn.run(
