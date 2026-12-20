@@ -17,7 +17,7 @@ Marcadores (em ``execucao``, ``preparar``, ``saude`` e ``arquivos``):
 ``{token_arquivo}``    o arquivo do token desta peça (o núcleo usa o mesmo para falar com ela)
 ``{config.<campo>}``   o valor escolhido de um campo de ``config``
 ``{variante}``         ``placa`` ou ``processador``, para quem tem pacote ou modelo por variante
-``{segredo.<nome>}``   só em ``ambiente`` e ``preparar``: um segredo da peça, que mora no cofre
+``{segredo.<nome>}``   só em ``ambiente``, ``preparar`` e ``primeira_vez``: um segredo da peça, no cofre
 =====================  ==============================================================================
 """
 
@@ -35,7 +35,7 @@ CONTRATO = re.compile(r"^alice\.[a-z]+/\d+$")
 PLATAFORMAS = ("linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "win-x64", "win-arm64")
 RUNTIMES = ("nenhum", "python", "node", "java")
 VARIANTES = ("placa", "processador")
-_MARCADOR = re.compile(r"\{([a-z_]+(?:\.[a-z0-9_-]+)?)\}")
+_MARCADOR = re.compile(r"\{([a-z_]+(?:\.[A-Za-z0-9_.-]+)?)\}")
 _SIMPLES = {"pasta", "dados", "modelos", "python", "node", "npm", "java", "java_home", "porta", "token_arquivo"}
 _SIMPLES |= {"variante"}
 _COMPOSTOS = {"porta", "config", "modelo", "segredo"}
@@ -206,6 +206,7 @@ class Manifesto:
     comando: tuple[str, ...] = ()
     ambiente: Mapping[str, str] = field(default_factory=dict)
     preparar: tuple[tuple[str, ...], ...] = ()
+    primeira_vez: tuple[tuple[str, ...], ...] = ()  # antes da primeira subida, já com portas e arquivos
     arquivos: tuple[tuple[str, str], ...] = ()
     saude: Saude = field(default_factory=Saude)
     espera_segundos: float = 60
@@ -249,8 +250,8 @@ def de_dict(d: Mapping[str, Any]) -> Manifesto:
     _exigir(isinstance(d, Mapping), "o manifesto precisa ser um objeto")
     conhecidos = {
         "id", "titulo", "versao", "contrato", "fonte", "pacotes", "runtime", "requisitos_python", "baixar",
-        "requisitos", "portas", "execucao", "preparar", "arquivos", "saude", "espera_segundos", "config",
-        "segredos", "depende", "alice_minima", "descricao", "sob_demanda",
+        "requisitos", "portas", "execucao", "preparar", "primeira_vez", "arquivos", "saude", "espera_segundos",
+        "config", "segredos", "depende", "alice_minima", "descricao", "sob_demanda",
     }  # fmt: skip
     _sobra(d, conhecidos, "manifesto")
     pid = d.get("id")
@@ -320,6 +321,7 @@ def de_dict(d: Mapping[str, Any]) -> Manifesto:
         comando=comando,
         ambiente=dict(amb),
         preparar=tuple(_lista_str(c, f"preparar[{i}]") for i, c in enumerate(d.get("preparar", []))),
+        primeira_vez=tuple(_lista_str(c, f"primeira_vez[{i}]") for i, c in enumerate(d.get("primeira_vez", []))),
         arquivos=tuple(arqs),
         saude=Saude.de(d.get("saude", {"http": "/saude"})),
         espera_segundos=float(d.get("espera_segundos", 60)),
@@ -361,6 +363,11 @@ def _conferir_marcadores(m: Manifesto) -> None:
     for i, c in enumerate(m.preparar):
         for a in c:
             ok(a, f"preparar[{i}]", segredo=True)
+    # Um passo de uma vez só (definir a senha inicial do banco, por exemplo) pode levar o segredo: é a única
+    # linha de comando em que ele aparece, por alguns segundos, num programa que só escuta em 127.0.0.1.
+    for i, c in enumerate(m.primeira_vez):
+        for a in c:
+            ok(a, f"primeira_vez[{i}]", segredo=True)
     ok(m.saude.http, "saude.http", segredo=False)
 
 

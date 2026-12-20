@@ -30,7 +30,17 @@ from . import manifesto as mf
 from .estado import Estado, agora
 from .instalador import Instalador
 
-TENTATIVAS = 3  # religar o que cai: as 3 tentativas das telas aprovadas
+TENTATIVAS = 3
+_CAMINHOS = {
+    "pasta",
+    "dados",
+    "modelos",
+    "python",
+    "node",
+    "java",
+    "java_home",
+    "token_arquivo",
+}  # religar o que cai: as 3 tentativas das telas aprovadas
 
 
 def porta_livre(preferida: int = 0) -> int:
@@ -152,10 +162,14 @@ class Supervisor:
             vals["java"] = str(home / "bin" / ("java.exe" if runtimes.WINDOWS else "java"))
         segredos = inst.segredos(m) if m.segredos else {}
         com_segredo = {**vals, **{f"segredo.{k}": v for k, v in segredos.items()}}
-        comando = mf.trocar_comando(m.comando, vals, runtimes.npm(self.base))
+        npm = runtimes.npm(self.base)
+        comando = mf.trocar_comando(m.comando, vals, npm)
         ambiente = {k: mf.trocar(v, com_segredo) for k, v in m.ambiente.items()}
         ambiente.setdefault("ALICE_HOME", str(self.base))
-        arquivos_peca = [(Path(mf.trocar(c, vals)), mf.trocar(t, vals, estrito=False)) for c, t in m.arquivos]
+        # Dentro dos arquivos de configuração, caminhos com "/" (o Java e o Node aceitam no Windows também).
+        barra = {k: (Path(v).as_posix() if k in _CAMINHOS or k.startswith("modelo.") else v) for k, v in vals.items()}
+        arquivos_peca = [(Path(mf.trocar(c, vals)), mf.trocar(t, barra, estrito=False)) for c, t in m.arquivos]
+        primeira = [mf.trocar_comando(c, com_segredo, npm) for c in m.primeira_vez]
         porta_saude = portas[m.saude.porta]
         marca = str(pasta) if any(str(pasta) in a for a in comando) else comando[-1]
         return {
@@ -168,6 +182,8 @@ class Supervisor:
             "saude": self._saude(m, porta_saude, tok),
             "marca": marca,
             "segredos": segredos,
+            "primeira_vez": primeira,
+            "marca_primeira_vez": self.estado.pasta_dados(m.id) / ".primeira-vez-feita",
         }
 
     @staticmethod

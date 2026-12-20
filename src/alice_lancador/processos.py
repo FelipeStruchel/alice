@@ -96,10 +96,18 @@ class Gerente:
                 continue
             montadas[m.id] = d
 
-            def escrever(arqs=d["arquivos"]) -> None:  # noqa: ANN001
-                for caminho, texto in arqs:
+            def escrever(d=d) -> None:  # noqa: ANN001
+                for caminho, texto in d["arquivos"]:
                     caminho.parent.mkdir(parents=True, exist_ok=True)
                     caminho.write_text(texto, encoding="utf-8")
+                if d["primeira_vez"] and not d["marca_primeira_vez"].exists():
+                    for argv in d["primeira_vez"]:
+                        r = subprocess.run(  # noqa: S603 (passo do manifesto assinado)
+                            argv, cwd=d["pasta"], env={**os.environ, **d["ambiente"]}, capture_output=True, check=False
+                        )
+                        if r.returncode != 0:  # a saída não vai para a tela: pode ecoar o segredo
+                            raise OSError(f"o passo de primeira vez saiu com {r.returncode}")
+                    d["marca_primeira_vez"].write_text(time.strftime("%Y-%m-%d %H:%M:%S"), encoding="utf-8")
 
             out.append(
                 Componente(

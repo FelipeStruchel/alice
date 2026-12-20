@@ -317,7 +317,14 @@ def test_atualizacao_que_espera_voce():
 def _peca_de_pasta(tmp_path) -> tuple[Path, Instalador]:
     """A peça rodando de uma pasta (modo avançado), com o Python dos testes no lugar do ambiente dela."""
     rede = Rede()
-    d = _manifesto(rede, runtime={"tipo": "python", "versao": "3.13"})
+    d = _manifesto(
+        rede,
+        runtime={"tipo": "python", "versao": "3.13"},
+        arquivos=[{"caminho": "{dados}/conf/peca.conf", "conteudo": "dados={dados}\nporta={porta}\nliteral={x}\n"}],
+        primeira_vez=[
+            ["{python}", "-c", "import sys; open(sys.argv[1], 'w').write(sys.argv[2])", "{dados}/pv", "{segredo.senha}"]
+        ],
+    )
     inst = _instalador(tmp_path, rede, [d])
     dev = tmp_path / "dev"
     dev.mkdir()
@@ -378,6 +385,11 @@ def test_lancador_sobe_e_para_a_peca(tmp_path, monkeypatch):
     try:
         assert g.iniciar(c, avisar=lambda _t: None)
         assert g.situacao(c).de_pe
+        dados = tmp_path / "alice" / "pecas" / "busca" / "dados"
+        conf = (dados / "conf" / "peca.conf").read_text(encoding="utf-8")
+        assert f"dados={dados.as_posix()}" in conf and "literal={x}" in conf
+        assert (dados / "pv").read_text(encoding="utf-8") == cofre.ler("peca:busca:senha")
+        assert (dados / ".primeira-vez-feita").exists()
     finally:
         g.parar(c, avisar=lambda _t: None)
     for _ in range(40):

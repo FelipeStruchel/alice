@@ -309,6 +309,8 @@ class Instalador:
         self._rodar([exe, "venv", "--quiet", "--python", m.runtime_versao or "3.13", str(venv)], pasta, amb)
         py = str(python_do_ambiente(venv))
         lock = mf.escolher(list(m.requisitos_python), self.plataforma, variante)
+        if lock is None and m.requisitos_python:
+            raise ErroInstalacao(f"{m.titulo} ainda não roda em {self.plataforma} ({variante or 'sem variante'})")
         if lock is not None:
             arq = tmp / "requisitos.txt"
             self._buscar(lock.url, lock.sha256, arq)
@@ -357,10 +359,11 @@ class Instalador:
         self.estado.pasta_dados(pid).mkdir(parents=True, exist_ok=True)
         if m.preparar and not (destino / ".alice-preparada").exists():
             vals = self.valores(m, destino, config=cfg, variante=variante, segredos=segredos)
+            amb = {k: mf.trocar(v, vals, estrito=False) for k, v in m.ambiente.items()}
             for passo in m.preparar:
                 argv = mf.trocar_comando(passo, vals, runtimes.npm(self.base))
                 self.avisar(f"  preparando ({Path(argv[0]).name})")
-                self._rodar(argv, destino, {})
+                self._rodar(argv, destino, amb)
             (destino / ".alice-preparada").write_text(agora(), encoding="utf-8")
         with self.estado.mudar() as d:
             velho = d["pecas"].get(pid, {})
