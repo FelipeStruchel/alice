@@ -1081,20 +1081,63 @@ class Frentes:
         assunto: str | None = None,
     ) -> dict[str, Any] | None:
         """Sugestão de frente nova. `trechos`: episodio_id, conversa_id, mensagem_id, chat, origem, quem, em,
-        texto, marcado (a Alice deixa desmarcado o que é incerto) e nota."""
+        texto, marcado (a Alice deixa desmarcado o que é incerto) e nota.
+
+        Uma frente aparece uma vez só, com qualquer nome. O assunto é o mesmo quando metade ou mais dos trechos
+        marcados já está numa frente ou numa sugestão, ou quando o nome é o de uma frente ou sugestão que já
+        existe. Aí os trechos novos vão para lá:
+        - sugestão esperando resposta: ela cresce, e a frente nasce com tudo quando ele aceitar;
+        - "Agora não" ou recusada: ela guarda os trechos novos e continua fora da lista (não volta sozinha);
+        - frente que já existe: vira sugestão de ligar os trechos a ela (o mesmo cartão "Ligar à frente X").
+        Devolve a sugestão criada ou que mudou; None quando nada mudou."""
         assunto = sem_acento(assunto or nome).strip()
         if not trechos or self._q("SELECT 1 FROM nao_sugerir WHERE assunto=?", (assunto,)):
             return None
-        if self._q("SELECT 1 FROM sugestao WHERE assunto=? AND status IN ('pendente','adiada')", (assunto,)):
-            return None
-        if self.por_nome(nome) and sem_acento(self.por_nome(nome)["nome"]) == sem_acento(nome):
+        trechos = [{**t, "marcado": bool(t.get("marcado", True))} for t in trechos]
+        sugs = self._sugestoes_de_criar()
+        na_sug = {t["episodio_id"]: s["id"] for s in sugs for t in s["trechos"]}
+        na_frente = {e: fs[0]["id"] for e, fs in self.frentes_do_episodio(t["episodio_id"] for t in trechos).items()}
+        na_mover = self._episodios_em_mover()
+        novos = [
+            t for t in trechos if t["episodio_id"] not in na_sug and t["episodio_id"] not in na_frente
+            and t["episodio_id"] not in na_mover
+        ]  # fmt: skip
+
+        # Para onde vai: quem já tem metade ou mais dos trechos marcados; senão, o mesmo nome.
+        marcados = [t for t in trechos if t["marcado"]]
+        votos: dict[tuple[str, str], int] = {}
+        for t in marcados:
+            e = t["episodio_id"]
+            onde = (
+                ("sugestao", na_sug[e]) if e in na_sug
+                else ("frente", na_frente[e]) if e in na_frente
+                else ("frente", na_mover[e]) if e in na_mover
+                else None
+            )  # fmt: skip
+            if onde:
+                votos[onde] = votos.get(onde, 0) + 1
+        alvo = max(votos, key=votos.__getitem__) if votos else None
+        if alvo and 2 * votos[alvo] < len(marcados):
+            alvo = None
+        if alvo is None:
+            mesmo_nome = [s for s in sugs if s["assunto"] == assunto]
+            if mesmo_nome:
+                alvo = ("sugestao", mesmo_nome[0]["id"])
+            elif (f := self.por_nome(nome)) and sem_acento(f["nome"]) == sem_acento(nome):
+                alvo = ("frente", f["id"])
+
+        if alvo and alvo[0] == "frente":
+            return self._sugerir_ligar(alvo[1], [t for t in novos if t["marcado"]], motivo)
+        if alvo:
+            return self._crescer_sugestao(alvo[1], novos, tarefa)
+        if not any(t["marcado"] for t in novos):
             return None
         dados = {
             "titulo": f"Criar a frente {nome.strip()}",
             "nome": nome.strip(),
             "motivo": motivo.strip(),
             "para_que_serve": para_que_serve.strip(),
-            "trechos": [{**t, "marcado": bool(t.get("marcado", True))} for t in trechos][:20],
+            "trechos": novos[:20],
             "tarefa": tarefa,
         }
         sid = _id()
@@ -1104,9 +1147,86 @@ class Frentes:
         )
         return self.sugestao(sid)
 
-    def sugerir_mover(
-        self, *, de: str, para: str, episodio_ids: list[str], conversa_id: str, mensagem_ids: list[int], motivo: str
+    def _sugestoes_de_criar(self) -> list[dict[str, Any]]:
+        """Sugestões de frente nova sem o sim dele: pendentes, adiadas ("Agora não") e recusadas."""
+        rows = self._q(
+            "SELECT * FROM sugestao WHERE tipo='criar_frente' AND status IN ('pendente','adiada','recusada')"
+            " ORDER BY criada_em DESC"
+        )
+        return [self._sugestao(r) for r in rows]
+
+    def _episodios_em_mover(self) -> dict[str, str]:
+        """Trechos que já têm sugestão de ligar a uma frente, aceita ou não: episodio_id -> frente."""
+        out: dict[str, str] = {}
+        for (dados,) in self._q("SELECT dados FROM sugestao WHERE tipo='mover_trecho' ORDER BY criada_em"):
+            d = json.loads(dados)
+            out.update(dict.fromkeys(d.get("episodio_ids") or [], d["para"]))
+        return out
+
+    def _crescer_sugestao(
+        self, sugestao_id: str, novos: list[dict[str, Any]], tarefa: dict[str, str] | None
     ) -> dict[str, Any] | None:
+        """Trechos novos do mesmo assunto entram na sugestão que já existe, em vez de nascer outra."""
+        s = self.sugestao(sugestao_id)
+        if not novos and (s.get("tarefa") or not tarefa):
+            return None
+        dados = {k: s[k] for k in ("titulo", "nome", "motivo", "para_que_serve", "trechos", "tarefa")}
+        dados["trechos"] = (s["trechos"] + novos)[:20]
+        dados["tarefa"] = s.get("tarefa") or tarefa
+        mudou = self._x(
+            "UPDATE sugestao SET dados=? WHERE id=? AND status=?",
+            (json.dumps(dados, ensure_ascii=False), sugestao_id, s["status"]),
+        )
+        return self.sugestao(sugestao_id) if mudou else None
+
+    def _sugerir_ligar(self, frente_id: str, novos: list[dict[str, Any]], motivo: str) -> dict[str, Any] | None:
+        """Trechos soltos do assunto de uma frente que já existe: sugere ligar a ela (um cartão por conversa)."""
+        f = self._linha(frente_id)
+        if f["status"] != "ativa" or not novos:
+            return None
+        por_conversa: dict[str, list[dict[str, Any]]] = {}
+        for t in novos:
+            if t.get("conversa_id") and t.get("mensagem_id") is not None:
+                por_conversa.setdefault(t["conversa_id"], []).append(t)
+        feita = None
+        for cid, ts in por_conversa.items():
+            feita = (
+                self.sugerir_mover(
+                    de="",
+                    para=frente_id,
+                    episodio_ids=[t["episodio_id"] for t in ts],
+                    conversa_id=cid,
+                    mensagem_ids=[int(t["mensagem_id"]) for t in ts],
+                    motivo=motivo.strip() or f"Estes trechos parecem ser de {f['nome']}.",
+                    chat=ts[0].get("chat", ""),
+                )
+                or feita
+            )
+        return feita
+
+    def episodios_sugeridos(self) -> set[str]:
+        """Trechos que já estão numa sugestão: de frente nova sem o sim dele (pendente, "Agora não" ou recusada)
+        ou de ligar a uma frente. Esses não vão de novo ao modelo."""
+        return {t["episodio_id"] for s in self._sugestoes_de_criar() for t in s["trechos"]} | set(
+            self._episodios_em_mover()
+        )
+
+    def nomes_sugeridos(self, limite: int = 20) -> list[str]:
+        """Nomes das sugestões de frente nova ainda sem um sim dele, as mais recentes primeiro."""
+        return [s["nome"] for s in self._sugestoes_de_criar()[:limite]]
+
+    def sugerir_mover(
+        self,
+        *,
+        de: str,
+        para: str,
+        episodio_ids: list[str],
+        conversa_id: str,
+        mensagem_ids: list[int],
+        motivo: str,
+        chat: str = "",
+    ) -> dict[str, Any] | None:
+        """Ligar trechos à frente `para`, tirando de `de` (vazio: trecho solto, fora de qualquer frente)."""
         assunto = f"mover:{conversa_id}:{para}:{','.join(map(str, mensagem_ids))}"
         if self._q("SELECT 1 FROM sugestao WHERE assunto=?", (assunto,)):
             return None
@@ -1120,6 +1240,7 @@ class Frentes:
             "conversa_id": conversa_id,
             "mensagem_ids": mensagem_ids,
             "motivo": motivo,
+            "chat": chat,
         }
         sid = _id()
         self._x(
@@ -1160,8 +1281,11 @@ class Frentes:
         if s["tipo"] == "mover_trecho":
             de, para = s["de"], s["para"]
             for eid, mid in zip(s["episodio_ids"], s["mensagem_ids"], strict=False):
-                self.desligar_trecho(de, eid)
-                self.ligar_trecho(para, eid, conversa_id=s["conversa_id"], mensagem_id=mid)
+                if de:  # vazio: trecho solto, que não estava em frente nenhuma
+                    self.desligar_trecho(de, eid)
+                self.ligar_trecho(
+                    para, eid, conversa_id=s["conversa_id"], mensagem_id=mid, titulo_chat=s.get("chat", "")
+                )
             frente = self.obter(para)
         else:
             frente = self.criar(nome or s["nome"], para_que_serve=para_que_serve or s["para_que_serve"], cor=cor)
