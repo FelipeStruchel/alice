@@ -95,4 +95,6 @@ O worker (`whatsapp/`, Node, whatsapp-web.js portado do bot comojaedia) cumpre e
 | `PUT .../frentes` | `{frentes, nova?}`: as frentes do trecho que o rascunho responde. |
 | `GET /api/whatsapp`, `POST /api/whatsapp/{pausar,desvincular,religar,vincular}` | Estado e controle. |
 | `GET/PATCH /api/whatsapp/conversas[/{id}]`, `DELETE .../memoria` | Opt-in, sugestões, prazo e esquecer. |
+| `GET /api/whatsapp/conversas/{id}/frentes/{frente}?limite=30` | Ver trechos: as mensagens desta conversa que estão na frente, das mais novas para as antigas, com as outras frentes de cada uma. |
+| `DELETE/POST .../frentes/{frente}/trechos/{mensagem}` | Tirar desta frente e Desfazer. É ele mesmo agindo, então não passa por Aprovações; frente finalizada recusa (409). |
 | `GET /api/avisos?desde=N` | Só o nó lê (não passa pelo relay): avisos que viram push cifrado no celular. |

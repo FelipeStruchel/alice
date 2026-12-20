@@ -3,7 +3,8 @@ import type { AbaAprovacoes } from "../nucleo";
 /**
  * As rotas do PC moram no hash, como no frontend antigo: #/, #/c/<id>, #/cofre, #/celulares, #/celulares/parear,
  * e as da etapa 5: #/aprovacoes(/aprovadas|/recusadas), #/aprovacoes/p/<id>, #/whatsapp, #/whatsapp/conversas(/<id>),
- * as do navegador: #/aprovacoes/n/<id> (detalhe de uma ação), #/navegador e #/navegador/entrar/<id>,
+ * #/whatsapp/conversas/<id>/frentes/<frente> (os trechos de uma conversa numa frente), as do navegador:
+ * #/aprovacoes/n/<id> (detalhe de uma ação), #/navegador e #/navegador/entrar/<id>,
  * as dos conectores: #/conectores e #/conectores/<nome>, e as das frentes: #/frentes, #/frentes/<id>,
  * #/frentes/relatorios/<id>, #/frentes/nova, #/frentes/sugestoes/<id> e #/frentes/<id>/finalizar, e a das
  * tarefas agendadas de todas as frentes: #/tarefas.
@@ -17,6 +18,7 @@ export type Rota =
   | { tela: "proposta"; id: string }
   | { tela: "whatsapp" }
   | { tela: "conversasZap"; id: string | null }
+  | { tela: "trechosZap"; conversa: string; frente: string }
   | { tela: "frentes" }
   | { tela: "tarefas" }
   | { tela: "frente"; id: string }
@@ -44,6 +46,8 @@ export function lerRota(hash: string): Rota {
   if (h.startsWith("/navegador/entrar/")) return { tela: "entrar", id: decodeURIComponent(h.slice(18)) };
   if (h === "/whatsapp") return { tela: "whatsapp" };
   if (h === "/whatsapp/conversas") return { tela: "conversasZap", id: null };
+  const vt = /^\/whatsapp\/conversas\/([^/]+)\/frentes\/([^/]+)$/.exec(h);
+  if (vt) return { tela: "trechosZap", conversa: decodeURIComponent(vt[1]), frente: decodeURIComponent(vt[2]) };
   if (h.startsWith("/whatsapp/conversas/"))
     return { tela: "conversasZap", id: decodeURIComponent(h.slice("/whatsapp/conversas/".length)) };
   if (h === "/conectores") return { tela: "conectores" };
@@ -67,3 +71,7 @@ export const emFrentes = (r: Rota | null) =>
   !!r && ["frentes", "frente", "relatorio", "nova-frente", "sugestao", "finalizar"].includes(r.tela);
 
 export const hashDaConversa = (id: string | null) => (id ? `#/c/${id}` : "#/");
+
+/** "Ver trechos": os trechos de uma conversa do WhatsApp numa frente. */
+export const hashDosTrechos = (conversa: string, frente: string) =>
+  `#/whatsapp/conversas/${encodeURIComponent(conversa)}/frentes/${encodeURIComponent(frente)}`;

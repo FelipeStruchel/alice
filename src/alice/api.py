@@ -29,6 +29,7 @@ from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 from .api_frentes import rotas_frentes
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente
 from .cofre import TIPOS, SegredoInexistente
+from .frentes import FrenteInexistente, Proibido
 from .instancia import descrever, pasta_web, telas_geradas_em
 from .llm import ProvedorIndisponivel, criar_provedor
 from .navegador import ControleNavegador, NavegadorFora
@@ -756,6 +757,37 @@ def criar_app(
         if zap.conversa(cid) is None:
             raise HTTPException(404, "conversa não existe")
         return zap.mensagens(cid)
+
+    # Ver trechos: o que desta conversa entra numa frente. Tirar e Desfazer são ele mesmo agindo (sem fila).
+    @app.get("/api/whatsapp/conversas/{cid}/frentes/{fid}")
+    def whatsapp_trechos(cid: str, fid: str, limite: int = 30):
+        try:
+            return _zap().trechos_na_frente(cid, fid, limite=min(max(limite, 1), 500))
+        except ConversaInexistente:
+            raise HTTPException(404, "conversa não existe") from None
+        except FrenteInexistente:
+            raise HTTPException(404, "frente não existe") from None
+
+    def _trecho(fazer):  # noqa: ANN001
+        try:
+            fazer()
+        except ConversaInexistente:
+            raise HTTPException(404, "conversa não existe") from None
+        except FrenteInexistente:
+            raise HTTPException(404, "frente não existe") from None
+        except Proibido as e:
+            raise HTTPException(409, str(e)) from None
+        except KeyError:
+            raise HTTPException(404, "essa mensagem não está guardada") from None
+        return {"ok": True}
+
+    @app.delete("/api/whatsapp/conversas/{cid}/frentes/{fid}/trechos/{tid}")
+    def whatsapp_tirar_trecho(cid: str, fid: str, tid: str):
+        return _trecho(lambda: _zap().tirar_trecho(cid, fid, tid))
+
+    @app.post("/api/whatsapp/conversas/{cid}/frentes/{fid}/trechos/{tid}")
+    def whatsapp_religar_trecho(cid: str, fid: str, tid: str):
+        return _trecho(lambda: _zap().religar_trecho(cid, fid, tid))
 
     @app.delete("/api/whatsapp/conversas/{cid}/memoria")
     def whatsapp_esquecer(cid: str):

@@ -1717,12 +1717,35 @@ class Frentes:
     def da_conversa_whatsapp(self, conversa: str) -> list[dict[str, Any]]:
         """Frentes que uma conversa do WhatsApp alimenta, com o número de trechos de cada uma."""
         rows = self._q(
-            "SELECT f.id, f.nome, f.status, count(*) AS trechos FROM trecho_frente t"
+            "SELECT f.id, f.nome, f.inicial, f.cor, f.status, count(*) AS trechos FROM trecho_frente t"
             " JOIN frente f ON f.id=t.frente_id WHERE t.conversa=? GROUP BY f.id ORDER BY trechos DESC,"
             " lower(f.nome)",
             (conversa,),
         )
         return [dict(r) for r in rows]
+
+    def trechos_whatsapp(self, conversa: str, frente_id: str) -> list[str]:
+        """Os trechos (ids de mensagem) de uma conversa do WhatsApp que estão numa frente."""
+        rows = self._q("SELECT trecho FROM trecho_frente WHERE conversa=? AND frente_id=?", (conversa, frente_id))
+        return [r[0] for r in rows]
+
+    def tirar_trecho_whatsapp(self, trecho: str, frente_id: str) -> bool:
+        """Ele tirou o trecho desta frente (tela "Ver trechos"). Frente finalizada fica só para consulta."""
+        if self._linha(frente_id)["status"] == "finalizada":
+            raise Proibido("frente finalizada fica só para consulta; reative para mudar os trechos")
+        return self._x("DELETE FROM trecho_frente WHERE trecho=? AND frente_id=?", (trecho, frente_id)) > 0
+
+    def religar_trecho_whatsapp(self, trecho: str, frente_id: str, conversa: str) -> bool:
+        """Desfazer de "Tirar desta frente": é ele mesmo agindo, então não passa por Aprovações."""
+        if self._linha(frente_id)["status"] == "finalizada":
+            raise Proibido("frente finalizada fica só para consulta; reative para mudar os trechos")
+        return (
+            self._x(
+                "INSERT OR IGNORE INTO trecho_frente(trecho,frente_id,conversa,criado_em) VALUES (?,?,?,?)",
+                (trecho, frente_id, conversa, self._agora()),
+            )
+            > 0
+        )
 
     def esquecer_trechos(self, trechos: list[str]) -> None:
         with self._lock:

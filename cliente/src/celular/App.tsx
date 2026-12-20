@@ -23,6 +23,7 @@ import { NovoSegredo } from "./telas/NovoSegredo";
 import { Parear } from "./telas/Parear";
 import { Relatorio } from "./telas/Relatorio";
 import { Sugestao } from "./telas/Sugestao";
+import { Trechos } from "./telas/Trechos";
 import { ConversasZap, WhatsApp } from "./telas/WhatsApp";
 import { ARQUIVOS_DE_FONTE, cor } from "./tema";
 
@@ -39,6 +40,7 @@ type Tela =
   | { nome: "navegador" }
   | { nome: "whatsapp" }
   | { nome: "conversasZap" }
+  | { nome: "trechosZap"; conversa: string; frente: string }
   | { nome: "frentes" }
   | { nome: "frente"; id: string }
   | { nome: "demanda"; frente: FrenteCurta }
@@ -237,7 +239,24 @@ function Navegacao() {
       tela = <WhatsApp voltar={voltar} abrirConversas={() => ir({ nome: "conversasZap" })} />;
       break;
     case "conversasZap":
-      tela = <ConversasZap voltar={voltar} />;
+      tela = (
+        <ConversasZap
+          voltar={voltar}
+          abrirTrechos={(conversa, frente) => ir({ nome: "trechosZap", conversa, frente })}
+        />
+      );
+      break;
+    case "trechosZap":
+      tela = (
+        <Trechos
+          key={`${atual.conversa}/${atual.frente}`}
+          conversa={atual.conversa}
+          frente={atual.frente}
+          voltar={voltar}
+          trocarFrente={(frente) => trocar({ nome: "trechosZap", conversa: atual.conversa, frente })}
+          abrirFrente={(id) => ir({ nome: "frente", id })}
+        />
+      );
       break;
     case "cofre":
       tela = <Cofre voltar={voltar} novo={() => ir({ nome: "novoSegredo" })} recarregar={cofreVersao} />;
