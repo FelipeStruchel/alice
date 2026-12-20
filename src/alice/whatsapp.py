@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import contextlib
 import logging
-import os
 import secrets
 import sqlite3
 import threading
@@ -29,6 +28,8 @@ from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
+
+from alice_sistema import arquivos
 
 from .aprovacoes import Aprovacoes, FalhaEnvio, sem_marcas
 from .assinatura import AprovacaoInvalida, conferir_aprovacao
@@ -751,9 +752,7 @@ def criar_worker(config: str | None, token_arquivo: str | Path | None = None) ->
         if not arquivo.exists():  # quem sobe primeiro, a Alice ou o worker, cria o token (o mesmo arquivo)
             arquivo.parent.mkdir(parents=True, exist_ok=True)
             with contextlib.suppress(FileExistsError):
-                fd = os.open(arquivo, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    f.write(secrets.token_hex(32))
+                arquivos.gravar_privado(arquivo, secrets.token_hex(32), exclusivo=True)
         with contextlib.suppress(OSError):
             token = arquivo.read_text(encoding="utf-8").strip()
     return WorkerHttp(config, token)

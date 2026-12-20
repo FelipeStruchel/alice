@@ -9,7 +9,6 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import signal
 import socket
 import subprocess
 import sys
@@ -20,10 +19,13 @@ from pathlib import Path
 
 import httpx
 
+from alice_sistema import processos
+
+from . import runtimes
 from .config import Config
 
-_WINDOWS = sys.platform == "win32"
-# O worker do WhatsApp é Node e mora no repositório, ao lado do código Python (instalação editável).
+# O worker do WhatsApp é Node e mora no repositório, ao lado do código Python (instalação editável). Na etapa 7b
+# ele vira uma peça instalada em ~/.alice/pecas.
 PASTA_WHATSAPP = Path(__file__).resolve().parents[2] / "whatsapp"
 
 
@@ -63,21 +65,8 @@ def _http_ok(url: str, token_arquivo: Path | None = None, timeout: float = 2) ->
 
 
 def _linha_de_comando(pid: int) -> str | None:
-    """Linha de comando de um pid vivo, ou None se ele não existe. Fora do Linux, só diz se existe."""
-    try:
-        if Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[-1].split()[0] == "Z":
-            return None  # zumbi: já saiu, só falta o pai recolher
-        return Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
-    except FileNotFoundError:
-        if Path("/proc").is_dir():
-            return None
-    except OSError:
-        pass
-    try:
-        os.kill(pid, 0)
-    except (OSError, ValueError):
-        return None
-    return ""
+    """Linha de comando de um pid vivo, ou None se ele não existe ("" se existe mas não dá para ler)."""
+    return processos.linha_de_comando(pid)
 
 
 class Gerente:
@@ -114,7 +103,7 @@ class Gerente:
                 Componente(
                     nome="whatsapp",
                     titulo="worker do WhatsApp",
-                    comando=["node", str(PASTA_WHATSAPP / "index.js")],
+                    comando=[runtimes.node(cfg.base) or "node", str(PASTA_WHATSAPP / "index.js")],
                     pasta=PASTA_WHATSAPP,
                     ambiente={
                         "ALICE_HOME": str(cfg.base),
@@ -137,7 +126,7 @@ class Gerente:
                     nome="navegador",
                     titulo="navegador da Alice",
                     # MCP por HTTP local e o canal de controle; o Chrome da Alice só abre quando ela precisa
-                    comando=["node", "src/servidor.ts", "--http"],
+                    comando=[runtimes.node(cfg.base) or "node", "src/servidor.ts", "--http"],
                     pasta=pasta_nav,
                     ambiente={},
                     saude=lambda: _http_ok(n.url + "/estado", token_nav / "admin.token"),
@@ -246,26 +235,11 @@ class Gerente:
             return s.connect_ex(("127.0.0.1", self.cfg.api.porta)) == 0
 
     def pids_alice_api(self) -> list[int]:
-        """Processos alice-api deste usuário para esta porta, subidos por qualquer caminho (só Linux/WSL)."""
-        proc = Path("/proc")
-        if not proc.is_dir():
-            return []
+        """Processos alice-api deste usuário para esta porta, subidos por qualquer caminho."""
         achados = []
-        for d in proc.iterdir():
-            if not d.name.isdigit() or int(d.name) == os.getpid():
-                continue
-            try:
-                if d.stat().st_uid != os.getuid():
-                    continue
-                argv = (d / "cmdline").read_bytes().split(b"\0")
-                if not _e_alice_api([a.decode(errors="replace") for a in argv]):
-                    continue
-                amb = dict(x.split(b"=", 1) for x in (d / "environ").read_bytes().split(b"\0") if b"=" in x)
-            except (OSError, ValueError):
-                continue
-            porta = amb.get(b"ALICE_PORTA", b"8766").decode(errors="replace")
-            if porta == str(self.cfg.api.porta):
-                achados.append(int(d.name))
+        for pid, argv, amb in processos.do_usuario():
+            if _e_alice_api(argv) and amb.get("ALICE_PORTA", "8766") == str(self.cfg.api.porta):
+                achados.append(pid)
         return sorted(achados)
 
     def api_desatualizada(self) -> str | None:
@@ -290,7 +264,7 @@ class Gerente:
         inst = self.instancia_api()
         if inst and isinstance(inst.get("pid"), int):
             linha = _linha_de_comando(inst["pid"])
-            if linha == "" or (linha and "alice" in linha):  # fora do Linux não dá para ler a linha de comando
+            if linha == "" or (linha and "alice" in linha):  # "" quando o sistema não deixa ler a linha
                 pids.add(inst["pid"])
         for pid in sorted(pids):
             _encerrar_um(pid)
@@ -327,15 +301,15 @@ class Gerente:
             if self.porta_ocupada():
                 p = self.cfg.api.porta
                 avisar(f"  {c.titulo}: a porta {p} está ocupada por outro programa, e a alice-api não sobe assim.")
-                avisar(f"             Veja qual é com: ss -ltnp 'sport = :{p}'")
-                avisar(f"             (no Windows: netstat -ano | findstr :{p})")
+                if dono := _dono_da_porta(p):
+                    avisar(f"             Quem está nela: {dono}")
                 avisar(f"             Pare esse programa ou troque [api] porta em {self.cfg.arquivo}.")
                 return False
         avisar(f"  {c.titulo}: subindo...")
         log = self.arquivo_log(c.nome).open("ab")
         log.write(f"\n--- iniciado em {time.strftime('%Y-%m-%d %H:%M:%S')} ---\n".encode())
         log.flush()
-        kw: dict = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if _WINDOWS else {"start_new_session": True}
+        kw = processos.opcoes_novo_grupo()
         try:
             proc = subprocess.Popen(  # noqa: S603 (comando da configuração do próprio usuário)
                 c.comando,
@@ -405,43 +379,28 @@ def _e_alice_api(argv: list[str]) -> bool:
     return False
 
 
-def _encerrar_um(pid: int, espera: float = 10) -> None:
-    """SIGTERM só neste processo (ele pode não ser líder de grupo), e SIGKILL se não sair a tempo."""
-    if _WINDOWS:
-        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], check=False, capture_output=True)  # noqa: S603, S607
-        return
+def _dono_da_porta(porta: int) -> str | None:
+    """Qual programa escuta na porta, se o sistema deixa ver (no Mac, só os do próprio usuário)."""
+    import psutil
+
     try:
-        os.kill(pid, signal.SIGTERM)
-    except (ProcessLookupError, PermissionError):
-        return
-    limite = time.monotonic() + espera
-    while time.monotonic() < limite:
-        if _linha_de_comando(pid) is None:
-            return
-        with contextlib.suppress(ChildProcessError):
-            os.waitpid(pid, os.WNOHANG)
-        time.sleep(0.2)
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.kill(pid, signal.SIGKILL)
+        conexoes = psutil.net_connections(kind="tcp")
+    except (psutil.Error, OSError):
+        return None
+    for c in conexoes:
+        if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == porta and c.pid:
+            try:
+                return f"{psutil.Process(c.pid).name()} (pid {c.pid})"
+            except psutil.Error:
+                return f"pid {c.pid}"
+    return None
+
+
+def _encerrar_um(pid: int, espera: float = 10) -> None:
+    """Para só este processo (ele pode não ser o líder do grupo e não ter subido os outros)."""
+    processos.encerrar(pid, espera, arvore=False)
 
 
 def _encerrar(pid: int, espera: float = 10) -> None:
-    """SIGTERM no grupo do processo (pega os filhos), e SIGKILL se não sair a tempo."""
-    if _WINDOWS:
-        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], check=False, capture_output=True)  # noqa: S603, S607
-        return
-    try:
-        os.killpg(pid, signal.SIGTERM)
-    except ProcessLookupError:
-        return
-    except PermissionError:
-        os.kill(pid, signal.SIGTERM)
-    limite = time.monotonic() + espera
-    while time.monotonic() < limite:
-        if _linha_de_comando(pid) is None:
-            return
-        with contextlib.suppress(ChildProcessError):
-            os.waitpid(pid, os.WNOHANG)
-        time.sleep(0.2)
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(pid, signal.SIGKILL)
+    """Para o processo com tudo o que ele abriu."""
+    processos.encerrar(pid, espera)

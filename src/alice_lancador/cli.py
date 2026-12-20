@@ -4,8 +4,9 @@
     alice status       # o que está de pé
     alice parar        # para o que o alice subiu (e qualquer alice-api antiga na porta)
     alice logs [api|no|embedding|whatsapp] [-f]
-    alice rodar        # igual ao iniciar, mas fica em primeiro plano e reergue o que cair (para systemd)
-    alice servico      # unidade systemd de usuário para subir a Alice com o PC
+    alice rodar        # igual ao iniciar, mas fica em primeiro plano e reergue o que cair (serviço do sistema)
+    alice servico      # como deixar a Alice subindo com o computador (Linux, Mac ou Windows)
+    alice runtimes [instalar]   # os programas portáteis da Alice em ~/.alice/runtimes (Node, Python)
 
 A configuração fica em ~/.alice/config.toml (criada na primeira vez).
 """
@@ -17,11 +18,12 @@ import asyncio
 import contextlib
 import shutil
 import signal
-import subprocess
 import sys
 import time
 
+from . import runtimes
 from .config import Config, carregar
+from .config import pasta_base as carregar_base
 from .processos import Gerente
 
 
@@ -76,36 +78,53 @@ def _parear_agora(cfg: Config) -> None:
         print("\nPareamento pulado. Quando quiser: alice-no parear")
 
 
-def _whatsapp_pronto(c) -> bool:  # noqa: ANN001
-    """O worker é Node: sem o node ou sem as dependências instaladas, diz o que fazer e segue sem ele."""
-    if shutil.which("node") is None:
-        print("  WhatsApp: falta o Node.js (20 ou mais novo) neste PC; a Alice sobe sem o WhatsApp")
+def _comando_npm(cfg: Config, pasta) -> str:  # noqa: ANN001
+    npm = runtimes.npm(cfg.base)
+    return f"cd {pasta} && {' '.join(npm) if npm else 'npm'} ci"
+
+
+def _avisar_node(cfg: Config) -> None:
+    if aviso := runtimes.aviso_node(cfg.base):
+        print(f"  aviso: {aviso}")
+
+
+def _whatsapp_pronto(cfg: Config, c) -> bool:  # noqa: ANN001
+    """O worker é Node: sem o Node ou sem as dependências instaladas, diz o que fazer e segue sem ele."""
+    _avisar_node(cfg)
+    if runtimes.node(cfg.base) is None:
+        print("  WhatsApp: falta o Node; instale o da Alice com: alice runtimes instalar. A Alice sobe sem o WhatsApp")
+        return False
+    if not c.pasta.is_dir():
+        print("  WhatsApp: o worker não veio nesta instalação (ele vira uma peça instalável na etapa 7b)")
         return False
     if not (c.pasta / "node_modules").is_dir():
-        print(f"  WhatsApp: falta instalar o worker uma vez: cd {c.pasta} && npm ci")
+        print(f"  WhatsApp: falta instalar o worker uma vez: {_comando_npm(cfg, c.pasta)}")
         return False
     return True
 
 
-def _navegador_pronto(c) -> bool:  # noqa: ANN001
+def _navegador_pronto(cfg: Config, c) -> bool:  # noqa: ANN001
     """O navegador também é Node (22.18 ou mais novo, roda TypeScript direto); sem ele, a Alice sobe sem navegador."""
-    if shutil.which("node") is None:
-        print("  navegador: falta o Node.js (22.18 ou mais novo) neste PC; a Alice sobe sem o navegador")
+    _avisar_node(cfg)
+    if runtimes.node(cfg.base) is None:
+        print(
+            "  navegador: falta o Node; instale o da Alice com: alice runtimes instalar. A Alice sobe sem o navegador"
+        )
         return False
     if c.pasta is None or not (c.pasta / "src" / "servidor.ts").is_file():
         print(f"  navegador: não achei o alice-navegador em {c.pasta}; confira [navegador] pasta no config")
         return False
     if not (c.pasta / "node_modules").is_dir():
-        print(f"  navegador: falta instalar uma vez: cd {c.pasta} && npm ci")
+        print(f"  navegador: falta instalar uma vez: {_comando_npm(cfg, c.pasta)}")
         return False
     return True
 
 
-def _pronto(c) -> bool:  # noqa: ANN001
+def _pronto(cfg: Config, c) -> bool:  # noqa: ANN001
     if c.nome == "whatsapp":
-        return _whatsapp_pronto(c)
+        return _whatsapp_pronto(cfg, c)
     if c.nome == "navegador":
-        return _navegador_pronto(c)
+        return _navegador_pronto(cfg, c)
     return True
 
 
@@ -118,7 +137,7 @@ def iniciar(cfg: Config, *, parear: bool = True) -> int:
             print("  nó (relay): este PC ainda não foi registrado num relay; sem ele, só o acesso local funciona")
             print("              registre com: alice-no registrar --relay https://SEU_RELAY --convite TOKEN")
             continue
-        if not _pronto(c):
+        if not _pronto(cfg, c):
             continue
         subiu = g.iniciar(c)
         if not subiu and c.nome == "api":
@@ -147,16 +166,23 @@ def logs(cfg: Config, nome: str, seguir: bool) -> None:
     arq = Gerente(cfg).arquivo_log(nome)
     if not arq.exists():
         sys.exit(f"Ainda não há log de {nome} ({arq}).")
-    if seguir and shutil.which("tail"):
-        with contextlib.suppress(KeyboardInterrupt):
-            subprocess.run(["tail", "-n", "50", "-f", str(arq)], check=False)  # noqa: S603, S607
-        return
     linhas = arq.read_text(encoding="utf-8", errors="replace").splitlines()
-    print("\n".join(linhas[-80:]))
+    print("\n".join(linhas[-(50 if seguir else 80) :]))
+    if not seguir:
+        return
+    with contextlib.suppress(KeyboardInterrupt), arq.open("rb") as f:  # o mesmo nos três sistemas, sem o tail
+        f.seek(0, 2)
+        while True:
+            pedaco = f.read()
+            if pedaco:
+                sys.stdout.write(pedaco.decode("utf-8", errors="replace"))
+                sys.stdout.flush()
+            else:
+                time.sleep(0.5)
 
 
 def rodar(cfg: Config) -> None:
-    """Primeiro plano, para systemd: sobe tudo, reergue o que cair e para tudo ao receber SIGTERM."""
+    """Primeiro plano, para o serviço do sistema: sobe tudo, reergue o que cair e para tudo ao ser parado."""
     g = Gerente(cfg)
     fim = {"pedido": False}
 
@@ -165,7 +191,7 @@ def rodar(cfg: Config) -> None:
 
     signal.signal(signal.SIGTERM, _sair)
     signal.signal(signal.SIGINT, _sair)
-    ativos = [c for c in g.componentes if (c.nome != "no" or g.no_registrado()) and _pronto(c)]
+    ativos = [c for c in g.componentes if (c.nome != "no" or g.no_registrado()) and _pronto(cfg, c)]
     for c in ativos:
         g.iniciar(c)
     espera: dict[str, float] = {}
@@ -197,14 +223,50 @@ TimeoutStopSec=30
 WantedBy=default.target
 """
 
+_LAUNCHD = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.alice.lancador</string>
+  <key>ProgramArguments</key><array><string>{exe}</string><string>rodar</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+</dict></plist>
+"""
+
 
 def servico() -> None:
+    """Modo avançado: o app de PC (etapa 7c) faz isso com a opção "Abrir a Alice com o sistema"."""
     exe = shutil.which("alice") or f"{sys.executable} -m alice_lancador.cli"
-    print("Para a Alice subir sozinha (Linux ou WSL com systemd), salve em ~/.config/systemd/user/alice.service:\n")
-    print(_UNIDADE.format(exe=exe))
-    print("Depois: systemctl --user daemon-reload && systemctl --user enable --now alice")
-    print("Para rodar sem sessão aberta: loginctl enable-linger $USER")
-    print("No WSL, o systemd precisa estar ligado em /etc/wsl.conf ([boot] systemd=true).")
+    if sys.platform.startswith("linux"):
+        print("Para a Alice subir sozinha, salve em ~/.config/systemd/user/alice.service:\n")
+        print(_UNIDADE.format(exe=exe))
+        print("Depois: systemctl --user daemon-reload && systemctl --user enable --now alice")
+        print("Para rodar sem sessão aberta: loginctl enable-linger $USER")
+    elif sys.platform == "darwin":
+        print("Para a Alice subir sozinha, salve em ~/Library/LaunchAgents/com.alice.lancador.plist:\n")
+        print(_LAUNCHD.format(exe=exe))
+        print("Depois: launchctl load ~/Library/LaunchAgents/com.alice.lancador.plist")
+    else:
+        print("Para a Alice subir sozinha, crie uma tarefa que roda ao entrar (PowerShell):\n")
+        print(
+            f'$a = New-ScheduledTaskAction -Execute "{exe}" -Argument "rodar"\n'
+            "$t = New-ScheduledTaskTrigger -AtLogOn\n"
+            "$s = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)\n"
+            'Register-ScheduledTask -TaskName "Alice" -Action $a -Trigger $t -Settings $s'
+        )
+
+
+def comando_runtimes(instalar: bool) -> int:
+    base = carregar_base()
+    if instalar:
+        print(f"Instalando os programas da Alice em {base / 'runtimes'}:")
+        try:
+            runtimes.instalar_node(base)
+        except (runtimes.ErroRuntime, OSError) as e:
+            print(f"  não deu: {e}")
+            return 1
+    runtimes.mostrar(base)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -218,8 +280,12 @@ def main(argv: list[str] | None = None) -> None:
     lg.add_argument("parte", nargs="?", default="api", choices=["api", "no", "embedding", "whatsapp"])
     lg.add_argument("-f", action="store_true", help="acompanhar")
     sub.add_parser("rodar", help="primeiro plano, para virar serviço do sistema")
-    sub.add_parser("servico", help="como deixar a Alice subindo com o PC")
+    sub.add_parser("servico", help="como deixar a Alice subindo com o computador")
+    rt = sub.add_parser("runtimes", help="os programas portáteis da Alice (Node, Python) em ~/.alice/runtimes")
+    rt.add_argument("acao", nargs="?", choices=["instalar"], help="baixa e confere o que falta")
     a = ap.parse_args(argv)
+    if a.comando == "runtimes":
+        sys.exit(comando_runtimes(a.acao == "instalar"))
     try:
         cfg = carregar()
     except ValueError as e:

@@ -1,7 +1,8 @@
 """Cofre mínimo de segredos (fatia 2).
 
-- O valor fica cifrado (Fernet) em disco; a chave mestra fica num arquivo 0600 FORA do banco
-  (ou em ALICE_CHAVE_MESTRA). Quem tem só o banco não lê nada.
+- O valor fica cifrado (Fernet) em disco; a chave mestra fica FORA do banco: no cofre do sistema
+  (Gerenciador de Credenciais, Chaveiro do Mac, Secret Service do Linux) ou, onde ele não existe, num
+  arquivo só do seu usuário ao lado do banco (ou em ALICE_CHAVE_MESTRA). Quem tem só o banco não lê nada.
 - Quem enxerga metadados (nome, descrição, tipo, datas) é a API e o modelo. O valor só sai por
   `usar`, que é método do núcleo: não existe rota HTTP nem ferramenta de modelo que o devolva.
 - Todo valor entra na lista de redação: `mascarar` o troca por [REDIGIDO:cofre:nome] antes de
@@ -11,6 +12,8 @@ Concessões por frente e a fila de aprovação ficam para a fatia do cofre compl
 
 from __future__ import annotations
 
+import contextlib
+import logging
 import os
 import sqlite3
 import threading
@@ -19,6 +22,10 @@ from pathlib import Path
 from typing import Any
 
 from cryptography.fernet import Fernet, InvalidToken
+
+from alice_sistema import arquivos, chaveiro
+
+log = logging.getLogger(__name__)
 
 TIPOS = ("chave_api", "token", "senha", "outro")
 
@@ -45,18 +52,82 @@ def _agora() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-def _carregar_chave(arquivo: Path) -> bytes:
+def _um_segredo(db: Path) -> bytes | None:
+    """Um valor cifrado qualquer do banco, para conferir uma chave; None se ainda não há nenhum."""
+    if not db.exists():
+        return None
+    try:
+        con = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            r = con.execute("SELECT valor_cifrado FROM segredo LIMIT 1").fetchone()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return None
+    return r[0] if r else None
+
+
+def _abre(chave: bytes, db: Path) -> bool:
+    """Se a chave abre o cofre que já existe (ou se ainda não há nada para abrir)."""
+    cifrado = _um_segredo(db)
+    if cifrado is None:
+        return True
+    try:
+        Fernet(chave).decrypt(cifrado)
+    except (InvalidToken, ValueError):
+        return False
+    return True
+
+
+def _carregar_chave(arquivo: Path, db: Path) -> bytes:
+    """A chave mestra: ALICE_CHAVE_MESTRA, o cofre do sistema ou o arquivo de reserva, nessa ordem.
+
+    Uma chave que ainda está no arquivo (instalação antiga, ou um sistema que ganhou cofre depois) passa para o
+    cofre do sistema: guarda, lê de volta, confere que abre o banco e só então apaga o arquivo. Sem cofre do
+    sistema, o arquivo fica, só para o seu usuário.
+    """
     env = os.environ.get("ALICE_CHAVE_MESTRA")
     if env:
         return env.encode()
-    if arquivo.exists():
-        return arquivo.read_bytes().strip()
-    arquivo.parent.mkdir(parents=True, exist_ok=True)
-    chave = Fernet.generate_key()
-    fd = os.open(arquivo, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "wb") as f:
-        f.write(chave)
-    return chave
+    base, nome = arquivo.parent, f"chave-do-cofre:{arquivo.name}"
+    try:
+        no_sistema = chaveiro.ler(base, nome)
+    except chaveiro.ChaveiroSemResposta as e:
+        # Pode haver uma chave lá que só não respondeu agora: criar outra deixaria o cofre ilegível.
+        if not arquivo.exists() and _um_segredo(db) is not None:
+            raise ChaveMestraInvalida(f"não consegui ler a chave do cofre: {e}; tente de novo") from None
+        log.warning("cofre: %s; uso o arquivo de reserva", e)
+        no_sistema, sistema_ok = None, False
+    except chaveiro.ChaveiroIndisponivel as e:
+        log.debug("cofre: %s; uso o arquivo de reserva", e)
+        no_sistema, sistema_ok = None, False
+    else:
+        sistema_ok = True
+    if not arquivo.exists() and no_sistema is None:
+        with contextlib.suppress(FileExistsError):  # outra parte da Alice pode estar criando a mesma chave agora
+            arquivos.gravar_privado(arquivo, Fernet.generate_key(), exclusivo=True)
+    if not arquivo.exists():
+        return no_sistema.encode()  # type: ignore[union-attr]
+    no_arquivo = arquivo.read_bytes().strip()
+    if no_sistema is not None and no_sistema.encode() != no_arquivo:
+        # Não deveria acontecer. Fica a que abre o banco, e o arquivo não é apagado.
+        if _abre(no_sistema.encode(), db):
+            return no_sistema.encode()
+        return no_arquivo
+    if not sistema_ok or not _abre(no_arquivo, db):
+        with contextlib.suppress(OSError):
+            if not arquivos.e_privado(arquivo):
+                arquivos.restringir(arquivo)
+        return no_arquivo
+    try:
+        chaveiro.gravar(base, nome, no_arquivo.decode())
+    except (chaveiro.ChaveiroIndisponivel, UnicodeDecodeError) as e:
+        log.warning("cofre: a chave fica no arquivo de reserva (%s)", e)
+        return no_arquivo
+    with contextlib.suppress(FileNotFoundError):
+        arquivo.unlink()
+    log.info("cofre: chave mestra guardada no cofre do sistema")
+    return no_arquivo
 
 
 class Cofre:
@@ -65,7 +136,7 @@ class Cofre:
         db.parent.mkdir(parents=True, exist_ok=True)
         arq = Path(chave_arquivo) if chave_arquivo else db.parent / "cofre.key"
         try:
-            self._fernet = Fernet(_carregar_chave(arq))
+            self._fernet = Fernet(_carregar_chave(arq, db))
         except ValueError as e:
             raise ChaveMestraInvalida("chave mestra inválida") from e
         self._lock = threading.RLock()
@@ -73,7 +144,7 @@ class Cofre:
         self._con.row_factory = sqlite3.Row
         self._con.execute("PRAGMA secure_delete=ON")
         self._con.executescript(_ESQUEMA)
-        os.chmod(db, 0o600)
+        arquivos.restringir(db)
 
     # --- gestão (UI) -------------------------------------------------------------------
     def cadastrar(

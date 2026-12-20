@@ -13,6 +13,7 @@ from alice.memoria import Memoria
 from alice.redator import Redator, parece_pergunta
 from alice.sqlite_repo import RepositorioSQLite
 from alice.whatsapp import WhatsApp, WorkerFalso
+from alice_sistema import arquivos
 
 T0 = datetime(2026, 12, 19, 21, 0, tzinfo=UTC)
 
@@ -363,7 +364,7 @@ def test_sem_marcas():
 
 def test_chave_de_assinatura_fica_em_arquivo_0600(tmp_path):
     a = Assinador(tmp_path / "k")
-    assert (tmp_path / "k").stat().st_mode & 0o777 == 0o600
+    assert arquivos.e_privado(tmp_path / "k")
     assert Assinador(tmp_path / "k").publica == a.publica  # a mesma chave na volta
     # a pública fica ao lado, para o worker do WhatsApp conferir sem a privada
     assert (tmp_path / "k.pub").read_text().strip() == a.publica
@@ -375,7 +376,7 @@ def test_token_do_worker_e_criado_por_quem_sobe_primeiro(tmp_path):
     w = criar_worker("http://127.0.0.1:8767", tmp_path / "w.token")
     assert isinstance(w, WorkerHttp)
     arquivo = tmp_path / "w.token"
-    assert arquivo.stat().st_mode & 0o777 == 0o600
+    assert arquivos.e_privado(arquivo)
     token = arquivo.read_text()
     assert len(token) == 64
     criar_worker("http://127.0.0.1:8767", arquivo)

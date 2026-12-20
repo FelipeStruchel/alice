@@ -30,6 +30,8 @@ from typing import Any
 from graphiti_core.llm_client.client import LLMClient
 from graphiti_core.llm_client.config import LLMConfig
 
+from alice_sistema import arquivos
+
 
 @dataclass(frozen=True)
 class Provedor:
@@ -72,13 +74,11 @@ class NivelDePensamentoRecusado(ErroProvedor, _erro_de_limite()):  # type: ignor
 
 def _arquivo_privado(caminho: str, nome: str) -> str:
     try:
-        modo = os.stat(caminho).st_mode
+        return arquivos.ler_privado(caminho, nome=nome)
+    except arquivos.ArquivoAberto as e:
+        raise ErroProvedor(str(e)) from None
     except OSError:
         raise ErroProvedor(f"{nome} não encontrado") from None
-    if os.name == "posix" and modo & 0o077:
-        raise ErroProvedor(f"{nome} deve ter modo 600 (chmod 600)")
-    with open(caminho, encoding="utf-8") as f:
-        return f.read()
 
 
 def ler_segredos(env: Mapping[str, str]) -> dict[str, str]:

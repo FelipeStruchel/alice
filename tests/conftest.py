@@ -1,4 +1,5 @@
 import pytest
+from keyring.backend import KeyringBackend
 
 _VARIAVEIS_DO_SERVICO = (
     "ALICE_SERVICO_URL",
@@ -34,3 +35,55 @@ def _sem_servico_real(monkeypatch):
     """Os testes nunca chamam o serviço da GPU, mesmo que o shell do PC tenha a configuração."""
     for v in _VARIAVEIS_DO_SERVICO:
         monkeypatch.delenv(v, raising=False)
+
+
+class ChaveiroDeMemoria(KeyringBackend):
+    """Cofre do sistema de mentira: os testes nunca tocam no Chaveiro, no Gerenciador de Credenciais nem no
+    Secret Service de quem roda os testes."""
+
+    priority = 1
+
+    def __init__(self):
+        super().__init__()
+        self.guardado: dict[tuple[str, str], str] = {}
+
+    def get_password(self, servico, usuario):
+        return self.guardado.get((servico, usuario))
+
+    def set_password(self, servico, usuario, senha):
+        self.guardado[(servico, usuario)] = senha
+
+    def delete_password(self, servico, usuario):
+        self.guardado.pop((servico, usuario), None)
+
+
+@pytest.fixture(autouse=True)
+def chaveiro(monkeypatch):
+    import keyring
+
+    falso = ChaveiroDeMemoria()
+    monkeypatch.setattr(keyring, "get_keyring", lambda: falso)
+    monkeypatch.setattr(keyring, "get_password", falso.get_password)
+    monkeypatch.setattr(keyring, "set_password", falso.set_password)
+    monkeypatch.setattr(keyring, "delete_password", falso.delete_password)
+    monkeypatch.delenv("ALICE_CHAVEIRO", raising=False)
+    return falso
+
+
+def deixar_privado(caminho) -> None:
+    """Só o usuário lê (chmod 600 no Linux e no Mac; lista de acesso no Windows)."""
+    from alice_sistema import arquivos
+
+    arquivos.restringir(caminho)
+
+
+def abrir_para_todos(caminho) -> None:
+    """Outras contas do computador também leem (chmod 644; no Windows, o grupo Usuários ganha leitura)."""
+    import os
+    import subprocess
+    import sys
+
+    if sys.platform == "win32":
+        subprocess.run(["icacls", str(caminho), "/grant", "*S-1-5-32-545:R"], check=True, capture_output=True)  # noqa: S603, S607
+    else:
+        os.chmod(caminho, 0o644)

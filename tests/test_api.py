@@ -183,7 +183,7 @@ def test_frontend_real_nao_usa_recursos_externos():
     arquivos += [a for a in sorted((cliente / "src").rglob("*.ts*")) if not any(f in a.parents for f in fora)]
     arquivos += [cliente / "index.web.tsx"]
     for arq in arquivos:
-        texto = arq.read_text()
+        texto = arq.read_text(encoding="utf-8")
         assert "http://" not in texto.replace("http://www.w3.org", "") and "https://" not in texto, arq
 
 

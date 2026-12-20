@@ -34,7 +34,8 @@ def vram_estimada(modelo: str, precisao: str) -> int:
 
 
 def _nvidia_smi() -> str | None:
-    for c in ("nvidia-smi", "/usr/lib/wsl/lib/nvidia-smi"):
+    # amarracao: ok (o segundo é onde o driver do Windows põe o nvidia-smi para quem roda dentro do WSL)
+    for c in ("nvidia-smi", "/usr/lib/wsl/lib/nvidia-smi"):  # amarracao: ok
         caminho = shutil.which(c) or (c if Path(c).is_file() else None)
         if caminho:
             return caminho

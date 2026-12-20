@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 import time
 
 import pytest
@@ -77,10 +78,8 @@ def test_claude_cli_real(tmp_path):
 
 
 def test_cli_pendurado_vira_erro_de_tempo(tmp_path):
-    falso = tmp_path / "claude"
-    falso.write_text("#!/bin/sh\nsleep 30\n")
-    falso.chmod(0o755)
-    cli = ClaudeCLI(binario=str(falso), pasta=tmp_path, db=tmp_path / "m.db", timeout=0.5)
+    cli = ClaudeCLI(binario=sys.executable, pasta=tmp_path, db=tmp_path / "m.db", timeout=0.5)
+    cli.montar_comando = lambda *a: [sys.executable, "-c", "import time; time.sleep(30)"]  # um claude pendurado
     evs = list(cli.conversar("oi", sistema="x"))
     assert evs[-1].tipo == "erro" and "limite de tempo" in evs[-1].texto
 
@@ -158,10 +157,8 @@ def test_frase_do_conector_vem_do_manifesto(tmp_path):
 def test_parar_encerra_o_cli_e_avisa(tmp_path):
     import threading
 
-    falso = tmp_path / "claude"
-    falso.write_text("#!/bin/sh\nsleep 30\n")
-    falso.chmod(0o755)
-    cli = ClaudeCLI(binario=str(falso), pasta=tmp_path, db=tmp_path / "m.db", timeout=20)
+    cli = ClaudeCLI(binario=sys.executable, pasta=tmp_path, db=tmp_path / "m.db", timeout=20)
+    cli.montar_comando = lambda *a: [sys.executable, "-c", "import time; time.sleep(30)"]
     cancelar = threading.Event()
     threading.Timer(0.3, cancelar.set).start()
     inicio = time.monotonic()

@@ -21,6 +21,8 @@ from typing import Any
 
 import httpx
 
+from alice_sistema import arquivos
+
 from .whisper import Opcoes, Resultado
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
@@ -72,16 +74,17 @@ def _ler_segredos(env: Mapping[str, str]) -> dict[str, str]:
     caminho = os.path.expanduser(env.get("ALICE_SEGREDOS") or os.path.join(base, "segredos.env"))
     if not os.path.exists(caminho):
         return {}
-    if os.name == "posix" and os.stat(caminho).st_mode & 0o077:
-        raise ErroGemini("o arquivo de segredos (segredos.env) deve ter modo 600 (chmod 600)")
+    try:
+        texto = arquivos.ler_privado(caminho, nome="arquivo de segredos (segredos.env)")
+    except arquivos.ArquivoAberto as e:
+        raise ErroGemini(str(e)) from None
     out: dict[str, str] = {}
-    with open(caminho, encoding="utf-8") as f:
-        for linha in f:
-            linha = linha.strip()
-            if not linha or linha.startswith("#") or "=" not in linha:
-                continue
-            nome, _, valor = linha.removeprefix("export ").partition("=")
-            out[nome.strip()] = valor.strip().strip("'\"")
+    for linha in texto.splitlines():
+        linha = linha.strip()
+        if not linha or linha.startswith("#") or "=" not in linha:
+            continue
+        nome, _, valor = linha.removeprefix("export ").partition("=")
+        out[nome.strip()] = valor.strip().strip("'\"")
     return out
 
 

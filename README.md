@@ -69,7 +69,7 @@ flowchart LR
 | `alice.avaliacao` | `alice-avaliar`: conjunto semente com positivas, negativas, vizinhas e ruído (perguntas antigas que nunca podem voltar como lembrança), num banco temporário. |
 | `alice.ids` | Ids determinísticos: reingerir o mesmo episódio não duplica. |
 | `alice.redacao` | Redação de segredos por padrões conhecidos e por entropia. |
-| `alice.cofre` | Valores cifrados com Fernet, chave mestra em arquivo 0600 fora do banco, só metadados fora do núcleo, máscara também no streaming. |
+| `alice.cofre` | Valores cifrados com Fernet, chave mestra fora do banco (no cofre do sistema: Gerenciador de Credenciais, Chaveiro do Mac ou Secret Service; sem ele, num arquivo só do seu usuário), só metadados fora do núcleo, máscara também no streaming. |
 | `alice.nucleo` | Junta memória, cofre, conversas e LLM. Busca lembranças antes de cada resposta, grava cada mensagem como episódio e manda as etapas reais da resposta ao vivo (com Parar). O cofre segura no streaming só o fim que pode ser o começo de um segredo. |
 | `alice.grafo` | Memória em grafo (Graphiti + Neo4j) derivada do log: janelas por conversa, trava de custo, esquecer propagado, roteador de perguntas de tempo e `alice-avaliar-grafo`. Opcional (extra `grafo`). Ver [docs/grafo.md](docs/grafo.md). |
 | `alice.transcricao` | Whisper local (faster-whisper) e `alice-avaliar-transcricao`, que compara modelos em áudio em português (WER e tempo, na GPU e na CPU, em WAV e em Opus como o WhatsApp manda) e também o Gemini na nuvem. Escolhido: `large-v3-turbo` local. Por enquanto é só a avaliação: o áudio do WhatsApp ainda chega à Alice como "[áudio]". Opcional (extra `transcricao`). Ver [docs/transcricao.md](docs/transcricao.md). |
@@ -81,7 +81,8 @@ flowchart LR
 | `alice.navegador` | Liga o [alice-navegador](https://github.com/FelipeStruchel/alice-navegador) à fila: cada ação que pede o seu sim e cada passo seu (login, código, desafio) vira um pedido, e a resposta volta pelo canal de controle dele. Login digitado no app passa direto para o navegador, sem ser gravado; senha pelo celular pede a digital. O `alice iniciar` sobe o navegador junto com `[navegador] ativo = true` e a `pasta` dele. |
 | `alice.frentes` / `alice.frentes_trabalho` / `alice.api_frentes` | Frentes num SQLite próprio (`frentes.db`): vínculo por trecho (episódio + mensagem), uma conversa alimentando várias frentes, estados ativa, pausada e finalizada, demandas, tarefas agendadas (guardadas; o agendador ainda não existe) e relatórios. O trabalho em segundo plano roda as demandas pelo `ProvedorLLM`, reescreve o "Como está" e propõe frentes novas. Rotas em `/api/frentes`, repassadas também ao celular. |
 | `alice.conversas` | Log das conversas que as telas mostram (a memória de longo prazo não depende dele) e o id da sessão do provedor. |
-| `alice_lancador` | O comando `alice` (`iniciar`, `status`, `parar`, `logs`, `rodar`, `servico`): sobe na ordem o que estiver configurado, espera cada parte responder e troca uma `alice-api` de código antigo pela atual. |
+| `alice_lancador` | O comando `alice` (`iniciar`, `status`, `parar`, `logs`, `rodar`, `servico`, `runtimes`): sobe na ordem o que estiver configurado, espera cada parte responder e troca uma `alice-api` de código antigo pela atual. |
+| `alice_sistema` | O que muda entre Linux, Windows e Mac, num lugar só: a pasta `~/.alice`, arquivos só do seu usuário (modo 600 ou a permissão do Windows), processos (achar e parar com tudo o que abriram, pelo psutil) e o cofre do sistema. |
 | `alice_ponte` | Protocolo compartilhado: identidades (Ed25519 + X25519), envelope `crypto_box`, pareamento por QR ou código curto com 6 dígitos de conferência. Veja [docs/protocolo.md](docs/protocolo.md). |
 | `alice_relay` | `alice-relay`: relay multiusuário para a VPS. Contas, convites, nós, aparelhos, fila curta cifrada para quem está offline e push pela Expo com conteúdo cifrado. Um arquivo de configuração ([deploy/relay](deploy/relay)). |
 | `alice_no` | `alice-no`: roda no PC como serviço, conecta ao relay, pareia e revoga aparelhos e repassa os pedidos deles à `alice-api` local. `painel` faz o mesmo para a tela Celulares do PC: QR e código ao mesmo tempo, com conferência dos 6 dígitos nos dois casos. |
@@ -91,6 +92,29 @@ flowchart LR
 | `alice.conectores` | Acha os conectores instalados (manifesto `server.json` do registro do MCP com o bloco `alice`), monta o servidor MCP de cada um, libera ao modelo só o que o portão deixaria passar e serve a tela Conectores. `ALICE_CONECTORES` liga e desliga. |
 | `conectores/google-agenda` | Conector do Google Agenda: o modelo cria evento só seu na hora; convite vira pedido de aprovação. Veja [docs/conectores.md](docs/conectores.md). |
 | `cliente/` | O app, em Expo e TypeScript. `src/nucleo` é o que o PC e o celular dividem: transporte (HTTP local; o relay entra pela mesma interface), API, leitura do SSE, marcação das lembranças e formatos. `src/pc` são as telas do PC, em React DOM com o mesmo HTML e CSS aprovados, sem fontes externas. `src/celular` são as telas nativas. |
+
+## Instalar
+
+A Alice roda direto no Linux, no Windows e no Mac, nativa em cada um, para o seu usuário e sem pedir administrador. O
+instalador põe tudo em `~/.alice` (no Windows, `C:\Users\<você>\.alice`): o uv e o Python em `runtimes/`, o
+núcleo em `nucleo/` e o Node em `runtimes/node`. Nada entra no PATH, no registro nem em pastas do sistema, e cada
+download tem versão e hash fixos. Desinstalar é apagar a pasta. O app de PC (etapa 7c) vai chamar o mesmo
+instalador; pela linha de comando ele é o modo avançado.
+
+```bash
+sh instalar/instalar.sh            # Linux e Mac (a main do GitHub; passe uma pasta para instalar uma cópia local)
+~/.alice/nucleo/bin/alice iniciar
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File instalar\instalar.ps1
+& "$env:USERPROFILE\.alice\nucleo\Scripts\alice.exe" iniciar
+```
+
+O GitHub confere isso a cada PR que mexe na instalação: o teste de máquina limpa instala num Ubuntu sem Python
+nem Node, num Windows e num Mac, liga a Alice, conversa com um modelo de mentira, desliga e falha se algo ficou
+fora de `~/.alice`. E o teste de amarração (`tests/test_amarracao.py`) falha se o código citar caminhos de uma
+máquina em particular.
 
 ## Rodar
 
@@ -104,11 +128,13 @@ houver aparelho pareado, mostra o QR.
 
 A configuração fica em `~/.alice/config.toml` (criada na primeira vez, com comentários): onde está e como sobe
 o serviço de embedding, a porta da API, se o nó sobe e se o WhatsApp e o navegador sobem junto. `alice servico`
-mostra a unidade do systemd de usuário para a Alice subir com o PC.
+mostra como deixar a Alice subindo com o computador (systemd no Linux, launchd no Mac, tarefa agendada no
+Windows). `alice runtimes` mostra o Python e o Node que a Alice usa; `alice runtimes instalar` baixa o Node
+portátil para o WhatsApp e o navegador.
 
-Hoje o lançador `alice` é feito para Linux (no Windows, roda dentro do WSL) e a Alice roda a partir de um
-checkout deste repositório. Rodar direto no Windows, no Mac e no Linux, sem editar configuração à mão, é a
-etapa 7 do [Roteiro](#roteiro) (**planejado**).
+O núcleo e o lançador rodam direto no Linux, no Windows e no Mac (etapa 7a). O que ainda falta para ninguém
+editar configuração à mão (catálogo de peças, supervisor e o app de PC) são as etapas 7b e 7c do
+[Roteiro](#roteiro).
 
 Depois de um `git pull`, rode `alice parar && alice iniciar`. O `alice parar` derruba também uma `alice-api`
 subida por fora (à mão ou por testes) que esteja na mesma porta, e o `alice iniciar` troca sozinho uma API de
@@ -262,12 +288,13 @@ Feito, na `main`:
 - **Alice pensando**: etapas reais da resposta ao vivo, aviso de demora e Parar.
 - **Transcrição, só a avaliação**: Whisper local contra o Gemini em áudio em português; escolhido o
   `large-v3-turbo` local.
+- **Núcleo nativo** (etapa 7a): o núcleo roda direto no Linux, no Windows e no Mac, com uv, Python e Node
+  portáteis dentro de `~/.alice`, a chave do cofre no cofre do sistema, o teste de máquina limpa nos três
+  sistemas e o teste de amarração.
 
 **Planejado** (aprovado, ainda não construído):
 
-- **Etapa 7, peças instaláveis**, em quatro partes nesta ordem:
-  - **7a, núcleo nativo**: rodar direto no Linux, no Windows e no Mac, sem WSL, com os runtimes dentro da pasta
-    da Alice, e um teste de máquina limpa nos três sistemas no GitHub Actions;
+- **Etapa 7, peças instaláveis**, nas partes que faltam, nesta ordem:
   - **7b, peças**: busca, grafo, WhatsApp e navegador viram peças que a Alice baixa de um catálogo assinado,
     confere, liga e acompanha sozinha, sem configuração à mão; a busca roda neste PC (placa de vídeo ou
     processador) ou na nuvem pela Voyage;

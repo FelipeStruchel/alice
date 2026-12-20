@@ -34,6 +34,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
+from alice_sistema import arquivos
+
 INSTRUCAO_PADRAO = (
     "Dada uma pergunta ou mensagem do usuário, recupere as lembranças de conversas passadas "
     "com ele que ajudam a responder"
@@ -136,13 +138,11 @@ class ServicoHTTP:
         if not caminho:
             raise ErroServico("falta ALICE_SERVICO_TOKEN_ARQUIVO: sem token não chamo o serviço")
         try:
-            modo = os.stat(caminho).st_mode
+            return arquivos.ler_privado(caminho, nome="arquivo de token").strip()
+        except arquivos.ArquivoAberto as e:
+            raise ErroServico(str(e)) from None
         except OSError:
             raise ErroServico("arquivo de token não encontrado (ALICE_SERVICO_TOKEN_ARQUIVO)") from None
-        if os.name == "posix" and modo & 0o077:
-            raise ErroServico("o arquivo de token deve ter modo 600 (chmod 600)")
-        with open(caminho, encoding="utf-8") as f:
-            return f.read().strip()
 
     def _pedir(self, metodo: str, caminho: str, corpo: dict | None, timeout: float) -> dict:
         token = self._token()

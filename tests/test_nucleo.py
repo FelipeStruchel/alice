@@ -110,6 +110,8 @@ def test_data_da_lembranca_em_hora_local(monkeypatch):
 
     from alice.nucleo import _data
 
+    if not hasattr(time, "tzset"):
+        pytest.skip("o Windows não deixa trocar o fuso do processo pelo TZ")
     monkeypatch.setenv("TZ", "America/Sao_Paulo")
     time.tzset()
     assert _data("2026-12-19T02:30:00+00:00") == "18/12/2026"
