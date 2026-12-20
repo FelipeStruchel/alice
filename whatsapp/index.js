@@ -1,11 +1,12 @@
 // Worker do WhatsApp da Alice: roda no PC, ao lado da alice-api, e só escuta em 127.0.0.1.
-// O `alice iniciar` sobe este processo quando [whatsapp] ativo = true no ~/.alice/config.toml (README.md).
+// Instalado como peça (`alice pecas instalar whatsapp`), a Alice sobe este processo sozinha (README.md).
 
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { chavePublica } from "./aprovacao.js";
+import { chromeDaPeca } from "./chrome.js";
 import { Conexao } from "./conexao.js";
 import { FilaDeEventos } from "./eventos.js";
 import { criarServidor } from "./servidor.js";
@@ -16,7 +17,7 @@ const PORTA = Number(process.env.ALICE_WHATSAPP_PORTA ?? 8767);
 const ARQ_TOKEN = casa(process.env.ALICE_WHATSAPP_TOKEN ?? join(PASTA, "whatsapp.token"));
 const ARQ_PUBLICA = casa(process.env.ALICE_CHAVE_PUBLICA_ARQUIVO ?? join(PASTA, "aprovacao.pub"));
 const SESSAO = casa(process.env.ALICE_WHATSAPP_SESSAO ?? join(PASTA, "whatsapp-sessao"));
-const APARELHO = process.env.ALICE_WHATSAPP_APARELHO ?? "Alice · PC de casa";
+const APARELHO = process.env.ALICE_WHATSAPP_APARELHO || "Alice · PC de casa";
 
 mkdirSync(PASTA, { recursive: true, mode: 0o700 });
 
@@ -40,7 +41,7 @@ const criarCliente = () =>
     browserName: "Chrome",
     puppeteer: {
       headless: true,
-      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
+      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || chromeDaPeca() || undefined,
       args: ["--no-sandbox", "--disable-dev-shm-usage"],
     },
   });

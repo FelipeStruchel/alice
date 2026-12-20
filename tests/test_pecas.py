@@ -504,3 +504,43 @@ def test_criar_servico_pelo_jeito_escolhido():
     assert isinstance(criar_servico({"ALICE_BUSCA": "pc", "ALICE_SERVICO_URL": "http://127.0.0.1:1"}), ServicoHTTP)
     with pytest.raises(ErroServico):
         criar_servico({"ALICE_BUSCA": "exportia"})
+
+
+def test_ajustar_campo_da_peca(tmp_path):
+    rede = Rede()
+    inst = _instalador(tmp_path, rede, [_manifesto(rede, config={"numero": {"padrao": ""}, **_CONFIG_ONDE})])
+    inst.instalar("busca", aceleracao="nenhuma")
+    est = Estado(tmp_path / "alice")
+    est.ajustar("busca", "numero", "5514999990000")
+    assert est.info("busca")["config"]["numero"] == "5514999990000"
+    with pytest.raises(ValueError, match="aceita"):
+        est.ajustar("busca", "onde", "nuvem")
+    with pytest.raises(ValueError, match="não tem o campo"):
+        est.ajustar("busca", "cor", "azul")
+    with pytest.raises(KeyError):
+        est.ajustar("grafo", "numero", "1")
+
+
+_CONFIG_ONDE = {"onde": {"padrao": "auto", "opcoes": ["auto", "placa", "processador"]}}
+
+
+def test_manifesto_do_whatsapp_vale_para_a_alice(tmp_path):
+    """O peca.json que o release do worker escreve passa pelo leitor de manifestos da Alice."""
+    import importlib.util
+
+    raiz = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("manifesto_wa", raiz / "whatsapp" / "ferramentas" / "manifesto.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    pacotes = []
+    for plat in ("linux-x64", "win-x64", "darwin-arm64"):
+        p = tmp_path / f"alice-whatsapp-0.2.0-{plat}.tar.gz"
+        p.write_bytes(_tar({"index.js": b"//"}, raiz="alice-whatsapp-0.2.0"))
+        pacotes.append(p)
+    dados = mod.manifesto("whatsapp-v0.2.0", "exemplo/alice", pacotes)
+    m = mf.de_dict(dados)
+    assert m.contrato == "alice.whatsapp/1" and m.runtime == "node" and m.sob_demanda
+    assert {p.plataforma for p in m.pacotes} == {"linux-x64", "win-x64", "darwin-arm64"}
+    assert mf.escolher(list(m.pacotes), "linux-arm64") is None  # sem Chrome for Testing para ele
+    with pytest.raises(SystemExit):
+        mod.manifesto("whatsapp-v0.3.0", "exemplo/alice", pacotes)

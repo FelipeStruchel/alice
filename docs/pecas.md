@@ -80,6 +80,23 @@ fica como "não religou" em `~/.alice/run/pecas/situacao.json`, que o app lê, a
 As seções `[embedding]`, `[whatsapp]` e `[navegador]` do `config.toml` continuam valendo para quem ainda não
 tem a peça correspondente; quando a peça existe, a seção é deixada de lado, com um aviso.
 
+## Campos de uma peça
+
+`alice pecas ajustar <id> campo=valor` muda um campo de `config` do manifesto (o app faz o mesmo pela tela). O
+WhatsApp tem `numero` (com DDI, só para vincular com o código de 8 letras) e `aparelho` (o nome no seu
+WhatsApp). Quem já tinha `numero` e `aparelho` em `[whatsapp]` no `config.toml` não precisa digitar de novo: o
+lançador copia para a peça na primeira vez.
+
+## WhatsApp
+
+O worker continua na pasta `whatsapp/` deste repositório; cada release com tag `whatsapp-v*` publica um pacote
+por sistema (Linux x64, Windows x64, Mac com chip da Apple e Mac Intel) com o código, o package-lock e o Chrome
+for Testing que o WhatsApp Web usa, mais o `peca.json` para o alice-conectores. A Alice instala as dependências
+com o npm dela sem rodar scripts, então o puppeteer não baixa nada por fora do catálogo. O vínculo continua em
+`~/.alice/whatsapp-sessao`: quem já vinculou não precisa ler o QR de novo. Linux ARM e Windows ARM ficam sem a
+peça, porque o Chrome for Testing não sai para eles. No Linux, o Chrome precisa das bibliotecas de sistema de
+sempre (as que um desktop já tem).
+
 ## Busca: neste PC, na Voyage ou só por palavras
 
 `alice pecas busca pc|voyage|palavras` grava a escolha; o lançador passa para a alice-api como `ALICE_BUSCA`.

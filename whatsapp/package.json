@@ -1,6 +1,6 @@
 {
   "name": "alice-whatsapp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Worker do WhatsApp da Alice: o seu número como mais um aparelho vinculado, só para a Alice.",
   "license": "SEE LICENSE IN ../LICENSE.md",

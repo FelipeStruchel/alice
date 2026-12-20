@@ -18,20 +18,18 @@ O contrato completo está em [`docs/whatsapp.md`](../docs/whatsapp.md).
 
 ## Ligar
 
+Como peça da Alice (o jeito normal): `alice pecas instalar whatsapp`. A Alice baixa o pacote do seu sistema pelo
+catálogo assinado, com o Chrome que o WhatsApp Web usa, e sobe o worker antes da `alice-api`, que já vem apontada
+para ele. Na primeira vez ele sobe esperando vínculo: abra Conectores > WhatsApp e leia o QR, ou peça o código
+(o número vai em `alice pecas ajustar whatsapp numero=5514...`). Detalhes em [`docs/pecas.md`](../docs/pecas.md).
+
+Para desenvolver o worker:
+
 ```bash
-cd whatsapp && npm ci          # uma vez; o puppeteer baixa o Chromium que o WhatsApp Web usa
+cd whatsapp && npm ci          # o puppeteer baixa o Chrome que o WhatsApp Web usa
 ```
 
-Em `~/.alice/config.toml`:
-
-```toml
-[whatsapp]
-ativo = true
-numero = "5514..."             # opcional, só para vincular com o código de 8 letras
-```
-
-Depois, `alice parar && alice iniciar`: o worker sobe antes da `alice-api`, que já vem apontada para ele. Na
-primeira vez ele sobe esperando vínculo: abra Conectores > WhatsApp e leia o QR, ou peça o código.
+e, em `~/.alice/config.toml`, `[whatsapp]` com `ativo = true` (vale enquanto a peça não está instalada).
 
 Sem o `alice`, à mão: `npm start` aqui e, na `alice-api`, `ALICE_WHATSAPP=http://127.0.0.1:8767`.
 
@@ -44,7 +42,13 @@ Sem o `alice`, à mão: `npm start` aqui e, na `alice-api`, `ALICE_WHATSAPP=http
 | `ALICE_WHATSAPP_SESSAO` | `$ALICE_HOME/whatsapp-sessao` | Sessão do WhatsApp Web (o vínculo). Apagar = vincular de novo. |
 | `ALICE_WHATSAPP_NUMERO` | | Seu número com DDI, só para o código de 8 letras. |
 | `ALICE_WHATSAPP_APARELHO` | `Alice · PC de casa` | Nome do aparelho no seu WhatsApp. |
-| `PUPPETEER_EXECUTABLE_PATH` | | Chrome do sistema, se não quiser o que o puppeteer baixa. |
+| `PUPPETEER_EXECUTABLE_PATH` | | Outro Chrome. Sem ele, o do pacote da peça (`chrome/`) ou o que o puppeteer baixou. |
+
+## Release
+
+Uma tag `whatsapp-v<versão do package.json>` monta e confere os pacotes nos três sistemas e publica o
+release com o `peca.json` (workflow `whatsapp.yml`). O `peca.json` vai num PR para `pecas/whatsapp/` do
+alice-conectores.
 
 ## Testes
 

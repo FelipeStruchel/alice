@@ -151,6 +151,9 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("remover")
     r.add_argument("id")
     r.add_argument("--apagar-dados", action="store_true")
+    aj = sub.add_parser("ajustar", help="muda um campo da peça, ex.: ajustar whatsapp numero=5514...")
+    aj.add_argument("id")
+    aj.add_argument("campos", nargs="+", metavar="campo=valor")
     sub.add_parser("atualizar")
     pa = sub.add_parser("pasta", help="modo avançado: roda a peça de uma pasta sua")
     pa.add_argument("id")
@@ -177,6 +180,15 @@ def main(argv: list[str] | None = None) -> int:
         if a.acao in ("ligar", "desligar"):
             Estado(base).ligar(a.id, a.acao == "ligar")
             print(f"{a.id}: {'ligada' if a.acao == 'ligar' else 'desligada'}. Reinicie: alice parar && alice iniciar")
+            return 0
+        if a.acao == "ajustar":
+            est = Estado(base)
+            for par in a.campos:
+                campo, igual, valor = par.partition("=")
+                if not igual:
+                    raise ValueError(f"use campo=valor, não {par!r}")
+                est.ajustar(a.id, campo.strip(), valor.strip())
+            print(f"{a.id}: ajustada. Reinicie: alice parar && alice iniciar")
             return 0
         inst = Instalador(_catalogo(), base)
         if a.acao == "instalar":
