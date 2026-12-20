@@ -4,9 +4,12 @@ Uma assistente pessoal de IA com memória de verdade: lembra do que você contou
 lembrança, esquece quando você pede e nunca vê as suas senhas. Roda no seu computador, com os seus dados
 num SQLite local, e o modelo de linguagem é uma peça trocável.
 
-> Em construção, em etapas. Hoje funcionam a memória (com busca por sentido), a conversa no navegador, o
-> cofre de segredos, o acesso de fora de casa por um relay, cifrado de ponta a ponta, e a fila de aprovação
-> com o WhatsApp (falta testar o worker com o seu número; veja [docs/whatsapp.md](docs/whatsapp.md)).
+> Em construção, em etapas. Na `main` hoje: a memória (com busca por sentido e, opcional, em grafo), a
+> conversa no PC e no celular mostrando o que a Alice está fazendo, o cofre de segredos, o acesso de fora de
+> casa por um relay cifrado de ponta a ponta, as frentes, a fila de aprovação com o WhatsApp, o Google Agenda
+> e o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador)) na fila. Ainda falta
+> testar com uso real o worker do WhatsApp com um número de verdade e o navegador num PC. O que está só
+> planejado fica marcado como **planejado** na seção [Roteiro](#roteiro).
 
 ## O que a torna diferente
 
@@ -20,6 +23,12 @@ num SQLite local, e o modelo de linguagem é uma peça trocável.
 - **Segredos nunca chegam ao modelo.** Senhas, tokens, cartões e códigos são redigidos (regex + entropia)
   antes de gravar ou enviar qualquer coisa ao modelo. O cofre guarda valores cifrados, com a chave fora do
   banco, e o modelo só enxerga que um segredo existe, nunca o valor.
+- **Mostra o que está fazendo.** Assim que você envia, a conversa mostra as etapas reais da resposta
+  ("procurando na memória", "achei 3 lembranças", "olhando sua agenda"), avisa quando demora e troca o
+  Enviar por Parar. Embaixo da resposta fica a linha do que ela usou.
+- **Frentes.** Um tema da sua vida que junta trechos de várias conversas, com um resumo "Como está",
+  demandas que a Alice faz sozinha em segundo plano e relatórios. Ela só propõe frente nova, demanda nova ou
+  troca de frente de um trecho; nada roda sem o seu sim.
 - **Modelo trocável.** O núcleo fala com uma interface `ProvedorLLM`. O primeiro adaptador usa o Claude Code
   CLI isolado (sem configuração do usuário, sem ferramentas nativas, só a memória); outros modelos entram
   como novos adaptadores.
@@ -61,16 +70,18 @@ flowchart LR
 | `alice.ids` | Ids determinísticos: reingerir o mesmo episódio não duplica. |
 | `alice.redacao` | Redação de segredos por padrões conhecidos e por entropia. |
 | `alice.cofre` | Valores cifrados com Fernet, chave mestra em arquivo 0600 fora do banco, só metadados fora do núcleo, máscara também no streaming. |
-| `alice.nucleo` | Junta memória, cofre, conversas e LLM. Busca lembranças antes de cada resposta e grava cada mensagem como episódio. |
+| `alice.nucleo` | Junta memória, cofre, conversas e LLM. Busca lembranças antes de cada resposta, grava cada mensagem como episódio e manda as etapas reais da resposta ao vivo (com Parar). O cofre segura no streaming só o fim que pode ser o começo de um segredo. |
 | `alice.grafo` | Memória em grafo (Graphiti + Neo4j) derivada do log: janelas por conversa, trava de custo, esquecer propagado, roteador de perguntas de tempo e `alice-avaliar-grafo`. Opcional (extra `grafo`). Ver [docs/grafo.md](docs/grafo.md). |
-| `alice.transcricao` | Whisper local (faster-whisper) e `alice-avaliar-transcricao`, que compara modelos em áudio em português (WER e tempo, na GPU e na CPU, em WAV e em Opus como o WhatsApp manda). Opcional (extra `transcricao`). Ver [docs/transcricao.md](docs/transcricao.md). |
+| `alice.transcricao` | Whisper local (faster-whisper) e `alice-avaliar-transcricao`, que compara modelos em áudio em português (WER e tempo, na GPU e na CPU, em WAV e em Opus como o WhatsApp manda) e também o Gemini na nuvem. Escolhido: `large-v3-turbo` local. Por enquanto é só a avaliação: o áudio do WhatsApp ainda chega à Alice como "[áudio]". Opcional (extra `transcricao`). Ver [docs/transcricao.md](docs/transcricao.md). |
 | `alice.llm` | Interface `ProvedorLLM`, adaptador `claude-cli` (com limite de tempo que encerra o grupo de processos) e um provedor falso para testes. Escolha por `ALICE_LLM`. |
 | `alice.mcp_server` | Servidor MCP `alice-memoria` com `registrar`, `recall` (híbrido, com cobertura), `ver_fonte` e `esquecer`. |
 | `alice.api` | FastAPI em `127.0.0.1:8766` (`ALICE_PORTA`): conversa por SSE, memória, cofre (sem rota que leia o valor de um segredo) e celulares (parear e revogar, só do próprio PC: o nó não repassa essas rotas aos aparelhos). Serve as telas do PC já compiladas (`cliente/dist`, ou `ALICE_WEB`), se existirem. |
 | `alice.aprovacoes` / `alice.assinatura` | Fila de aprovação e o ciclo de vida de cada pedido (pendente, aprovado, enviado, falhou, recusado, cancelado, descartado, vencido); aprovação assinada com Ed25519 (chave 0600 fora do banco), validade de 30 min, vencimento de 24 h e avisos para o celular. |
 | `alice.whatsapp` / `alice.redator` | WhatsApp: contrato com o worker (HTTP local com token) e um worker falso; opt-in por conversa, espelho só das ligadas, memória com autor, rascunhos de resposta (o modelo sem ferramentas, com a conversa como dado), prazo, esquecer e a porta de envio que confere a assinatura. Veja [docs/whatsapp.md](docs/whatsapp.md). |
 | `alice.navegador` | Liga o [alice-navegador](https://github.com/FelipeStruchel/alice-navegador) à fila: cada ação que pede o seu sim e cada passo seu (login, código, desafio) vira um pedido, e a resposta volta pelo canal de controle dele. Login digitado no app passa direto para o navegador, sem ser gravado; senha pelo celular pede a digital. O `alice iniciar` sobe o navegador junto com `[navegador] ativo = true` e a `pasta` dele. |
-| `alice.frentes` | Base mínima de frentes: vínculo por trecho, uma conversa alimentando várias frentes. |
+| `alice.frentes` / `alice.frentes_trabalho` / `alice.api_frentes` | Frentes num SQLite próprio (`frentes.db`): vínculo por trecho (episódio + mensagem), uma conversa alimentando várias frentes, estados ativa, pausada e finalizada, demandas, tarefas agendadas (guardadas; o agendador ainda não existe) e relatórios. O trabalho em segundo plano roda as demandas pelo `ProvedorLLM`, reescreve o "Como está" e propõe frentes novas. Rotas em `/api/frentes`, repassadas também ao celular. |
+| `alice.conversas` | Log das conversas que as telas mostram (a memória de longo prazo não depende dele) e o id da sessão do provedor. |
+| `alice_lancador` | O comando `alice` (`iniciar`, `status`, `parar`, `logs`, `rodar`, `servico`): sobe na ordem o que estiver configurado, espera cada parte responder e troca uma `alice-api` de código antigo pela atual. |
 | `alice_ponte` | Protocolo compartilhado: identidades (Ed25519 + X25519), envelope `crypto_box`, pareamento por QR ou código curto com 6 dígitos de conferência. Veja [docs/protocolo.md](docs/protocolo.md). |
 | `alice_relay` | `alice-relay`: relay multiusuário para a VPS. Contas, convites, nós, aparelhos, fila curta cifrada para quem está offline e push pela Expo com conteúdo cifrado. Um arquivo de configuração ([deploy/relay](deploy/relay)). |
 | `alice_no` | `alice-no`: roda no PC como serviço, conecta ao relay, pareia e revoga aparelhos e repassa os pedidos deles à `alice-api` local. `painel` faz o mesmo para a tela Celulares do PC: QR e código ao mesmo tempo, com conferência dos 6 dígitos nos dois casos. |
@@ -92,8 +103,12 @@ houver aparelho pareado, mostra o QR.
 ```
 
 A configuração fica em `~/.alice/config.toml` (criada na primeira vez, com comentários): onde está e como sobe
-o serviço de embedding, a porta da API e se o nó sobe. `alice servico` mostra a unidade do systemd de usuário
-para a Alice subir com o PC (no WSL, com systemd ligado).
+o serviço de embedding, a porta da API, se o nó sobe e se o WhatsApp e o navegador sobem junto. `alice servico`
+mostra a unidade do systemd de usuário para a Alice subir com o PC.
+
+Hoje o lançador `alice` é feito para Linux (no Windows, roda dentro do WSL) e a Alice roda a partir de um
+checkout deste repositório. Rodar direto no Windows, no Mac e no Linux, sem editar configuração à mão, é a
+etapa 7 do [Roteiro](#roteiro) (**planejado**).
 
 Depois de um `git pull`, rode `alice parar && alice iniciar`. O `alice parar` derruba também uma `alice-api`
 subida por fora (à mão ou por testes) que esteja na mesma porta, e o `alice iniciar` troca sozinho uma API de
@@ -182,7 +197,7 @@ Roda num banco temporário com o conjunto semente de `avaliacao/semente.json` (p
 Compara a etapa 3 com log + grafo nas perguntas de estado atual e histórico de `avaliacao/temporal.json`.
 Configuração do Neo4j, da chave e da trava de custo em [docs/grafo.md](docs/grafo.md).
 
-### Transcrição de áudio (opcional)
+### Transcrição de áudio (opcional, só a avaliação por enquanto)
 
 ```bash
 .venv/bin/pip install --no-deps faster-whisper==1.2.1   # à parte: ele exige o onnxruntime, sem versão no 3.15
@@ -191,7 +206,8 @@ Configuração do Neo4j, da chave e da trava de custo em [docs/grafo.md](docs/gr
 .venv/bin/alice-avaliar-transcricao rodar --saida ~/.alice/transcricao/resultado.json
 ```
 
-Tudo local e de graça. Passo a passo, os seus próprios áudios e como ler a tabela em
+O Whisper roda local e de graça. A comparação com o Gemini é paga e só roda com `--dispositivo api --sim-gastar`;
+sem isso, mostra a estimativa e para. Passo a passo, os seus próprios áudios e como ler a tabela em
 [docs/transcricao.md](docs/transcricao.md).
 
 ### Celular
@@ -227,18 +243,41 @@ e confere as mensagens de commit no padrão Conventional Commits. Veja [CONTRIBU
 
 ## Roteiro
 
-1. Fundação da memória: feito.
-2. Conversa no navegador e cofre: feito.
-3. Busca por sentido: vetor, rerank, síntese curta e avaliação: feito (falta a rodada na GPU).
-4. Frentes: temas que juntam várias conversas, com estado próprio e trabalho assíncrono.
-5. App no celular: relay, nó, pareamento, criptografia de ponta a ponta e o app em Expo: feito.
-6. Memória em grafo: derivador, trava de custo, esquecer propagado, roteamento e avaliação feitos; primeira
-   rodada com o Gemini completa (18/18 janelas, US$ 0,18).
-7. Fila de aprovação e WhatsApp: fila, ciclo de vida, assinatura, opt-in, telas no PC e no celular e o worker
-   do WhatsApp feitos; falta testar com o seu número no PC.
-8. Ferramentas plugáveis, como o navegador ([alice-navegador](https://github.com/FelipeStruchel/alice-navegador),
-   com as ações, o login e o painel na fila do PC e do celular; falta testar no PC), e o cofre completo, com pedidos de segredo na fila. Primeiro conector: Google Agenda
-   ([docs/conectores.md](docs/conectores.md)).
+Feito, na `main`:
+
+- **Memória** (etapa 1): log em SQLite, ids determinísticos, esquecer com tombstone e redação de segredos.
+- **Conversa e cofre** (etapa 2): telas do PC e cofre cifrado.
+- **Busca por sentido** (etapa 3): vetor, rerank, síntese curta e `alice-avaliar`.
+- **Fora de casa** (etapa 4): relay multiusuário, nó no PC, pareamento e criptografia de ponta a ponta; o
+  relay já roda numa VPS. O app em Expo, com o PC idêntico ao aprovado e as telas do celular.
+- **Fila de aprovação e WhatsApp** (etapa 5): fila, ciclo de vida, assinatura, opt-in por conversa, telas no
+  PC e no celular e o worker do WhatsApp. Falta testar com um número de verdade.
+- **Memória em grafo** (etapa 6, opcional): derivador, trava de custo, esquecer propagado, roteamento das
+  perguntas de tempo e `alice-avaliar-grafo`, já rodado com o Gemini.
+- **Frentes**: núcleo, trabalho em segundo plano e telas no PC e no celular.
+- **Conectores**: login OAuth genérico, tela Conectores e o primeiro conector, o Google Agenda
+  ([docs/conectores.md](docs/conectores.md)).
+- **Navegador**: o [alice-navegador](https://github.com/FelipeStruchel/alice-navegador) na fila do PC e do
+  celular, com ações, login digitado no app e o painel de modo e níveis por site. Falta testar num PC.
+- **Alice pensando**: etapas reais da resposta ao vivo, aviso de demora e Parar.
+- **Transcrição, só a avaliação**: Whisper local contra o Gemini em áudio em português; escolhido o
+  `large-v3-turbo` local.
+
+**Planejado** (aprovado, ainda não construído):
+
+- **Etapa 7, peças instaláveis**, em quatro partes nesta ordem:
+  - **7a, núcleo nativo**: rodar direto no Linux, no Windows e no Mac, sem WSL, com os runtimes dentro da pasta
+    da Alice, e um teste de máquina limpa nos três sistemas no GitHub Actions;
+  - **7b, peças**: busca, grafo, WhatsApp e navegador viram peças que a Alice baixa de um catálogo assinado,
+    confere, liga e acompanha sozinha, sem configuração à mão; a busca roda neste PC (placa de vídeo ou
+    processador) ou na nuvem pela Voyage;
+  - **7c, app de PC em Electron**: o mesmo build web, com ícone na bandeja, notificações, instalação guiada e
+    ligar e desligar a Alice sem terminal;
+  - **transcrição de verdade** dos áudios do WhatsApp, depois da 7b.
+- **Agendador** das tarefas agendadas das frentes.
+- **Ferramentas plugáveis** e o cofre completo, com pedidos de segredo na fila.
+- **Telas servidas pela VPS**, com o build assinado e conferido ([docs/ui-pela-vps.md](docs/ui-pela-vps.md),
+  proposta).
 
 ## Privacidade e termos
 
