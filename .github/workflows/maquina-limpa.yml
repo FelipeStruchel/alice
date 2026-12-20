@@ -1,8 +1,9 @@
 name: Máquina limpa
 
 # Instala a Alice do zero em Ubuntu, Windows e Mac, como alguém que acabou de baixar: sem Python, sem Node e
-# numa pasta pessoal com espaço no nome. Liga, conversa com o modelo de mentira, desliga e falha se o instalador
-# deixou alguma coisa fora de ~/.alice. Roda em todo PR que mexe na instalação e uma vez por noite.
+# numa pasta pessoal com espaço no nome. Liga, conversa com o modelo de mentira, instala uma peça de busca de
+# teste por um catálogo assinado (etapa 7b), liga de novo com ela, desliga e falha se alguma coisa ficou fora
+# de ~/.alice. Roda em todo PR que mexe na instalação e uma vez por noite.
 
 on:
   pull_request:
@@ -11,7 +12,9 @@ on:
       - "instalar/**"
       - "src/alice_sistema/**"
       - "src/alice_lancador/**"
+      - "src/alice_pecas/**"
       - "src/alice/cofre.py"
+      - "src/alice/vetorial.py"
       - "pyproject.toml"
       - ".github/workflows/maquina-limpa.yml"
   push:
@@ -20,6 +23,7 @@ on:
       - "instalar/**"
       - "src/alice_sistema/**"
       - "src/alice_lancador/**"
+      - "src/alice_pecas/**"
       - "pyproject.toml"
   schedule:
     - cron: "17 6 * * *" # 03:17 em Brasília

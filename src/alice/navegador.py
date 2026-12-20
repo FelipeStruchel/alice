@@ -58,6 +58,8 @@ class ControleNavegador:
         porta = 7421
         with contextlib.suppress(OSError, ValueError, TypeError, AttributeError):
             porta = int(json.loads((base / "config.json").read_text(encoding="utf-8")).get("controle", porta))
+        with contextlib.suppress(ValueError):  # como peça (etapa 7b), a porta é escolhida pela Alice
+            porta = int(os.environ.get("ALICE_NAV_CONTROLE") or porta)
         return cls(f"http://127.0.0.1:{porta}", token)
 
     def _chamar(self, metodo: str, caminho: str, *, quem: str | None = None, corpo: Any = None) -> httpx.Response:

@@ -41,6 +41,8 @@ class Componente:
     marca: str  # trecho da linha de comando que identifica o processo (contra pid reaproveitado)
     comando_parar: list[str] | None = None
     detalhe: Callable[[], str] = field(default=lambda: "")
+    preparar: Callable[[], None] | None = None  # roda logo antes de subir (arquivos de config de uma peça)
+    peca: bool = False
 
 
 @dataclass
@@ -78,11 +80,53 @@ class Gerente:
         self.componentes = self._montar()
 
     # --- componentes ---------------------------------------------------------------------
+    def _pecas(self) -> tuple[list[Componente], dict[str, str]]:
+        """As peças ligadas em ~/.alice/pecas.json (etapa 7b), na ordem de dependência, e o que a alice-api
+        precisa saber delas."""
+        from alice_pecas.supervisor import Supervisor
+
+        self.supervisor = sup = Supervisor(self.cfg.base, vivo=lambda pid: self._pid_vivo(pid, "") is not None)
+        out: list[Componente] = []
+        montadas: dict[str, dict] = {}
+        for m, _info in sup.ligadas():
+            try:
+                d = sup.montar(m, _info)
+            except Exception as ex:  # noqa: BLE001 (uma peça quebrada não segura as outras)
+                print(f"  {m.titulo}: não deu para montar ({ex})")
+                continue
+            montadas[m.id] = d
+
+            def escrever(arqs=d["arquivos"]) -> None:  # noqa: ANN001
+                for caminho, texto in arqs:
+                    caminho.parent.mkdir(parents=True, exist_ok=True)
+                    caminho.write_text(texto, encoding="utf-8")
+
+            out.append(
+                Componente(
+                    nome=m.id,
+                    titulo=m.titulo,
+                    comando=d["comando"],
+                    pasta=d["pasta"],
+                    ambiente=d["ambiente"],
+                    saude=d["saude"],
+                    espera_s=m.espera_segundos,
+                    marca=d["marca"],
+                    detalhe=lambda d=d: f"127.0.0.1:{d['portas']['porta']}",
+                    preparar=escrever,
+                    peca=True,
+                )
+            )
+        return out, sup.ambiente_api(montadas)
+
     def _montar(self) -> list[Componente]:
         cfg = self.cfg
         e = cfg.embedding
+        pecas, amb_pecas = self._pecas()
+        nomes_pecas = {c.nome for c in pecas}
         out: list[Componente] = []
-        if e.gerenciado or e.token_arquivo:
+        if (e.gerenciado or e.token_arquivo) and ("ALICE_BUSCA" in amb_pecas or "busca" in nomes_pecas):
+            print("  aviso: [embedding] em config.toml foi deixado de lado: a busca agora é escolhida pela Alice")
+        elif e.gerenciado or e.token_arquivo:
             out.append(
                 Componente(
                     nome="embedding",
@@ -97,8 +141,11 @@ class Gerente:
                     detalhe=lambda: e.url,
                 )
             )
+        out += pecas
         z = cfg.whatsapp
-        if z.ativo:
+        if z.ativo and "whatsapp" in nomes_pecas:
+            print("  aviso: [whatsapp] em config.toml foi deixado de lado: o WhatsApp agora é uma peça")
+        elif z.ativo:
             out.append(
                 Componente(
                     nome="whatsapp",
@@ -118,7 +165,9 @@ class Gerente:
                 )
             )
         n = cfg.navegador
-        if n.ativo and n.caminho_pasta():
+        if n.ativo and "navegador" in nomes_pecas:
+            print("  aviso: [navegador] em config.toml foi deixado de lado: o navegador agora é uma peça")
+        elif n.ativo and n.caminho_pasta():
             pasta_nav = n.caminho_pasta()
             token_nav = Path(os.environ.get("ALICE_NAV_CONFIG", "~/.config/alice-navegador")).expanduser()
             out.append(
@@ -136,12 +185,13 @@ class Gerente:
                 )
             )
         amb = {"ALICE_PORTA": str(cfg.api.porta), "ALICE_HOME": str(cfg.base)}
-        if z.ativo:
+        if z.ativo and "whatsapp" not in nomes_pecas:
             amb["ALICE_WHATSAPP"] = z.url
             amb["ALICE_WHATSAPP_TOKEN"] = str(cfg.base / "whatsapp.token")
-        if e.token_arquivo:
+        if e.token_arquivo and "ALICE_BUSCA" not in amb_pecas:
             amb["ALICE_SERVICO_TOKEN_ARQUIVO"] = str(e.caminho_token())
             amb["ALICE_SERVICO_URL"] = e.url
+        amb.update(amb_pecas)
         amb.update(cfg.api.ambiente)
         out.append(
             Componente(
@@ -306,6 +356,12 @@ class Gerente:
                 avisar(f"             Pare esse programa ou troque [api] porta em {self.cfg.arquivo}.")
                 return False
         avisar(f"  {c.titulo}: subindo...")
+        if c.preparar is not None:
+            try:
+                c.preparar()
+            except OSError as ex:
+                avisar(f"  {c.titulo}: não consegui preparar os arquivos dela ({ex})")
+                return False
         log = self.arquivo_log(c.nome).open("ab")
         log.write(f"\n--- iniciado em {time.strftime('%Y-%m-%d %H:%M:%S')} ---\n".encode())
         log.flush()

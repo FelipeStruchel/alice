@@ -30,7 +30,7 @@ import re
 import unicodedata
 import urllib.error
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -105,8 +105,36 @@ def ler_config(env: Mapping[str, str] | None = None) -> Config:
     )
 
 
-def criar_servico(env: Mapping[str, str] | None = None) -> ServicoVetorial | None:
-    """None quando o embedding está desligado: a busca segue só por palavras."""
+def criar_servico(
+    env: Mapping[str, str] | None = None, *, ler_segredo: Callable[[str], str | None] | None = None
+) -> ServicoVetorial | None:
+    """None quando o embedding está desligado: a busca segue só por palavras.
+
+    ``ALICE_BUSCA`` (escrito pelo lançador a partir da escolha em ``~/.alice/pecas.json``, etapa 7b):
+    ``pc`` (a peça de busca, pelo formato HTTP acima), ``voyage`` (a API da Voyage, com ``ALICE_VOYAGE_MODELO``
+    e ``ALICE_VOYAGE_RERANK``; padrão voyage-4-lite e rerank-3) ou ``palavras``. Sem ela, vale o de antes.
+    A chave da Voyage vem do cofre (``chave:voyage``, por ``ler_segredo``) ou dos lugares de ``alice.voyage``.
+    """
+    env = os.environ if env is None else env
+    jeito = (env.get("ALICE_BUSCA") or "").strip().lower()
+    if jeito == "palavras":
+        return None
+    if jeito == "voyage":
+        from .voyage import ServicoVoyage, ler_chave_voyage, url_voyage
+
+        chave = (ler_segredo("chave:voyage") if ler_segredo else None) or ler_chave_voyage(env)
+        rerank = (env.get("ALICE_VOYAGE_RERANK") or "rerank-3").strip()
+        return ServicoVoyage(
+            (env.get("ALICE_VOYAGE_MODELO") or "voyage-4-lite").strip(),
+            chave=chave,
+            modelo_rerank=None if rerank in ("", "off") else rerank,
+            url=url_voyage(env),
+            timeout=15.0,  # numa conversa, esperar muito é pior que seguir só por palavras
+            tentativas=2,
+            espera_maxima=5.0,
+        )
+    if jeito not in ("", "pc"):
+        raise ErroServico(f"ALICE_BUSCA={jeito!r} inválido; use pc, voyage ou palavras")
     cfg = ler_config(env)
     if not cfg.embed:
         return None

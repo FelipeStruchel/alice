@@ -7,6 +7,7 @@
     alice rodar        # igual ao iniciar, mas fica em primeiro plano e reergue o que cair (serviço do sistema)
     alice servico      # como deixar a Alice subindo com o computador (Linux, Mac ou Windows)
     alice runtimes [instalar]   # os programas portáteis da Alice em ~/.alice/runtimes (Node, Python)
+    alice pecas ...    # as peças: listar, instalar, ligar, desligar, voltar, remover, busca, medir
 
 A configuração fica em ~/.alice/config.toml (criada na primeira vez).
 """
@@ -192,20 +193,55 @@ def rodar(cfg: Config) -> None:
     signal.signal(signal.SIGTERM, _sair)
     signal.signal(signal.SIGINT, _sair)
     ativos = [c for c in g.componentes if (c.nome != "no" or g.no_registrado()) and _pronto(cfg, c)]
+    sup = getattr(g, "supervisor", None)
     for c in ativos:
-        g.iniciar(c)
-    espera: dict[str, float] = {}
+        if c.peca and sup:
+            sup.anotar(c.nome, "ligando")
+        ok = g.iniciar(c)
+        if c.peca and sup:
+            sup.anotar(c.nome, "de_pe" if ok else "nao_subiu")
+    religar = Religador(ativos, g, sup)
     while not fim["pedido"]:
-        for c in ativos:
-            if fim["pedido"] or not g.caiu(c):
-                continue
-            if time.monotonic() >= espera.get(c.nome, 0):
-                print(f"{c.titulo} caiu; subindo de novo", flush=True)
-                g.iniciar(c)
-                espera[c.nome] = time.monotonic() + 30
+        religar.rodada(lambda: fim["pedido"])
         time.sleep(5)
     for c in reversed(ativos):
         g.parar(c)
+
+
+class Religador:
+    """Religa o que cai: até 3 tentativas seguidas, com 30 s entre elas. Depois da terceira, a parte fica como
+    "não religou" (o app mostra e oferece religar à mão) até a Alice ser reiniciada."""
+
+    def __init__(self, ativos, g: Gerente, sup, espera_s: float = 30, tentativas: int = 3):  # noqa: ANN001
+        self.ativos, self.g, self.sup = ativos, g, sup
+        self.espera_s, self.maximo = espera_s, tentativas
+        self.tentativas: dict[str, int] = {}
+        self.proxima: dict[str, float] = {}
+        self.desistiu: set[str] = set()
+
+    def _anotar(self, c, situacao: str, **extra: object) -> None:  # noqa: ANN001
+        if c.peca and self.sup:
+            self.sup.anotar(c.nome, situacao, **extra)
+
+    def rodada(self, parar=lambda: False) -> None:  # noqa: ANN001
+        for c in self.ativos:
+            if parar() or c.nome in self.desistiu or not self.g.caiu(c):
+                continue
+            if time.monotonic() < self.proxima.get(c.nome, 0):
+                continue
+            n = self.tentativas.get(c.nome, 0) + 1
+            if n > self.maximo:
+                print(f"{c.titulo} caiu e não religou depois de {self.maximo} tentativas", flush=True)
+                self.desistiu.add(c.nome)
+                self._anotar(c, "nao_religou", tentativas=self.maximo)
+                continue
+            print(f"{c.titulo} caiu; subindo de novo (tentativa {n} de {self.maximo})", flush=True)
+            self._anotar(c, "religando", tentativa=n)
+            self.tentativas[c.nome] = n
+            self.proxima[c.nome] = time.monotonic() + self.espera_s
+            if self.g.iniciar(c):
+                self.tentativas[c.nome] = 0
+                self._anotar(c, "de_pe")
 
 
 _UNIDADE = """[Unit]
@@ -277,13 +313,19 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("parar", help="para o que o alice subiu e qualquer alice-api antiga nesta porta")
     sub.add_parser("status", help="mostra o que está de pé")
     lg = sub.add_parser("logs", help="mostra o log de uma parte")
-    lg.add_argument("parte", nargs="?", default="api", choices=["api", "no", "embedding", "whatsapp"])
+    lg.add_argument("parte", nargs="?", default="api", help="api, no, whatsapp ou o nome de uma peça (busca, grafo...)")
     lg.add_argument("-f", action="store_true", help="acompanhar")
     sub.add_parser("rodar", help="primeiro plano, para virar serviço do sistema")
     sub.add_parser("servico", help="como deixar a Alice subindo com o computador")
+    pc = sub.add_parser("pecas", help="as peças da Alice: busca, grafo, WhatsApp, navegador", add_help=False)
+    pc.add_argument("resto", nargs=argparse.REMAINDER)
     rt = sub.add_parser("runtimes", help="os programas portáteis da Alice (Node, Python) em ~/.alice/runtimes")
     rt.add_argument("acao", nargs="?", choices=["instalar"], help="baixa e confere o que falta")
     a = ap.parse_args(argv)
+    if a.comando == "pecas":
+        from alice_pecas.cli import main as pecas_main
+
+        sys.exit(pecas_main(a.resto))
     if a.comando == "runtimes":
         sys.exit(comando_runtimes(a.acao == "instalar"))
     try:
