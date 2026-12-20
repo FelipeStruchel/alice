@@ -47,6 +47,7 @@ from .voyage import (
     TPM_SEM_CARTAO,
     Ritmo,
     ServicoVoyage,
+    contextualizado,
     ler_chave_voyage,
     url_voyage,
 )
@@ -180,14 +181,19 @@ class _Embed(_Medidor):
         self.t.setdefault("indexacao", [0, 0.0])
         self._docs, self._perguntas = list(docs), list(perguntas)
 
+    def _chave(self, texto: str) -> str:
+        # No contextualizado o vetor depende da conversa em que a mensagem veio: ela entra na chave do cache.
+        conversa = (getattr(self.servico, "conversa_de", None) or {}).get(texto)
+        return "d" + _h(texto if conversa is None else f"{conversa}\x00{texto}")
+
     def documentos(self, textos: list[str]) -> list[list[float]]:
-        faltam = [t for t in dict.fromkeys([*textos, *self._docs]) if "d" + _h(t) not in self.mem]
-        if any("d" + _h(t) not in self.mem for t in textos):
+        faltam = [t for t in dict.fromkeys([*textos, *self._docs]) if self._chave(t) not in self.mem]
+        if any(self._chave(t) not in self.mem for t in textos):
             vets, s = self._chamar(self.servico.embed_documentos, faltam)
-            self.mem.update({"d" + _h(t): v for t, v in zip(faltam, vets, strict=True)})
+            self.mem.update({self._chave(t): v for t, v in zip(faltam, vets, strict=True)})
             self.t["indexacao"] = [self.t["indexacao"][0] + len(faltam), self.t["indexacao"][1] + s]
             self._salvar()
-        return [self.mem["d" + _h(t)] for t in textos]
+        return [self.mem[self._chave(t)] for t in textos]
 
     def consulta(self, texto: str) -> list[float]:
         if "q" + _h(texto) not in self.mem:
@@ -286,12 +292,15 @@ def comparar(
     categoria = {p["id"]: p.get("categoria") for p in semente["perguntas"]}
     conversa_de = {e["texto"]: e["conversa"] for e in semente["lembrancas"] if e.get("conversa")}
     for s in embeds.values():
-        if hasattr(s, "conversa_de") and conversa_de:
+        if isinstance(s, ServicoVoyage) and contextualizado(s.modelo_embed or "") and conversa_de:
             s.conversa_de = conversa_de  # o contextualizado recebe juntas as mensagens da mesma conversa
+
+    id_semente = _h(json.dumps([docs, perguntas], ensure_ascii=False))
 
     def guardado(tipo: str, s: ServicoVetorial, modelo: str, nome: str):
         if isinstance(s, ServicoVoyage):
-            return cache.secao(tipo, modelo), cache.secao("tempos", f"{tipo}:{modelo}"), cache.salvar
+            # os tempos são de cada conjunto: uma rodada com outra semente não se mistura com esta
+            return cache.secao(tipo, modelo), cache.secao("tempos", f"{tipo}:{modelo}:{id_semente}"), cache.salvar
         return {}, {}, lambda: None
 
     med_embed = {

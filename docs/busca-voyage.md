@@ -1,4 +1,4 @@
-# Busca: serviço local x Voyage (medido em 19/12/2026)
+# Busca: serviço local x Voyage (medido em 19 e 20/12/2026)
 
 `alice-comparar-busca --rodar`, conjunto semente (`avaliacao/semente.json`: 42 lembranças inventadas, 18 perguntas
 positivas, 15 negativas e vizinhas), sem LLM. Rodado no PC de desenvolvimento (GPU RTX 5080), Voyage pela internet
@@ -39,16 +39,12 @@ grátis de cada modelo (pago, menos de US$ 0,01 no total).
   juntar trechos do mesmo documento, não aparece neste teste.
 - **A nuvem custa tempo:** uma mensagem com embedding e rerank pela Voyage leva uns 0,65 s a mais que no local.
 
-## Recomendação
+## Recomendação (antes do conjunto difícil)
 
-- **Onde o serviço local roda, ele continua o padrão:** mesma qualidade, 10 a 15 vezes mais rápido e sem mandar
-  nada para fora.
-- **Na nuvem, voyage-4-lite + rerank-3-lite:** os dois mais baratos (US$ 0,02 por milhão de tokens cada) empatam
-  ou ganham dos mais caros neste teste.
-- **Antes de decidir por diferença pequena, um conjunto maior e mais difícil:** umas 200 lembranças com
-  distratores do mesmo assunto (o cachorro do vizinho e o dele), fatos que mudam com o tempo ("mudei de emprego"),
-  60 ou mais perguntas parafraseadas e algumas que precisam de duas lembranças juntas, e conversas agrupadas para
-  dar ao voyage-context-4 a chance de mostrar o que faz.
+- Onde o serviço local roda, ele continua o padrão: mesma qualidade, 10 a 15 vezes mais rápido e sem mandar nada
+  para fora.
+- Na nuvem, voyage-4-lite + rerank-3-lite empataram ou ganharam dos mais caros neste teste. O conjunto difícil,
+  abaixo, mudou o rerank para o rerank-3.
 
 ## Conjunto difícil (`avaliacao/semente-dificil.json`)
 
@@ -73,3 +69,36 @@ para os modelos se separarem.
 
 Rodada do zero: 186 pedidos, uns 5 mil tokens por embedding e uns 480 mil (estimados por cima; na prática perto da
 metade) por reranker, abaixo de 0,25% do grátis de cada modelo.
+
+## Resultado do conjunto difícil (20/12/2026)
+
+| embedding | sem rerank | rerank local | rerank-3 | rerank-3-lite |
+|---|---|---|---|---|
+| local | 0,731 (57/61, 37 em 1º) | 0,918 (60, 52) | 0,918 (60, 52) | 0,902 (60, 50) |
+| voyage-4-lite | 0,781 (58, 42) | 0,918 (60, 52) | **0,934 (61, 53)** | 0,918 (61, 51) |
+| voyage-4 | 0,834 (61, 45) | 0,918 (60, 52) | 0,934 (61, 53) | 0,918 (61, 51) |
+| voyage-4-large | 0,823 (60, 44) | 0,918 (60, 52) | 0,934 (61, 53) | 0,918 (61, 51) |
+| voyage-context-4 | 0,826 (60, 44) | 0,918 (60, 52) | 0,934 (61, 53) | 0,918 (61, 51) |
+
+MRR, e entre parênteses quantas certas no top-6 e quantas em 1º. Por categoria, com voyage-4-lite: contexto 0,975
+com rerank-3 e 0,925 com rerank-3-lite; distrator e paráfrase 1,000 com os dois; tempo 0,611 com qualquer rerank.
+Ruído no top-6: zero em todas. Tempo de uma chamada: Voyage 335 a 365 ms; local 21 ms (embedding) e 160 ms (rerank).
+
+- **Sem rerank, a Voyage ganha do local** (0,78 a 0,83 contra 0,73), e o voyage-4 é o melhor embedding. Com rerank,
+  o embedding deixa de importar: todos os da Voyage chegam ao mesmo número.
+- **rerank-3 é o melhor:** todas as 61 no top-6 e 53 em 1º, contra 51 do rerank-3-lite. A diferença está nas
+  perguntas de contexto. O rerank local fica no nível do rerank-3-lite e deixa uma de fora do top-6.
+- **voyage-context-4 não ganhou nada** mesmo com as mensagens da conversa juntas: o rerank já resolve o contexto.
+- **Tempo (0,611 em todas):** a busca ordena por sentido, não por data, e a lembrança antiga do mesmo assunto às
+  vezes vem antes da nova. A nova chega ao top-6 nas 9 (com rerank da Voyage), e a síntese recebe a data de cada
+  lembrança com a regra "vale a mais recente". Dar peso à data na busca é uma melhoria possível, para medir depois.
+- **Negativas e corte:** a busca sempre manda ao menos a primeira lembrança à síntese, então nenhuma pergunta sem
+  resposta volta vazia (0/26 em todas), de propósito: quem diz "Não consta" é a síntese. Nenhum corte fixo na nota
+  do rerank separa a pior lembrança certa da melhor de uma pergunta sem resposta, em nenhum reranker; o corte fica
+  baixo e a decisão continua com a síntese.
+
+## Decisão (20/12/2026)
+
+Na Alice do Felipe, a busca vai pela Voyage com **voyage-4-lite + rerank-3**, para ter menos coisas rodando no PC;
+a diferença de preço para o rerank-3-lite (US$ 0,05 contra US$ 0,02 por milhão de tokens) é insignificante, e o
+rerank pesa muito na qualidade das lembranças. A opção local, na placa de vídeo, continua no produto.

@@ -115,6 +115,11 @@ def test_voyage_um_pedido_por_pergunta_no_rerank_e_o_cache_em_disco_retoma(tmp_p
         assert len(_Voyage.pedidos) == antes
         assert [x.resumo for x in r2["linhas"]] == [x.resumo for x in r["linhas"]]
         assert r2["tempos"]["rerank_ms"] == r["tempos"]["rerank_ms"]  # os tempos medidos também ficam
+
+        # outra semente no mesmo cache: os tempos não se misturam com os da primeira
+        semente["perguntas"][0]["pergunta"] += " agora"
+        r3 = rodar()
+        assert r3["tempos"]["embed"]["voyage-4-lite"]["textos_indexados"] == 0  # todos já no cache
     finally:
         srv.shutdown()
 
