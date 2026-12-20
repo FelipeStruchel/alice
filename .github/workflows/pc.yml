@@ -1,0 +1,81 @@
+name: App de PC
+
+# O app de PC (Electron) nos três sistemas: Biome, tipos, testes, build e o app empacotado numa pasta
+# (electron-builder --dir, sem assinar). No Linux, o app empacotado ainda abre de verdade com o núcleo em
+# Python e confere que a janela mostra as telas assinadas e fala com a alice-api pela chave.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    name: app de PC (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Finais de linha como no repositório (LF), também no Windows
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            desktop/package-lock.json
+            cliente/package-lock.json
+      - name: Instalar
+        working-directory: desktop
+        run: npm ci
+      - name: Lint e formatação (Biome)
+        working-directory: desktop
+        run: npm run lint
+      - name: Tipos
+        working-directory: desktop
+        run: npm run tipos
+      - name: Testes
+        working-directory: desktop
+        run: npm run teste
+      - name: Telas do PC, assinadas com chave descartável
+        shell: bash
+        run: |
+          (cd cliente && npm ci && npm run build:pc)
+          python -m pip install --quiet "pynacl>=1.5"
+          export PYTHONPATH=src
+          read PRIV PUB < <(python -c "from alice.telas import chave_nova; print(*chave_nova())")
+          ALICE_TELAS_CHAVE_PRIVADA="$PRIV" python -m alice.telas montar cliente/dist --versao teste
+          rm -rf desktop/recursos/telas && cp -r cliente/dist desktop/recursos/telas
+          echo "ALICE_TELAS_CHAVES=$PUB" >> "$GITHUB_ENV"
+      - name: Empacotar numa pasta (sem assinar)
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist:pasta -- --publish never
+      - name: Abrir o app empacotado com o núcleo de verdade (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb >/dev/null
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install --quiet -e .
+          export ALICE_HOME="$RUNNER_TEMP/alice"
+          mkdir -p "$ALICE_HOME/nucleo/bin"
+          ln -s /tmp/venv/bin/alice "$ALICE_HOME/nucleo/bin/alice"
+          printf '[no]\nativo = false\n[api.ambiente]\nALICE_LLM = "falso"\n' > "$ALICE_HOME/config.toml"
+          xvfb-run -a node desktop/scripts/fumaca.mjs desktop/release/linux-unpacked/alice-pc

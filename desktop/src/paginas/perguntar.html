@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; font-src 'self'">
+<title>Perguntar à Alice</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="caixa" role="dialog" aria-label="Perguntar à Alice" id="caixa">
+  <form class="topo" id="form">
+    <span id="logo"></span>
+    <input id="pergunta" autocomplete="off" placeholder="Pergunte ou peça algo à Alice" aria-label="Pergunte ou peça algo à Alice">
+    <button type="submit" class="btn" id="enviar" aria-label="Enviar" disabled></button>
+  </form>
+  <div id="corpo"></div>
+</div>
+<script src="perguntar.js"></script>
+</body>
+</html>

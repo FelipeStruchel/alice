@@ -1,0 +1,564 @@
+/* As páginas do próprio app, com as cores e medidas das telas aprovadas (canvas "Alice: app de PC"). Sem fontes
+   de fora: as mesmas do app, que vêm no instalador. */
+@font-face {
+  font-family: "Instrument Sans";
+  font-weight: 400;
+  src: url("fontes/InstrumentSans-Regular.ttf");
+}
+@font-face {
+  font-family: "Instrument Sans";
+  font-weight: 500;
+  src: url("fontes/InstrumentSans-Medium.ttf");
+}
+@font-face {
+  font-family: "Instrument Sans";
+  font-weight: 600 700;
+  src: url("fontes/InstrumentSans-SemiBold.ttf");
+}
+@font-face {
+  font-family: Newsreader;
+  font-weight: 400;
+  src: url("fontes/Newsreader-Regular.ttf");
+}
+@font-face {
+  font-family: Newsreader;
+  font-weight: 500;
+  src: url("fontes/Newsreader-Medium.ttf");
+}
+@font-face {
+  font-family: Newsreader;
+  font-style: italic;
+  src: url("fontes/Newsreader-Italic.ttf");
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: transparent;
+  font-family: "Instrument Sans", system-ui, sans-serif;
+  color: #1b1f3b;
+}
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:focus-visible,
+a:focus-visible,
+textarea:focus-visible,
+input:focus-visible {
+  outline: 3px solid #3438d1;
+  outline-offset: 2px;
+}
+
+.btn {
+  background: #3438d1;
+  color: #fff;
+  border: 0;
+  border-radius: 10px;
+  padding: 0 18px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+}
+.btn.sec {
+  background: #fff;
+  color: #1b1f3b;
+  border: 1px solid #bfc1d8;
+}
+.btn.peq {
+  min-height: 36px;
+  font-size: 14px;
+}
+.btn[disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+.titulo-serif {
+  font-family: Newsreader, Georgia, serif;
+  font-weight: 400;
+}
+
+/* Menu da bandeja */
+.menu {
+  width: 300px;
+  background: #fff;
+  border: 1px solid #bfc1d8;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(27, 31, 59, 0.28);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  margin: 8px 10px;
+}
+.menu .cab {
+  padding: 12px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.menu .cab .linha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.menu .cab .ponto {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.menu .cab .titulo {
+  font-size: 15px;
+  font-weight: 600;
+}
+.menu .cab .texto {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #3a3f63;
+}
+.menu .barra {
+  height: 6px;
+  background: #e6e7fb;
+  border-radius: 3px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+.menu .barra > div {
+  height: 100%;
+  background: #3438d1;
+}
+.menu hr {
+  border: 0;
+  border-top: 1px solid #dcddea;
+  margin: 4px 0;
+}
+.menu .item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  min-height: 36px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 400;
+  color: #1b1f3b;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  width: 100%;
+  text-align: left;
+}
+.menu .item:hover,
+.menu .item:focus-visible {
+  background: #f0f0fb;
+}
+.menu .item .ic {
+  width: 18px;
+  display: inline-flex;
+  color: #565b7d;
+}
+.menu .item.principal {
+  font-weight: 600;
+  color: #2a2eb0;
+}
+.menu .item.principal .ic {
+  color: #3438d1;
+}
+.menu .item[aria-disabled="true"] {
+  color: #8c93b0;
+  cursor: default;
+}
+.menu .item[aria-disabled="true"]:hover {
+  background: none;
+}
+.menu .item .atalho {
+  margin-left: auto;
+  font-size: 13px;
+  color: #565b7d;
+}
+.menu.tom-ligada .cab .ponto {
+  background: #7be0a0;
+  box-shadow: 0 0 0 2px #1e7b4b33;
+}
+.menu.tom-ligada .cab .titulo {
+  color: #1e7b4b;
+}
+.menu.tom-ligando .cab .ponto {
+  background: #a9adff;
+  box-shadow: 0 0 0 2px #2a2eb033;
+}
+.menu.tom-ligando .cab .titulo {
+  color: #2a2eb0;
+}
+.menu.tom-problema .cab .ponto {
+  background: #f2b544;
+  box-shadow: 0 0 0 2px #8a520033;
+}
+.menu.tom-problema .cab .titulo {
+  color: #8a5200;
+}
+.menu.tom-desligada .cab .ponto {
+  background: #bfc1d8;
+  box-shadow: 0 0 0 2px #565b7d33;
+}
+.menu.tom-desligada .cab .titulo {
+  color: #565b7d;
+}
+
+/* Diálogo de sair */
+.dialogo {
+  background: #fff;
+  border-radius: 14px;
+  width: 460px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(27, 31, 59, 0.28);
+}
+.dialogo .faixa {
+  background: #3438d1;
+  color: #fff;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 600;
+  -webkit-app-region: drag;
+}
+.dialogo .corpo {
+  padding: 20px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dialogo h2 {
+  margin: 0;
+  font-size: 26px;
+}
+.dialogo p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #3a3f63;
+}
+.dialogo .botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.dialogo label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  color: #3a3f63;
+  min-height: 32px;
+}
+.dialogo input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+
+/* Perguntar à Alice */
+.caixa {
+  width: 640px;
+  margin: 10px 20px 28px;
+  background: #fff;
+  border: 1px solid #bfc1d8;
+  border-radius: 16px;
+  box-shadow: 0 20px 48px rgba(27, 31, 59, 0.35);
+  overflow: hidden;
+}
+.caixa .topo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  border-bottom: 1px solid #ecedf6;
+}
+.caixa .topo input {
+  flex: 1;
+  font-size: 19px;
+  color: #1b1f3b;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  min-width: 0;
+}
+.caixa .topo input::placeholder {
+  color: #565b7d;
+}
+.caixa .topo .btn {
+  min-width: 44px;
+  padding: 0;
+}
+.caixa .dicas {
+  padding: 12px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 13px;
+  color: #565b7d;
+}
+kbd {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  background: #fff;
+  border: 1px solid #bfc1d8;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 1px 6px;
+  color: #1b1f3b;
+}
+.caixa .vivo {
+  padding: 16px 18px;
+}
+.caixa .vivo [role="status"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: #3a3f63;
+  font-weight: 500;
+}
+.caixa .resposta {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 45vh;
+  overflow-y: auto;
+}
+.caixa .trilha {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #565b7d;
+}
+.caixa .resposta .texto {
+  margin: 0;
+  font-family: Newsreader, Georgia, serif;
+  font-size: 18px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.caixa .acoes {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.caixa .acoes span {
+  align-self: center;
+  font-size: 13px;
+  color: #565b7d;
+}
+.caixa .desligada {
+  padding: 16px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  font-size: 15px;
+  color: #3a3f63;
+}
+
+@keyframes onda {
+  0% {
+    stroke-dashoffset: 48;
+  }
+  50% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -48;
+  }
+}
+@keyframes ponto {
+  0%,
+  100% {
+    transform: scale(0.6);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.onda path {
+  stroke-dasharray: 48 48;
+  stroke-dashoffset: 0;
+  animation: onda 1.6s ease-in-out infinite;
+}
+.onda circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ponto 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .onda path {
+    animation: none;
+    stroke-dasharray: none;
+  }
+  .onda circle {
+    animation: none;
+  }
+}
+
+/* Telas cheias (desligada, não confere) */
+.cheia {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f4f4fa;
+  padding: 40px;
+}
+
+/* Alice desligada */
+.tela-desligada {
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+}
+.tela-desligada h1 {
+  margin: 0;
+  font-size: 38px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+.tela-desligada .corpo,
+.alerta .corpo {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+  color: #3a3f63;
+}
+.alerta .corpo.menor {
+  font-size: 15px;
+  line-height: 1.55;
+}
+.tela-desligada .nota,
+.alerta .nota {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #565b7d;
+}
+.alerta .nota {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+/* Telas que não conferem */
+.alerta {
+  max-width: 640px;
+  background: #fff;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(27, 31, 59, 0.14);
+}
+.alerta .faixa {
+  background: #b3261e;
+  color: #fff;
+  padding: 14px 32px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.alerta .faixa span {
+  font-size: 17px;
+  font-weight: 600;
+}
+.alerta .corpo-alerta {
+  padding: 24px 32px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.alerta h1 {
+  margin: 0;
+  font-size: 32px;
+  line-height: 1.2;
+}
+.alerta .botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Telas que não conferem: Ver detalhes e a tentativa que falhou (quadros aprovados em 20/12/2026) */
+.alerta .detalhes {
+  background: #f4f4fa;
+  border: 1px solid #dcddea;
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.alerta .linha-det {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.alerta .linha-det .rot {
+  color: #565b7d;
+}
+.alerta .linha-det .val {
+  color: #1b1f3b;
+  word-break: break-all;
+}
+.alerta .linha-det .mono {
+  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+}
+.alerta .falhou {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  background: #fdf1e0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6b4100;
+}
+.alerta .falhou svg {
+  color: #8a5200;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+.alerta .falhou[hidden],
+.alerta .detalhes[hidden] {
+  display: none;
+}
+
+.btn[hidden] {
+  display: none;
+}
