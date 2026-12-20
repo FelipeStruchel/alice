@@ -158,10 +158,16 @@ class LivroGastos(Protocol):
     def gasto_desde(self, quando_iso: str, uso: str) -> float: ...
 
 
+def inicio_do_mes(agora: datetime) -> datetime:
+    """Começo do mês corrente (UTC), de onde o limite por mês conta."""
+    return agora.astimezone(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
 @dataclass
 class Limites:
     usd_execucao: float = 0.50
     usd_dia: float = 1.00
+    usd_mes: float = 5.00  # tela aprovada Ajustes > Memória: "Limite por mês (US$)"
     chamadas_execucao: int = 2000
 
     @classmethod
@@ -172,6 +178,8 @@ class Limites:
             p.usd_execucao = float(env["ALICE_GRAFO_LIMITE_USD"])
         if env.get("ALICE_GRAFO_LIMITE_DIA_USD"):
             p.usd_dia = float(env["ALICE_GRAFO_LIMITE_DIA_USD"])
+        if env.get("ALICE_GRAFO_LIMITE_MES_USD"):
+            p.usd_mes = float(env["ALICE_GRAFO_LIMITE_MES_USD"])
         if env.get("ALICE_GRAFO_MAX_CHAMADAS"):
             p.chamadas_execucao = int(env["ALICE_GRAFO_MAX_CHAMADAS"])
         return p
@@ -213,6 +221,12 @@ class TravaCusto:
         self.ultimo_erro_passageiro: str | None = None
         self._janela = _Janela()
         self._gasto_dia_inicial = self._gasto_dia()
+        self._gasto_mes_inicial = self._gasto_mes()
+
+    def _gasto_mes(self) -> float:
+        if self.livro is None:
+            return 0.0
+        return self.livro.gasto_desde(inicio_do_mes(self.relogio()).isoformat(timespec="microseconds"), self.uso)
 
     def _gasto_dia(self) -> float:
         if self.livro is None:
@@ -238,6 +252,11 @@ class TravaCusto:
                 raise CustoExcedido(
                     f"limite de US$ {self.limites.usd_dia:.2f} em 24 horas "
                     f"(já gasto ~US$ {self._gasto_dia_inicial + self.gasto_total():.4f})"
+                )
+            if self._gasto_mes_inicial + projetado > self.limites.usd_mes:
+                raise CustoExcedido(
+                    f"limite de US$ {self.limites.usd_mes:.2f} no mês "
+                    f"(já gasto ~US$ {self._gasto_mes_inicial + self.gasto_total():.4f})"
                 )
             self.chamadas += 1
             self.reservado += usd

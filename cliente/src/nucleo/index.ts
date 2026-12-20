@@ -1,5 +1,5 @@
 export * from "./aoVivo";
-export { ApiAlice } from "./api";
+export { ApiAlice, type GastoGrafo } from "./api";
 export * from "./aprovacoes";
 export { transporteDaConfiguracao } from "./configuracao";
 export * from "./desenhos";

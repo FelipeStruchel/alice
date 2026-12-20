@@ -22,8 +22,11 @@ alice iniciar | alice parar  # com o supervisor de pé, pedem a ele; sem ele, so
 | `GET /estado` | A Alice (`ligada`, `ligando`, `desligando`, `desligada`, se há problema, desde quando e a versão) e cada parte: `na_fila`, `ligando`, `funcionando`, `tentando` (com a tentativa e quantos segundos faltam para a próxima), `parado`, `desligada` ou `fora` (com o motivo). |
 | `POST /ligar`, `/desligar`, `/reiniciar` | Em segundo plano; `{"como": "bandeja"}` diz de onde veio, para a tela mostrar "Desligada desde 22:40 de ontem, pela bandeja". Desligar durante o ligar cancela o que falta subir. |
 | `POST /partes/<nome>/reiniciar`, `/desligar`, `/tentar` | Uma parte só. Desligar vale até a próxima vez que a Alice ligar; a `alice-api` (o núcleo) não se desliga sozinha. `tentar` religa uma parte parada. |
-| `GET /registros?parte=&so_problemas=1&linhas=300&para_copiar=1` | As linhas de cada parte juntas, na ordem do tempo, com hora, nível (`info`, `aviso`, `erro`) e parte. `para_copiar=1` tira o que está no cofre, os segredos reconhecíveis e os números de telefone. |
+| `GET /registros?parte=&so_problemas=1&linhas=300&para_copiar=1` | As linhas de cada parte juntas, na ordem do tempo, com hora, nível (`info`, `aviso`, `erro`) e parte. `para_copiar=1` tira o que está no cofre, os segredos reconhecíveis e os números de telefone. O acesso dos pedidos que deram certo fica de fora. |
 | `GET /config`, `POST /config/conferir`, `PUT /config` | O `config.toml` para o modo avançado: conferir devolve cada erro com a linha ("espera_segundos precisa ser um número, como 30"); salvar confere de novo, grava e reinicia a Alice. |
+| `GET /sobre` | Quem pensa (o modelo e com que conta) e o relay ao qual este PC está ligado, para Este computador. |
+| `GET /pecas` | As peças instaladas: versão, versão guardada para voltar, se usa um serviço seu (modo avançado), a atualização que espera o seu sim (com o motivo: troca o modelo, pede permissão nova, o download cresce) e o que está em andamento. |
+| `POST /pecas/<id>/atualizar`, `/voltar`, `/desinstalar`, `/ficar` | Atualizar e desinstalar rodam em segundo plano e religam a Alice no fim; desinstalar guarda os dados da peça. `ficar` fica na versão de agora: a atualização para de pedir até sair uma mais nova. 409 quando o pedido não cabe (sem versão guardada, já em andamento). |
 | `POST /sair` | Desliga tudo e encerra o supervisor (o app de PC fechando), igual nos três sistemas. |
 
 ## Religar o que cai

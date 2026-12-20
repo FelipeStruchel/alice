@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 
@@ -57,6 +58,13 @@ def test_qualquer_mudanca_nao_confere(tmp_path, mexer):
 def test_chaves_do_catalogo_e_das_telas_sao_do_mesmo_formato():
     priv, pub = chave_nova()
     assert assinar(b"x", priv) == assinar_catalogo(b"x", priv)
+
+
+def test_chave_oficial_das_telas_e_uma_chave_ed25519_e_a_mesma_do_app():
+    assert telas.CHAVES
+    for c in telas.CHAVES:
+        assert len(base64.b64decode(c, validate=True)) == 32
+        assert c in (Path(__file__).parents[1] / "desktop" / "src" / "main" / "chaves.ts").read_text(encoding="utf-8")
 
 
 def test_outra_chave_nao_confere_e_sem_chave_tambem_nao(tmp_path):

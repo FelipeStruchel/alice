@@ -278,6 +278,28 @@ def criar_app(
     def saude():
         return {"ok": True, "episodios": nucleo.memoria.repo.contar_episodios(), "tipos_segredo": TIPOS}
 
+    @app.get("/api/grafo/gasto")
+    def grafo_gasto():
+        # Para Este computador e Ajustes > Memória: o gasto da extração do grafo neste mês e nas últimas 24 h.
+        from datetime import UTC, datetime, timedelta
+
+        from .grafo.custo import Limites, inicio_do_mes
+
+        agora = datetime.now(UTC)
+        repo = nucleo.memoria.repo
+        lim = Limites.do_ambiente()
+        return {
+            "mes_usd": round(
+                repo.gasto_desde(inicio_do_mes(agora).isoformat(timespec="microseconds"), "grafo-extracao"), 4
+            ),
+            "dia_usd": round(
+                repo.gasto_desde((agora - timedelta(hours=24)).isoformat(timespec="microseconds"), "grafo-extracao"), 4
+            ),
+            "limite_mes_usd": lim.usd_mes,
+            "limite_dia_usd": lim.usd_dia,
+            "mes": agora.month,
+        }
+
     @app.get("/api/instancia")
     def instancia_():
         # Só para o lançador no PC (o nó não deixa o celular chegar aqui): de onde veio esta API e as telas.

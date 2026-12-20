@@ -1,0 +1,40 @@
+# Instaladores do app de PC: NSIS por usuário no Windows (sem pedir administrador), dmg no Mac, AppImage no
+# Linux. As atualizações vêm da VPS (provider genérico), como no vsbl: os três arquivos de cada versão sobem
+# juntos para /download/ (latest.yml, o instalador e o .blockmap).
+appId: com.alice.pc
+productName: Alice
+copyright: Felipe Grego Struchel
+directories:
+  output: release
+  buildResources: recursos
+files:
+  - dist/**
+  - package.json
+extraResources:
+  - from: recursos/icones
+    to: icones
+  - from: recursos/telas
+    to: telas
+    filter: ["**/*"]
+publish:
+  provider: generic
+  url: https://alice.afrescodigital.com.br/download/
+protocols:
+  - name: Alice
+    schemes: [alice]
+win:
+  target: nsis
+  icon: recursos/icones/app.png
+nsis:
+  oneClick: true
+  perMachine: false
+  allowElevation: false
+  deleteAppDataOnUninstall: false
+mac:
+  target: dmg
+  icon: recursos/icones/app.png
+  category: public.app-category.productivity
+linux:
+  target: AppImage
+  icon: recursos/icones/app.png
+  category: Utility

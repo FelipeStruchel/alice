@@ -63,9 +63,9 @@ export function Celular({ tamanho = 18 }: { tamanho?: number }) {
   );
 }
 
-export function Computador() {
+export function Computador({ tamanho = 24 }: { tamanho?: number }) {
   return (
-    <Tracado tamanho={24}>
+    <Tracado tamanho={tamanho}>
       <rect x="3" y="4" width="18" height="12" rx="2" />
       <path d="M8 20h8M12 16v4" />
     </Tracado>

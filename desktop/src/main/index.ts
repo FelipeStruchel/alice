@@ -1,0 +1,716 @@
+// Alice para PC: a casca fina em volta do mesmo build web do celular (docs/app-de-pc.md). Aqui fica só o que é
+// do sistema: a bandeja, as notificações, o atalho, ligar e desligar pela porta de controle, a janela das telas
+// conferidas e a atualização. A parte web pede essas coisas por uma lista fechada de comandos (preload.ts).
+import { execFile } from "node:child_process";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  Notification,
+  nativeImage,
+  nativeTheme,
+  net,
+  powerMonitor,
+  protocol,
+  type Rectangle,
+  screen,
+  shell,
+  Tray,
+} from "electron";
+import { type Ajustes, gravarAjustes, lerAjustes, teclasDoAtalho, validar } from "./ajustes";
+import {
+  AINDA_NA_BANDEJA,
+  ATUALIZACAO,
+  type AvisoApi,
+  deAviso,
+  filtrar,
+  type Notificacao,
+  pecasQuePararam,
+  semBotoes,
+} from "./avisos";
+import { arquivos, nomeDoSistema, pastaAlice } from "./caminhos";
+import { chavesConfiaveis, SERVIDOR_PADRAO } from "./chaves";
+import { type Contexto, iconeDaBandeja, linhaDoLinux, modeloMenu } from "./menu";
+import { arquivoDasTelas, ESQUEMA, ORIGEM, repassarApi, respostaArquivo } from "./protocolo";
+import { type AcaoPeca, type EstadoAlice, Supervisor } from "./supervisor";
+import { type Guardadas, NaoConfere, Telas } from "./telas";
+
+protocol.registerSchemesAsPrivileged([
+  { scheme: ESQUEMA, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+]);
+
+const BASE = pastaAlice();
+const sup = new Supervisor(BASE);
+const RECURSOS = app.isPackaged ? process.resourcesPath : join(__dirname, "..", "recursos");
+const PAGINAS = join(__dirname, "paginas");
+const ARQ_AJUSTES = join(app.getPath("userData"), "ajustes.json");
+
+let ajustes: Ajustes = lerAjustes(ARQ_AJUSTES);
+let estado: EstadoAlice | null = null;
+let aprovacoes = 0;
+let ultimoAviso: number | null = null;
+let atualizacao: { pronta: boolean; versao: string; novidades: string[] } = {
+  pronta: false,
+  versao: "",
+  novidades: [],
+};
+let naoConfere: NaoConfere | null = null;
+let telasAbertas: Guardadas | null = null;
+let saindo = false;
+
+let tray: Tray | null = null;
+let janela: BrowserWindow | null = null;
+let menuJanela: BrowserWindow | null = null;
+let perguntar: BrowserWindow | null = null;
+let sairJanela: BrowserWindow | null = null;
+
+const telas = new Telas(join(app.getPath("userData"), "telas"), chavesConfiaveis(), join(RECURSOS, "telas"));
+
+// --- a ponte com a alice-api ---------------------------------------------------------------------------------
+
+function tokenApi(): string {
+  try {
+    return readFileSync(arquivos(BASE).tokenApi, "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+
+const urlApi = () => estado?.alice.api ?? "http://127.0.0.1:8766";
+
+async function api<T>(caminho: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(urlApi() + caminho, {
+    ...init,
+    headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${tokenApi()}`, "Content-Type": "application/json" },
+    signal: init?.signal ?? AbortSignal.timeout(10_000),
+  });
+  if (!r.ok) throw new Error(`${caminho}: ${r.status}`);
+  return (await r.json()) as T;
+}
+
+function servidor(): string {
+  try {
+    const st = JSON.parse(readFileSync(join(BASE, "no", "status.json"), "utf8")) as { relay?: string };
+    if (st.relay?.startsWith("https://")) return st.relay.replace(/\/+$/, "");
+  } catch {}
+  return SERVIDOR_PADRAO;
+}
+
+// --- estado e bandeja ----------------------------------------------------------------------------------------
+
+function contexto(): Contexto {
+  return {
+    estado,
+    aprovacoes,
+    atualizacaoPronta: atualizacao.pronta,
+    atalho: teclasDoAtalho(ajustes.atalho).join("+"),
+  };
+}
+
+let quadroOnda = 0;
+function icone(): Electron.NativeImage {
+  let nome = iconeDaBandeja(contexto());
+  if (nome === "ligando") nome = `ligando-${quadroOnda % 8}`;
+  // Barra de tarefas clara: a versão com a onda azul-escura (troca sozinho quando o tema do sistema muda).
+  // No Windows a barra segue o tema do sistema, que pode ser escuro com os apps claros.
+  const escura =
+    process.platform === "linux"
+      ? nativeTheme.shouldUseDarkColors
+      : nativeTheme.shouldUseDarkColorsForSystemIntegratedUI;
+  if (!escura) nome = `clara-${nome}`;
+  const arq = join(RECURSOS, "icones", "bandeja", `${nome}.png`);
+  const img = nativeImage.createFromPath(arq);
+  return img.isEmpty() ? nativeImage.createFromPath(join(RECURSOS, "icones", "bandeja", "ligada.png")) : img;
+}
+
+function atualizarBandeja(): void {
+  if (!tray) return;
+  tray.setImage(icone());
+  const m = modeloMenu(contexto());
+  tray.setToolTip(`${m.titulo}. ${m.texto}`);
+  if (process.platform === "linux") tray.setContextMenu(menuDoSistema());
+  menuJanela?.webContents.send("menu", m);
+  janela?.webContents.send("alice:estado", estado);
+}
+
+/** No Linux a bandeja só aceita o menu do sistema: os mesmos itens, sem o cabeçalho desenhado. */
+function menuDoSistema(): Menu {
+  const c = contexto();
+  const m = modeloMenu(c);
+  const itens: Electron.MenuItemConstructorOptions[] = [{ label: linhaDoLinux(m, c), enabled: false }];
+  for (const g of m.grupos) {
+    itens.push({ type: "separator" });
+    for (const i of g) itens.push({ label: i.rotulo, enabled: !i.desligado, click: () => void executar(i.acao) });
+  }
+  return Menu.buildFromTemplate(itens);
+}
+
+async function lerEstado(): Promise<void> {
+  try {
+    const novo = await sup.estado();
+    if (estado) for (const n of pecasQuePararam(estado, novo)) notificar(n);
+    const mudou = JSON.stringify(novo) !== JSON.stringify(estado);
+    estado = novo;
+    if (mudou && janela && !janela.isDestroyed()) janela.webContents.send("alice:estado", novo);
+  } catch {
+    estado = null;
+  }
+  if (estado?.alice.estado === "ligada" || estado?.alice.estado === "ligando") await lerAvisos();
+  else aprovacoes = 0;
+  atualizarBandeja();
+}
+
+async function lerAvisos(): Promise<void> {
+  try {
+    aprovacoes = (await api<{ pendentes: number }>("/api/aprovacoes/resumo")).pendentes;
+    if (ultimoAviso === null) {
+      ultimoAviso = (await api<{ ultimo: number }>(`/api/avisos?desde=${2 ** 53 - 1}`)).ultimo;
+      return;
+    }
+    const { avisos } = await api<{ avisos: AvisoApi[] }>(`/api/avisos?desde=${ultimoAviso}`);
+    for (const a of avisos) {
+      ultimoAviso = a.seq;
+      let pedido = null;
+      const id = /^aprovacoes\/([^/]+)$/.exec(a.caminho)?.[1];
+      if (id)
+        pedido = await api<{ pedido: never }>(`/api/aprovacoes/${encodeURIComponent(id)}`)
+          .then((d) => d.pedido)
+          .catch(() => null);
+      const n = deAviso(a, pedido);
+      if (n) notificar(n);
+    }
+  } catch {}
+}
+
+// --- notificações ------------------------------------------------------------------------------------------
+
+function escaparXml(t: string): string {
+  return t.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+function notificar(bruta: Notificacao): void {
+  const filtrada = filtrar(bruta, ajustes);
+  if (!filtrada || !Notification.isSupported()) return;
+  const n = process.platform === "linux" ? semBotoes(filtrada) : filtrada;
+  const opcoes: Electron.NotificationConstructorOptions = { title: n.titulo, body: n.texto, silent: false };
+  if (process.platform === "win32" && n.botoes.length) {
+    // Os botões do Windows abrem alice://acao/..., que volta para este app (second-instance).
+    const acoes = n.botoes
+      .map(
+        (b) =>
+          `<action content="${escaparXml(b.rotulo)}" activationType="protocol" arguments="${ESQUEMA}://acao/${encodeURIComponent(b.acao)}?abrir=${encodeURIComponent(n.abrir)}"/>`,
+      )
+      .join("");
+    opcoes.toastXml = `<toast launch="${ESQUEMA}://acao/abrir?abrir=${encodeURIComponent(n.abrir)}" activationType="protocol"><visual><binding template="ToastGeneric"><text>${escaparXml(n.titulo)}</text><text>${escaparXml(n.texto)}</text></binding></visual><actions>${acoes}</actions></toast>`;
+  } else if (process.platform === "darwin") {
+    opcoes.actions = n.botoes
+      .filter((b) => b.acao !== "abrir")
+      .map((b) => ({ type: "button" as const, text: b.rotulo }));
+  }
+  const nota = new Notification(opcoes);
+  nota.on("click", () => abrirJanela(n.abrir));
+  nota.on("action", (_e, i) => {
+    const b = n.botoes.filter((x) => x.acao !== "abrir")[i];
+    if (b) void executar(b.acao, n.abrir);
+  });
+  nota.show();
+}
+
+// --- o que a bandeja, as notificações e as telas pedem --------------------------------------------------------
+
+async function executar(acao: string, abrir = "#/"): Promise<void> {
+  menuJanela?.hide();
+  if (acao.startsWith("tentar:")) {
+    for (const nome of acao.slice(7).split(",")) await sup.parte(nome, "tentar").catch(() => {});
+    return void lerEstado();
+  }
+  switch (acao) {
+    case "abrir":
+      return abrirJanela(abrir);
+    case "aprovacoes":
+      return abrirJanela("#/aprovacoes");
+    case "computador":
+      return abrirJanela("#/computador");
+    case "ajustes":
+      return abrirJanela("#/computador/ajustes");
+    case "novidades":
+      return abrirJanela("#/computador");
+    case "perguntar":
+      return abrirPerguntar();
+    case "ligar":
+      await sup.garantir({ ligar: true });
+      await sup.ligar("bandeja").catch(() => {});
+      return void lerEstado();
+    case "desligar":
+      await sup.desligar("bandeja").catch(() => {});
+      return void lerEstado();
+    case "atualizar":
+      return reiniciarParaAtualizar();
+    case "depois":
+    case "fechar":
+    case "detalhes-telas": // o quadro aberto de "Ver detalhes" ainda espera desenho aprovado
+      return;
+    case "fechar-perguntar":
+      return void perguntar?.hide();
+    case "sair":
+      return pedirParaSair();
+  }
+}
+
+// --- janelas -----------------------------------------------------------------------------------------------
+
+function preferencias(preload: string): Electron.WebPreferences {
+  return {
+    preload: join(__dirname, preload),
+    contextIsolation: true,
+    sandbox: true,
+    nodeIntegration: false,
+    spellcheck: false,
+  };
+}
+
+function abrirJanela(hash = "#/"): void {
+  if (!janela) {
+    janela = new BrowserWindow({
+      width: 1280,
+      height: 820,
+      minWidth: 720,
+      minHeight: 520,
+      title: "Alice",
+      icon: join(RECURSOS, "icones", "app.png"),
+      show: false,
+      backgroundColor: "#FBFAF7",
+      webPreferences: preferencias("preload.js"),
+    });
+    janela.removeMenu();
+    janela.webContents.setWindowOpenHandler(({ url }) => {
+      if (url.startsWith("https://")) void shell.openExternal(url);
+      return { action: "deny" };
+    });
+    janela.webContents.on("will-navigate", (e, url) => {
+      if (!url.startsWith(`${ORIGEM}/`) && !url.startsWith("file://")) e.preventDefault();
+    });
+    janela.on("close", (e) => {
+      if (saindo || !ajustes.fecharDeixaLigada) return;
+      e.preventDefault();
+      janela?.hide();
+      if (!ajustes.jaAvisouBandeja) {
+        mudarAjustes({ jaAvisouBandeja: true });
+        notificar(AINDA_NA_BANDEJA);
+      }
+    });
+    janela.on("closed", () => {
+      janela = null;
+    });
+    janela.once("ready-to-show", () => janela?.show());
+  }
+  carregarJanela(hash);
+  janela.show();
+  janela.focus();
+}
+
+function carregarJanela(hash: string): void {
+  if (!janela) return;
+  const desligada = !estado || estado.alice.estado === "desligada" || estado.alice.estado === "desligando";
+  if (naoConfere) return void janela.loadFile(join(PAGINAS, "nao-confere.html"));
+  if (desligada) return void janela.loadFile(join(PAGINAS, "desligada.html"));
+  telasAbertas = telas.atual();
+  if (!telasAbertas) return void janela.loadFile(join(PAGINAS, "nao-confere.html"), { hash: "sem-telas" });
+  const atual = janela.webContents.getURL();
+  if (atual.startsWith(`${ORIGEM}/`)) janela.webContents.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`);
+  else void janela.loadURL(`${ORIGEM}/index.html${hash}`);
+}
+
+function abrirMenu(limites: Rectangle): void {
+  if (!menuJanela) {
+    menuJanela = new BrowserWindow({
+      width: 320,
+      height: 420,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      show: false,
+      webPreferences: preferencias("preload-paginas.js"),
+    });
+    menuJanela.on("blur", () => menuJanela?.hide());
+    menuJanela.on("closed", () => {
+      menuJanela = null;
+    });
+    void menuJanela.loadFile(join(PAGINAS, "bandeja.html"));
+  }
+  const tela = screen.getDisplayNearestPoint({ x: limites.x, y: limites.y }).workArea;
+  const [l, a] = menuJanela.getSize();
+  const x = Math.min(Math.max(tela.x, Math.round(limites.x + limites.width / 2 - l / 2)), tela.x + tela.width - l);
+  const embaixo = limites.y > tela.y + tela.height / 2;
+  const y = embaixo ? limites.y - a : limites.y + limites.height;
+  menuJanela.setPosition(x, Math.max(tela.y, y));
+  menuJanela.webContents.send("menu", modeloMenu(contexto()));
+  menuJanela.show();
+  menuJanela.focus();
+}
+
+function abrirPerguntar(): void {
+  if (perguntar?.isVisible()) return void perguntar.hide();
+  if (!perguntar) {
+    const t = screen.getPrimaryDisplay().workArea;
+    perguntar = new BrowserWindow({
+      width: 680,
+      height: 150,
+      x: Math.round(t.x + t.width / 2 - 340),
+      y: Math.round(t.y + t.height * 0.28),
+      frame: false,
+      transparent: true,
+      resizable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      show: false,
+      webPreferences: preferencias("preload-paginas.js"),
+    });
+    perguntar.on("blur", () => perguntar?.hide());
+    perguntar.on("closed", () => {
+      perguntar = null;
+    });
+    void perguntar.loadFile(join(PAGINAS, "perguntar.html"));
+  }
+  perguntar.webContents.send("perguntar:abrir", { ligada: estado?.alice.estado === "ligada" });
+  perguntar.show();
+  perguntar.focus();
+}
+
+function pedirParaSair(): void {
+  if (ajustes.naoPerguntarAoSair) return void sairDeVez();
+  if (!sairJanela) {
+    sairJanela = new BrowserWindow({
+      width: 460,
+      height: 300,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      alwaysOnTop: true,
+      show: false,
+      webPreferences: preferencias("preload-paginas.js"),
+    });
+    sairJanela.on("closed", () => {
+      sairJanela = null;
+    });
+    void sairJanela.loadFile(join(PAGINAS, "sair.html"));
+    sairJanela.once("ready-to-show", () => sairJanela?.show());
+  } else sairJanela.show();
+}
+
+async function sairDeVez(): Promise<void> {
+  saindo = true;
+  await sup.sair().catch(() => {});
+  app.quit();
+}
+
+// --- atualização --------------------------------------------------------------------------------------------
+
+async function procurarTelas(): Promise<void> {
+  try {
+    const r = await telas.atualizar(`${servidor()}/telas/`);
+    naoConfere = null;
+    if (r.nova) janela?.webContents.send("alice:telas", r.manifesto.versao);
+  } catch (e) {
+    if (e instanceof NaoConfere) {
+      naoConfere = e;
+      if (janela?.isVisible()) carregarJanela("#/");
+    }
+  }
+}
+
+async function procurarApp(): Promise<void> {
+  if (!app.isPackaged) return;
+  try {
+    const { autoUpdater } = await import("electron-updater");
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = false;
+    autoUpdater.on("update-downloaded", (info) => {
+      atualizacao = {
+        pronta: true,
+        versao: info.version,
+        novidades: String(info.releaseNotes ?? "")
+          .split("\n")
+          .map((l) => l.replace(/^[-*]\s*/, "").trim())
+          .filter(Boolean),
+      };
+      notificar(ATUALIZACAO);
+      atualizarBandeja();
+    });
+    await autoUpdater.checkForUpdates();
+  } catch {}
+}
+
+async function reiniciarParaAtualizar(): Promise<void> {
+  const { autoUpdater } = await import("electron-updater");
+  saindo = true;
+  autoUpdater.quitAndInstall(false, true);
+}
+
+/** "Reinicia de madrugada se você não estiver usando": entre 2h e 5h, com o PC parado há 15 minutos. */
+function talvezReiniciarDeMadrugada(): void {
+  const h = new Date().getHours();
+  if (atualizacao.pronta && ajustes.atualizarSozinha && h >= 2 && h < 5 && powerMonitor.getSystemIdleTime() > 15 * 60)
+    void reiniciarParaAtualizar();
+}
+
+// --- ajustes ------------------------------------------------------------------------------------------------
+
+function mudarAjustes(parcial: Partial<Ajustes>): Ajustes {
+  const antes = ajustes;
+  ajustes = validar({ ...ajustes, ...parcial });
+  gravarAjustes(ARQ_AJUSTES, ajustes);
+  if (antes.atalho !== ajustes.atalho) registrarAtalho(antes.atalho);
+  if (antes.abrirComSistema !== ajustes.abrirComSistema || antes.comecarNaBandeja !== ajustes.comecarNaBandeja)
+    abrirComOSistema();
+  atualizarBandeja();
+  return ajustes;
+}
+
+function registrarAtalho(anterior?: string): void {
+  if (anterior) globalShortcut.unregister(anterior);
+  try {
+    globalShortcut.register(ajustes.atalho, abrirPerguntar);
+  } catch {}
+}
+
+function abrirComOSistema(): void {
+  if (process.platform === "linux") return; // no Linux, o autostart é um arquivo .desktop (ver docs/app-de-pc.md)
+  app.setLoginItemSettings({ openAtLogin: ajustes.abrirComSistema, args: ["--ao-entrar"] });
+}
+
+// --- comandos da parte web (lista fechada) ------------------------------------------------------------------
+
+function deTelaConferida(e: Electron.IpcMainInvokeEvent): boolean {
+  const url = e.senderFrame?.url ?? "";
+  return url.startsWith(`${ORIGEM}/`) || url.startsWith("file://");
+}
+
+function comandos(): void {
+  const canal = <A extends unknown[], R>(nome: string, f: (...a: A) => R | Promise<R>) =>
+    ipcMain.handle(nome, async (e, ...a) => {
+      if (!deTelaConferida(e)) throw new Error("pedido de fora das telas da Alice");
+      return f(...(a as A));
+    });
+  canal("app:info", () => ({
+    versao: app.getVersion(),
+    sistema: process.platform,
+    nomeDoSistema: nomeDoSistema(),
+    telas: telasAbertas ? { versao: telasAbertas.manifesto.versao, conferidasEm: telasAbertas.conferidasEm } : null,
+    atualizacao,
+    atalho: teclasDoAtalho(ajustes.atalho),
+    pasta: BASE,
+  }));
+  canal("app:estado", () => sup.estado());
+  canal("app:ligar", async () => {
+    await sup.garantir({ ligar: true });
+    return sup.ligar("app");
+  });
+  canal("app:desligar", () => sup.desligar("app"));
+  canal("app:reiniciar", () => sup.reiniciar("app"));
+  canal("app:parte", (nome: string, acao: "reiniciar" | "desligar" | "tentar") => {
+    if (!["reiniciar", "desligar", "tentar"].includes(acao)) throw new Error("ação desconhecida");
+    return sup.parte(String(nome), acao);
+  });
+  canal("app:registros", (q: { parte?: string; soProblemas?: boolean; linhas?: number; paraCopiar?: boolean }) =>
+    sup.registros(q ?? {}),
+  );
+  canal("app:sobre", () => sup.sobre());
+  canal("app:pecas", () => sup.pecas());
+  canal("app:peca", (id: string, acao: AcaoPeca) => {
+    if (!["atualizar", "voltar", "desinstalar", "ficar"].includes(acao)) throw new Error("ação desconhecida");
+    return sup.peca(String(id), acao);
+  });
+  canal("app:config", () => sup.config());
+  canal("app:conferirConfig", (t: string) => sup.conferirConfig(String(t)));
+  canal("app:salvarConfig", (t: string) => sup.salvarConfig(String(t)));
+  canal("app:ajustes", () => ajustes);
+  canal("app:mudarAjustes", (p: Partial<Ajustes>) => mudarAjustes(p ?? {}));
+  canal("app:copiar", (t: string) => clipboard.writeText(String(t)));
+  canal("app:abrirPasta", (qual: "alice" | "registros") =>
+    shell.openPath(qual === "registros" ? arquivos(BASE).logs : BASE),
+  );
+  canal("app:abrirTerminal", () => abrirTerminal());
+  canal("app:procurarAtualizacao", async () => {
+    await Promise.all([procurarApp(), procurarTelas()]);
+    return atualizacao;
+  });
+  canal("app:reiniciarParaAtualizar", () => reiniciarParaAtualizar());
+  canal("app:naoConfere", () =>
+    naoConfere
+      ? {
+          motivo: naoConfere.message,
+          arquivo: naoConfere.arquivo,
+          esperado: naoConfere.esperado,
+          recebido: naoConfere.recebido,
+          versao: naoConfere.versao,
+          commit: naoConfere.commit,
+          aberta: telasAbertas
+            ? { versao: telasAbertas.manifesto.versao, conferidasEm: telasAbertas.conferidasEm }
+            : null,
+        }
+      : null,
+  );
+  canal("app:continuarConferida", () => {
+    naoConfere = null;
+    carregarJanela("#/");
+  });
+  // Páginas do próprio app (bandeja, perguntar, sair, desligada)
+  canal("pagina:acao", (acao: string) => executar(String(acao)));
+  canal("pagina:sair", (desligar: boolean, naoPerguntar: boolean) => {
+    if (naoPerguntar) mudarAjustes({ naoPerguntarAoSair: true });
+    sairJanela?.close();
+    if (desligar) return sairDeVez();
+    janela?.hide();
+  });
+  canal("pagina:tamanho", (altura: number) => {
+    const w = BrowserWindow.getFocusedWindow();
+    if (w && w !== janela) w.setSize(w.getSize()[0], Math.min(Math.round(Number(altura)), 900));
+  });
+  // Sem nenhuma versão conferida: baixar de novo agora; se ainda não conferir, a próxima tentativa sozinha.
+  canal("pagina:baixarTelas", async () => {
+    await procurarTelas();
+    if (telas.atual()) {
+      naoConfere = null;
+      carregarJanela("#/");
+      return { ok: true };
+    }
+    return { ok: false, proxima: new Date(Date.now() + 3600_000).toISOString() };
+  });
+  canal("pagina:copiar", (t: string) => clipboard.writeText(String(t)));
+  canal("pagina:perguntar", (texto: string) => perguntarAgora(String(texto)));
+  canal("pagina:continuarNaJanela", (id: string) => {
+    perguntar?.hide();
+    abrirJanela(`#/c/${encodeURIComponent(String(id))}`);
+  });
+  canal("pagina:ligarEPerguntar", async () => {
+    await sup.garantir({ ligar: true });
+    await sup.ligar("perguntar").catch(() => {});
+  });
+}
+
+/** A pergunta da caixa do atalho vira uma conversa nova; as etapas e a resposta vão chegando para a caixa. */
+async function perguntarAgora(texto: string): Promise<string> {
+  const conversa = await api<{ id: string }>("/api/conversas", { method: "POST" });
+  const r = await fetch(`${urlApi()}/api/conversas/${encodeURIComponent(conversa.id)}/mensagens`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${tokenApi()}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ texto }),
+  });
+  if (!r.ok || !r.body) throw new Error("Não consegui enviar.");
+  const leitor = r.body.getReader();
+  const dec = new TextDecoder();
+  let resto = "";
+  for (;;) {
+    const { value, done } = await leitor.read();
+    if (done) break;
+    resto += dec.decode(value, { stream: true });
+    let i = resto.indexOf("\n\n");
+    while (i >= 0) {
+      const bloco = resto.slice(0, i);
+      resto = resto.slice(i + 2);
+      const evento = /^event: (.*)$/m.exec(bloco)?.[1];
+      const dados = bloco
+        .split("\n")
+        .filter((l) => l.startsWith("data: "))
+        .map((l) => l.slice(6))
+        .join("\n");
+      if (evento) perguntar?.webContents.send("perguntar:evento", { evento, dados: dados ? JSON.parse(dados) : {} });
+      i = resto.indexOf("\n\n");
+    }
+  }
+  return conversa.id;
+}
+
+function abrirTerminal(): void {
+  const bin = join(BASE, "nucleo", process.platform === "win32" ? "Scripts" : "bin");
+  if (process.platform === "win32") {
+    execFile("cmd.exe", ["/c", "start", "cmd.exe", "/k", `cd /d "${BASE}" && set "PATH=${bin};%PATH%"`]);
+  } else if (process.platform === "darwin") {
+    execFile("open", ["-a", "Terminal", BASE]);
+  } else {
+    execFile("x-terminal-emulator", ["--working-directory", BASE], () => {});
+  }
+}
+
+// --- começo -------------------------------------------------------------------------------------------------
+
+function servirTelas(): void {
+  protocol.handle(ESQUEMA, async (pedido) => {
+    const u = new URL(pedido.url);
+    if (u.host === "acao") return new Response("", { status: 204 });
+    if (u.host !== "app") return new Response("não existe", { status: 404 });
+    if (u.pathname.startsWith("/api/"))
+      return repassarApi(pedido, urlApi(), tokenApi(), (x, i) => net.fetch(String(x), i));
+    if (!telasAbertas) return new Response("sem telas conferidas", { status: 503 });
+    const arq = arquivoDasTelas(telasAbertas.pasta, new Set(Object.keys(telasAbertas.manifesto.arquivos)), u.pathname);
+    return arq ? respostaArquivo(arq) : new Response("não existe", { status: 404 });
+  });
+}
+
+/** alice://acao/<ação>?abrir=... chega dos botões das notificações do Windows, por uma segunda instância. */
+function deUrl(argv: string[]): void {
+  const url = argv.find((a) => a.startsWith(`${ESQUEMA}://acao/`));
+  if (!url) return;
+  const u = new URL(url);
+  const acao = decodeURIComponent(u.pathname.replace(/^\//, ""));
+  const abrir = u.searchParams.get("abrir") ?? "#/";
+  if (/^[\w:-]+$/.test(acao) && abrir.startsWith("#/")) void executar(acao, abrir);
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", (_e, argv) => {
+    if (argv.some((a) => a.startsWith(`${ESQUEMA}://acao/`))) deUrl(argv);
+    else abrirJanela();
+  });
+  app.on("window-all-closed", () => {}); // a Alice fica na bandeja
+  app.whenReady().then(async () => {
+    app.setAppUserModelId("com.alice.pc");
+    if (process.platform === "win32") app.setAsDefaultProtocolClient(ESQUEMA);
+    mkdirSync(join(app.getPath("userData"), "telas"), { recursive: true });
+    servirTelas();
+    comandos();
+    tray = new Tray(icone());
+    nativeTheme.on("updated", () => atualizarBandeja());
+    if (process.platform === "linux") tray.setContextMenu(menuDoSistema());
+    else {
+      tray.on("click", () =>
+        process.platform === "darwin"
+          ? abrirMenu(tray?.getBounds() ?? (screen.getCursorScreenPoint() as never))
+          : abrirJanela(),
+      );
+      tray.on("right-click", () => abrirMenu(tray?.getBounds() as Rectangle));
+    }
+    registrarAtalho();
+    abrirComOSistema();
+    await sup.garantir({ ligar: true });
+    await lerEstado();
+    if (!(process.argv.includes("--ao-entrar") && ajustes.comecarNaBandeja)) abrirJanela();
+    deUrl(process.argv);
+    setInterval(() => void lerEstado(), 2_000);
+    setInterval(() => {
+      if (estado?.alice.estado === "ligando") {
+        quadroOnda++;
+        tray?.setImage(icone());
+      }
+    }, 200);
+    setInterval(() => void procurarTelas(), 6 * 3600_000);
+    setInterval(() => {
+      if (!telas.atual()) void procurarTelas(); // sem nenhuma versão conferida, tenta a cada hora
+    }, 3600_000);
+    setInterval(() => void procurarApp(), 6 * 3600_000);
+    setInterval(talvezReiniciarDeMadrugada, 10 * 60_000);
+    void procurarTelas();
+    void procurarApp();
+  });
+  app.on("will-quit", () => globalShortcut.unregisterAll());
+}

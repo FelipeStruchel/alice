@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   type Conector,
   type Conversa,
@@ -7,10 +8,11 @@ import {
   type ResumoCelulares,
   type ResumoNavegador,
 } from "../nucleo";
+import { linhaDoPc, ponte, useEstadoAlice } from "./appPc";
 import { Camadas, useEstiloFrentes } from "./frentes/comum";
-import { Cadeado, Celular, Logo, Tomada } from "./icones";
+import { Cadeado, Celular, Computador, Logo, Tomada } from "./icones";
 import { Ic, useEstiloAprovacoes } from "./pecas";
-import { emFrentes, type Rota } from "./rotas";
+import { emComputador, emFrentes, type Rota } from "./rotas";
 import { estadoDoNavegador, useEstiloNavegador } from "./TelaNavegador";
 
 type Props = {
@@ -36,6 +38,17 @@ type Props = {
  * da etapa 5; sem ela, no rodapé, como no design dos conectores. Nunca nos dois lugares. Ele sempre abre a página
  * Conectores, que lista o WhatsApp e o Navegador junto com os plugins.
  */
+function useEstiloComputadorSe(ligado: boolean) {
+  useEffect(() => {
+    if (!ligado || document.querySelector('link[data-estilo="computador"]')) return;
+    const l = document.createElement("link");
+    l.rel = "stylesheet";
+    l.href = "computador.css";
+    l.dataset.estilo = "computador";
+    document.head.append(l);
+  }, [ligado]);
+}
+
 export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = false, conectores, navegador }: Props) {
   const comConectores = (conectores?.length ?? 0) > 0;
   const comCelulares = celulares?.registrado === true;
@@ -50,6 +63,11 @@ export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = fals
   const zap = aprovacoes?.whatsapp.configurado ? estadoDoZap(aprovacoes.whatsapp) : null;
   const nav = estadoDoNavegador(navegador ?? null);
   useEstiloNavegador(!!nav);
+  // Dentro do app de PC: o link Este computador e a linha do estado da Alice neste PC (telas de 19/12/2026).
+  const noApp = ponte() !== null;
+  const estadoPc = useEstadoAlice();
+  const pc = linhaDoPc(estadoPc);
+  useEstiloComputadorSe(noApp);
   return (
     <aside className="lateral">
       <a className="marca" href="#/" aria-label="Alice, início">
@@ -104,14 +122,27 @@ export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = fals
             <span>{zap.linha}</span>
           </a>
         )}
-        <div className="estado-local">
-          <i aria-hidden="true" />
-          <span>
-            {comCelulares && celulares.ligado
-              ? "Claude, com o seu login. Tudo fica neste computador. Acesso pelo celular ligado."
-              : "Claude, com o seu login. Tudo fica neste computador."}
-          </span>
-        </div>
+        {noApp ? (
+          <>
+            <a href="#/computador" id="link-computador" aria-current={emComputador(rota) ? "page" : undefined}>
+              <Computador tamanho={18} />
+              Este computador
+            </a>
+            <a href="#/computador" className={`estado-pc ${pc.tom}`}>
+              <i aria-hidden="true" />
+              <span>{pc.texto}</span>
+            </a>
+          </>
+        ) : (
+          <div className="estado-local">
+            <i aria-hidden="true" />
+            <span>
+              {comCelulares && celulares.ligado
+                ? "Claude, com o seu login. Tudo fica neste computador. Acesso pelo celular ligado."
+                : "Claude, com o seu login. Tudo fica neste computador."}
+            </span>
+          </div>
+        )}
       </div>
     </aside>
   );

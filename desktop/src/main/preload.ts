@@ -1,0 +1,38 @@
+// A janela da Alice: as telas conferidas (alice://app) ganham window.aliceApp, uma lista fechada de comandos do
+// app de PC. Sem ela (no navegador ou no celular), as telas mostram Este computador só para leitura.
+import { contextBridge, ipcRenderer } from "electron";
+
+const chamar =
+  (canal: string) =>
+  (...a: unknown[]) =>
+    ipcRenderer.invoke(canal, ...a);
+
+contextBridge.exposeInMainWorld("aliceApp", {
+  info: chamar("app:info"),
+  estado: chamar("app:estado"),
+  ligar: chamar("app:ligar"),
+  desligar: chamar("app:desligar"),
+  reiniciar: chamar("app:reiniciar"),
+  parte: chamar("app:parte"),
+  registros: chamar("app:registros"),
+  sobre: chamar("app:sobre"),
+  pecas: chamar("app:pecas"),
+  peca: chamar("app:peca"),
+  config: chamar("app:config"),
+  conferirConfig: chamar("app:conferirConfig"),
+  salvarConfig: chamar("app:salvarConfig"),
+  ajustes: chamar("app:ajustes"),
+  mudarAjustes: chamar("app:mudarAjustes"),
+  copiar: chamar("app:copiar"),
+  abrirPasta: chamar("app:abrirPasta"),
+  abrirTerminal: chamar("app:abrirTerminal"),
+  procurarAtualizacao: chamar("app:procurarAtualizacao"),
+  reiniciarParaAtualizar: chamar("app:reiniciarParaAtualizar"),
+  naoConfere: chamar("app:naoConfere"),
+  continuarConferida: chamar("app:continuarConferida"),
+  aoMudar: (f: (estado: unknown) => void) => {
+    const h = (_e: unknown, estado: unknown) => f(estado);
+    ipcRenderer.on("alice:estado", h);
+    return () => ipcRenderer.removeListener("alice:estado", h);
+  },
+});
