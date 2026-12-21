@@ -3,7 +3,9 @@
 Rotas:
 
 - ``GET /v1/saude``
-- ``POST /v1/nos``: registra a chave de um nó (com convite, ou sem se o cadastro for aberto)
+- ``POST /v1/nos``: registra a chave de um nó (com a sessão de uma conta aprovada, com convite, ou sem nada se o
+  cadastro for aberto)
+- ``/v1/entrar/...``, ``/v1/conta`` e ``/v1/pedidos``: contas com Google ou código por e-mail (``entrar.py``)
 - ``WS /v1/conexao``: nó ou aparelho já conhecido entra respondendo a um desafio assinado
 - ``WS /v1/pareamento``: aparelho ainda sem identidade, durante o pareamento
 - ``GET /``, ``/privacidade``, ``/termos`` e ``/arquivos/...``: páginas públicas, só se ``site`` estiver configurado
@@ -25,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from nacl.utils import random
@@ -36,6 +38,8 @@ from alice_ponte.envelope import EnvelopeInvalido, cabecalho
 from alice_ponte.identidade import verificar_entrada, verificar_registro
 from alice_ponte.pareamento import PareamentoInvalido, id_valido, normalizar_codigo, novo_codigo
 
+from . import email as envio_de_email
+from . import entrar
 from .acessos import RegistroDeAcessos
 from .banco import Banco
 from .config import Config
@@ -199,8 +203,30 @@ class NovoNo(BaseModel):
     convite: str | None = Field(default=None, max_length=100)
 
 
-def criar_app(cfg: Config, banco: Banco, push: EnviadorPush | None = None) -> FastAPI:
+_SEM = object()
+
+
+def criar_app(
+    cfg: Config,
+    banco: Banco,
+    push: EnviadorPush | None = None,
+    *,
+    google: Any = _SEM,
+    email: Any = _SEM,
+) -> FastAPI:
+    """``google`` e ``email`` trocam o cliente do Google e o envio de e-mail (os testes passam falsos); sem eles,
+    vêm do ``relay.toml``."""
     enviador = push or PushExpo(cfg.expo_url, cfg.push_titulo, cfg.push_texto, cfg.token_expo())
+    if google is _SEM:
+        google = (
+            entrar.GoogleOAuth(
+                cfg.google_client_id, cfg.google_client_secret_arquivo, f"{cfg.url_publica}/v1/entrar/google/volta"
+            )
+            if cfg.google_client_id
+            else None
+        )
+    if email is _SEM:
+        email = envio_de_email.do_config(cfg)
 
     @contextlib.asynccontextmanager
     async def ciclo(app: FastAPI):
@@ -209,6 +235,7 @@ def criar_app(cfg: Config, banco: Banco, push: EnviadorPush | None = None) -> Fa
             if n:
                 log.info("apaguei %d registros de acesso com mais de %d dias", n, cfg.registros_dias)
             banco.apagar_fila_vencida()
+            banco.apagar_entradas_vencidas()
 
         async def faxina():
             proxima = 0.0
@@ -241,17 +268,52 @@ def criar_app(cfg: Config, banco: Banco, push: EnviadorPush | None = None) -> Fa
 
     @app.get("/v1/saude")
     def saude():
-        return {"ok": True, "cadastro": cfg.cadastro}
+        return {
+            "ok": True,
+            "cadastro": cfg.cadastro,
+            "entrar": {"google": google is not None, "email": email is not None},
+        }
+
+    async def tirar_acesso(conta_id: str) -> None:
+        """Conta recusada ou com o acesso tirado: os PCs e celulares dela saem do relay na hora."""
+        for n in banco.nos_da_conta(conta_id):
+            for c in [r.servicos.get(n["id"]), *[a for a in r.aparelhos.values() if a.no_id == n["id"]]]:
+                if c:
+                    await c.fechar(4403, "acesso tirado")
+
+    entrar.instalar(
+        app,
+        cfg,
+        banco,
+        google=google,
+        email=email,
+        ip_de=lambda req: ip_de(req),
+        limitador=Limitador(30, 3600),
+        ao_tirar=tirar_acesso,
+    )
 
     @app.post("/v1/nos", status_code=201)
-    def registrar_no(corpo: NovoNo, request: Request):
+    def registrar_no(corpo: NovoNo, request: Request, authorization: str | None = Header(default=None)):
         ip = ip_de(request)
         if r.registros.bloqueado(ip):
             return JSONResponse({"erro": "muitas tentativas; espere um pouco"}, status_code=429)
         r.registros.registrar(ip)
         if not verificar_registro(corpo.assinatura, cfg.url_publica, corpo.nome, corpo.prova):
             return JSONResponse({"erro": "prova de posse da chave inválida"}, status_code=400)
-        if banco.no_por_assinatura(corpo.assinatura):
+        existente = banco.no_por_assinatura(corpo.assinatura)
+        if authorization and authorization.startswith("Bearer ") and cfg.cadastro != "convite":
+            conta = banco.conta_da_sessao(authorization[7:].strip())
+            if not conta:
+                return JSONResponse({"erro": "sessão inválida"}, status_code=401)
+            if conta.get("situacao") != "aprovada":
+                return JSONResponse({"erro": "a conta ainda não tem acesso aprovado"}, status_code=403)
+            if existente:  # o PC que já estava ligado (por convite) passa para a conta de quem prova a chave
+                if existente["revogado_em"]:
+                    return JSONResponse({"erro": "essa chave foi revogada"}, status_code=409)
+                banco.mudar_conta_do_no(existente["id"], conta["id"], corpo.nome)
+                return {"no_id": existente["id"], "conta_id": conta["id"]}
+            return {"no_id": banco.registrar_no(conta["id"], corpo.nome, corpo.assinatura), "conta_id": conta["id"]}
+        if existente:
             return JSONResponse({"erro": "essa chave já está registrada"}, status_code=409)
         conta_id = None
         if corpo.convite:
@@ -259,7 +321,8 @@ def criar_app(cfg: Config, banco: Banco, push: EnviadorPush | None = None) -> Fa
             if not valido:
                 return JSONResponse({"erro": "convite inválido, usado ou vencido"}, status_code=403)
         elif cfg.cadastro != "aberto":
-            return JSONResponse({"erro": "este relay só aceita nós com convite"}, status_code=403)
+            erro = "este relay só aceita nós de uma conta aprovada ou com convite"
+            return JSONResponse({"erro": erro}, status_code=403)
         conta_id = conta_id or banco.criar_conta(corpo.nome)
         return {"no_id": banco.registrar_no(conta_id, corpo.nome, corpo.assinatura), "conta_id": conta_id}
 
@@ -311,9 +374,12 @@ def criar_app(cfg: Config, banco: Banco, push: EnviadorPush | None = None) -> Fa
         if m.get("t") == "entrar" and id_valido(ident):
             if papel == "no":
                 registro = banco.no(ident)
+                if registro and not banco.conta_aprovada(registro["conta_id"]):
+                    registro = None
             elif papel == "dispositivo":
                 registro = banco.dispositivo(ident)
-                if registro and not banco.no(registro["no_id"]):
+                dono = banco.no(registro["no_id"]) if registro else None
+                if not dono or not banco.conta_aprovada(dono["conta_id"]):
                     registro = None
         assinatura = m.get("assinatura")
         if (
@@ -325,6 +391,8 @@ def criar_app(cfg: Config, banco: Banco, push: EnviadorPush | None = None) -> Fa
             await ws.close(code=4401)
             return None
         no_id = ident if papel == "no" else registro["no_id"]
+        if papel == "no":
+            banco.no_visto(ident)
         return Conexao(ws, papel, ident, no_id, servico=bool(m.get("servico")) and papel == "no")
 
     async def _ao_entrar(conn: Conexao) -> None:
