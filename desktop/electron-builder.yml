@@ -13,6 +13,9 @@ files:
 extraResources:
   - from: recursos/icones
     to: icones
+  - from: ../instalar
+    to: instalar
+    filter: ["instalar.sh", "instalar.ps1"]
   - from: recursos/telas
     to: telas
     filter: ["**/*"]

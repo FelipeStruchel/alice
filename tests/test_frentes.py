@@ -200,7 +200,7 @@ def test_alice_so_propoe_e_nada_roda_sem_o_sim(ctx):
     assert len(falso.chamadas) == chamadas  # proposta parada: nada rodou
     assert {"tipo": "proposta_demanda"}.items() <= c.get("/api/frentes/pendencias").json()[0].items()
     d = c.post(f"/api/frentes/demandas/{prop[0]['id']}/aprovar", json={"opcao": "1"}).json()
-    assert d["status"] == "na_fila" and d["texto"].endswith("Escolha do Felipe: Aprovar, uma e meia")
+    assert d["status"] == "na_fila" and d["texto"].endswith("Escolha aprovada: Aprovar, uma e meia")
     assert c.post(f"/api/frentes/demandas/{d['id']}/recusar").status_code == 409
 
 

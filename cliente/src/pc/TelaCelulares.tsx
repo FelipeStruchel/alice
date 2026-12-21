@@ -382,8 +382,7 @@ function Passo2({
 }
 
 /** O QR vem pronto do PC (módulos); aqui cada módulo escuro vira um quadradinho do caminho, sem serviço de fora. */
-function Qr({ modulos }: { modulos: string[] | null }) {
-  const tamanho = 232;
+export function Qr({ modulos, tamanho = 232 }: { modulos: string[] | null; tamanho?: number }) {
   if (!modulos?.length) return <svg width={tamanho} height={tamanho} aria-hidden="true" />;
   const n = modulos.length;
   let d = "";

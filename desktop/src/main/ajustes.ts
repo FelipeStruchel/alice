@@ -15,6 +15,9 @@ export type Ajustes = {
   atualizarSozinha: boolean;
   naoPerguntarAoSair: boolean;
   jaAvisouBandeja: boolean;
+  atalhoLigado: boolean;
+  /** A primeira instalação terminou (passo Pronto). Sem isso, o app abre a instalação em vez da janela. */
+  instalada: boolean;
 };
 
 export const PADRAO: Ajustes = {
@@ -29,6 +32,8 @@ export const PADRAO: Ajustes = {
   atualizarSozinha: true,
   naoPerguntarAoSair: false,
   jaAvisouBandeja: false,
+  atalhoLigado: true,
+  instalada: false,
 };
 
 const BOOLEANOS = Object.keys(PADRAO).filter((k) => typeof PADRAO[k as keyof Ajustes] === "boolean");

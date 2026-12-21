@@ -288,16 +288,33 @@ def criar_app(
         agora = datetime.now(UTC)
         repo = nucleo.memoria.repo
         lim = Limites.do_ambiente()
+        mes = repo.gasto_desde(inicio_do_mes(agora).isoformat(timespec="microseconds"), "grafo-extracao")
+        dia = repo.gasto_desde((agora - timedelta(hours=24)).isoformat(timespec="microseconds"), "grafo-extracao")
+        # No limite, a trava para de mandar conversas ao grafo: a última cobrança é quando ele parou.
+        parou_em = None
+        if mes >= lim.usd_mes or dia >= lim.usd_dia:
+            ultimo = repo.gastos("grafo-extracao", limite=1)
+            parou_em = ultimo[0]["quando"] if ultimo else None
         return {
-            "mes_usd": round(
-                repo.gasto_desde(inicio_do_mes(agora).isoformat(timespec="microseconds"), "grafo-extracao"), 4
-            ),
-            "dia_usd": round(
-                repo.gasto_desde((agora - timedelta(hours=24)).isoformat(timespec="microseconds"), "grafo-extracao"), 4
-            ),
+            "mes_usd": round(mes, 4),
+            "dia_usd": round(dia, 4),
             "limite_mes_usd": lim.usd_mes,
             "limite_dia_usd": lim.usd_dia,
             "mes": agora.month,
+            "parou_em": parou_em,
+            "parou_por": None if parou_em is None else ("mes" if mes >= lim.usd_mes else "dia"),
+        }
+
+    @app.get("/api/busca/cobertura")
+    def busca_cobertura():
+        # Ajustes > Memória, depois de trocar a busca: quantas lembranças já têm vetor do modelo de agora.
+        repo = nucleo.memoria.repo
+        servico = nucleo.busca.servico
+        return {
+            "jeito": os.environ.get("ALICE_BUSCA") or ("pc" if servico else "palavras"),
+            "episodios": repo.contar_episodios(),
+            "com_vetor": repo.assinatura_vetores(servico.modelo)[0] if servico else 0,
+            "modelo": servico.modelo if servico else None,
         }
 
     @app.get("/api/instancia")

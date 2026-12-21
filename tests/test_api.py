@@ -161,6 +161,30 @@ def test_gasto_do_grafo_no_mes_e_no_dia(ctx, monkeypatch):
     assert g["mes_usd"] == 0 and g["dia_usd"] == 0
     assert (g["limite_mes_usd"], g["limite_dia_usd"]) == (7.0, 1.0)
     assert 1 <= g["mes"] <= 12
+    assert g["parou_em"] is None and g["parou_por"] is None
+
+
+def test_grafo_no_limite_diz_quando_parou(ctx, monkeypatch):
+    c, n, _ = ctx
+    monkeypatch.setenv("ALICE_GRAFO_LIMITE_DIA_USD", "0.5")
+    n.memoria.repo.registrar_gasto(
+        uso="grafo-extracao",
+        modelo="gemini-3.8-flash",
+        chamadas=1,
+        tokens_entrada=10,
+        tokens_saida=10,
+        usd=0.6,
+        estimado=False,
+        ref=None,
+    )
+    g = c.get("/api/grafo/gasto").json()
+    assert g["parou_por"] in ("dia", "mes") and g["parou_em"]
+
+
+def test_cobertura_da_busca(ctx):
+    c, _, _ = ctx
+    r = c.get("/api/busca/cobertura").json()
+    assert r["episodios"] >= 0 and r["com_vetor"] >= 0 and r["jeito"] in ("pc", "voyage", "palavras")
 
 
 def test_cabecalhos_de_seguranca(ctx):

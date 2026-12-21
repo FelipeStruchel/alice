@@ -250,6 +250,10 @@ def test_porta_de_controle_pede_a_chave_e_so_local(tmp_path):
         assert httpx.put(url + "/config", json={"texto": "[api]\nporta = 8766\n"}, headers=cab).status_code == 200
         assert (tmp_path / "config.toml").read_text(encoding="utf-8") == "[api]\nporta = 8766\n"
         assert "linhas" in httpx.get(url + "/registros?so_problemas=1", headers=cab).json()
+        assert httpx.get(url + "/voce", headers=cab).json() == {"nome": ""}
+        assert httpx.post(url + "/voce", json={"nome": "  "}, headers=cab).status_code == 409
+        assert httpx.post(url + "/voce", json={"nome": "Ana"}, headers=cab).json() == {"nome": "Ana"}
+        assert httpx.get(url + "/voce", headers=cab).json() == {"nome": "Ana"}
         assert httpx.post(url + "/sair", headers=cab).status_code == 202
         assert sup.fim.is_set()
     finally:

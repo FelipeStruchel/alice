@@ -140,3 +140,28 @@ def test_porta_de_controle_serve_pecas_e_sobre(tmp_path):
     finally:
         porta.servidor.shutdown()
     assert sobre(tmp_path / "nada")["llm"]["nome"] == "Claude"
+
+
+def test_atualiza_sozinha_so_o_que_nao_pede_o_sim(tmp_path):
+    novas = [{"id": "busca", "de": "1.0.0", "para": "1.1.0", "espera_voce": "troca o modelo"}]
+    p, inst, _ = _montar(tmp_path, novas=novas)
+    religou: list[int] = []
+    assert p.atualizar_sozinhas(lambda: religou.append(1)) == []
+    novas[0]["espera_voce"] = ""
+    assert p.atualizar_sozinhas(lambda: religou.append(1)) == ["busca"]
+    assert Estado(tmp_path).info("busca")["versao"] == "1.1.0" and religou == [1] and not p.trabalhando
+
+
+def test_voltar_para_a_peca_da_alice(tmp_path):
+    p, _, reg = _montar(tmp_path)
+    est = Estado(tmp_path)
+    with pytest.raises(AcaoInvalida, match="já é a peça da Alice"):
+        p.agir("busca", "peca_da_alice", religar=lambda: None)
+    with est.mudar() as d:
+        d["pecas"]["busca"]["pasta_dev"] = str(tmp_path / "minha-busca")
+    est.pasta_versao("busca", "1.0.0").mkdir(parents=True)
+    religou: list[int] = []
+    p.agir("busca", "peca_da_alice", religar=lambda: religou.append(1))
+    _esperar(p)
+    assert "pasta_dev" not in est.info("busca") and religou == [1]
+    assert any("peça da Alice" in m for _, _, m in reg)

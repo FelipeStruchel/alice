@@ -1,6 +1,7 @@
 // A janela da Alice: as telas conferidas (alice://app) ganham window.aliceApp, uma lista fechada de comandos do
 // app de PC. Sem ela (no navegador ou no celular), as telas mostram Este computador só para leitura.
 import { contextBridge, ipcRenderer } from "electron";
+import { paginaAlice } from "./ponte-paginas";
 
 const chamar =
   (canal: string) =>
@@ -18,6 +19,12 @@ contextBridge.exposeInMainWorld("aliceApp", {
   sobre: chamar("app:sobre"),
   pecas: chamar("app:pecas"),
   peca: chamar("app:peca"),
+  memoria: chamar("app:memoria"),
+  memoriaGrafo: chamar("app:memoriaGrafo"),
+  memoriaBusca: chamar("app:memoriaBusca"),
+  memoriaChave: chamar("app:memoriaChave"),
+  memoriaMedir: chamar("app:memoriaMedir"),
+  instalarPeca: chamar("app:instalarPeca"),
   config: chamar("app:config"),
   conferirConfig: chamar("app:conferirConfig"),
   salvarConfig: chamar("app:salvarConfig"),
@@ -30,9 +37,38 @@ contextBridge.exposeInMainWorld("aliceApp", {
   reiniciarParaAtualizar: chamar("app:reiniciarParaAtualizar"),
   naoConfere: chamar("app:naoConfere"),
   continuarConferida: chamar("app:continuarConferida"),
+  aoAtualizacao: (f: (a: unknown) => void) => {
+    const h = (_e: unknown, a: unknown) => f(a);
+    ipcRenderer.on("alice:atualizacao", h);
+    return () => ipcRenderer.removeListener("alice:atualizacao", h);
+  },
+  instEstado: chamar("inst:estado"),
+  instComecar: chamar("inst:comecar"),
+  instTentarBase: chamar("inst:tentarBase"),
+  instMedir: chamar("inst:medir"),
+  instInstalarClaude: chamar("inst:instalarClaude"),
+  instEscolher: chamar("inst:escolher"),
+  instEntrarClaude: chamar("inst:entrarClaude"),
+  instAbrirLogin: chamar("inst:abrirLogin"),
+  instCodigoClaude: chamar("inst:codigoClaude"),
+  instCancelarLogin: chamar("inst:cancelarLogin"),
+  instTestarModelo: chamar("inst:testarModelo"),
+  instLigar: chamar("inst:ligar"),
+  instConcluir: chamar("inst:concluir"),
+  instEscolherPasta: chamar("inst:escolherPasta"),
+  instVerRegistros: chamar("inst:verRegistros"),
+  aoInstalacao: (f: (estado: unknown) => void) => {
+    const h = (_e: unknown, estado: unknown) => f(estado);
+    ipcRenderer.on("alice:instalacao", h);
+    return () => ipcRenderer.removeListener("alice:instalacao", h);
+  },
   aoMudar: (f: (estado: unknown) => void) => {
     const h = (_e: unknown, estado: unknown) => f(estado);
     ipcRenderer.on("alice:estado", h);
     return () => ipcRenderer.removeListener("alice:estado", h);
   },
 });
+
+// Alice desligada e telas que não conferem abrem nesta mesma janela como páginas do app (file://): elas
+// precisam dos comandos das páginas (Ligar a Alice, Baixar de novo). As telas (alice://app) não os recebem.
+if (location.protocol === "file:") contextBridge.exposeInMainWorld("paginaAlice", paginaAlice);

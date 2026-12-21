@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ApiAlice } from "../nucleo";
 import { type Ajustes, type ErroConfig, type InfoApp, ponte } from "./appPc";
 import { useEstiloComputador } from "./TelaComputador";
+import { AbaMemoria } from "./TelaMemoria";
 
 type Aba = "app" | "memoria" | "avancado";
 
 /**
- * Ajustes (telas aprovadas em 19/12/2026): Este app e Modo avançado. A aba Memória (com as peças) entra no
- * próximo passo; até lá ela não aparece, para não mostrar uma tela pela metade.
+ * Ajustes (telas aprovadas em 19/12/2026): Este app, Memória (com as peças, ./TelaMemoria.tsx) e Modo avançado.
  */
-export function TelaAjustes({ aba, anunciar }: { aba: Aba; anunciar: (t: string) => void }) {
+export function TelaAjustes({ aba, api, anunciar }: { aba: Aba; api: ApiAlice; anunciar: (t: string) => void }) {
   useEstiloComputador();
   const app = ponte();
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -16,9 +17,10 @@ export function TelaAjustes({ aba, anunciar }: { aba: Aba; anunciar: (t: string)
     titulo.current?.focus();
   }, []);
   if (!app) return null;
-  const atual: Aba = aba === "memoria" ? "app" : aba;
+  const atual: Aba = aba;
   const abas: [Aba, string, string][] = [
     ["app", "Este app", "#/computador/ajustes"],
+    ["memoria", "Memória", "#/computador/ajustes/memoria"],
     ["avancado", "Modo avançado", "#/computador/ajustes/avancado"],
   ];
   return (
@@ -38,7 +40,13 @@ export function TelaAjustes({ aba, anunciar }: { aba: Aba; anunciar: (t: string)
           </a>
         ))}
       </div>
-      {atual === "app" ? <EsteApp anunciar={anunciar} /> : <Avancado anunciar={anunciar} />}
+      {atual === "app" ? (
+        <EsteApp anunciar={anunciar} />
+      ) : atual === "memoria" ? (
+        <AbaMemoria api={api} anunciar={anunciar} />
+      ) : (
+        <Avancado anunciar={anunciar} />
+      )}
     </div>
   );
 }
