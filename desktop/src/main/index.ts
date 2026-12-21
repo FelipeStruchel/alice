@@ -26,6 +26,8 @@ import {
 import { type Ajustes, gravarAjustes, lerAjustes, teclasDoAtalho, validar } from "./ajustes";
 import { abrirComOLinux, executavel } from "./autostart";
 import {
+  ACESSO_APROVADO,
+  ACESSO_RECUSADO,
   AINDA_NA_BANDEJA,
   ATUALIZACAO,
   type AvisoApi,
@@ -33,6 +35,7 @@ import {
   filtrar,
   type Notificacao,
   pecasQuePararam,
+  pedidosNovos,
   semBotoes,
 } from "./avisos";
 import { arquivos, comandoAlice, gravarPastaEscolhida, lerPastaEscolhida, nomeDoSistema, pastaAlice } from "./caminhos";
@@ -40,7 +43,7 @@ import { chavesConfiaveis, SERVIDOR_PADRAO } from "./chaves";
 import { Instalacao, nomeSugerido } from "./instalacao";
 import { type Contexto, iconeDaBandeja, linhaDoLinux, modeloMenu } from "./menu";
 import { arquivoDasTelas, ESQUEMA, ORIGEM, repassarApi, respostaArquivo } from "./protocolo";
-import { type AcaoPeca, type EstadoAlice, Supervisor } from "./supervisor";
+import { type AcaoPeca, type DadosConta, type EstadoAlice, Supervisor } from "./supervisor";
 import { type Guardadas, NaoConfere, Telas } from "./telas";
 
 protocol.registerSchemesAsPrivileged([
@@ -187,6 +190,40 @@ async function lerAvisos(): Promise<void> {
           .catch(() => null);
       const n = deAviso(a, pedido);
       if (n) notificar(n);
+    }
+  } catch {}
+}
+
+/** Entrar com o Google: o navegador abre a página do próprio servidor da Alice, que leva ao Google. */
+function abrirPaginaDaConta(d: DadosConta): void {
+  const url = d.entrada?.metodo === "google" ? d.entrada.endereco : undefined;
+  if (url?.startsWith(`${d.relay}/v1/entrar/google/ir/`) && /^https?:\/\//.test(url)) void shell.openExternal(url);
+}
+
+/** De minuto em minuto: a situação da conta (avisa quando o acesso sai ou é recusado) e, para quem cuida do
+ * servidor, os pedidos novos. */
+async function lerConta(): Promise<void> {
+  if (!ajustes.instalada) return;
+  try {
+    const d = await sup.conta(true);
+    if ("erro" in d || !d.conta) return;
+    const agora = d.conta.situacao;
+    if (agora !== ajustes.contaSituacao) {
+      const antes = ajustes.contaSituacao;
+      mudarAjustes({ contaSituacao: agora });
+      if (antes === "esperando" && agora === "aprovada") notificar(ACESSO_APROVADO);
+      if (antes === "esperando" && agora === "recusada") notificar(ACESSO_RECUSADO);
+    }
+    if (d.conta.admin && agora === "aprovada") {
+      const p = await sup.pedidos();
+      if ("erro" in p) return;
+      const vistos = new Set(ajustes.pedidosAvisados);
+      const novos = p.esperando.filter((x) => !vistos.has(x.id));
+      if (novos.length) {
+        mudarAjustes({ pedidosAvisados: [...ajustes.pedidosAvisados, ...novos.map((x) => x.id)] });
+        const n = pedidosNovos(novos);
+        if (n) notificar(n);
+      }
     }
   } catch {}
 }
@@ -615,6 +652,40 @@ function comandos(): void {
     pasta: BASE,
   }));
   canal("app:estado", () => sup.estado());
+  // A conta deste PC no servidor da Alice (instalação, passo 3, e Ajustes > Sua conta).
+  canal("app:voce", () => sup.voce());
+  canal("app:mudarVoce", (nome: string) => sup.mudarVoce(String(nome ?? "").slice(0, 60)));
+  canal("conta:dados", (atualizar: boolean) => sup.conta(!!atualizar));
+  canal("conta:google", async (maquina?: string) => {
+    const d = await sup.contaGoogle(typeof maquina === "string" ? maquina.slice(0, 80) : undefined);
+    if (!("erro" in d)) abrirPaginaDaConta(d);
+    return d;
+  });
+  canal("conta:abrirGoogle", async () => {
+    const d = await sup.conta();
+    if (!("erro" in d)) abrirPaginaDaConta(d);
+  });
+  canal("conta:email", (email: string, maquina?: string) =>
+    sup.contaEmail(String(email ?? "").slice(0, 254), typeof maquina === "string" ? maquina.slice(0, 80) : undefined),
+  );
+  canal("conta:reenviar", () => sup.contaReenviar());
+  canal("conta:codigo", (codigo: string) => sup.contaCodigo(String(codigo ?? "").slice(0, 12)));
+  canal("conta:cancelar", () => sup.contaCancelar());
+  canal("conta:sair", async () => {
+    const d = await sup.contaSair();
+    mudarAjustes({ contaSituacao: "" });
+    return d;
+  });
+  canal("conta:tentar", () => sup.contaTentar());
+  canal("conta:pedidos", () => sup.pedidos());
+  canal("conta:responder", (id: string, acao: string, mensagem: string) => {
+    if (!["aprovar", "recusar", "tirar"].includes(acao)) throw new Error("ação desconhecida");
+    return sup.responderPedido(
+      String(id),
+      acao as "aprovar" | "recusar" | "tirar",
+      String(mensagem ?? "").slice(0, 300),
+    );
+  });
   // A primeira instalação (só a janela da instalação usa).
   const inst = () => {
     if (!instalacao) throw new Error("a instalação não está aberta");
@@ -872,6 +943,7 @@ if (!app.requestSingleInstanceLock()) {
     }
     deUrl(process.argv);
     setInterval(() => void lerEstado(), 2_000);
+    setInterval(() => void lerConta(), 60_000);
     setInterval(() => {
       if (estado?.alice.estado === "ligando") {
         quadroOnda++;

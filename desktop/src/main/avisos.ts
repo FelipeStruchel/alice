@@ -13,7 +13,7 @@ export type Notificacao = {
   botoes: Botao[];
   tipo: TipoAviso;
 };
-export type TipoAviso = "aprovacao" | "relatorio" | "peca" | "atualizacao" | "bandeja";
+export type TipoAviso = "aprovacao" | "relatorio" | "peca" | "atualizacao" | "bandeja" | "conta";
 
 export type AvisoApi = { seq: number; titulo: string; texto: string; caminho: string };
 export type PedidoApi = {
@@ -124,6 +124,53 @@ export function pecasQuePararam(antes: EstadoAlice | null, agora: EstadoAlice): 
     }));
 }
 
+// Avisos da conta (quadro "Avisos da conta e do primeiro dia", aprovado em 21/12/2026).
+export const ACESSO_APROVADO: Notificacao = {
+  id: "acesso-aprovado",
+  tipo: "conta",
+  titulo: "Seu acesso à Alice foi aprovado",
+  texto: "Já dá para parear o celular e falar com ela fora de casa.",
+  abrir: "#/celulares/parear",
+  botoes: [{ acao: "abrir", rotulo: "Parear o celular" }],
+};
+
+export const ACESSO_RECUSADO: Notificacao = {
+  id: "acesso-recusado",
+  tipo: "conta",
+  titulo: "O acesso à Alice não foi aprovado",
+  texto: "Ela continua funcionando neste PC. O celular fica de fora por enquanto.",
+  abrir: "#/computador/ajustes/conta",
+  botoes: [{ acao: "abrir", rotulo: "Ver detalhes" }],
+};
+
+/** Só na conta que cuida do servidor: um pedido novo, ou dois ou mais num aviso só. */
+export function pedidosNovos(
+  novos: { nome: string; email: string | null; maquina: string | null }[],
+): Notificacao | null {
+  if (!novos.length) return null;
+  const base = {
+    tipo: "conta" as const,
+    abrir: "#/computador/ajustes/pedidos",
+    botoes: [{ acao: "abrir", rotulo: "Ver pedidos" }],
+  };
+  if (novos.length === 1) {
+    const p = novos[0];
+    const pc = p.maquina ? ` no PC ${p.maquina}` : "";
+    return {
+      ...base,
+      id: `pedido-${p.email}`,
+      titulo: `Pedido de acesso: ${p.nome}`,
+      texto: `${p.email ?? p.nome} quer usar a Alice${pc}.`,
+    };
+  }
+  const nomes = novos.map((p) => p.nome);
+  const lista =
+    nomes.length === 2
+      ? `${nomes[0]} e ${nomes[1]}.`
+      : `${nomes[0]}, ${nomes[1]} e mais ${nomes.length - 2} ${nomes.length - 2 === 1 ? "pessoa" : "pessoas"}.`;
+  return { ...base, id: "pedidos", titulo: `${novos.length} pedidos de acesso esperando você`, texto: lista };
+}
+
 export const ATUALIZACAO: Notificacao = {
   id: "atualizacao",
   tipo: "atualizacao",
@@ -169,6 +216,7 @@ const CLIQUE: Record<string, string> = {
  */
 export function semBotoes(n: Notificacao): Notificacao {
   if (!n.botoes.length) return n;
+  if (n.tipo === "conta") return { ...n, texto: `${n.texto} Abra a Alice para ver.`, botoes: [] };
   if (n.texto.endsWith("A Alice deixou um rascunho em Aprovações."))
     return {
       ...n,
