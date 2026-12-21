@@ -262,3 +262,53 @@ dialog.mem-janela{width:680px;max-width:calc(100% - 32px);padding:0;border-radiu
 .inst-interruptor-texto{display:block;font-size:14px;line-height:1.5;color:#565B7D;margin-top:2px}
 .inst-fora{padding:40px;font-size:16px}
 @media (prefers-reduced-motion: reduce){.inst-barra.andando span,.inst-ligando .onda path{animation:none}}
+/* conta deste PC no servidor da Alice (instalação, passo 3, e Ajustes > Sua conta) */
+.cta-botoes{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+.cta-entrar{display:flex;align-items:center;justify-content:center;gap:10px;width:360px;max-width:100%;min-height:48px;background:#fff;color:var(--tinta);border:1px solid var(--linha-forte);border-radius:10px;font:600 15px var(--sans);cursor:pointer}
+.cta-entrar:hover{background:#F6F6FB}
+.cta-cinza{margin:0;font-size:14px;line-height:1.5;color:#565B7D}
+.cta-pequeno{font-size:13px;color:#565B7D}
+.cta-nota{display:flex;gap:10px;align-items:flex-start;background:#E6E7FB;border:1px solid #A9ADFF;border-radius:12px;padding:12px 14px;color:var(--tinta);font-size:15px;line-height:1.5}
+.cta-nota>svg{flex:0 0 20px;margin-top:1px}
+.cta-nota.erro{background:#FCE8E6;border-color:#F0A39C;color:#7A1A14}
+.cta-erro{display:flex;gap:6px;align-items:flex-start;font-size:14px;line-height:1.5;color:#B3261E}
+.cta-erro>svg{flex:0 0 16px;margin-top:2px}
+.cta-campo{max-width:420px}
+.cta-esperando{display:flex;align-items:center;gap:12px;min-height:32px;font-size:15px;line-height:1.4;color:#3A3F63;font-weight:500}
+.btn-pc.sem-borda{background:none;border:0;color:var(--ultramar)}
+.cta-codigo{display:flex;gap:8px;border:0;margin:0;padding:0;min-width:0}
+.cta-codigo input{width:48px;height:56px;box-sizing:border-box;text-align:center;border:1px solid var(--linha-forte);border-radius:10px;background:#fff;font:600 22px var(--sans);color:var(--tinta)}
+.cta-codigo input.erro{border-color:#B3261E}
+.cta-codigo input:disabled{background:#F2F2F7;color:#8A8EAD}
+.cta-linha-links{margin:0;font-size:14px;line-height:1.5;color:#565B7D;display:flex;align-items:center;flex-wrap:wrap;gap:2px}
+.cta-link{background:none;border:0;padding:0 6px;min-height:32px;display:inline-flex;align-items:center;color:var(--ultramar);font:500 14px var(--sans);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.cta-link.desligado{color:#565B7D;text-decoration:none;cursor:default}
+.cta-cartao{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#fff;border:1px solid var(--linha);border-radius:14px;padding:14px 18px}
+.cta-avatar{flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:#E6E7FB;color:#2A2EB0;display:inline-flex;align-items:center;justify-content:center;font-size:16px;font-weight:600}
+.cta-cartao-corpo{display:flex;flex-direction:column;gap:3px;min-width:0}
+.cta-cartao-topo,.cta-item-topo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cta-nome,.cta-item-titulo{font-size:16px;font-weight:600}
+.cta-cartao-acao{margin-left:auto;display:flex;gap:8px;align-items:center}
+.cta-selo{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:2px 9px;font-size:13px;font-weight:600;white-space:nowrap}
+.cta-selo.ok{background:#E3F4EA;color:#1E7B4B}
+.cta-selo.espera{background:#FDF3DC;color:#8A5200}
+.cta-selo.erro{background:#FCE8E6;color:#B3261E}
+.cta-selo.cinza{background:#ECEDF6;color:var(--tinta)}
+.cta-itens{margin:0;padding:0;list-style:none}
+.cta-itens li{display:flex;align-items:flex-start;gap:14px;padding:12px 0;border-bottom:1px solid var(--linha)}
+.cta-itens li>svg{color:#3A3F63;margin-top:2px;flex:0 0 22px}
+.cta-itens li>div{flex:1;display:flex;flex-direction:column;gap:4px}
+.cta-mensagem{border-left:3px solid var(--linha);padding:2px 0 2px 14px;display:flex;flex-direction:column;gap:4px;max-width:560px}
+.cta-mensagem-texto{font-family:Newsreader,Georgia,serif;font-size:18px;line-height:1.55}
+.cta-antes{margin:0 0 12px}
+.cta-fluxo{display:flex;flex-direction:column;gap:14px}
+.cta-nome-linha{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.cta-nome-linha .cta-campo{flex:1;min-width:240px}
+.ped-titulo{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.ped-titulo h2{margin:0}
+.ped-conta{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;border-radius:11px;background:#E6E7FB;color:#2A2EB0;font-size:13px;font-weight:600;margin-left:6px}
+.ped-lista{margin:0;padding:0;list-style:none;background:#fff;border:1px solid var(--linha);border-radius:14px}
+.ped-linha{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid var(--linha);flex-wrap:wrap}
+.ped-linha:last-child{border-bottom:0}
+.ped-acoes{margin-left:auto;display:flex;gap:8px;align-items:center}
+.ped-vazio{background:#fff;border:1px solid var(--linha);border-radius:14px;padding:18px 20px}

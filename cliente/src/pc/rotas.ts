@@ -8,7 +8,7 @@ import type { AbaAprovacoes } from "../nucleo";
  * as dos conectores: #/conectores e #/conectores/<nome>, e as das frentes: #/frentes, #/frentes/<id>,
  * #/frentes/relatorios/<id>, #/frentes/nova, #/frentes/sugestoes/<id> e #/frentes/<id>/finalizar, e a das
  * tarefas agendadas de todas as frentes: #/tarefas, e as do app de PC: #/computador, #/computador/registros(/<parte>)
- * #/computador/ajustes(/memoria|/avancado) e #/computador/atualizacao (o que mudou na versão nova).
+ * #/computador/ajustes(/conta|/memoria|/avancado|/pedidos) e #/computador/atualizacao (o que mudou na versão nova).
  */
 export type Rota =
   | { tela: "conversa"; id: string | null }
@@ -34,7 +34,7 @@ export type Rota =
   | { tela: "conector"; nome: string }
   | { tela: "computador" }
   | { tela: "registros"; parte: string | null }
-  | { tela: "ajustes"; aba: "app" | "memoria" | "avancado" }
+  | { tela: "ajustes"; aba: "conta" | "app" | "memoria" | "avancado" | "pedidos" }
   | { tela: "atualizacao" };
 
 export function lerRota(hash: string): Rota {
@@ -65,6 +65,8 @@ export function lerRota(hash: string): Rota {
   if (h.startsWith("/computador/registros/"))
     return { tela: "registros", parte: decodeURIComponent(h.slice("/computador/registros/".length)) };
   if (h === "/computador/ajustes") return { tela: "ajustes", aba: "app" };
+  if (h === "/computador/ajustes/conta") return { tela: "ajustes", aba: "conta" };
+  if (h === "/computador/ajustes/pedidos") return { tela: "ajustes", aba: "pedidos" };
   if (h === "/computador/ajustes/memoria") return { tela: "ajustes", aba: "memoria" };
   if (h === "/computador/ajustes/avancado") return { tela: "ajustes", aba: "avancado" };
   if (h === "/computador/atualizacao") return { tela: "atualizacao" };

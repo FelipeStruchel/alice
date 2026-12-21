@@ -121,7 +121,7 @@ export type Memoria = {
   };
 };
 
-export type PonteApp = {
+export type PonteApp = Partial<PonteConta> & {
   info(): Promise<InfoApp>;
   estado(): Promise<EstadoAlice>;
   ligar(): Promise<EstadoAlice>;
@@ -190,8 +190,6 @@ export type EstadoInstalacao = {
   memoria: Memoria | null;
   medindo: boolean;
   ligar: EstadoAlice | null;
-  /** A conta da Alice no servidor (passo 3): no = este PC já está ligado ao servidor. */
-  conta?: { no: boolean } | null;
 };
 export type PonteInstalacao = {
   instEstado(): Promise<EstadoInstalacao>;
@@ -215,6 +213,78 @@ export type PonteInstalacao = {
   instVerRegistros?(parte: string): Promise<void>;
   aoInstalacao(f: (e: EstadoInstalacao) => void): () => void;
 };
+
+// --- a conta deste PC no servidor da Alice (src/alice_lancador/conta.py, pela porta de controle) -----------
+
+export type ContaInfo = {
+  id: string;
+  nome: string;
+  email: string | null;
+  metodo: "google" | "email" | null;
+  situacao: "esperando" | "aprovada" | "recusada";
+  admin: boolean;
+  pedido_em: number | null;
+  resposta_em: number | null;
+  mensagem: string | null;
+};
+export type DadosConta = {
+  relay: string;
+  servidor: string;
+  servidor_fora: boolean;
+  entrar: { google: boolean; email: boolean };
+  conta: ContaInfo | null;
+  entrada: {
+    metodo: "google" | "email";
+    pedido: string;
+    endereco?: string;
+    email?: string;
+    vale_ate?: number;
+    reenviar_em_s?: number;
+  } | null;
+  aviso: "recusou" | "google" | null;
+  maquina: string;
+  sistema: string;
+  no: { registrado: boolean; nome: string; ligado: boolean; erro: string };
+};
+/** Um aviso da conta que a tela mostra no lugar certo (código errado, servidor fora, envio que falhou). */
+export type ErroConta = {
+  erro: string;
+  mensagem?: string;
+  reenviar_em_s?: number;
+  travado_ate?: number;
+  restam?: number;
+};
+export type PedidoAcesso = ContaInfo & {
+  maquina: string | null;
+  sistema: string | null;
+  pcs: number;
+  celulares: number;
+  visto_em: number | null;
+  voce: boolean;
+};
+export type Pedidos = {
+  servidor: string;
+  esperando: PedidoAcesso[];
+  com_acesso: PedidoAcesso[];
+  nao_aprovados: PedidoAcesso[];
+};
+export type PonteConta = {
+  voce(): Promise<{ nome: string }>;
+  mudarVoce(nome: string): Promise<{ nome: string }>;
+  conta(atualizar?: boolean): Promise<DadosConta | ErroConta>;
+  contaGoogle(maquina?: string): Promise<DadosConta | ErroConta>;
+  contaAbrirGoogle(): Promise<void>;
+  contaEmail(email: string, maquina?: string): Promise<DadosConta | ErroConta>;
+  contaReenviar(): Promise<DadosConta | ErroConta>;
+  contaCodigo(codigo: string): Promise<DadosConta | ErroConta>;
+  contaCancelar(): Promise<DadosConta | ErroConta>;
+  contaSair(): Promise<DadosConta | ErroConta>;
+  contaTentar(): Promise<DadosConta | ErroConta>;
+  pedidos(): Promise<Pedidos | ErroConta>;
+  responderPedido(id: string, acao: "aprovar" | "recusar" | "tirar", mensagem?: string): Promise<Pedidos | ErroConta>;
+};
+export const ehErroConta = (x: unknown): x is ErroConta =>
+  !!x && typeof x === "object" && typeof (x as ErroConta).erro === "string";
 
 export function ponte(): PonteApp | null {
   return ((globalThis as { aliceApp?: PonteApp }).aliceApp ?? null) as PonteApp | null;

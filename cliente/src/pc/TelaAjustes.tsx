@@ -1,28 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiAlice } from "../nucleo";
 import { type Ajustes, type ErroConfig, type InfoApp, ponte } from "./appPc";
+import { useConta } from "./conta";
 import { useEstiloComputador } from "./TelaComputador";
+import { AbaPedidos, AbaSuaConta, usePedidos } from "./TelaConta";
 import { AbaMemoria } from "./TelaMemoria";
 
-type Aba = "app" | "memoria" | "avancado";
+type Aba = "conta" | "app" | "memoria" | "avancado" | "pedidos";
 
 /**
- * Ajustes (telas aprovadas em 19/12/2026): Este app, Memória (com as peças, ./TelaMemoria.tsx) e Modo avançado.
+ * Ajustes (telas aprovadas em 19/12/2026): Sua conta e Pedidos de acesso (./TelaConta.tsx, 21/12/2026), Este app,
+ * Memória (com as peças, ./TelaMemoria.tsx) e Modo avançado. Pedidos de acesso só aparece para a conta que cuida
+ * do servidor.
  */
 export function TelaAjustes({ aba, api, anunciar }: { aba: Aba; api: ApiAlice; anunciar: (t: string) => void }) {
   useEstiloComputador();
   const app = ponte();
   const titulo = useRef<HTMLHeadingElement>(null);
+  const { dados: conta } = useConta(app);
+  const cuida = !!conta?.conta?.admin && conta.conta.situacao === "aprovada";
+  const { pedidos } = usePedidos(cuida);
   useEffect(() => {
     titulo.current?.focus();
   }, []);
   if (!app) return null;
   const atual: Aba = aba;
   const abas: [Aba, string, string][] = [
+    ["conta", "Sua conta", "#/computador/ajustes/conta"],
     ["app", "Este app", "#/computador/ajustes"],
     ["memoria", "Memória", "#/computador/ajustes/memoria"],
     ["avancado", "Modo avançado", "#/computador/ajustes/avancado"],
+    ...(cuida ? [["pedidos", "Pedidos de acesso", "#/computador/ajustes/pedidos"] as [Aba, string, string]] : []),
   ];
+  const esperando = pedidos?.esperando.length ?? 0;
   return (
     <div className="pc-tela larga" id="ajustes">
       <nav aria-label="Caminho" className="pc-caminho">
@@ -37,10 +47,15 @@ export function TelaAjustes({ aba, api, anunciar }: { aba: Aba; api: ApiAlice; a
         {abas.map(([id, rotulo, href]) => (
           <a key={id} role="tab" href={href} aria-selected={atual === id} className={atual === id ? "ativa" : ""}>
             {rotulo}
+            {id === "pedidos" && esperando > 0 && <span className="ped-conta">{esperando}</span>}
           </a>
         ))}
       </div>
-      {atual === "app" ? (
+      {atual === "conta" ? (
+        <AbaSuaConta anunciar={anunciar} />
+      ) : atual === "pedidos" ? (
+        <AbaPedidos anunciar={anunciar} />
+      ) : atual === "app" ? (
         <EsteApp anunciar={anunciar} />
       ) : atual === "memoria" ? (
         <AbaMemoria api={api} anunciar={anunciar} />

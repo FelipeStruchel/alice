@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ApiAlice, PareamentoCelular } from "../../nucleo";
 import {
+  type DadosConta,
   type ErroInstalacao,
   type EstadoInstalacao,
   type Memoria,
@@ -12,12 +13,24 @@ import {
   type PonteInstalacao,
   ponte,
 } from "../appPc";
+import {
+  avisoDoGoogle,
+  BotoesEntrar,
+  CartaoConta,
+  CorpoEmail,
+  Ic as IcConta,
+  LinhaErro,
+  Nota,
+  quando,
+  useConta,
+  useEntrarEmail,
+} from "../conta";
 import { Qr } from "../TelaCelulares";
 import { useEstiloComputador } from "../TelaComputador";
 import { JanelaChave, JanelaVoyage } from "../TelaMemoria";
 
 type Ponte = PonteApp & PonteInstalacao;
-type Passo = "comecar" | "existente" | "computador" | "baixando" | "modelo" | "ligando" | "pronto";
+type Passo = "comecar" | "existente" | "computador" | "baixando" | "conta" | "modelo" | "ligando" | "pronto";
 type Jeito = "pc" | "voyage" | "palavras";
 
 const PASSOS = ["Começar", "Este computador", "Sua conta", "Modelo", "Pronto"];
@@ -26,6 +39,7 @@ const NUMERO: Record<Passo, number> = {
   existente: 1,
   computador: 2,
   baixando: 2,
+  conta: 3,
   modelo: 4,
   ligando: 5,
   pronto: 5,
@@ -269,6 +283,7 @@ export function AppInstalar({ api }: { api: ApiAlice }) {
   if (passo === "existente") return <Existente {...props} nome={nomeAtual} setNome={setNome} />;
   if (passo === "computador") return <Computador {...props} />;
   if (passo === "baixando") return <Baixando {...props} />;
+  if (passo === "conta") return <PassoConta {...props} />;
   if (passo === "modelo") return <Modelo {...props} />;
   if (passo === "ligando") return <Ligando {...props} />;
   return <Pronto {...props} api={api} />;
@@ -916,7 +931,7 @@ function Baixando({ e, app, ir }: Props) {
           <span className="inst-rodape-texto">
             {algumErro ? "Dá para continuar sem a busca" : faltam ? `Faltam uns ${faltam} minutos` : ""}
           </span>
-          <button type="button" className="btn-pc primario" onClick={() => ir("modelo")}>
+          <button type="button" className="btn-pc primario" onClick={() => ir("conta")}>
             Continuar
           </button>
         </>
@@ -955,6 +970,306 @@ function Baixando({ e, app, ir }: Props) {
           />
         )}
       </ul>
+    </Tela>
+  );
+}
+
+// --- 3: sua conta ------------------------------------------------------------------------------------------
+
+function PassoConta({ e, app, ir }: Props) {
+  const { dados: d, setDados, recarregar } = useConta(app);
+  const [nomePc, setNomePc] = useState<string | null>(null);
+  const [comEmail, setComEmail] = useState(false);
+  const [servidorFora, setServidorFora] = useState(false);
+  if (!d)
+    return (
+      <Tela passo="conta" rodape={null}>
+        {null}
+      </Tela>
+    );
+  const pc = nomePc ?? (d.no.nome || d.maquina);
+  const seguir = () => ir("modelo");
+  const voltar = (
+    <button type="button" className="btn-pc" onClick={() => ir(e.memoria ? "baixando" : "computador")}>
+      Voltar
+    </button>
+  );
+  const resposta = (r: DadosConta | { erro: string }) => {
+    if ("relay" in r) {
+      setDados(r);
+      setServidorFora(false);
+    } else if (r.erro === "servidor") setServidorFora(true);
+  };
+  const sair = async () => {
+    setComEmail(false);
+    if (app.contaSair) resposta(await app.contaSair());
+  };
+
+  // 3d, 3e e 3f: já entrou
+  const c = d.conta;
+  if (c) {
+    const sit = c.situacao;
+    return (
+      <Tela
+        passo="conta"
+        rodape={
+          <>
+            {voltar}
+            <button type="button" className="btn-pc primario inst-direita" onClick={seguir}>
+              {sit === "recusada" ? "Continuar só neste PC" : "Continuar"}
+            </button>
+          </>
+        }
+      >
+        <Titulo>
+          {sit === "aprovada"
+            ? "Este PC está ligado à sua conta"
+            : sit === "recusada"
+              ? "O acesso não foi aprovado"
+              : "Pedido de acesso enviado"}
+        </Titulo>
+        <p className="inst-intro">
+          {sit === "aprovada"
+            ? "No fim da instalação, você pareia o celular para falar com a Alice fora de casa."
+            : sit === "recusada"
+              ? "A Alice continua funcionando neste PC, com memória, conversas e conectores. Só o celular fica de fora por enquanto."
+              : "Quando quem cuida da Alice aprovar, eu te aviso aqui no PC e o celular passa a funcionar. Pode seguir: o resto da instalação não depende disso."}
+        </p>
+        <CartaoConta
+          c={c}
+          linha={
+            sit === "aprovada"
+              ? `Acesso aprovado ${quando(c.resposta_em ?? c.pedido_em)}`
+              : sit === "recusada"
+                ? `Resposta de ${quando(c.resposta_em)}`
+                : `Pedido feito ${quando(c.pedido_em)}`
+          }
+          acao={
+            sit === "esperando" ? (
+              <button type="button" className="cta-link" onClick={() => void sair()}>
+                Trocar de conta
+              </button>
+            ) : undefined
+          }
+        />
+        {sit === "recusada" && c.mensagem && (
+          <div className="cta-mensagem">
+            <span className="cta-pequeno">Mensagem de quem cuida da Alice</span>
+            <span className="cta-mensagem-texto">{c.mensagem}</span>
+          </div>
+        )}
+        {sit === "recusada" && (
+          <div>
+            <button type="button" className="btn-pc" onClick={() => void sair()}>
+              Entrar com outra conta
+            </button>
+          </div>
+        )}
+        {sit === "esperando" && (
+          <ul className="cta-itens">
+            <li>
+              <IcConta d="conversa" tam={22} />
+              <div>
+                <div className="cta-item-topo">
+                  <span className="cta-item-titulo">Conversar com a Alice neste PC</span>
+                  <span className="cta-selo ok">
+                    <IcConta d="ok" tam={13} />
+                    Funciona no fim da instalação
+                  </span>
+                </div>
+                <span className="cta-cinza">
+                  Memória, conversas, WhatsApp e conectores não dependem da aprovação: tudo roda neste PC.
+                </span>
+              </div>
+            </li>
+            <li>
+              <IcConta d="celular" tam={22} />
+              <div>
+                <div className="cta-item-topo">
+                  <span className="cta-item-titulo">Falar com ela pelo celular</span>
+                  <span className="cta-selo cinza">
+                    <IcConta d="relogio" tam={13} />
+                    Depois da aprovação
+                  </span>
+                </div>
+                <span className="cta-cinza">
+                  O celular passa pelo servidor da Alice, e é ele que espera o sim. O QR para parear aparece assim que o
+                  acesso sair.
+                </span>
+              </div>
+            </li>
+          </ul>
+        )}
+      </Tela>
+    );
+  }
+
+  // 3a: entrando com o Google
+  if (d.entrada?.metodo === "google")
+    return (
+      <Tela
+        passo="conta"
+        rodape={
+          <button
+            type="button"
+            className="btn-pc"
+            onClick={async () => app.contaCancelar && resposta(await app.contaCancelar())}
+          >
+            Voltar
+          </button>
+        }
+      >
+        <Titulo>Entrando com o Google</Titulo>
+        <p className="inst-intro">
+          Abri o navegador na página do Google. Escolha a conta e aceite: eu volto para cá sozinha.
+        </p>
+        <div role="status" className="cta-esperando">
+          <Onda cor="#3438D1" ponto="#F2C94C" l={34} a={22} classe="onda" />
+          <span>Esperando você entrar no navegador</span>
+        </div>
+        <div className="inst-acoes">
+          <button type="button" className="btn-pc" onClick={() => void app.contaAbrirGoogle?.()}>
+            Abrir a página de novo
+          </button>
+          {d.entrar.email && (
+            <button
+              type="button"
+              className="btn-pc sem-borda"
+              onClick={async () => {
+                if (app.contaCancelar) resposta(await app.contaCancelar());
+                setComEmail(true);
+              }}
+            >
+              Usar um e-mail
+            </button>
+          )}
+        </div>
+        <Nota>
+          A Alice recebe do Google só o seu nome e o seu e-mail, para criar a conta. Ela não lê o seu Gmail nem a sua
+          Agenda por aqui: isso só acontece se você ligar esses conectores depois.
+        </Nota>
+      </Tela>
+    );
+
+  // 3b e 3c: e-mail e código
+  if (comEmail || d.entrada?.metodo === "email")
+    return <PassoContaEmail d={d} setDados={setDados} app={app} nomePc={pc} voltar={() => setComEmail(false)} />;
+
+  // 3 e 3g: os botões, ou o servidor fora do ar
+  const fora = d.servidor_fora || servidorFora;
+  const aviso = avisoDoGoogle(d);
+  const semJeito = !d.entrar.google && !d.entrar.email;
+  return (
+    <Tela
+      passo="conta"
+      rodape={
+        <>
+          {voltar}
+          {!fora && (
+            <span className="inst-rodape-nota">
+              Sem conta, a Alice funciona só neste PC. Dá para entrar depois em Ajustes &gt; Sua conta.
+            </span>
+          )}
+          <button type="button" className={`inst-link${fora ? " inst-direita" : ""}`} onClick={seguir}>
+            Pular por agora
+          </button>
+        </>
+      }
+    >
+      <Titulo>Ligar este PC à sua conta</Titulo>
+      <p className="inst-intro">
+        Com a conta, o celular acha o seu PC fora de casa. O servidor só repassa pacotes fechados: ele não lê suas
+        conversas.
+      </p>
+      {fora ? (
+        <>
+          <Nota tom="erro">
+            <strong>Não consegui falar com o servidor da Alice.</strong> Confira a internet. Se ela estiver funcionando,
+            o servidor pode estar fora do ar por alguns minutos.
+          </Nota>
+          <div>
+            <button
+              type="button"
+              className="btn-pc primario"
+              onClick={async () => {
+                setServidorFora(false);
+                await recarregar(true);
+              }}
+            >
+              Tentar de novo
+            </button>
+          </div>
+        </>
+      ) : semJeito ? (
+        <Nota>Este servidor ainda não aceita contas novas. Dá para entrar depois em Ajustes &gt; Sua conta.</Nota>
+      ) : (
+        <>
+          <BotoesEntrar
+            d={d}
+            google={async () => app.contaGoogle && resposta(await app.contaGoogle(pc))}
+            email={() => setComEmail(true)}
+          />
+          {aviso && <LinhaErro>{aviso}</LinhaErro>}
+          <p className="cta-cinza">Já tem conta? Use o mesmo botão: se a conta existe, eu só entro nela.</p>
+          <Nota>
+            A Alice está em teste, e cada conta nova é aprovada uma a uma por quem cuida dela. Enquanto o pedido espera,
+            você termina a instalação e já conversa com a Alice neste PC. Só o celular espera a aprovação.
+          </Nota>
+          <label className="inst-campo cta-campo">
+            <span className="inst-campo-rotulo">Nome deste computador</span>
+            <input type="text" value={pc} maxLength={80} onChange={(ev) => setNomePc(ev.target.value)} />
+            <span className="inst-dica">Aparece no celular e na lista de aparelhos.</span>
+          </label>
+        </>
+      )}
+    </Tela>
+  );
+}
+
+function PassoContaEmail({
+  d,
+  setDados,
+  app,
+  nomePc,
+  voltar,
+}: {
+  d: DadosConta;
+  setDados: (d: DadosConta) => void;
+  app: Ponte;
+  nomePc: string;
+  voltar: () => void;
+}) {
+  const f = useEntrarEmail(app, d, setDados, nomePc);
+  return (
+    <Tela
+      passo="conta"
+      rodape={
+        <>
+          <button
+            type="button"
+            className="btn-pc"
+            onClick={async () => {
+              await f.trocar();
+              voltar();
+            }}
+          >
+            Voltar
+          </button>
+          {f.enviado && (
+            <button
+              type="button"
+              className="btn-pc primario inst-direita"
+              disabled={f.codigo.length !== 6 || f.travado}
+              onClick={() => void f.conferir()}
+            >
+              Entrar
+            </button>
+          )}
+        </>
+      }
+    >
+      <Titulo>Entrar com um e-mail</Titulo>
+      <CorpoEmail d={d} f={f} />
     </Tela>
   );
 }
@@ -1033,7 +1348,7 @@ function Modelo({ e, app, ir }: Props) {
       passo="modelo"
       rodape={
         <>
-          <button type="button" className="btn-pc" onClick={() => ir("baixando")}>
+          <button type="button" className="btn-pc" onClick={() => ir("conta")}>
             Voltar
           </button>
           <span className="inst-rodape-texto" />
@@ -1112,12 +1427,13 @@ function rotuloParte(p: Parte, m: Memoria | null): string {
 }
 
 function Ligando({ e, app, ir }: Props) {
+  const { dados } = useConta(app);
   // biome-ignore lint/correctness/useExhaustiveDependencies: liga uma vez, ao chegar no passo
   useEffect(() => {
     void app.instLigar();
   }, []);
   // Sem conta (e sem convite antigo), a ligação com o celular só existe depois da aprovação: não é um erro aqui.
-  const comServidor = !!e.existente?.relay || !!e.conta?.no;
+  const comServidor = !!dados?.no.ligado;
   const partes = (e.ligar?.partes ?? []).filter((p) => p.nome !== "no" || comServidor);
   const andando = partes.some((p) => p.situacao === "ligando" || p.situacao === "na_fila");
   const api = partes.find((p) => p.nome === "api");
@@ -1219,9 +1535,9 @@ function Interruptor({
   );
 }
 
-function PainelCelular({ e, api }: { e: EstadoInstalacao; api: ApiAlice }) {
+function PainelCelular({ conta, api }: { conta: DadosConta | null; api: ApiAlice }) {
   const [p, setP] = useState<PareamentoCelular | null>(null);
-  const comServidor = !!e.existente?.relay || !!e.conta?.no;
+  const comServidor = !!conta?.no.ligado && conta.conta?.situacao !== "recusada";
   useEffect(() => {
     if (!comServidor) return;
     let vivo = true;
@@ -1248,7 +1564,7 @@ function PainelCelular({ e, api }: { e: EstadoInstalacao; api: ApiAlice }) {
     };
   }, [api, comServidor]);
 
-  if (!comServidor)
+  if (!comServidor && conta?.conta?.situacao === "esperando")
     return (
       <div className="inst-painel">
         <span className="inst-painel-titulo">Parear o celular</span>
@@ -1256,6 +1572,13 @@ function PainelCelular({ e, api }: { e: EstadoInstalacao; api: ApiAlice }) {
         <span className="inst-pequeno">
           Eu te aviso quando o acesso sair. O QR aparece aqui e nos primeiros passos da conversa.
         </span>
+      </div>
+    );
+  if (!comServidor)
+    return (
+      <div className="inst-painel">
+        <span className="inst-painel-titulo">Parear o celular</span>
+        <span className="inst-pequeno">Entre com a sua conta em Ajustes &gt; Sua conta para usar o celular.</span>
       </div>
     );
   return (
@@ -1272,6 +1595,7 @@ function PainelCelular({ e, api }: { e: EstadoInstalacao; api: ApiAlice }) {
 }
 
 function Pronto({ e, app, api }: Props & { api: ApiAlice }) {
+  const { dados } = useConta(app);
   const [comSistema, setComSistema] = useState(true);
   const [atalho, setAtalho] = useState(true);
   const mac = e.sistema === "darwin";
@@ -1307,7 +1631,7 @@ function Pronto({ e, app, api }: Props & { api: ApiAlice }) {
             />
           </div>
         </div>
-        <PainelCelular e={e} api={api} />
+        <PainelCelular conta={dados} api={api} />
       </div>
     </Tela>
   );
