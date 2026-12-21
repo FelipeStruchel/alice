@@ -5,6 +5,8 @@
     alice parar        # para o que o alice subiu (e qualquer alice-api antiga na porta)
     alice logs [api|no|embedding|whatsapp] [-f]
     alice rodar        # igual ao iniciar, mas fica em primeiro plano e reergue o que cair (serviço do sistema)
+    alice supervisor [--ligar]  # o mesmo, com a porta de controle que o app de PC usa (ver controle.py)
+    alice abrir        # abre a Alice no navegador deste PC (a API pede a chave; o link entra uma vez)
     alice servico      # como deixar a Alice subindo com o computador (Linux, Mac ou Windows)
     alice runtimes [instalar]   # os programas portáteis da Alice em ~/.alice/runtimes (Node, Python)
     alice pecas ...    # as peças: listar, instalar, ligar, desligar, voltar, remover, busca, medir
@@ -129,7 +131,49 @@ def _pronto(cfg: Config, c) -> bool:  # noqa: ANN001
     return True
 
 
+def _pedir_supervisor(cfg: Config, caminho: str) -> dict | None:
+    """Com o supervisor do app de PC rodando, ligar e desligar passam por ele (senão ele religaria o que o terminal
+    parou). Devolve o estado dele, ou None se não há supervisor."""
+    import httpx
+
+    from .controle import ler_controle
+
+    c = ler_controle(cfg.base)
+    if c is None:
+        return None
+    try:
+        r = httpx.post(
+            c[0] + caminho, json={"como": "terminal"}, headers={"Authorization": f"Bearer {c[1]}"}, timeout=5
+        )
+    except httpx.HTTPError:
+        return None
+    return r.json() if r.status_code < 300 else None
+
+
+def _esperar_supervisor(cfg: Config, quer: str, limite_s: float = 600) -> int:
+    import httpx
+
+    from .controle import ler_controle
+
+    url, tok = ler_controle(cfg.base) or ("", "")
+    fim = time.monotonic() + limite_s
+    while time.monotonic() < fim:
+        try:
+            est = httpx.get(url + "/estado", headers={"Authorization": f"Bearer {tok}"}, timeout=5).json()
+        except (httpx.HTTPError, ValueError):
+            return 1
+        if est["alice"]["estado"] == quer:
+            for p in est["partes"]:
+                print(f"  {p['situacao']:<12} {p['titulo']}")
+            return 0
+        time.sleep(1)
+    return 1
+
+
 def iniciar(cfg: Config, *, parear: bool = True) -> int:
+    if _pedir_supervisor(cfg, "/ligar") is not None:
+        print("O app de PC da Alice está aberto: pedi para ele ligar a Alice.")
+        return _esperar_supervisor(cfg, "ligada")
     g = Gerente(cfg)
     print(f"Subindo a Alice (configuração em {cfg.arquivo})")
     ok = True
@@ -147,7 +191,7 @@ def iniciar(cfg: Config, *, parear: bool = True) -> int:
         ok &= subiu or c.nome != "api"  # sem embedding segue só por palavras; o nó reconecta sozinho
     print("\nSituação:")
     _mostrar_status(g)
-    print(f"\nNo navegador deste PC: {cfg.api.url}")
+    print("\nPara abrir no navegador deste PC: alice abrir")
     if parear and g.no_registrado() and cfg.no.ativo:
         from alice_no.estado import Estado
 
@@ -157,10 +201,36 @@ def iniciar(cfg: Config, *, parear: bool = True) -> int:
 
 
 def parar(cfg: Config) -> None:
+    if _pedir_supervisor(cfg, "/desligar") is not None:
+        print("O app de PC da Alice está aberto: pedi para ele desligar a Alice (o app continua na bandeja).")
+        _esperar_supervisor(cfg, "desligada", 120)
+        return
     g = Gerente(cfg)
     print("Parando a Alice:")
     for c in reversed(g.componentes):
         g.parar(c)
+
+
+def abrir(cfg: Config) -> int:
+    """A alice-api pede a chave dela; um navegador deste PC entra uma vez por um link de uso único."""
+    import webbrowser
+
+    import httpx
+
+    g = Gerente(cfg)
+    try:
+        r = httpx.post(cfg.api.url + "/api/entrar", headers=g.cabecalho_api(), timeout=5)
+    except httpx.HTTPError:
+        print("A Alice não está ligada. Ligue com: alice iniciar")
+        return 1
+    if r.status_code != 200:
+        print(f"Não consegui o link de entrada ({r.status_code}).")
+        return 1
+    url = f"{cfg.api.url}/entrar?codigo={r.json()['codigo']}"
+    print(f"Abrindo {cfg.api.url} (o link vale uma vez, por 1 minuto).")
+    if not webbrowser.open(url):
+        print(f"Abra no navegador: {url}")
+    return 0
 
 
 def logs(cfg: Config, nome: str, seguir: bool) -> None:
@@ -317,6 +387,9 @@ def main(argv: list[str] | None = None) -> None:
     lg.add_argument("-f", action="store_true", help="acompanhar")
     sub.add_parser("rodar", help="primeiro plano, para virar serviço do sistema")
     sub.add_parser("servico", help="como deixar a Alice subindo com o computador")
+    sv = sub.add_parser("supervisor", help="o supervisor com porta de controle, que o app de PC usa")
+    sv.add_argument("--ligar", action="store_true", help="liga a Alice assim que o supervisor sobe")
+    sub.add_parser("abrir", help="abre a Alice no navegador deste PC")
     pc = sub.add_parser("pecas", help="as peças da Alice: busca, grafo, WhatsApp, navegador", add_help=False)
     pc.add_argument("resto", nargs=argparse.REMAINDER)
     rt = sub.add_parser("runtimes", help="os programas portáteis da Alice (Node, Python) em ~/.alice/runtimes")
@@ -343,6 +416,12 @@ def main(argv: list[str] | None = None) -> None:
         logs(cfg, a.parte, a.f)
     elif a.comando == "rodar":
         rodar(cfg)
+    elif a.comando == "supervisor":
+        from .controle import supervisor
+
+        sys.exit(supervisor(cfg.base, ligar=a.ligar))
+    elif a.comando == "abrir":
+        sys.exit(abrir(cfg))
     else:
         servico()
 

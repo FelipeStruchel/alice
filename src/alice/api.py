@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
 import os
 import re
+import secrets
 import threading
 import time
 from collections.abc import Iterator
@@ -17,7 +20,7 @@ from urllib.parse import unquote, urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
@@ -26,6 +29,7 @@ from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 from .api_frentes import rotas_frentes
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente
 from .cofre import TIPOS, SegredoInexistente
+from .frentes import FrenteInexistente, Proibido
 from .instancia import descrever, pasta_web, telas_geradas_em
 from .llm import ProvedorIndisponivel, criar_provedor
 from .navegador import ControleNavegador, NavegadorFora
@@ -34,6 +38,53 @@ from .relevancia import citadas
 from .whatsapp import RETENCOES, ConversaInexistente, WorkerIndisponivel, criar_worker, resumo_desligado
 
 log = logging.getLogger("alice.api")
+
+
+class ChaveLocal:
+    """A chave da API local e os códigos de uso único que deixam um navegador deste PC entrar."""
+
+    COOKIE = "alice_sessao"
+    VALIDADE_S = 60
+
+    def __init__(self, token: str):
+        self.token = token
+        # A sessão do navegador sai da chave: sobrevive a reiniciar a API e cai junto se a chave for trocada.
+        self.sessao = hmac.new(token.encode(), b"alice:sessao-do-navegador", hashlib.sha256).hexdigest()
+        self._codigos: dict[str, float] = {}
+        self._trava = threading.Lock()
+
+    def confere(self, request: Request) -> bool:
+        cab = request.headers.get("authorization", "")
+        if cab.startswith("Bearer ") and hmac.compare_digest(cab[7:].strip().encode(), self.token.encode()):
+            return True
+        cookie = request.cookies.get(self.COOKIE, "")
+        return bool(cookie) and hmac.compare_digest(cookie.encode(), self.sessao.encode())
+
+    def novo_codigo(self) -> str:
+        cod = secrets.token_urlsafe(24)
+        with self._trava:
+            agora = time.monotonic()
+            self._codigos = {c: v for c, v in self._codigos.items() if v > agora}
+            self._codigos[cod] = agora + self.VALIDADE_S
+        return cod
+
+    def usar_codigo(self, cod: str) -> bool:
+        with self._trava:
+            vence = self._codigos.pop(cod, 0)
+        return bool(cod) and vence > time.monotonic()
+
+
+def ler_token(arquivo: str | None) -> str | None:
+    """A chave da API, do arquivo que o lançador gera (só do seu usuário). Arquivo que outras contas leem não vale."""
+    if not arquivo:
+        return None
+    from alice_sistema import arquivos
+
+    token = arquivos.ler_privado(arquivo, nome="a chave da API").strip()
+    if not token:
+        raise SystemExit(f"a chave da API em {arquivo} está vazia")
+    return token
+
 
 _HOST_LOCAL = re.compile(r"^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
 
@@ -148,8 +199,13 @@ def criar_app(
     instancia: dict[str, Any] | None = None,
     *,
     whatsapp_em_fundo: bool = True,
+    token: str | None = None,
 ) -> FastAPI:
+    """`token`: a chave da API local. Com ela, cada pedido a /api precisa trazer `Authorization: Bearer <token>`
+    (o app de PC, o nó e o lançador) ou o cookie de sessão que `/entrar` dá a um navegador deste PC. Sem ela
+    (testes, desenvolvimento), vale só a defesa de host e origem."""
     parar = threading.Event()
+    chave = ChaveLocal(token) if token else None
 
     @asynccontextmanager
     async def ciclo(_: FastAPI):
@@ -183,6 +239,8 @@ def criar_app(
             and urlsplit(origem).netloc != request.headers.get("host")
         ):
             return JSONResponse({"erro": "origem não permitida"}, status_code=403)
+        if chave is not None and request.url.path.startswith("/api/") and not chave.confere(request):
+            return JSONResponse({"erro": "falta a chave da Alice neste pedido"}, status_code=401)
         resp = await call_next(request)
         resp.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
@@ -197,10 +255,50 @@ def criar_app(
         campos = [".".join(str(p) for p in e["loc"][1:]) + ": " + e["msg"] for e in exc.errors()]
         return JSONResponse({"erro": "pedido inválido", "detalhes": campos}, status_code=422)
 
+    # --- entrar de um navegador deste PC ----------------------------------------------------
+    @app.post("/api/entrar")
+    def entrar_codigo():
+        # Quem já tem a chave (o comando `alice abrir`) pede um código de uso único para um navegador deste PC.
+        if chave is None:
+            raise HTTPException(404, "esta API não pede chave")
+        return {"codigo": chave.novo_codigo(), "validade_s": ChaveLocal.VALIDADE_S}
+
+    @app.get("/entrar")
+    def entrar(codigo: str = ""):
+        if chave is None or not chave.usar_codigo(codigo):
+            return JSONResponse({"erro": "código vencido ou já usado; rode alice abrir de novo"}, status_code=403)
+        resp = RedirectResponse("/", status_code=303)
+        resp.set_cookie(
+            ChaveLocal.COOKIE, chave.sessao, httponly=True, samesite="strict", path="/", max_age=30 * 24 * 3600
+        )
+        return resp
+
     # --- saúde -------------------------------------------------------------------------
     @app.get("/api/saude")
     def saude():
         return {"ok": True, "episodios": nucleo.memoria.repo.contar_episodios(), "tipos_segredo": TIPOS}
+
+    @app.get("/api/grafo/gasto")
+    def grafo_gasto():
+        # Para Este computador e Ajustes > Memória: o gasto da extração do grafo neste mês e nas últimas 24 h.
+        from datetime import UTC, datetime, timedelta
+
+        from .grafo.custo import Limites, inicio_do_mes
+
+        agora = datetime.now(UTC)
+        repo = nucleo.memoria.repo
+        lim = Limites.do_ambiente()
+        return {
+            "mes_usd": round(
+                repo.gasto_desde(inicio_do_mes(agora).isoformat(timespec="microseconds"), "grafo-extracao"), 4
+            ),
+            "dia_usd": round(
+                repo.gasto_desde((agora - timedelta(hours=24)).isoformat(timespec="microseconds"), "grafo-extracao"), 4
+            ),
+            "limite_mes_usd": lim.usd_mes,
+            "limite_dia_usd": lim.usd_dia,
+            "mes": agora.month,
+        }
 
     @app.get("/api/instancia")
     def instancia_():
@@ -682,6 +780,37 @@ def criar_app(
             raise HTTPException(404, "conversa não existe")
         return zap.mensagens(cid)
 
+    # Ver trechos: o que desta conversa entra numa frente. Tirar e Desfazer são ele mesmo agindo (sem fila).
+    @app.get("/api/whatsapp/conversas/{cid}/frentes/{fid}")
+    def whatsapp_trechos(cid: str, fid: str, limite: int = 30):
+        try:
+            return _zap().trechos_na_frente(cid, fid, limite=min(max(limite, 1), 500))
+        except ConversaInexistente:
+            raise HTTPException(404, "conversa não existe") from None
+        except FrenteInexistente:
+            raise HTTPException(404, "frente não existe") from None
+
+    def _trecho(fazer):  # noqa: ANN001
+        try:
+            fazer()
+        except ConversaInexistente:
+            raise HTTPException(404, "conversa não existe") from None
+        except FrenteInexistente:
+            raise HTTPException(404, "frente não existe") from None
+        except Proibido as e:
+            raise HTTPException(409, str(e)) from None
+        except KeyError:
+            raise HTTPException(404, "essa mensagem não está guardada") from None
+        return {"ok": True}
+
+    @app.delete("/api/whatsapp/conversas/{cid}/frentes/{fid}/trechos/{tid}")
+    def whatsapp_tirar_trecho(cid: str, fid: str, tid: str):
+        return _trecho(lambda: _zap().tirar_trecho(cid, fid, tid))
+
+    @app.post("/api/whatsapp/conversas/{cid}/frentes/{fid}/trechos/{tid}")
+    def whatsapp_religar_trecho(cid: str, fid: str, tid: str):
+        return _trecho(lambda: _zap().religar_trecho(cid, fid, tid))
+
     @app.delete("/api/whatsapp/conversas/{cid}/memoria")
     def whatsapp_esquecer(cid: str):
         try:
@@ -807,7 +936,14 @@ def main() -> None:
     # O app (cliente/, Expo) é compilado com `npm run build:pc`; sem a pasta, a API sobe sem servir telas.
     web = pasta_web()
     uvicorn.run(
-        criar_app(nucleo, web, PainelCelulares(), paineis(carregar(), Conexoes(pasta)), descrever(web)),
+        criar_app(
+            nucleo,
+            web,
+            PainelCelulares(),
+            paineis(carregar(), Conexoes(pasta)),
+            descrever(web),
+            token=ler_token(os.environ.get("ALICE_API_TOKEN_ARQUIVO")),
+        ),
         host="127.0.0.1",
         port=int(os.environ.get("ALICE_PORTA", "8766")),
     )

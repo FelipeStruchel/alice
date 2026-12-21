@@ -7,7 +7,7 @@
   ALICE_FALKORDB_HOST / ALICE_FALKORDB_PORTA   para o FalkorDB (usado nos testes locais)
   ALICE_GRAFO_ORIGENS         origens do log que vão ao grafo, separadas por vírgula (padrão: todas)
 mais as do modelo de extração (`provedores`) e da trava (`custo`): ALICE_GRAFO_LIMITE_USD,
-ALICE_GRAFO_LIMITE_DIA_USD, ALICE_GRAFO_MAX_CHAMADAS.
+ALICE_GRAFO_LIMITE_DIA_USD, ALICE_GRAFO_LIMITE_MES_USD, ALICE_GRAFO_MAX_CHAMADAS.
 """
 
 from __future__ import annotations

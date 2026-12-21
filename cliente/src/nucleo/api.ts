@@ -30,11 +30,20 @@ import type {
   SugestaoFrente,
   Tarefa,
   TarefasAgendadas,
+  TrechosDaConversa,
   UsoSegredo,
 } from "./tipos";
 import type { Transporte } from "./transporte";
 
 /** Tudo que as telas pedem ao núcleo, sobre qualquer transporte. */
+export type GastoGrafo = {
+  mes_usd: number;
+  dia_usd: number;
+  limite_mes_usd: number;
+  limite_dia_usd: number;
+  mes: number;
+};
+
 export class ApiAlice {
   constructor(private readonly t: Transporte) {}
 
@@ -60,6 +69,9 @@ export class ApiAlice {
   trocarValor = (nome: string, valor: string) =>
     this.t.pedir<Segredo>("PUT", `/api/cofre/${encodeURIComponent(nome)}/valor`, { valor });
   apagarSegredo = (nome: string) => this.t.pedir<null>("DELETE", `/api/cofre/${encodeURIComponent(nome)}`);
+
+  // grafo: gasto da extração no mês e nas últimas 24 h (Este computador e Ajustes > Memória)
+  grafoGasto = () => this.t.pedir<GastoGrafo>("GET", "/api/grafo/gasto");
 
   // celulares: só o PC (o nó não repassa estas rotas aos aparelhos)
   celulares = () => this.t.pedir<ResumoCelulares>("GET", "/api/celulares");
@@ -117,6 +129,14 @@ export class ApiAlice {
     this.t.pedir<ConversaZap>("PATCH", `/api/whatsapp/conversas/${encodeURIComponent(id)}`, o);
   esquecerConversa = (id: string) =>
     this.t.pedir<{ esquecidas: number }>("DELETE", `/api/whatsapp/conversas/${encodeURIComponent(id)}/memoria`);
+  /** "Ver trechos": os trechos desta conversa que estão numa frente (os `limite` mais novos). */
+  trechosDaConversa = (conversaId: string, frenteId: string, limite = 30) =>
+    this.t.pedir<TrechosDaConversa>("GET", `${caminhoDaFrente(conversaId, frenteId)}?limite=${limite}`);
+  /** Tirar desta frente e Desfazer: é ele mesmo agindo, então não passa por Aprovações. */
+  tirarTrecho = (conversaId: string, frenteId: string, trecho: string) =>
+    this.t.pedir<{ ok: boolean }>("DELETE", caminhoDoTrecho(conversaId, frenteId, trecho));
+  religarTrecho = (conversaId: string, frenteId: string, trecho: string) =>
+    this.t.pedir<{ ok: boolean }>("POST", caminhoDoTrecho(conversaId, frenteId, trecho));
 
   // frentes (o nó repassa todas aos celulares)
   frentes = () => this.t.pedir<ListaFrentes>("GET", "/api/frentes");
@@ -201,3 +221,7 @@ export class ApiAlice {
 }
 
 const e = encodeURIComponent;
+const caminhoDaFrente = (conversa: string, frente: string) =>
+  `/api/whatsapp/conversas/${e(conversa)}/frentes/${e(frente)}`;
+const caminhoDoTrecho = (conversa: string, frente: string, trecho: string) =>
+  `${caminhoDaFrente(conversa, frente)}/trechos/${e(trecho)}`;

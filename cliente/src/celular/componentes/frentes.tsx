@@ -18,7 +18,7 @@ export function Inicial({
   tamanho?: number;
 }) {
   const par = status === "ativa" ? corDeFrente[c] : corDeFrente.cinza;
-  const raio = tamanho === 44 ? 12 : tamanho === 28 ? 7 : 10;
+  const raio = tamanho === 44 ? 12 : tamanho === 28 ? 7 : tamanho <= 20 ? 5 : 10;
   return (
     <View
       aria-hidden

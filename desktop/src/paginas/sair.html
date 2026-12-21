@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; font-src 'self'">
+<title>Deseja sair da Alice?</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="dialogo" role="dialog" aria-labelledby="sair-titulo">
+  <div class="faixa" id="faixa"><span id="sair-titulo">Deseja sair da Alice?</span></div>
+  <div class="corpo">
+    <h2 class="titulo-serif">Ela vai desligar neste PC</h2>
+    <p>Celular e navegador param de falar com ela até você abrir o app de novo. Nada se perde.</p>
+    <div class="botoes">
+      <button type="button" class="btn" id="desligar">Sair e desligar</button>
+      <button type="button" class="btn sec" id="fechar">Só fechar a janela</button>
+    </div>
+    <label><input type="checkbox" id="nao-perguntar">Não perguntar de novo</label>
+  </div>
+</div>
+<script src="sair.js"></script>
+</body>
+</html>

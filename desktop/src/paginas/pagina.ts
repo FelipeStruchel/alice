@@ -1,0 +1,29 @@
+// O que as páginas do app podem pedir (preload-paginas.ts).
+export type PaginaAlice = {
+  acao(acao: string): Promise<void>;
+  sair(desligar: boolean, naoPerguntar: boolean): Promise<void>;
+  tamanho(altura: number): Promise<void>;
+  perguntar(texto: string): Promise<string>;
+  continuarNaJanela(id: string): Promise<void>;
+  ligarEPerguntar(): Promise<void>;
+  ligar(): Promise<unknown>;
+  info(): Promise<{ atalho: string[]; nomeDoSistema: string }>;
+  estado(): Promise<{ alice: { estado: string; desde: string; como: string } }>;
+  naoConfere(): Promise<DetalhesNaoConfere | null>;
+  continuarConferida(): Promise<void>;
+  baixarTelas(): Promise<{ ok: boolean; proxima?: string }>;
+  copiar(t: string): Promise<void>;
+  no(canal: string, f: (dados: never) => void): void;
+};
+
+export type DetalhesNaoConfere = {
+  motivo: string;
+  arquivo: string;
+  esperado: string;
+  recebido: string;
+  versao: string;
+  commit: string;
+  aberta: { versao: string; conferidasEm: string } | null;
+};
+
+export const pagina = (globalThis as unknown as { paginaAlice: PaginaAlice }).paginaAlice;

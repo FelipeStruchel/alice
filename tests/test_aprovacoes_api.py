@@ -72,6 +72,38 @@ def test_fluxo_pelo_pc(api):
     assert c.get("/api/whatsapp").json()["hoje"]["enviadas"] == 1
 
 
+def test_ver_trechos_de_uma_conversa_numa_frente(api):
+    c, n, worker, _ = api
+    chegar(n, worker, texto="oi")
+    c.patch("/api/whatsapp/conversas/marina", json={"memoria": True})
+    chegar(n, worker)
+    p = c.get("/api/aprovacoes").json()["itens"][0]
+    fid = c.put(f"/api/aprovacoes/{p['id']}/frentes", json={"nova": "Natal 2026"}).json()["frentes"][0]["id"]
+    base = f"/api/whatsapp/conversas/marina/frentes/{fid}"
+    r = c.get(base).json()
+    assert r["conversa"]["nome"] == "Marina" and r["frente"]["nome"] == "Natal 2026" and r["total"] == 1
+    assert r["frente"]["inicial"] and r["frente"]["cor"] and r["frentes"][0]["cor"] == r["frente"]["cor"]
+    [t] = r["trechos"]
+    assert (t["texto"], t["de_mim"], t["outras"]) == ("Consegue levar a sobremesa?", False, [])
+    # tirar e desfazer são ele mesmo agindo: nada vai para a fila
+    pendentes = c.get("/api/aprovacoes/resumo").json()["pendentes"]
+    assert c.delete(f"{base}/trechos/{t['id']}").json() == {"ok": True}
+    assert c.get(base).json()["total"] == 0
+    assert c.get("/api/whatsapp/conversas").json()[0]["frentes"] == []
+    assert c.post(f"{base}/trechos/{t['id']}").json() == {"ok": True}
+    assert c.get(base).json()["trechos"][0]["id"] == t["id"]
+    assert c.get("/api/aprovacoes/resumo").json()["pendentes"] == pendentes
+    # só mensagem guardada desta conversa volta; frente e conversa que não existem dão 404
+    assert c.post(f"{base}/trechos/nao-existe").status_code == 404
+    assert c.get("/api/whatsapp/conversas/marina/frentes/nao-existe").status_code == 404
+    assert c.get(f"/api/whatsapp/conversas/ninguem/frentes/{fid}").status_code == 404
+    # frente finalizada fica só para consulta
+    n.frentes._x("UPDATE frente SET status='finalizada' WHERE id=?", (fid,))
+    assert c.get(base).json()["frente"]["status"] == "finalizada"
+    assert c.delete(f"{base}/trechos/{t['id']}").status_code == 409
+    assert c.get(base).json()["total"] == 1
+
+
 def test_celular_registra_onde_e_exige_digital(api):
     c, n, worker, _ = api
     chegar(n, worker, texto="oi")
@@ -146,6 +178,8 @@ def test_proxy_repassa_fila_e_whatsapp_mas_nao_avisos_nem_celulares():
         "/api/whatsapp",
         "/api/whatsapp/vincular",
         "/api/whatsapp/conversas/x/memoria",
+        "/api/whatsapp/conversas/x/frentes/f",
+        "/api/whatsapp/conversas/x/frentes/f/trechos/m",
     ):
         assert proxy.validar({"metodo": "GET", "caminho": caminho}).caminho == caminho
     for caminho in ("/api/avisos", "/api/celulares", "/api/aprovacoes/abc/apagar", "/api/whatsapp/worker"):

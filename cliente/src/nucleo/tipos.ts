@@ -172,10 +172,31 @@ export type ConversaZap = {
   nova: boolean;
   grande: boolean;
   guardadas: number;
-  frentes: (FrenteDoPedido & { trechos: number })[];
+  /** As frentes que a conversa alimenta (a cor, a inicial e a situação vêm para a tela "Ver trechos"). */
+  frentes: (FrenteDoPedido & { trechos: number; inicial?: string; cor?: CorFrente; status?: StatusFrente })[];
 };
 
 export type MensagemZap = { id: string; autor: string; de_mim: boolean; texto: string; em: string };
+
+/** Um trecho de conversa do WhatsApp numa frente: uma mensagem, com as outras frentes em que ela também está. */
+export type TrechoZap = {
+  id: string;
+  autor: string;
+  de_mim: boolean;
+  texto: string;
+  em: string;
+  outras: FrenteDoPedido[];
+};
+
+/** Tela "Ver trechos": o que de uma conversa do WhatsApp entra numa frente, dos mais novos para os antigos. */
+export type TrechosDaConversa = {
+  conversa: { id: string; nome: string; retencao_dias: number };
+  frente: FrenteCurta & { status: StatusFrente; finalizada_em: string | null };
+  frentes: ConversaZap["frentes"];
+  /** quantos trechos a frente tem desta conversa (a lista vem cortada em `limite`) */
+  total: number;
+  trechos: TrechoZap[];
+};
 
 export type DetalhePedido = { pedido: Pedido; conversa: ConversaZap | null; mensagens: MensagemZap[] };
 

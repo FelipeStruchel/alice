@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 import shutil
@@ -191,10 +192,18 @@ def test_catalogo_assinado_confere_e_recusa_alterado(tmp_path):
         cat_mod.carregar(str(tmp_path), env={"ALICE_CATALOGO_CHAVES": pub}, cache=tmp_path / "cache2")
 
 
-def test_catalogo_sem_chave_diz_por_que(tmp_path):
+def test_catalogo_sem_chave_diz_por_que(tmp_path, monkeypatch):
+    # Uma Alice sem chave nenhuma (um fork que ainda não gerou a sua) recusa o catálogo e diz por quê.
+    monkeypatch.setattr(cat_mod, "CHAVES", ())
     _catalogo_assinado(tmp_path, [_manifesto(Rede())])
     with pytest.raises(cat_mod.CatalogoInvalido, match="chave pública"):
         cat_mod.carregar(str(tmp_path), env={}, cache=tmp_path / "cache")
+
+
+def test_chave_oficial_do_catalogo_e_uma_chave_ed25519():
+    assert cat_mod.CHAVES
+    for c in cat_mod.CHAVES:
+        assert len(base64.b64decode(c, validate=True)) == 32
 
 
 def test_catalogo_outra_chave_nao_serve(tmp_path):

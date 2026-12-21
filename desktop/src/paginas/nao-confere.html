@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; font-src 'self'">
+<title>Alice</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main class="cheia">
+  <div role="alertdialog" aria-labelledby="nc-titulo" class="alerta">
+    <div id="faixa" class="faixa"><span>Atenção: telas bloqueadas</span></div>
+    <div class="corpo-alerta">
+      <h1 id="nc-titulo" class="titulo-serif">As telas que vieram do servidor não conferem</h1>
+      <p id="texto" class="corpo">A versão nova não tem a assinatura da Alice. Pode ser um erro na publicação ou alguém mexendo no servidor. Para proteger suas conversas, abri a última versão conferida.</p>
+      <p id="texto2" class="corpo menor">Celular e este app continuam seguros. Evite abrir a Alice pelo navegador até isso se resolver: lá não dá para conferir.</p>
+      <div id="falhou" class="falhou" role="status" hidden></div>
+      <div id="det" class="detalhes" hidden></div>
+      <div class="botoes">
+        <button type="button" class="btn" id="continuar">Continuar na versão conferida</button>
+        <button type="button" class="btn sec" id="copiar" hidden>Copiar detalhes</button>
+        <button type="button" class="btn sec" id="detalhes" aria-expanded="false" aria-controls="det">Ver detalhes</button>
+      </div>
+      <p id="nota" class="nota">Detalhes mostra o arquivo que não bateu, o hash esperado e o recebido, para conferir no GitHub.</p>
+    </div>
+  </div>
+</main>
+<script src="nao-confere.js"></script>
+</body>
+</html>

@@ -88,6 +88,9 @@ def main() -> None:
         falhar("alice iniciar")
     api = "http://127.0.0.1:8766"
     with httpx.Client(base_url=api, timeout=30) as c:
+        if c.get("/api/saude").status_code != 401:
+            falhar("a alice-api respondeu a um pedido sem a chave dela")
+        c.headers["Authorization"] = cabecalho_api()
         if c.get("/api/saude").status_code != 200:
             falhar("/api/saude")
         passo("conversa")
@@ -154,7 +157,7 @@ def conferir_peca(api: str) -> None:
     passo("ligando a Alice com a peça")
     if alice("iniciar", "--sem-parear").returncode != 0:
         falhar("alice iniciar com a peça")
-    with httpx.Client(base_url=api, timeout=60) as c:
+    with httpx.Client(base_url=api, headers={"Authorization": cabecalho_api()}, timeout=60) as c:
         cid = c.post("/api/conversas").json()["id"]
         r = c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "A revisão do carro ficou para sexta."})
         if r.status_code != 200:
@@ -170,6 +173,14 @@ def conferir_peca(api: str) -> None:
     situacao = json.loads((BASE / "run" / "pecas" / "busca.json").read_text(encoding="utf-8"))
     print(f"portas da peça: {situacao}", flush=True)
     desligar(api)
+
+
+def cabecalho_api() -> str:
+    """A chave que o lançador gerou para a alice-api; precisa ser um arquivo só deste usuário."""
+    chave = BASE / "api.token"
+    if not arquivos.e_privado(chave):
+        falhar("a chave da alice-api está num arquivo que outras contas leem")
+    return "Bearer " + chave.read_text(encoding="utf-8").strip()
 
 
 def desligar(api: str) -> None:

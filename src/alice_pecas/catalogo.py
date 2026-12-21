@@ -41,9 +41,10 @@ from alice_sistema import arquivos, pastas
 from . import manifesto as mf
 
 # Chaves públicas (Ed25519, 32 bytes em base64) que assinam o catálogo oficial. A privada fica só com quem
-# publica o catálogo (``alice-catalogo chave-nova`` gera o par). Vazio até a primeira chave ser gerada: sem
-# chave, a Alice recusa o catálogo oficial e diz por quê.
-CHAVES: tuple[str, ...] = ()
+# publica o catálogo: o segredo ALICE_CATALOGO_CHAVE_PRIVADA do repositório alice-conectores, gravado pelo
+# alice-assinaturas em 20/12/2026. Trocar a chave invalida o catálogo assinado com a velha: a nova entra aqui ao
+# lado da velha até o catálogo ser assinado de novo.
+CHAVES: tuple[str, ...] = ("+9P+HBmq9tCf/V/X8cMKgmokJehMg4G7j7HR2wDDpOo=",)
 
 URL_PADRAO = "https://raw.githubusercontent.com/FelipeStruchel/alice-conectores/main/catalogo.json"
 FORMATO = 1
