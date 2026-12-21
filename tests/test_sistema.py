@@ -116,7 +116,7 @@ def test_existe_e_linha_de_comando():
 
 
 def test_encerrar_para_a_arvore_toda():
-    """O WhatsApp abre um Chromium, o claude abre ferramentas: parar o pai não pode deixar filho para trás."""
+    """O navegador da Alice abre o Chrome, o claude abre ferramentas: parar o pai não pode deixar filho para trás."""
     p = subprocess.Popen([sys.executable, "-c", NETO], **processos.opcoes_novo_grupo())  # noqa: S603
     (neto,) = _filhos(p.pid)
     processos.encerrar(p.pid, espera=5)

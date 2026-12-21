@@ -1,6 +1,6 @@
 {
   "name": "alice-whatsapp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Worker do WhatsApp da Alice: o seu número como mais um aparelho vinculado, só para a Alice.",
   "license": "SEE LICENSE IN ../LICENSE.md",
@@ -14,6 +14,7 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "whatsapp-web.js": "^1.34.1"
+    "baileys": "7.2.4",
+    "pino": "^9.6.0"
   }
 }

@@ -1,4 +1,4 @@
-// Um cliente do whatsapp-web.js de mentira: emite os mesmos eventos e guarda o que foi enviado.
+// Um cliente de mentira, com o mesmo jeito do ClienteBaileys: emite os mesmos eventos e guarda o que foi enviado.
 import { EventEmitter } from "node:events";
 
 export class ClienteFalso extends EventEmitter {

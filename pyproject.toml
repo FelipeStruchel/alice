@@ -94,3 +94,5 @@ ignore = ["SIM905"]
 # Nos testes, assert é o próprio teste e senhas/segredos são valores plantados de propósito.
 "conectores/*/tests/**" = ["S101", "S105", "S106", "S107", "S108"]
 "tests/**" = ["S101", "S105", "S106", "S107", "S108"]
+# Ferramentas do release do WhatsApp: rodam no CI, chamam o node e o npm e só falam com 127.0.0.1.
+"whatsapp/ferramentas/**" = ["S310", "S603", "S607"]

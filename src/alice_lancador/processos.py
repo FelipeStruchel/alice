@@ -100,6 +100,7 @@ class Gerente:
         precisa saber delas."""
         from alice_pecas.supervisor import Supervisor
 
+        self._herdar_whatsapp()
         self.supervisor = sup = Supervisor(self.cfg.base, vivo=lambda pid: self._pid_vivo(pid, "") is not None)
         out: list[Componente] = []
         montadas: dict[str, dict] = {}
@@ -140,6 +141,21 @@ class Gerente:
                 )
             )
         return out, sup.ambiente_api(montadas)
+
+    def _herdar_whatsapp(self) -> None:
+        """Quem ligou o WhatsApp pelo config.toml antes da peça não precisa digitar o número de novo."""
+        from alice_pecas.estado import Estado
+
+        est = Estado(self.cfg.base)
+        m = est.manifesto("whatsapp")
+        if m is None:
+            return
+        atual = (est.info("whatsapp") or {}).get("config") or {}
+        z = self.cfg.whatsapp
+        for campo, valor in (("numero", z.numero), ("aparelho", z.aparelho)):
+            if valor and campo in m.config and not atual.get(campo):
+                with contextlib.suppress(KeyError, ValueError):
+                    est.ajustar("whatsapp", campo, valor)
 
     def _montar(self) -> list[Componente]:
         cfg = self.cfg

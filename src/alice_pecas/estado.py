@@ -126,6 +126,19 @@ class Estado:
         with self.mudar() as d:
             d["busca"] = {"jeito": jeito, **{k: v for k, v in extra.items() if v is not None}, "desde": agora()}
 
+    def ajustar(self, pid: str, campo: str, valor: str) -> None:
+        """Muda um campo de ``config`` da peça (o manifesto diz quais existem e, se tiver, as opções)."""
+        m = self.manifesto(pid)
+        if m is None:
+            raise KeyError(pid)
+        if campo not in m.config:
+            raise ValueError(f"{pid} não tem o campo {campo!r} (tem: {', '.join(sorted(m.config)) or 'nenhum'})")
+        ops = m.config[campo].opcoes
+        if ops and valor not in ops:
+            raise ValueError(f"{campo} aceita {', '.join(ops)}")
+        with self.mudar() as d:
+            d["pecas"][pid].setdefault("config", {})[campo] = valor
+
     def ligar(self, pid: str, ligada: bool = True) -> None:
         with self.mudar() as d:
             if pid not in d["pecas"]:

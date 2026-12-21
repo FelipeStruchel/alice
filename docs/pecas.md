@@ -80,6 +80,22 @@ fica como "não religou" em `~/.alice/run/pecas/situacao.json`, que o app lê, a
 As seções `[embedding]`, `[whatsapp]` e `[navegador]` do `config.toml` continuam valendo para quem ainda não
 tem a peça correspondente; quando a peça existe, a seção é deixada de lado, com um aviso.
 
+## Campos de uma peça
+
+`alice pecas ajustar <id> campo=valor` muda um campo de `config` do manifesto (o app faz o mesmo pela tela). O
+WhatsApp tem `numero` (com DDI, só para vincular com o código de 8 letras) e `aparelho` (o nome no seu
+WhatsApp). Quem já tinha `numero` e `aparelho` em `[whatsapp]` no `config.toml` não precisa digitar de novo: o
+lançador copia para a peça na primeira vez.
+
+## WhatsApp
+
+O worker continua na pasta `whatsapp/` deste repositório, com o Baileys, que fala direto com o WhatsApp, sem
+navegador. Cada release com tag `whatsapp-v*` publica um pacote só, que serve em todos os sistemas (o código e o
+package-lock), e o `peca.json` para o alice-conectores; o CI liga o pacote no Linux, no Windows e no Mac e pede o
+QR ao WhatsApp antes. A Alice instala as dependências com o npm dela sem rodar scripts, conferidas pelo
+package-lock. A sessão fica em `~/.alice/whatsapp-baileys`, num SQLite. Quem usava a versão com o
+whatsapp-web.js (antes da 0.2.0) vincula de novo uma vez: aquela sessão não serve para o Baileys.
+
 ## Busca: neste PC, na Voyage ou só por palavras
 
 `alice pecas busca pc|voyage|palavras` grava a escolha; o lançador passa para a alice-api como `ALICE_BUSCA`.

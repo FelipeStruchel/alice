@@ -1,0 +1,93 @@
+name: WhatsApp como peça
+
+# O worker do WhatsApp vira uma peça da Alice: um pacote só (é JavaScript puro, com o Baileys), conferido em cada
+# sistema como a Alice usa (abre, instala sem scripts, liga e pede o QR ao WhatsApp). Numa tag whatsapp-v*, publica
+# o release com o peca.json para o alice-conectores.
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["whatsapp/**", ".github/workflows/whatsapp.yml"]
+  push:
+    tags: ["whatsapp-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: whatsapp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pacote:
+    name: pacote
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Versão
+        run: |
+          v=$(node -p "require('./whatsapp/package.json').version")
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "whatsapp-v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME, package.json $v"; exit 1
+          fi
+          echo "VERSAO=$v" >> "$GITHUB_ENV"
+      - name: Pacote
+        run: python3 whatsapp/ferramentas/empacotar.py "$VERSAO" dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: whatsapp
+          path: dist/*.tar.gz
+          retention-days: 7
+
+  conferir:
+    name: conferir (${{ matrix.os }})
+    needs: pacote
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whatsapp
+          path: dist
+      - name: Conferir como a Alice usa
+        shell: bash
+        run: python whatsapp/ferramentas/conferir.py dist/*.tar.gz
+
+  release:
+    name: release
+    if: github.ref_type == 'tag'
+    needs: conferir
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whatsapp
+          path: dist
+      - name: peca.json e release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 whatsapp/ferramentas/manifesto.py "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" dist/*.tar.gz > dist/peca.json
+          cat dist/peca.json
+          gh release create "$GITHUB_REF_NAME" dist/* --title "WhatsApp $GITHUB_REF_NAME" \
+            --notes "Worker do WhatsApp da Alice como peça. O peca.json vai para pecas/whatsapp/ no alice-conectores."
