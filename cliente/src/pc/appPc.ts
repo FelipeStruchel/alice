@@ -181,7 +181,11 @@ export type EstadoInstalacao = {
     entrou: boolean;
     erro: ErroInstalacao | null;
   };
-  login: { fase: "parado" | "esperando" | "testando" | "pronto" | "erro"; url: string | null; erro: ErroInstalacao | null };
+  login: {
+    fase: "parado" | "esperando" | "testando" | "pronto" | "erro";
+    url: string | null;
+    erro: ErroInstalacao | null;
+  };
   discoLivre: number | null;
   memoria: Memoria | null;
   medindo: boolean;
@@ -195,7 +199,11 @@ export type PonteInstalacao = {
   instTentarBase(): Promise<void>;
   instMedir(): Promise<void>;
   instInstalarClaude(): Promise<void>;
-  instEscolher(busca: "pc" | "voyage" | "palavras", modelos: "lite" | "padrao" | undefined, grafo: boolean): Promise<void>;
+  instEscolher(
+    busca: "pc" | "voyage" | "palavras",
+    modelos: "lite" | "padrao" | undefined,
+    grafo: boolean,
+  ): Promise<void>;
   instEntrarClaude(): Promise<void>;
   instAbrirLogin(): Promise<void>;
   instCodigoClaude(codigo: string): Promise<boolean>;
