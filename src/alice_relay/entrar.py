@@ -152,28 +152,42 @@ def conta_publica(c: dict) -> dict:
     }
 
 
+_LOGO = (
+    '<svg width="34" height="22" viewBox="0 0 34 22" aria-hidden="true"><path d="M2 16 C 9 2, 15 2, 17 11 S 25 20, '
+    '29 8" fill="none" stroke="#3438D1" stroke-width="2" stroke-linecap="round"/><circle cx="29" cy="7" r="4" '
+    'fill="#F2C94C"/></svg>'
+)
+_OK = '<path d="M5 12.5l4.5 4.5L19 7.5"/>'
+_ALERTA = '<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>'
+
+
 def _pagina_volta(entrou: str | None) -> HTMLResponse:
     """A página que o navegador mostra depois do Google (quadros ContaNavegadorEntrou e ContaNavegadorErro)."""
     if entrou:
-        titulo, rotulo = "Pronto, você entrou", f"Entrou como {html.escape(entrou)}"
+        titulo, rotulo, icone = "Pronto, você entrou", f"Entrou como {html.escape(entrou)}", _OK
         texto = "Pode fechar esta aba e voltar para a Alice no seu computador: ela já continuou sozinha."
-        cor = "#1F7A4D"
+        fundo, cor = "#E3F4EA", "#1E7B4B"
     else:
-        titulo, rotulo = "Não deu para entrar", "Não entrou"
+        titulo, rotulo, icone = "Não deu para entrar", "Não entrou", _ALERTA
         texto = (
             "Você não aceitou no Google, ou este link já foi usado. Volte para a Alice no seu computador e tente "
             "de novo."
         )
-        cor = "#B3261E"
+        fundo, cor = "#FBE6E6", "#8A1C1C"
     corpo = f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{titulo} · Alice</title>
-<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#FBFAF7;color:#1B1F3B;
-font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}}main{{max-width:440px;padding:32px;text-align:center}}
-.logo{{font-family:Georgia,serif;font-style:italic;font-size:30px;margin-bottom:28px}}
-h1{{font-size:26px;margin:0 0 14px}}.rotulo{{display:inline-block;padding:5px 12px;border-radius:999px;
-font-size:14px;font-weight:600;color:{cor};background:{cor}14;margin-bottom:16px}}
-p{{font-size:16px;line-height:1.5;color:#565B7D;margin:0}}</style></head>
-<body><main><div class="logo">alice</div><h1>{titulo}</h1><div class="rotulo">{rotulo}</div>
+<style>body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F4FA;
+color:#1B1F3B;font-family:"Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}}
+main{{width:460px;max-width:calc(100% - 32px);box-sizing:border-box;background:#fff;border:1px solid #DCDDEA;
+border-radius:16px;padding:32px 34px;display:flex;flex-direction:column;gap:14px}}
+.logo{{display:flex;align-items:center;gap:10px;font-family:Newsreader,Georgia,serif;font-style:italic;font-size:26px;
+line-height:1}}h1{{margin:6px 0 0;font-family:Newsreader,Georgia,serif;font-weight:400;font-size:30px;line-height:1.2}}
+.rotulo{{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;background:{fundo};color:{cor};
+border-radius:6px;padding:3px 10px;font-size:14px;font-weight:600}}
+.rotulo svg{{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}}
+p{{margin:0;font-size:16px;line-height:1.6;color:#3A3F63}}</style></head>
+<body><main><div class="logo">{_LOGO}<span>alice</span></div><h1>{titulo}</h1>
+<span class="rotulo"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">{icone}</svg>{rotulo}</span>
 <p>{texto}</p></main></body></html>"""
     return HTMLResponse(
         corpo,
