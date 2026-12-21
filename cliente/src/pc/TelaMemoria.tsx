@@ -702,7 +702,7 @@ function ResultadoTeste({ qual, r }: { qual: string; r: Teste }) {
   );
 }
 
-function JanelaChave({
+export function JanelaChave({
   qual,
   nome,
   app,
@@ -776,7 +776,7 @@ function JanelaChave({
   );
 }
 
-function JanelaVoyage({
+export function JanelaVoyage({
   app,
   temChave,
   aoFechar,

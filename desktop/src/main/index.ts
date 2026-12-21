@@ -2,12 +2,13 @@
 // do sistema: a bandeja, as notificações, o atalho, ligar e desligar pela porta de controle, a janela das telas
 // conferidas e a atualização. A parte web pede essas coisas por uma lista fechada de comandos (preload.ts).
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   app,
   BrowserWindow,
   clipboard,
+  dialog,
   globalShortcut,
   ipcMain,
   Menu,
@@ -34,8 +35,9 @@ import {
   pecasQuePararam,
   semBotoes,
 } from "./avisos";
-import { arquivos, nomeDoSistema, pastaAlice } from "./caminhos";
+import { arquivos, comandoAlice, gravarPastaEscolhida, lerPastaEscolhida, nomeDoSistema, pastaAlice } from "./caminhos";
 import { chavesConfiaveis, SERVIDOR_PADRAO } from "./chaves";
+import { Instalacao, nomeSugerido } from "./instalacao";
 import { type Contexto, iconeDaBandeja, linhaDoLinux, modeloMenu } from "./menu";
 import { arquivoDasTelas, ESQUEMA, ORIGEM, repassarApi, respostaArquivo } from "./protocolo";
 import { type AcaoPeca, type EstadoAlice, Supervisor } from "./supervisor";
@@ -45,7 +47,8 @@ protocol.registerSchemesAsPrivileged([
   { scheme: ESQUEMA, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);
 
-const BASE = pastaAlice();
+const ARQ_PASTA = join(app.getPath("userData"), "pasta.json");
+const BASE = lerPastaEscolhida(ARQ_PASTA) ?? pastaAlice();
 const sup = new Supervisor(BASE);
 const RECURSOS = app.isPackaged ? process.resourcesPath : join(__dirname, "..", "recursos");
 const PAGINAS = join(__dirname, "paginas");
@@ -275,7 +278,11 @@ function preferencias(preload: string): Electron.WebPreferences {
   };
 }
 
-function abrirJanela(hash = "#/"): void {
+function abrirJanela(hash = "#/", mesmoInstalando = false): void {
+  if (!ajustes.instalada && !mesmoInstalando) {
+    abrirInstalacao();
+    return;
+  }
   if (!janela) {
     janela = new BrowserWindow({
       width: 1280,
@@ -471,7 +478,7 @@ function mudarAjustes(parcial: Partial<Ajustes>): Ajustes {
   const antes = ajustes;
   ajustes = validar({ ...ajustes, ...parcial });
   gravarAjustes(ARQ_AJUSTES, ajustes);
-  if (antes.atalho !== ajustes.atalho) registrarAtalho(antes.atalho);
+  if (antes.atalho !== ajustes.atalho || antes.atalhoLigado !== ajustes.atalhoLigado) registrarAtalho(antes.atalho);
   if (antes.abrirComSistema !== ajustes.abrirComSistema || antes.comecarNaBandeja !== ajustes.comecarNaBandeja)
     abrirComOSistema();
   atualizarBandeja();
@@ -480,9 +487,98 @@ function mudarAjustes(parcial: Partial<Ajustes>): Ajustes {
 
 function registrarAtalho(anterior?: string): void {
   if (anterior) globalShortcut.unregister(anterior);
+  else globalShortcut.unregister(ajustes.atalho);
+  if (!ajustes.atalhoLigado || !ajustes.instalada) return;
   try {
     globalShortcut.register(ajustes.atalho, abrirPerguntar);
   } catch {}
+}
+
+// --- primeira instalação -------------------------------------------------------------------------------------
+
+const PASTA_INSTALADOR = app.isPackaged
+  ? join(process.resourcesPath, "instalar")
+  : join(__dirname, "..", "..", "instalar");
+let instalacao: Instalacao | null = null;
+let janelaInstalar: BrowserWindow | null = null;
+let acompanhar: NodeJS.Timeout | null = null;
+
+function abrirInstalacao(): void {
+  if (janelaInstalar) return void janelaInstalar.show();
+  instalacao ??= new Instalacao(
+    BASE,
+    PASTA_INSTALADOR,
+    (e) => janelaInstalar?.webContents.send("alice:instalacao", e),
+    sup,
+  );
+  void instalacao.verSeLigada();
+  void nomeSugerido().then((n) => instalacao?.sugerirNome(n));
+  janelaInstalar = new BrowserWindow({
+    width: 960,
+    height: 760,
+    minWidth: 760,
+    minHeight: 600,
+    title: "Alice: primeira instalação",
+    icon: join(RECURSOS, "icones", "app.png"),
+    backgroundColor: "#F4F4FA",
+    webPreferences: preferencias("preload.js"),
+  });
+  janelaInstalar.removeMenu();
+  janelaInstalar.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  janelaInstalar.webContents.on("will-navigate", (e, url) => {
+    if (!url.startsWith(`${ORIGEM}/`)) e.preventDefault();
+  });
+  janelaInstalar.on("closed", () => {
+    janelaInstalar = null;
+    if (acompanhar) clearInterval(acompanhar);
+    acompanhar = null;
+    instalacao?.cancelarLogin();
+  });
+  acompanhar = setInterval(() => void instalacao?.acompanhar(), 1500);
+  telasAbertas = telas.atual();
+  if (!telasAbertas) return void janelaInstalar.loadFile(join(PAGINAS, "nao-confere.html"), { hash: "sem-telas" });
+  void janelaInstalar.loadURL(`${ORIGEM}/index.html#/instalar`);
+}
+
+/** "Já uso a Alice pelo terminal" quando ela não está em ~/.alice: escolher a pasta e abrir o app de novo nela. */
+async function escolherPastaExistente(): Promise<void> {
+  const dono = janelaInstalar ?? undefined;
+  const r = dono
+    ? await dialog.showOpenDialog(dono, {
+        title: "Onde a Alice foi instalada?",
+        properties: ["openDirectory", "showHiddenFiles"],
+      })
+    : await dialog.showOpenDialog({
+        title: "Onde a Alice foi instalada?",
+        properties: ["openDirectory", "showHiddenFiles"],
+      });
+  const pasta = r.filePaths[0];
+  if (r.canceled || !pasta) return;
+  if (!existsSync(comandoAlice(pasta))) {
+    const msg = {
+      type: "info" as const,
+      message: "Esta pasta não tem uma Alice.",
+      detail: "Escolha a pasta em que ela foi instalada pelo terminal: a que tem a pasta nucleo dentro.",
+    };
+    await (dono ? dialog.showMessageBox(dono, msg) : dialog.showMessageBox(msg));
+    return;
+  }
+  gravarPastaEscolhida(ARQ_PASTA, pasta);
+  app.relaunch();
+  app.exit(0);
+}
+
+/** Abrir a Alice (passo Pronto): grava as escolhas, fecha a instalação e abre a janela de sempre. */
+function concluirInstalacao(escolhas: { abrirComSistema: boolean; atalhoLigado: boolean }): void {
+  mudarAjustes({
+    abrirComSistema: !!escolhas.abrirComSistema,
+    atalhoLigado: !!escolhas.atalhoLigado,
+    instalada: true,
+  });
+  abrirComOSistema();
+  registrarAtalho();
+  janelaInstalar?.close();
+  void lerEstado().then(() => abrirJanela());
 }
 
 function abrirComOSistema(): void {
@@ -519,6 +615,50 @@ function comandos(): void {
     pasta: BASE,
   }));
   canal("app:estado", () => sup.estado());
+  // A primeira instalação (só a janela da instalação usa).
+  const inst = () => {
+    if (!instalacao) throw new Error("a instalação não está aberta");
+    return instalacao;
+  };
+  canal("inst:estado", () => inst().estado);
+  canal("inst:comecar", (nome: string, modo: "nova" | "existente" | "do-zero") => {
+    if (!["nova", "existente", "do-zero"].includes(modo)) throw new Error("modo desconhecido");
+    const limpo = String(nome ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60);
+    if (!limpo) throw new Error("falta o nome");
+    void inst().comecar(limpo, modo);
+  });
+  canal("inst:tentarBase", () => void inst().seguir());
+  canal("inst:medir", () => void inst().medir());
+  canal("inst:instalarClaude", () => void inst().instalarClaude());
+  canal("inst:escolher", (busca: string, modelos: string | undefined, grafo: boolean) => {
+    if (!["pc", "voyage", "palavras"].includes(busca)) throw new Error("jeito desconhecido");
+    const m = modelos === "padrao" ? "padrao" : modelos === "lite" ? "lite" : undefined;
+    return inst().escolher(busca as "pc" | "voyage" | "palavras", m, !!grafo);
+  });
+  canal(
+    "inst:entrarClaude",
+    () =>
+      void inst().entrarNoClaude((url) => {
+        if (/^https:\/\/(claude\.ai|console\.anthropic\.com)\//.test(url)) void shell.openExternal(url);
+      }),
+  );
+  canal("inst:abrirLogin", () => {
+    const url = inst().estado.login.url;
+    if (url && /^https:\/\/(claude\.ai|console\.anthropic\.com)\//.test(url)) void shell.openExternal(url);
+  });
+  canal("inst:codigoClaude", (codigo: string) => inst().enviarCodigo(String(codigo ?? "")));
+  canal("inst:cancelarLogin", () => inst().cancelarLogin());
+  canal("inst:testarModelo", () => void inst().testarModelo());
+  canal("inst:ligar", () => inst().ligarAlice());
+  canal("inst:escolherPasta", () => escolherPastaExistente());
+  canal("inst:verRegistros", (parte: string) => {
+    if (!/^[a-z0-9_-]{1,40}$/.test(String(parte))) throw new Error("parte desconhecida");
+    abrirJanela(`#/computador/registros/${parte}`, true);
+  });
+  canal("inst:concluir", (e: { abrirComSistema: boolean; atalhoLigado: boolean }) => concluirInstalacao(e ?? {}));
   canal("app:ligar", async () => {
     await sup.garantir({ ligar: true });
     return sup.ligar("app");
@@ -722,9 +862,12 @@ if (!app.requestSingleInstanceLock()) {
     }
     registrarAtalho();
     abrirComOSistema();
-    await sup.garantir({ ligar: true });
-    await lerEstado();
-    if (!(process.argv.includes("--ao-entrar") && ajustes.comecarNaBandeja)) abrirJanela();
+    if (!ajustes.instalada) abrirInstalacao();
+    else {
+      await sup.garantir({ ligar: true });
+      await lerEstado();
+      if (!(process.argv.includes("--ao-entrar") && ajustes.comecarNaBandeja)) abrirJanela();
+    }
     deUrl(process.argv);
     setInterval(() => void lerEstado(), 2_000);
     setInterval(() => {

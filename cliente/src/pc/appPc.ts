@@ -108,7 +108,13 @@ export type Memoria = {
       quando?: string;
       teste: { busca_s: number } | null;
       recomendacao: { pc: string; onde: string; marcado: string; motivo: string };
-      perfil: { aceleracao: string; placa: string; memoria_placa_gb: number };
+      perfil: {
+        aceleracao: string;
+        placa: string;
+        memoria_placa_gb: number;
+        nucleos?: number;
+        memoria_total_gb?: number;
+      };
     } | null;
     medindo: boolean;
     medir_erro: string;
@@ -153,6 +159,53 @@ export type PonteApp = {
   aoMudar(f: (e: EstadoAlice) => void): () => void;
   aoAtualizacao?(f: (a: AtualizacaoApp) => void): () => void;
   reiniciarParaAtualizar?(): Promise<void>;
+};
+
+/** A primeira instalação: o que src/main/instalacao.ts do app conta a cada mudança. */
+export type ErroInstalacao = { motivo: string; detalhes: [string, string][] };
+export type EstadoInstalacao = {
+  existente: { pasta: string; pastaCurta?: string; nome: string; relay: string | null; ligada: boolean } | null;
+  nomeSugerido: string;
+  sistema: string;
+  base: {
+    fase: "esperando" | "trabalhando" | "pronto" | "erro";
+    etapa: number;
+    total: number;
+    texto: string;
+    erro: ErroInstalacao | null;
+  };
+  claude: {
+    fase: "esperando" | "conferindo" | "falta" | "instalando" | "pronto" | "erro";
+    origem: "alice" | "pc" | "configurado" | null;
+    versao: string | null;
+    entrou: boolean;
+    erro: ErroInstalacao | null;
+  };
+  login: { fase: "parado" | "esperando" | "testando" | "pronto" | "erro"; url: string | null; erro: ErroInstalacao | null };
+  discoLivre: number | null;
+  memoria: Memoria | null;
+  medindo: boolean;
+  ligar: EstadoAlice | null;
+  /** A conta da Alice no servidor (passo 3): no = este PC já está ligado ao servidor. */
+  conta?: { no: boolean } | null;
+};
+export type PonteInstalacao = {
+  instEstado(): Promise<EstadoInstalacao>;
+  instComecar(nome: string, modo: "nova" | "existente" | "do-zero"): Promise<void>;
+  instTentarBase(): Promise<void>;
+  instMedir(): Promise<void>;
+  instInstalarClaude(): Promise<void>;
+  instEscolher(busca: "pc" | "voyage" | "palavras", modelos: "lite" | "padrao" | undefined, grafo: boolean): Promise<void>;
+  instEntrarClaude(): Promise<void>;
+  instAbrirLogin(): Promise<void>;
+  instCodigoClaude(codigo: string): Promise<boolean>;
+  instCancelarLogin(): Promise<void>;
+  instTestarModelo(): Promise<void>;
+  instLigar(): Promise<void>;
+  instConcluir(e: { abrirComSistema: boolean; atalhoLigado: boolean }): Promise<void>;
+  instEscolherPasta?(): Promise<void>;
+  instVerRegistros?(parte: string): Promise<void>;
+  aoInstalacao(f: (e: EstadoInstalacao) => void): () => void;
 };
 
 export function ponte(): PonteApp | null {

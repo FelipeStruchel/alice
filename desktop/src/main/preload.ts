@@ -41,6 +41,26 @@ contextBridge.exposeInMainWorld("aliceApp", {
     ipcRenderer.on("alice:atualizacao", h);
     return () => ipcRenderer.removeListener("alice:atualizacao", h);
   },
+  instEstado: chamar("inst:estado"),
+  instComecar: chamar("inst:comecar"),
+  instTentarBase: chamar("inst:tentarBase"),
+  instMedir: chamar("inst:medir"),
+  instInstalarClaude: chamar("inst:instalarClaude"),
+  instEscolher: chamar("inst:escolher"),
+  instEntrarClaude: chamar("inst:entrarClaude"),
+  instAbrirLogin: chamar("inst:abrirLogin"),
+  instCodigoClaude: chamar("inst:codigoClaude"),
+  instCancelarLogin: chamar("inst:cancelarLogin"),
+  instTestarModelo: chamar("inst:testarModelo"),
+  instLigar: chamar("inst:ligar"),
+  instConcluir: chamar("inst:concluir"),
+  instEscolherPasta: chamar("inst:escolherPasta"),
+  instVerRegistros: chamar("inst:verRegistros"),
+  aoInstalacao: (f: (estado: unknown) => void) => {
+    const h = (_e: unknown, estado: unknown) => f(estado);
+    ipcRenderer.on("alice:instalacao", h);
+    return () => ipcRenderer.removeListener("alice:instalacao", h);
+  },
   aoMudar: (f: (estado: unknown) => void) => {
     const h = (_e: unknown, estado: unknown) => f(estado);
     ipcRenderer.on("alice:estado", h);
