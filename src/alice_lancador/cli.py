@@ -410,6 +410,8 @@ def main(argv: list[str] | None = None) -> None:
     pc.add_argument("resto", nargs=argparse.REMAINDER)
     nm = sub.add_parser("nome", help="como a Alice te chama (sem nome: mostra o atual)")
     nm.add_argument("novo", nargs="*", help="o nome novo")
+    cl = sub.add_parser("claude", help="o Claude Code que pensa pela Alice: situação (JSON) ou instalar")
+    cl.add_argument("acao", nargs="?", choices=["situacao", "instalar"], default="situacao")
     rt = sub.add_parser("runtimes", help="os programas portáteis da Alice (Node, Python) em ~/.alice/runtimes")
     rt.add_argument("acao", nargs="?", choices=["instalar"], help="baixa e confere o que falta")
     a = ap.parse_args(argv)
@@ -419,6 +421,10 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(pecas_main(a.resto))
     if a.comando == "runtimes":
         sys.exit(comando_runtimes(a.acao == "instalar"))
+    if a.comando == "claude":
+        from .claude_pc import comando as comando_claude
+
+        sys.exit(comando_claude(a.acao, carregar_base()))
     if a.comando == "nome":
         sys.exit(comando_nome(" ".join(a.novo)))
     try:

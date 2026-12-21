@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from alice_sistema import arquivos, processos
+from alice_sistema import claude as claude_do_pc
 
 from ..conectores import Conector, instrucoes
 from . import Evento, ProvedorIndisponivel
@@ -134,7 +135,7 @@ class ClaudeCLI:
         conectores: list[Conector] | None = None,
         so_leitura: bool = False,
     ):
-        self.binario = binario or os.environ.get("ALICE_CLAUDE_BIN", "claude")
+        self.binario = binario or claude_do_pc.binario()  # ALICE_CLAUDE_BIN, a cópia da Alice ou o do PC
         self.pasta = Path(pasta or os.environ.get("ALICE_CLI_DIR", "~/.alice/cli")).expanduser()
         self.db = str(Path(db or os.environ.get("ALICE_DB", "~/.alice/memoria.db")).expanduser())
         self.modelo = modelo or os.environ.get("ALICE_MODELO")
