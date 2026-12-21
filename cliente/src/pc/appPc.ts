@@ -58,10 +58,11 @@ export type InfoApp = {
   sistema: string;
   nomeDoSistema: string;
   telas: { versao: string; conferidasEm: string } | null;
-  atualizacao: unknown;
+  atualizacao: AtualizacaoApp | null;
   atalho: string[];
   pasta: string;
 };
+export type AtualizacaoApp = { pronta: boolean; versao: string; novidades: string[]; baixadaEm?: string };
 export type Ajustes = {
   abrirComSistema: boolean;
   comecarNaBandeja: boolean;
@@ -150,6 +151,8 @@ export type PonteApp = {
   procurarAtualizacao(): Promise<unknown>;
   abrirPasta(qual: "alice" | "registros"): Promise<void>;
   aoMudar(f: (e: EstadoAlice) => void): () => void;
+  aoAtualizacao?(f: (a: AtualizacaoApp) => void): () => void;
+  reiniciarParaAtualizar?(): Promise<void>;
 };
 
 export function ponte(): PonteApp | null {

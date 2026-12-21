@@ -36,6 +36,11 @@ contextBridge.exposeInMainWorld("aliceApp", {
   reiniciarParaAtualizar: chamar("app:reiniciarParaAtualizar"),
   naoConfere: chamar("app:naoConfere"),
   continuarConferida: chamar("app:continuarConferida"),
+  aoAtualizacao: (f: (a: unknown) => void) => {
+    const h = (_e: unknown, a: unknown) => f(a);
+    ipcRenderer.on("alice:atualizacao", h);
+    return () => ipcRenderer.removeListener("alice:atualizacao", h);
+  },
   aoMudar: (f: (estado: unknown) => void) => {
     const h = (_e: unknown, estado: unknown) => f(estado);
     ipcRenderer.on("alice:estado", h);

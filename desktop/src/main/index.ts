@@ -54,7 +54,7 @@ let ajustes: Ajustes = lerAjustes(ARQ_AJUSTES);
 let estado: EstadoAlice | null = null;
 let aprovacoes = 0;
 let ultimoAviso: number | null = null;
-let atualizacao: { pronta: boolean; versao: string; novidades: string[] } = {
+let atualizacao: { pronta: boolean; versao: string; novidades: string[]; baixadaEm?: string } = {
   pronta: false,
   versao: "",
   novidades: [],
@@ -440,7 +440,10 @@ async function procurarApp(): Promise<void> {
           .split("\n")
           .map((l) => l.replace(/^[-*]\s*/, "").trim())
           .filter(Boolean),
+        // O electron-updater só entrega a versão depois de conferir a assinatura e o hash do arquivo.
+        baixadaEm: new Date().toISOString(),
       };
+      if (janela && !janela.isDestroyed()) janela.webContents.send("alice:atualizacao", atualizacao);
       notificar(ATUALIZACAO);
       atualizarBandeja();
     });

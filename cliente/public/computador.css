@@ -164,3 +164,13 @@ dialog.mem-janela{width:680px;max-width:calc(100% - 32px);padding:0;border-radiu
 .mem-janela-rodape{border-top:1px solid var(--linha);padding:14px 28px;display:flex;gap:10px;justify-content:flex-end;background:#FAFAFD}
 .mem-aceite{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.5;cursor:pointer}
 .mem-aceite input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--ultramar);flex:0 0 20px}
+/* Atualização pronta (app de PC) */
+.pc-atualizacao{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:#E6E7FB;border:1px solid #A9ADFF;border-radius:12px;padding:12px 16px;margin:24px 40px 0;max-width:760px}
+.pc-tela .pc-atualizacao{margin:0 0 24px}
+.pc-atualizacao-ic{color:#2A2EB0;display:inline-flex}
+.pc-atualizacao-texto{flex:1 1 320px;font-size:15px;line-height:1.5}
+.pc-atualizacao .btn-pc{min-height:40px;font-size:14px;text-decoration:none}
+.pc-atualizacao-fechar{background:none;border:0;color:#3A3F63;min-width:40px;min-height:40px;cursor:pointer;border-radius:8px}
+.pc-novidades-titulo{margin:0;font-family:var(--serif);font-weight:400;font-size:30px}
+.pc-novidades{margin:14px 0 0;padding-left:20px;font-size:16px;line-height:1.7}
+.pc-nota-pequena{margin:16px 0 0;font-size:14px;color:var(--nevoa)}

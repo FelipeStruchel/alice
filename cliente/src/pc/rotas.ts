@@ -8,7 +8,7 @@ import type { AbaAprovacoes } from "../nucleo";
  * as dos conectores: #/conectores e #/conectores/<nome>, e as das frentes: #/frentes, #/frentes/<id>,
  * #/frentes/relatorios/<id>, #/frentes/nova, #/frentes/sugestoes/<id> e #/frentes/<id>/finalizar, e a das
  * tarefas agendadas de todas as frentes: #/tarefas, e as do app de PC: #/computador, #/computador/registros(/<parte>)
- * e #/computador/ajustes(/memoria|/avancado).
+ * #/computador/ajustes(/memoria|/avancado) e #/computador/atualizacao (o que mudou na versão nova).
  */
 export type Rota =
   | { tela: "conversa"; id: string | null }
@@ -34,7 +34,8 @@ export type Rota =
   | { tela: "conector"; nome: string }
   | { tela: "computador" }
   | { tela: "registros"; parte: string | null }
-  | { tela: "ajustes"; aba: "app" | "memoria" | "avancado" };
+  | { tela: "ajustes"; aba: "app" | "memoria" | "avancado" }
+  | { tela: "atualizacao" };
 
 export function lerRota(hash: string): Rota {
   const h = hash.replace(/^#/, "") || "/";
@@ -66,6 +67,7 @@ export function lerRota(hash: string): Rota {
   if (h === "/computador/ajustes") return { tela: "ajustes", aba: "app" };
   if (h === "/computador/ajustes/memoria") return { tela: "ajustes", aba: "memoria" };
   if (h === "/computador/ajustes/avancado") return { tela: "ajustes", aba: "avancado" };
+  if (h === "/computador/atualizacao") return { tela: "atualizacao" };
   if (h === "/frentes" || h === "/frentes/") return { tela: "frentes" };
   if (h === "/frentes/nova") return { tela: "nova-frente" };
   const m = /^\/frentes\/(?:(relatorios|sugestoes)\/([^/]+)|([^/]+)(\/finalizar)?)$/.exec(h);
@@ -85,7 +87,8 @@ export const emFrentes = (r: Rota | null) =>
 export const hashDaConversa = (id: string | null) => (id ? `#/c/${id}` : "#/");
 
 /** Telas do app de PC (o link Este computador da barra lateral fica marcado). */
-export const emComputador = (r: Rota | null) => !!r && ["computador", "registros", "ajustes"].includes(r.tela);
+export const emComputador = (r: Rota | null) =>
+  !!r && ["computador", "registros", "ajustes", "atualizacao"].includes(r.tela);
 
 /** "Ver trechos": os trechos de uma conversa do WhatsApp numa frente. */
 export const hashDosTrechos = (conversa: string, frente: string) =>
