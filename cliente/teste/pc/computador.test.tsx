@@ -134,6 +134,22 @@ function ponteFalsa(e: EstadoAlice, pecas: Peca[] = []) {
     },
     abrirTerminal: async () => {},
     procurarAtualizacao: async () => null,
+    memoria: async () => {
+      throw new Error("sem memória neste teste");
+    },
+    memoriaGrafo: async () => {
+      throw new Error("sem memória neste teste");
+    },
+    memoriaBusca: async () => {
+      throw new Error("sem memória neste teste");
+    },
+    memoriaChave: async () => ({ resultado: "rede" as const }),
+    memoriaMedir: async () => {
+      throw new Error("sem memória neste teste");
+    },
+    instalarPeca: async () => {
+      throw new Error("sem memória neste teste");
+    },
     aoMudar: () => () => {},
   };
   return { p, chamadas };
