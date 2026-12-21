@@ -1166,7 +1166,7 @@ function PassoConta({ e, app, ir }: Props) {
         <>
           {voltar}
           {!fora && (
-            <span className="inst-rodape-nota">
+            <span className="inst-rodape-nota longa">
               Sem conta, a Alice funciona só neste PC. Dá para entrar depois em Ajustes &gt; Sua conta.
             </span>
           )}

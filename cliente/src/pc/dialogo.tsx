@@ -3,9 +3,10 @@ import { createPortal } from "react-dom";
 
 /**
  * Pedido de confirmação. Com `campo`, o diálogo pede um valor (senha, por padrão) e devolve o texto digitado.
- * `campo.texto`: campo de texto comum; `campo.opcional`: pode confirmar vazio (devolve "").
+ * `campo.texto`: campo de texto comum; `campo.opcional`: pode confirmar vazio (devolve ""); `campo.ajuda`: uma linha
+ * embaixo do campo.
  */
-export type Campo = { rotulo: string; texto?: boolean; opcional?: boolean; dica?: string };
+export type Campo = { rotulo: string; texto?: boolean; opcional?: boolean; dica?: string; ajuda?: string };
 
 export type PedidoConfirmacao = {
   titulo: string;
@@ -94,7 +95,13 @@ function Dialogo({ pedido, aoFechar }: { pedido: Aberto; aoFechar: () => void })
             required={!campo.opcional}
             placeholder={campo.dica}
             maxLength={campo.texto ? 500 : undefined}
+            aria-describedby={campo.ajuda ? "dlg-ajuda" : undefined}
           />
+          {campo.ajuda && (
+            <span id="dlg-ajuda" className="dlg-ajuda">
+              {campo.ajuda}
+            </span>
+          )}
         </div>
       )}
       <div className="acoes">

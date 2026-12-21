@@ -223,6 +223,11 @@ export function CaixasCodigo({
   aoCompletar: (v: string) => void;
 }) {
   const caixas = useRef<(HTMLInputElement | null)[]>([]);
+  // Colar ou digitar vários números numa caixa deixa o texto rolado para o lado: volta ao começo a cada mudança.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: roda a cada valor novo
+  useEffect(() => {
+    for (const c of caixas.current) if (c) c.scrollLeft = 0;
+  }, [valor]);
   const por = (novo: string) => {
     const limpo = novo.replace(/\D/g, "").slice(0, 6);
     mudar(limpo);
@@ -265,14 +270,15 @@ export function CaixasCodigo({
 
 /** "Mandar de novo em 0:45", que vira link quando a espera acaba. */
 export function useContagem(segundos: number | undefined, chave: unknown): number {
-  const [falta, setFalta] = useState(segundos ?? 0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: recomeça a cada código novo (chave)
+  const [estado, setEstado] = useState({ chave, falta: segundos ?? 0 });
+  // Código novo (chave nova): a contagem recomeça já neste desenho, sem mostrar o link por um instante.
+  const atual = estado.chave === chave ? estado : { chave, falta: segundos ?? 0 };
+  if (atual !== estado) setEstado(atual);
   useEffect(() => {
-    setFalta(segundos ?? 0);
-    const t = setInterval(() => setFalta((f) => Math.max(0, f - 1)), 1000);
+    const t = setInterval(() => setEstado((e) => ({ ...e, falta: Math.max(0, e.falta - 1) })), 1000);
     return () => clearInterval(t);
-  }, [chave]);
-  return falta;
+  }, []);
+  return atual.falta;
 }
 
 /**

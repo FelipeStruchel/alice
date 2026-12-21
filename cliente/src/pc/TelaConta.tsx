@@ -78,6 +78,7 @@ export function AbaSuaConta({ anunciar }: { anunciar: (t: string) => void }) {
         titulo: "Sair da conta?",
         texto: "O celular para de achar este PC. Conversas e memória ficam aqui.",
         rotuloSim: "Sair da conta",
+        rotuloNao: "Cancelar",
       }))
     )
       return;
@@ -295,12 +296,13 @@ export function AbaPedidos({ anunciar }: { anunciar: (t: string) => void }) {
         texto:
           "A Alice dela continua funcionando no PC dela. Só o celular fica de fora. Dá para aprovar depois, em Não aprovados.",
         rotuloSim: "Recusar",
+        rotuloNao: "Cancelar",
         perigo: true,
         campo: {
           rotulo: `Mensagem para a ${primeiro} (opcional)`,
           texto: true,
           opcional: true,
-          dica: "Ela vê a mensagem na tela da instalação e em Ajustes.",
+          ajuda: "Ela vê a mensagem na tela da instalação e em Ajustes.",
         },
       });
       if (r === false) return;
@@ -313,6 +315,7 @@ export function AbaPedidos({ anunciar }: { anunciar: (t: string) => void }) {
         texto:
           "O celular e os PCs dela deixam de se ligar pelo servidor na hora. A Alice dela continua funcionando no PC, com tudo que ela guardou: nada é apagado.",
         rotuloSim: "Tirar acesso",
+        rotuloNao: "Cancelar",
         perigo: true,
       }))
     )
@@ -342,7 +345,7 @@ export function AbaPedidos({ anunciar }: { anunciar: (t: string) => void }) {
     );
   return (
     <div className="aj-secoes">
-      <p className="cta-cinza cta-antes">
+      <p className="cta-cinza cta-antes cta-topo">
         Esta aba aparece só para você, porque esta conta cuida do servidor {p.servidor}. Ao aprovar, a pessoa recebe o
         aviso no PC dela e já pode parear o celular.
       </p>

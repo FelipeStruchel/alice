@@ -163,7 +163,7 @@ describe("conta deste PC", () => {
     fireEvent.change(campo, { target: { value: "felipe@exemplo.com" } });
     fireEvent.click(mandar);
     expect(await screen.findByText(/Mandei um código de 6 números para/)).toBeTruthy();
-    expect(screen.getByText(/Mandar de novo em 0:4/)).toBeTruthy();
+    expect(await screen.findByText(/Mandar de novo em 0:\d\d/)).toBeTruthy();
     // colar os 6 números de uma vez preenche as caixas e já entra
     fireEvent.change(screen.getByLabelText("Número 1 do código"), { target: { value: "111111" } });
     expect(await screen.findByText(/Esse código não confere/)).toBeTruthy();

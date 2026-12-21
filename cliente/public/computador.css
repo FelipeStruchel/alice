@@ -175,7 +175,7 @@ dialog.mem-janela{width:680px;max-width:calc(100% - 32px);padding:0;border-radiu
 .pc-novidades{margin:14px 0 0;padding-left:20px;font-size:16px;line-height:1.7}
 .pc-nota-pequena{margin:16px 0 0;font-size:14px;color:var(--nevoa)}
 /* Primeira instalação (canvas "Alice: primeira instalação revisada" e "Alice: peças instaláveis") */
-.inst{display:flex;height:100vh;background:#F4F4FA;font-family:var(--sans);color:#1B1F3B}
+.inst{display:flex;width:100%;height:100vh;background:#F4F4FA;font-family:var(--sans);color:#1B1F3B}
 .inst-lateral{flex:0 0 240px;background:#1B1F3B;color:#E8E9F6;padding:28px 24px;display:flex;flex-direction:column;gap:28px}
 .inst-logo{display:flex;align-items:center;gap:10px}
 .inst-logo span{font-family:var(--serif);font-style:italic;font-size:28px;line-height:1}
@@ -190,6 +190,8 @@ dialog.mem-janela{width:680px;max-width:calc(100% - 32px);padding:0;border-radiu
 .inst-conteudo{flex:1;overflow:auto;padding:36px 40px 20px;display:flex;flex-direction:column;gap:18px}
 .inst-rodape{flex:0 0 auto;border-top:1px solid #DCDDEA;padding:14px 40px;display:flex;align-items:center;gap:10px;background:#fff}
 .inst-rodape-texto,.inst-rodape-nota{margin-left:auto;font-size:14px;color:#565B7D}
+.inst-rodape-nota.longa{max-width:300px;text-align:right;line-height:1.4;font-size:13px}
+.inst-rodape-nota.longa+.inst-link{margin-left:10px;white-space:nowrap}
 .inst-direita{margin-left:auto}
 .inst-h1{margin:0;font-family:var(--serif);font-weight:400;font-size:32px;line-height:1.2;letter-spacing:-.01em;outline:none}
 .inst-h2{margin:6px 0 0;font-size:17px;font-weight:600}
@@ -283,7 +285,7 @@ dialog.mem-janela{width:680px;max-width:calc(100% - 32px);padding:0;border-radiu
 .cta-linha-links{margin:0;font-size:14px;line-height:1.5;color:#565B7D;display:flex;align-items:center;flex-wrap:wrap;gap:2px}
 .cta-link{background:none;border:0;padding:0 6px;min-height:32px;display:inline-flex;align-items:center;color:var(--ultramar);font:500 14px var(--sans);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .cta-link.desligado{color:#565B7D;text-decoration:none;cursor:default}
-.cta-cartao{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#fff;border:1px solid var(--linha);border-radius:14px;padding:14px 18px}
+.cta-cartao{align-self:stretch;display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#fff;border:1px solid var(--linha);border-radius:14px;padding:14px 18px}
 .cta-avatar{flex:0 0 40px;width:40px;height:40px;border-radius:50%;background:#E6E7FB;color:#2A2EB0;display:inline-flex;align-items:center;justify-content:center;font-size:16px;font-weight:600}
 .cta-cartao-corpo{display:flex;flex-direction:column;gap:3px;min-width:0}
 .cta-cartao-topo,.cta-item-topo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -312,3 +314,5 @@ dialog.mem-janela{width:680px;max-width:calc(100% - 32px);padding:0;border-radiu
 .ped-linha:last-child{border-bottom:0}
 .ped-acoes{margin-left:auto;display:flex;gap:8px;align-items:center}
 .ped-vazio{background:#fff;border:1px solid var(--linha);border-radius:14px;padding:18px 20px}
+.dlg-ajuda{display:block;margin-top:6px;font-size:14px;line-height:1.5;color:#565B7D}
+.cta-topo{margin-top:20px}
