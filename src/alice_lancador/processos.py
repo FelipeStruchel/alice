@@ -272,7 +272,9 @@ class Gerente:
         raise KeyError(nome)
 
     def no_registrado(self) -> bool:
-        return (self.cfg.base / "no" / "no.json").exists()
+        """Registrado e ainda na conta (Sair da conta deixa o nó registrado, mas parado)."""
+        no = self.cfg.base / "no"
+        return (no / "no.json").exists() and not (no / "saiu-da-conta").exists()
 
     def _no_conectado(self) -> bool:
         pid = self._pid_vivo("no", "alice_no.cli")

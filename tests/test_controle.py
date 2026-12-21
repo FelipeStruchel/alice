@@ -300,3 +300,24 @@ def test_lancador_gera_a_chave_da_api_so_do_usuario_e_passa_a_api_e_ao_no(tmp_pa
     antes = (tmp_path / "api.token").read_text(encoding="utf-8")
     Gerente(carregar(tmp_path))
     assert (tmp_path / "api.token").read_text(encoding="utf-8") == antes  # a mesma chave, sempre
+
+
+def test_rotas_da_conta_pela_porta_de_controle(tmp_path):
+    from alice_lancador.conta import Conta
+
+    def cai(_req):
+        raise httpx.ConnectError("fora")
+
+    sup, _ = _sup(tmp_path)
+    conta = Conta(tmp_path, lambda: "https://relay.exemplo.com", http=httpx.Client(transport=httpx.MockTransport(cai)))
+    p = servir(sup, tmp_path, conta=conta)
+    try:
+        url, cab = f"http://127.0.0.1:{p.porta}", {"Authorization": f"Bearer {p.token}"}
+        d = httpx.get(url + "/conta", headers=cab).json()
+        assert d["servidor_fora"] is True and d["conta"] is None and d["relay"] == "https://relay.exemplo.com"
+        r = httpx.post(url + "/conta/email", json={"email": "ana@exemplo.com"}, headers=cab)
+        assert r.status_code == 409 and r.json()["erro"] == "servidor"
+        assert httpx.post(url + "/conta/codigo", json={"codigo": "1"}, headers=cab).json()["erro"] == "pedido"
+        assert httpx.post(url + "/conta/pedidos/x/apagar", headers=cab).status_code == 404
+    finally:
+        p.servidor.shutdown()
