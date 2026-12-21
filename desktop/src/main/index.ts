@@ -661,7 +661,9 @@ function comandos(): void {
   canal("inst:concluir", (e: { abrirComSistema: boolean; atalhoLigado: boolean }) => concluirInstalacao(e ?? {}));
   canal("app:ligar", async () => {
     await sup.garantir({ ligar: true });
-    return sup.ligar("app");
+    const r = await sup.ligar("app");
+    await lerEstado(); // a página "Alice desligada" abre as telas logo depois: que ela já veja ligando
+    return r;
   });
   canal("app:desligar", () => sup.desligar("app"));
   canal("app:reiniciar", () => sup.reiniciar("app"));

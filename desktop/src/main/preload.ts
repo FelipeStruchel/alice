@@ -1,6 +1,7 @@
 // A janela da Alice: as telas conferidas (alice://app) ganham window.aliceApp, uma lista fechada de comandos do
 // app de PC. Sem ela (no navegador ou no celular), as telas mostram Este computador só para leitura.
 import { contextBridge, ipcRenderer } from "electron";
+import { paginaAlice } from "./ponte-paginas";
 
 const chamar =
   (canal: string) =>
@@ -67,3 +68,7 @@ contextBridge.exposeInMainWorld("aliceApp", {
     return () => ipcRenderer.removeListener("alice:estado", h);
   },
 });
+
+// Alice desligada e telas que não conferem abrem nesta mesma janela como páginas do app (file://): elas
+// precisam dos comandos das páginas (Ligar a Alice, Baixar de novo). As telas (alice://app) não os recebem.
+if (location.protocol === "file:") contextBridge.exposeInMainWorld("paginaAlice", paginaAlice);
