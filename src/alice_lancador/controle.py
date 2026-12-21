@@ -19,6 +19,7 @@ chave dele (``Authorization: Bearer``). A porta e o pid ficam em ``~/.alice/run/
     POST /memoria/chave               {"qual", "valor", "guardar"} → {"resultado": ok|recusou|rede}
     POST /memoria/medir               {"testar"}: mede este PC (e a busca já ligada) num fio próprio
     POST /pecas/<id>/instalar         instala uma peça do catálogo; /memoria mostra o progresso
+    GET  /voce | POST /voce {"nome"}  como a Alice chama a pessoa (vale na hora)
 
 Desligar uma parte vale até a próxima vez que a Alice ligar. Uma parte que cai é religada até 3 vezes, com 30 s
 entre as tentativas (o :class:`~alice_lancador.cli.Religador`); depois fica "parado" até alguém pedir de novo.
@@ -45,6 +46,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from alice import pessoa
 from alice_sistema import arquivos
 
 from .config import Config, carregar
@@ -678,6 +680,8 @@ def servir(
                 return self._responder(200, pecas.listar() if pecas else {"pecas": [], "catalogo_erro": ""})
             if u.path == "/memoria" and memoria:
                 return self._responder(200, memoria.dados())
+            if u.path == "/voce":
+                return self._responder(200, {"nome": pessoa.nome(base)})
             if u.path == "/config":
                 arq = base / "config.toml"
                 texto = arq.read_text(encoding="utf-8") if arq.exists() else ""
@@ -728,6 +732,11 @@ def servir(
                 return self._responder(202, memoria.dados() if memoria else pecas.listar())
             if memoria and caminho.startswith("/memoria"):
                 return self._memoria(caminho, corpo)
+            if caminho == "/voce":  # o nome vale na hora: os prompts leem o arquivo a cada conversa
+                try:
+                    return self._responder(200, {"nome": pessoa.gravar_nome(str(corpo.get("nome", "")), base)})
+                except ValueError as e:
+                    return self._responder(409, {"erro": str(e)})
             if caminho == "/sair":  # o app de PC fecha: desliga tudo e o supervisor sai (igual nos 3 sistemas)
                 sup.fim.set()
                 return self._responder(202, {"saindo": True})

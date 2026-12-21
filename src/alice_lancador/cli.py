@@ -375,6 +375,22 @@ def comando_runtimes(instalar: bool) -> int:
     return 0
 
 
+def comando_nome(novo: str) -> int:
+    from alice import pessoa
+
+    base = carregar_base()
+    if not novo.strip():
+        atual = pessoa.nome(base)
+        print(atual or "A Alice ainda não sabe o seu nome. Para dizer: alice nome SEU NOME")
+        return 0
+    try:
+        print(f"A Alice vai te chamar de {pessoa.gravar_nome(novo, base)}.")
+    except ValueError as e:
+        print(f"Não deu: {e}")
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="alice", description="Sobe e acompanha a Alice neste PC.")
     sub = ap.add_subparsers(dest="comando", required=True)
@@ -392,6 +408,8 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("abrir", help="abre a Alice no navegador deste PC")
     pc = sub.add_parser("pecas", help="as peças da Alice: busca, grafo, WhatsApp, navegador", add_help=False)
     pc.add_argument("resto", nargs=argparse.REMAINDER)
+    nm = sub.add_parser("nome", help="como a Alice te chama (sem nome: mostra o atual)")
+    nm.add_argument("novo", nargs="*", help="o nome novo")
     rt = sub.add_parser("runtimes", help="os programas portáteis da Alice (Node, Python) em ~/.alice/runtimes")
     rt.add_argument("acao", nargs="?", choices=["instalar"], help="baixa e confere o que falta")
     a = ap.parse_args(argv)
@@ -401,6 +419,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(pecas_main(a.resto))
     if a.comando == "runtimes":
         sys.exit(comando_runtimes(a.acao == "instalar"))
+    if a.comando == "nome":
+        sys.exit(comando_nome(" ".join(a.novo)))
     try:
         cfg = carregar()
     except ValueError as e:

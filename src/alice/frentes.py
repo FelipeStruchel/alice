@@ -894,7 +894,7 @@ class Frentes:
             escolha = next((o for o in d["opcoes"] if o["id"] == opcao), None)
             if escolha is None:
                 raise ValueError("opção desconhecida")
-            novo = f"{novo}\nEscolha do Felipe: {escolha['rotulo']}"
+            novo = f"{novo}\nEscolha aprovada: {escolha['rotulo']}"
         self._x("UPDATE demanda SET status='na_fila', texto=? WHERE id=?", (novo, demanda_id))
         self.evento(d["frente_id"], "Você aprovou a proposta de demanda.")
         self._mudou(d["frente_id"], "demanda")
