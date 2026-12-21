@@ -48,6 +48,7 @@ class Pecas:
         self._cat: tuple[float, cat_mod.Catalogo | None, str] | None = None
         self.trabalhando: dict[str, str] = {}  # id -> ação em andamento
         self.erros: dict[str, str] = {}  # id -> o último erro de uma ação
+        self.progresso: dict[str, dict[str, int]] = {}  # id -> {"baixado", "total"} enquanto instala
 
     # ------------------------------------------------------------------ catálogo
     def catalogo(self, *, novo: bool = False) -> tuple[cat_mod.Catalogo | None, str]:
@@ -88,6 +89,56 @@ class Pecas:
                 }
             )
         return {"pecas": pecas, "catalogo_erro": erro}
+
+    # ------------------------------------------------------------------ instalar (Ajustes > Memória)
+    def instalar(self, pid: str, *, religar: Callable[[], None], config: dict[str, str] | None = None) -> None:
+        """Instala uma peça do catálogo que ainda não está no PC, num fio próprio; ``progresso`` mostra os bytes."""
+        if pid in self.trabalhando:
+            raise AcaoInvalida(f"{pid} já está em {self.trabalhando[pid]}")
+        if self.estado.info(pid):
+            raise AcaoInvalida(f"{pid} já está instalada")
+        cat, erro = self.catalogo(novo=True)
+        if cat is None:
+            raise AcaoInvalida(f"catálogo indisponível: {erro}")
+        try:
+            m = cat.peca(pid)
+        except (KeyError, cat_mod.CatalogoInvalido):
+            raise AcaoInvalida(f"{pid} não está no catálogo") from None
+        inst = self._instalador(cat)
+        total = m.tamanho_download(inst.plataforma, inst.variante(m, inst.config_de(m, config)))
+        self.progresso[pid] = {"baixado": 0, "total": int(total or 0)}
+        self.trabalhando[pid] = "instalar"
+        self.erros.pop(pid, None)
+        threading.Thread(
+            target=self._instalar, args=(pid, cat, config, religar), name=f"peca-{pid}", daemon=True
+        ).start()
+
+    def _instalar(self, pid: str, cat: cat_mod.Catalogo, config: dict[str, str] | None, religar: Callable[[], None]):
+        prog = self.progresso[pid]
+
+        def baixar(url: str, destino: Path, _avisar: Callable[[str], None]) -> None:
+            import httpx
+
+            with httpx.stream("GET", url, follow_redirects=True, timeout=httpx.Timeout(30, read=120)) as r:
+                r.raise_for_status()
+                with destino.open("wb") as f:
+                    for bloco in r.iter_bytes(1 << 20):
+                        f.write(bloco)
+                        prog["baixado"] += len(bloco)
+
+        try:
+            self._registrar("info", pid, "instalando")
+            inst = self._instalador(cat)
+            inst._baixar = baixar
+            info = inst.instalar(pid, config=config, ligar=True)
+            self._registrar("info", pid, f"instalada, versão {info['versao']}")
+            religar()
+        except Exception as e:  # noqa: BLE001 (um download pode falhar de vários jeitos; a tela mostra o erro)
+            self.erros[pid] = str(e)
+            self._registrar("erro", pid, f"não deu para instalar: {e}")
+        finally:
+            self.trabalhando.pop(pid, None)
+            self.progresso.pop(pid, None)
 
     # ------------------------------------------------------------------ agir
     def agir(

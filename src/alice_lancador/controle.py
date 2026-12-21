@@ -13,6 +13,12 @@ chave dele (``Authorization: Bearer``). A porta e o pid ficam em ``~/.alice/run/
     GET  /config                      o config.toml como está
     POST /config/conferir             {"texto"} → {"erros": [{"linha", "mensagem"}]}
     PUT  /config                      {"texto"}: confere, grava e reinicia a Alice
+    GET  /memoria                     Ajustes > Memória: grafo, busca, peças, chaves (só se existem) e medição
+    POST /memoria/grafo               {"ligado", "provedor", "limite_mes", "limite_dia"} (só o que mudou)
+    POST /memoria/busca               {"jeito": pc|voyage|palavras, "modelos": lite|padrao, "aceito"}
+    POST /memoria/chave               {"qual", "valor", "guardar"} → {"resultado": ok|recusou|rede}
+    POST /memoria/medir               {"testar"}: mede este PC (e a busca já ligada) num fio próprio
+    POST /pecas/<id>/instalar         instala uma peça do catálogo; /memoria mostra o progresso
 
 Desligar uma parte vale até a próxima vez que a Alice ligar. Uma parte que cai é religada até 3 vezes, com 30 s
 entre as tentativas (o :class:`~alice_lancador.cli.Religador`); depois fica "parado" até alguém pedir de novo.
@@ -42,6 +48,7 @@ from urllib.parse import parse_qs, urlsplit
 from alice_sistema import arquivos
 
 from .config import Config, carregar
+from .memoria_controle import Memoria, testar_busca_ligada
 from .pecas_controle import AcaoInvalida, Pecas
 from .processos import Gerente
 
@@ -599,7 +606,9 @@ def sobre(base: Path) -> dict[str, Any]:
     return {"llm": {"id": llm, "nome": nome, "detalhe": detalhe}, "relay": relay, "no_ativo": no_ativo}
 
 
-def servir(sup: Supervisao, base: Path, porta: int = 0, pecas: Pecas | None = None) -> Porta:
+def servir(
+    sup: Supervisao, base: Path, porta: int = 0, pecas: Pecas | None = None, memoria: Memoria | None = None
+) -> Porta:
     token = secrets.token_urlsafe(32)
     base = Path(base)
 
@@ -667,6 +676,8 @@ def servir(sup: Supervisao, base: Path, porta: int = 0, pecas: Pecas | None = No
                 return self._responder(200, sobre(base))
             if u.path == "/pecas":
                 return self._responder(200, pecas.listar() if pecas else {"pecas": [], "catalogo_erro": ""})
+            if u.path == "/memoria" and memoria:
+                return self._responder(200, memoria.dados())
             if u.path == "/config":
                 arq = base / "config.toml"
                 texto = arq.read_text(encoding="utf-8") if arq.exists() else ""
@@ -709,10 +720,49 @@ def servir(sup: Supervisao, base: Path, porta: int = 0, pecas: Pecas | None = No
                 except AcaoInvalida as e:
                     return self._responder(409, {"erro": str(e)})
                 return self._responder(202, pecas.listar())
+            if pecas and (m := re.fullmatch(r"/pecas/([a-z0-9_-]+)/instalar", caminho)):
+                try:
+                    pecas.instalar(m.group(1), religar=lambda: _religar_se_ligada(sup))
+                except AcaoInvalida as e:
+                    return self._responder(409, {"erro": str(e)})
+                return self._responder(202, memoria.dados() if memoria else pecas.listar())
+            if memoria and caminho.startswith("/memoria"):
+                return self._memoria(caminho, corpo)
             if caminho == "/sair":  # o app de PC fecha: desliga tudo e o supervisor sai (igual nos 3 sistemas)
                 sup.fim.set()
                 return self._responder(202, {"saindo": True})
             return self._responder(404, {"erro": "não existe"})
+
+        def _memoria(self, caminho: str, corpo: dict[str, Any]) -> None:
+            if memoria is None:
+                return self._responder(404, {"erro": "não existe"})
+
+            def religar() -> None:
+                threading.Thread(target=_religar_se_ligada, args=(sup,), daemon=True).start()
+
+            try:
+                if caminho == "/memoria/grafo":
+                    memoria.mudar_grafo(corpo, religar)
+                elif caminho == "/memoria/busca":
+                    memoria.escolher_busca(
+                        str(corpo.get("jeito", "")), corpo.get("modelos"), bool(corpo.get("aceito")), religar
+                    )
+                elif caminho == "/memoria/chave":
+                    r = memoria.chave(
+                        str(corpo.get("qual", "")),
+                        str(corpo.get("valor", "")),
+                        guardar=bool(corpo.get("guardar")),
+                        religar=religar,
+                    )
+                    return self._responder(200, r)
+                elif caminho == "/memoria/medir":
+                    memoria.medir(testar_busca_ligada(base) if corpo.get("testar") else None)
+                    return self._responder(202, memoria.dados())
+                else:
+                    return self._responder(404, {"erro": "não existe"})
+            except AcaoInvalida as e:
+                return self._responder(409, {"erro": str(e)})
+            return self._responder(200, memoria.dados())
 
         def do_PUT(self) -> None:  # noqa: N802
             if not self._autorizado():
@@ -766,7 +816,8 @@ def supervisor(base: Path, *, ligar: bool = False, porta: int = 0) -> int:
         print("O supervisor da Alice já está rodando neste PC.")
         return 0
     sup = Supervisao(base, avisar=lambda t: print(t, flush=True))
-    p = servir(sup, base, porta, pecas=Pecas(base, registrar=sup.registrar))
+    pecas = Pecas(base, registrar=sup.registrar)
+    p = servir(sup, base, porta, pecas=pecas, memoria=Memoria(base, pecas, registrar=sup.registrar))
     print(f"Supervisor da Alice em 127.0.0.1:{p.porta}", flush=True)
     fim = sup.fim
     for sinal in (signal.SIGTERM, signal.SIGINT):
