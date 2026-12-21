@@ -82,6 +82,24 @@ def instalar(base: Path, avisar: Callable[[str], None] = print, rodar: Rodar = _
     return exe
 
 
+def testar(base: Path, rodar: Rodar = _rodar) -> tuple[bool, str]:
+    """Uma pergunta curta, sem ferramentas: o "Entrou e respondeu ao teste" do passo Modelo."""
+    achado = claude.achar({**os.environ, "ALICE_HOME": str(base)})
+    if not achado:
+        return False, "o Claude não foi achado neste PC"
+    try:
+        r = rodar(
+            [achado[0], "-p", "Responda só com a palavra ok.", "--output-format", "text", "--tools", ""],
+            timeout=120,
+            cwd=str(base),
+        )
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e)
+    if r.returncode == 0 and r.stdout.strip():
+        return True, r.stdout.strip()[:200]
+    return False, (r.stderr or r.stdout or "sem resposta").strip()[-500:]
+
+
 def comando(acao: str, base: Path) -> int:
     if acao == "instalar":
         try:
@@ -90,5 +108,9 @@ def comando(acao: str, base: Path) -> int:
             print(f"Não deu: {e}")
             return 1
         return 0
+    if acao == "testar":
+        ok, texto = testar(base)
+        print(texto if ok else f"Não deu: {texto}")
+        return 0 if ok else 1
     print(json.dumps(situacao(base), ensure_ascii=False))
     return 0

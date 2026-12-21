@@ -76,3 +76,20 @@ def test_instalar_que_falha_diz_o_motivo(tmp_path, monkeypatch):
     falhou = subprocess.CompletedProcess([], 1, "", "npm error\nnpm error network ECONNRESET")
     with pytest.raises(runtimes.ErroRuntime, match="ECONNRESET"):
         claude_pc.instalar(tmp_path, lambda _m: None, lambda *_a, **_k: falhou)
+
+
+def test_testar_faz_uma_pergunta_sem_ferramentas(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALICE_CLAUDE_BIN", raising=False)
+    _exe_portatil(tmp_path)
+    vistos = []
+
+    def rodar(cmd, **kw):
+        vistos.append((cmd, kw["cwd"]))
+        return subprocess.CompletedProcess(cmd, 0, "ok\n", "")
+
+    assert claude_pc.testar(tmp_path, rodar) == (True, "ok")
+    cmd, cwd = vistos[0]
+    assert cmd[1:3] == ["-p", "Responda só com a palavra ok."] and cmd[-2:] == ["--tools", ""]
+    assert cwd == str(tmp_path)
+    falhou = subprocess.CompletedProcess([], 1, "", "Invalid API key · Please run /login")
+    assert claude_pc.testar(tmp_path, lambda *_a, **_k: falhou) == (False, "Invalid API key · Please run /login")
