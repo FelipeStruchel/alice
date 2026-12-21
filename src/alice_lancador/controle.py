@@ -711,7 +711,7 @@ def servir(
                     return self._responder(409, {"erro": str(e)})
                 threading.Thread(target=sup.parte, args=m.groups(), daemon=True).start()
                 return self._responder(202, sup.instantaneo())
-            m = re.fullmatch(r"/pecas/([a-z0-9_-]+)/(atualizar|voltar|desinstalar|ficar)", caminho)
+            m = re.fullmatch(r"/pecas/([a-z0-9_-]+)/(atualizar|voltar|desinstalar|ficar|peca_da_alice)", caminho)
             if m and pecas:
                 try:
                     pecas.agir(
@@ -825,6 +825,17 @@ def supervisor(base: Path, *, ligar: bool = False, porta: int = 0) -> int:
             signal.signal(sinal, lambda *_: fim.set())
     if ligar:
         sup.ligar("ao abrir")
+
+    def atualizar_pecas() -> None:  # 5 min depois de abrir e a cada 6 h
+        espera = 300.0
+        while not fim.wait(espera):
+            espera = 6 * 3600
+            try:
+                pecas.atualizar_sozinhas(lambda: _religar_se_ligada(sup))
+            except Exception as ex:  # noqa: BLE001 (sem rede ou catálogo fora do ar: tenta na próxima)
+                sup.registrar("aviso", "supervisor", f"não deu para procurar atualizações das peças: {ex}")
+
+    threading.Thread(target=atualizar_pecas, name="atualizar-pecas", daemon=True).start()
     with contextlib.suppress(KeyboardInterrupt):
         while not fim.wait(5):
             try:

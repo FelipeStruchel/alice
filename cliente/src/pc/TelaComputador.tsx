@@ -290,6 +290,12 @@ export function TelaComputador({ api, anunciar, celulares }: Props) {
         icone: D.x,
         fazer: () => acaoPeca(nome, "desinstalar", "Desinstalando. Os dados da peça ficam guardados."),
       });
+    } else if (pc?.servico_seu) {
+      itens.push({
+        rotulo: "Voltar para a peça da Alice",
+        icone: D.voltar,
+        fazer: () => acaoPeca(nome, "peca_da_alice", "Voltando para a peça da Alice."),
+      });
     }
     return itens;
   };
@@ -566,7 +572,7 @@ function MenuPeca({ titulo, itens, aoEscolher }: { titulo: string; itens: ItemMe
   useEffect(() => {
     caixa.current?.querySelector<HTMLButtonElement>("button")?.focus();
   }, []);
-  const comuns = itens.filter((i) => !i.rotulo.startsWith("Voltar para a versão") && i.rotulo !== "Desinstalar");
+  const comuns = itens.filter((i) => !i.rotulo.startsWith("Voltar para a") && i.rotulo !== "Desinstalar");
   const daPeca = itens.filter((i) => !comuns.includes(i));
   const botao = (i: ItemMenu) => (
     <button

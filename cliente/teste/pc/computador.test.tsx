@@ -234,6 +234,18 @@ describe("app de PC: Este computador, Registros e Ajustes", () => {
     await waitFor(() => expect(chamadas).toContain("peca busca voltar"));
   });
 
+  it("peça com um serviço seu: o menu volta para a peça da Alice, sem versão nem desinstalar", async () => {
+    const { p, chamadas } = ponteFalsa(estado("ligada", [parte("api", "funcionando"), parte("busca", "funcionando")]), [
+      { ...BUSCA, servico_seu: true, atualizacao: null },
+    ]);
+    abrir("#/computador", p);
+    const busca = await linha("Busca por sentido");
+    fireEvent.click(within(busca).getByRole("button", { name: "Mais ações: Busca por sentido" }));
+    expect(screen.queryByRole("menuitem", { name: "Desinstalar" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Voltar para a peça da Alice" }));
+    await waitFor(() => expect(chamadas).toContain("peca busca peca_da_alice"));
+  });
+
   it("ligando: faixa azul com Cancelar e desligar e a barra da busca", async () => {
     const { p } = ponteFalsa(
       estado("ligando", [parte("api", "funcionando"), parte("busca", "ligando"), parte("grafo", "na_fila")]),

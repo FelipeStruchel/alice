@@ -2,8 +2,10 @@
 
 ``GET /pecas`` lista o que está instalado, a versão guardada para voltar, se a peça usa um serviço seu (modo
 avançado) e a atualização que espera o seu sim, com o motivo. ``POST /pecas/<id>/<ação>`` faz uma de
-quatro coisas: ``atualizar``, ``voltar`` (para a versão guardada), ``desinstalar`` (os dados da peça ficam)
-e ``ficar`` (ficar na versão de agora: a atualização para de pedir até sair uma mais nova).
+cinco coisas: ``atualizar``, ``voltar`` (para a versão guardada), ``desinstalar`` (os dados da peça ficam),
+``ficar`` (ficar na versão de agora: a atualização para de pedir até sair uma mais nova) e ``peca_da_alice``
+(sair do serviço seu do modo avançado). :meth:`Pecas.atualizar_sozinhas` instala as atualizações que não pedem
+o seu sim.
 
 Atualizar e desinstalar levam tempo: rodam num fio próprio e ``GET /pecas`` mostra ``trabalhando`` até
 terminar. Trocar de versão ou tirar uma peça pede a Alice religada, então quem chama passa ``religar``.
@@ -22,7 +24,7 @@ from alice_pecas import manifesto as mf
 from alice_pecas.estado import Estado
 from alice_pecas.instalador import ErroInstalacao, Instalador
 
-ACOES = ("atualizar", "voltar", "desinstalar", "ficar")
+ACOES = ("atualizar", "voltar", "desinstalar", "ficar", "peca_da_alice")
 _CACHE_S = 600
 
 
@@ -90,6 +92,25 @@ class Pecas:
             )
         return {"pecas": pecas, "catalogo_erro": erro}
 
+    # ------------------------------------------------------------------ atualizar sozinha
+    def atualizar_sozinhas(self, religar: Callable[[], None]) -> list[str]:
+        """As atualizações que não pedem o seu sim (mesmo modelo, mesma permissão, download do mesmo tamanho) vão
+        sozinhas; as outras esperam em Este computador. Devolve as peças que começaram a atualizar."""
+        cat, _ = self.catalogo(novo=True)
+        if cat is None:
+            return []
+        feitas = []
+        for a in self._instalador(cat).atualizacoes():
+            pid = a["id"]
+            info = self.estado.info(pid) or {}
+            if a["espera_voce"] or pid in self.trabalhando or info.get("ficar_em") == a["para"]:
+                continue
+            self.trabalhando[pid] = "atualizar"
+            self.erros.pop(pid, None)
+            self._fazer(pid, "atualizar", religar, None)
+            feitas.append(pid)
+        return feitas
+
     # ------------------------------------------------------------------ instalar (Ajustes > Memória)
     def instalar(self, pid: str, *, religar: Callable[[], None], config: dict[str, str] | None = None) -> None:
         """Instala uma peça do catálogo que ainda não está no PC, num fio próprio; ``progresso`` mostra os bytes."""
@@ -151,6 +172,8 @@ class Pecas:
             raise AcaoInvalida(f"{pid} não está instalada")
         if pid in self.trabalhando:
             raise AcaoInvalida(f"{pid} já está em {self.trabalhando[pid]}")
+        if acao == "peca_da_alice" and not info.get("pasta_dev"):
+            raise AcaoInvalida(f"{pid} já é a peça da Alice")
         if acao == "voltar" and not info.get("anterior"):
             raise AcaoInvalida(f"{pid} não tem versão anterior guardada")
         if acao in ("atualizar", "ficar") and info.get("pasta_dev"):
@@ -180,6 +203,17 @@ class Pecas:
             elif acao == "voltar":
                 info = self._instalador(cat_mod.Catalogo()).voltar(pid)
                 self._registrar("info", pid, f"voltou para a {info['versao']}")
+            elif acao == "peca_da_alice":
+                # Sai do serviço seu (modo avançado): volta a versão guardada da Alice, ou instala a do catálogo.
+                with self.estado.mudar() as d:
+                    d["pecas"][pid].pop("pasta_dev", None)
+                    versao = d["pecas"][pid].get("versao")
+                if not (versao and self.estado.pasta_versao(pid, versao).is_dir()):
+                    cat, erro = self.catalogo(novo=True)
+                    if cat is None:
+                        raise ErroInstalacao(f"catálogo indisponível: {erro}")
+                    self._instalador(cat).instalar(pid, ligar=True)
+                self._registrar("info", pid, "voltou para a peça da Alice")
             elif acao == "desinstalar":
                 if parar:  # no Windows, a pasta de uma peça rodando não sai
                     parar(pid)

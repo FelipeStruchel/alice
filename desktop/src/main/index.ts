@@ -535,7 +535,8 @@ function comandos(): void {
   canal("app:sobre", () => sup.sobre());
   canal("app:pecas", () => sup.pecas());
   canal("app:peca", (id: string, acao: AcaoPeca) => {
-    if (!["atualizar", "voltar", "desinstalar", "ficar"].includes(acao)) throw new Error("ação desconhecida");
+    if (!["atualizar", "voltar", "desinstalar", "ficar", "peca_da_alice"].includes(acao))
+      throw new Error("ação desconhecida");
     return sup.peca(String(id), acao);
   });
   canal("app:memoria", () => sup.memoria());

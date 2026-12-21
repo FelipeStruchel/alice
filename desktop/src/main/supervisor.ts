@@ -197,7 +197,7 @@ export type LinhaRegistro = {
 };
 export type ErroConfig = { linha: number | null; mensagem: string };
 
-export type AcaoPeca = "atualizar" | "voltar" | "desinstalar" | "ficar";
+export type AcaoPeca = "atualizar" | "voltar" | "desinstalar" | "ficar" | "peca_da_alice";
 export type Peca = {
   id: string;
   titulo: string;
