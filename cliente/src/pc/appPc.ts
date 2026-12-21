@@ -75,6 +75,45 @@ export type Ajustes = {
 };
 export type ErroConfig = { linha: number | null; mensagem: string };
 
+/** Ajustes > Memória: o que a porta de controle do supervisor devolve em GET /memoria. */
+export type PecaMemoria = {
+  id: string;
+  instalada: boolean;
+  ligada: boolean;
+  disco_bytes: number;
+  download_bytes: number;
+  trabalhando: string | null;
+  progresso: { baixado: number; total: number } | null;
+  erro: string;
+};
+export type Memoria = {
+  grafo: {
+    ligado: boolean;
+    provedor: string;
+    limite_mes: number;
+    limite_dia: number;
+    chave: boolean;
+    provedores: { id: string; nome: string; modelo: string }[];
+    peca: PecaMemoria | null;
+  };
+  busca: {
+    jeito: "pc" | "voyage" | "palavras" | null;
+    modelo: string | null;
+    rerank: string | null;
+    desde: string | null;
+    voyage_chave: boolean;
+    peca: PecaMemoria | null;
+    medicao: {
+      quando?: string;
+      teste: { busca_s: number } | null;
+      recomendacao: { pc: string; onde: string; marcado: string; motivo: string };
+      perfil: { aceleracao: string; placa: string; memoria_placa_gb: number };
+    } | null;
+    medindo: boolean;
+    medir_erro: string;
+  };
+};
+
 export type PonteApp = {
   info(): Promise<InfoApp>;
   estado(): Promise<EstadoAlice>;
@@ -98,6 +137,16 @@ export type PonteApp = {
   conferirConfig(t: string): Promise<{ erros: ErroConfig[] }>;
   salvarConfig(t: string): Promise<{ salvo?: boolean; erros?: ErroConfig[] }>;
   abrirTerminal(): Promise<void>;
+  memoria(): Promise<Memoria>;
+  memoriaGrafo(p: { ligado?: boolean; provedor?: string; limite_mes?: number; limite_dia?: number }): Promise<Memoria>;
+  memoriaBusca(jeito: "pc" | "voyage" | "palavras", modelos?: "lite" | "padrao", aceito?: boolean): Promise<Memoria>;
+  memoriaChave(
+    qual: string,
+    valor: string,
+    guardar: boolean,
+  ): Promise<{ resultado: "ok" | "recusou" | "rede"; guardada?: boolean }>;
+  memoriaMedir(testar: boolean): Promise<Memoria>;
+  instalarPeca(id: string): Promise<Memoria>;
   procurarAtualizacao(): Promise<unknown>;
   abrirPasta(qual: "alice" | "registros"): Promise<void>;
   aoMudar(f: (e: EstadoAlice) => void): () => void;

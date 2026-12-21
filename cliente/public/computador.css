@@ -113,3 +113,54 @@
 .aj-ferramentas{list-style:none;margin:0;padding:0}
 .aj-ferramentas li{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--linha);color:var(--apoio)}
 .rodape-lateral a.estado-pc{padding:0 8px;font-size:13px;min-height:0;color:var(--lateral-apoio)}
+/* Ajustes > Memória (canvas "Alice: peças instaláveis") */
+.mem-nota{margin:12px 0 0;font-size:14px;line-height:1.5;color:var(--nevoa)}
+.mem-nota.escuro{color:var(--tinta)}
+.mem-gasto{margin:12px 0 0;font-size:15px;line-height:1.5}
+.mem-campo{display:flex;flex-direction:column;gap:6px;width:200px}
+.mem-campo span{font-size:15px;font-weight:600;color:var(--tinta)}
+.mem-campo select,.mem-campo input,.mem-chave-linha input{border:1px solid var(--linha-forte);border-radius:10px;padding:0 12px;min-height:44px;background:#fff;font:16px var(--sans);color:var(--tinta);box-sizing:border-box;width:100%}
+.aj-linha .mem-campo:has(select){width:280px}
+.mem-campo.largo{width:100%}
+.mem-limites{gap:16px;flex-wrap:wrap}
+.mem-com-icone{display:flex;align-items:center;gap:8px;font-size:14px;line-height:1.5}
+.aj-texto .mem-com-icone{color:var(--nevoa)}
+.mem-ok{color:#1E6B3A}
+.mem-ruim{color:#8A1C1C}
+.mem-andando,.mem-apoio{color:var(--nevoa)}
+.mem-apoio{margin-top:6px}
+.mem-salvo{margin-top:16px;min-height:24px}
+.mem-salvo p{margin:0}
+.mem-alerta{display:flex;gap:10px;align-items:flex-start;border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.5;margin-top:10px}
+.mem-alerta svg{flex:0 0 16px;margin-top:3px}
+.mem-alerta.atencao{background:#FDF3DC;border:1px solid #F2B544;color:#5C3A00}
+.mem-alerta.erro{background:#FBE6E6;border:1px solid #E58A8A;color:#6B1515}
+.mem-alerta.info{background:#E6E7FB;border:1px solid #A9ADFF;color:var(--tinta)}
+.mem-barra{display:block;flex:0 0 220px;height:8px;border-radius:4px;background:#DCDDEA;overflow:hidden;margin-top:8px;max-width:420px}
+.mem-barra > span{display:block;height:100%;background:var(--ultramar);width:0}
+.mem-jeitos{border:0;margin:0;padding:6px 0 6px;border-bottom:1px solid var(--linha)}
+.mem-jeitos legend{font-size:16px;font-weight:500;padding:8px 0 0;color:var(--tinta)}
+.mem-opcao{display:flex;gap:12px;align-items:flex-start;background:#fff;border:1px solid var(--linha);border-radius:12px;padding:12px 16px;margin-top:8px}
+.mem-opcao.marcada{border:2px solid var(--ultramar);padding:11px 15px}
+.mem-opcao input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--ultramar);flex:0 0 20px}
+.mem-opcao-corpo{flex:1;display:flex;flex-direction:column;gap:3px}
+.mem-opcao-corpo label{font-size:15px;font-weight:600;cursor:pointer}
+.mem-opcao-texto{font-size:14px;line-height:1.5;color:var(--nevoa)}
+.mem-extra{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:6px}
+.mem-medido{font-size:13px;line-height:1.4;color:#3A3F63}
+.mem-selo{display:inline-flex;align-items:center;gap:5px;background:#FDF3DC;color:#8A5200;border-radius:6px;padding:2px 9px;font-size:13px;font-weight:600;white-space:nowrap}
+.btn-pc.pequeno{min-height:36px;font-size:14px}
+.mem-gira{animation:mem-gira 1s linear infinite}
+@keyframes mem-gira{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.mem-gira{animation:none}}
+dialog.mem-janela{width:680px;max-width:calc(100% - 32px);padding:0;border-radius:16px;overflow:hidden}
+.mem-janela h2{margin:0;padding:24px 28px 8px;font-family:var(--serif);font-weight:400;font-size:28px;line-height:1.2}
+.mem-janela-corpo{padding:8px 28px 20px;display:flex;flex-direction:column;gap:14px}
+.mem-janela-texto{margin:0;font-size:15px;line-height:1.5;color:#3A3F63}
+.mem-janela-texto.escuro{font-size:14px}
+.mem-janela-rotulo{display:block;font-size:15px;font-weight:600;margin-bottom:6px}
+.mem-chave-linha{display:flex;gap:8px}
+.mem-chave-linha input{flex:1}
+.mem-janela-rodape{border-top:1px solid var(--linha);padding:14px 28px;display:flex;gap:10px;justify-content:flex-end;background:#FAFAFD}
+.mem-aceite{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.5;cursor:pointer}
+.mem-aceite input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--ultramar);flex:0 0 20px}

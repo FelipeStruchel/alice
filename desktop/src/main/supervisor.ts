@@ -57,20 +57,59 @@ export class ErroSupervisor extends Error {
 
 type Buscar = typeof fetch;
 
+export type PecaMemoria = {
+  id: string;
+  instalada: boolean;
+  ligada: boolean;
+  disco_bytes: number;
+  download_bytes: number;
+  trabalhando: string | null;
+  progresso: { baixado: number; total: number } | null;
+  erro: string;
+};
+export type GrafoMemoria = {
+  ligado: boolean;
+  provedor: string;
+  limite_mes: number;
+  limite_dia: number;
+  chave: boolean;
+  provedores: { id: string; nome: string; modelo: string }[];
+  peca: PecaMemoria | null;
+};
+export type Memoria = {
+  grafo: GrafoMemoria;
+  busca: {
+    jeito: "pc" | "voyage" | "palavras" | null;
+    modelo: string | null;
+    rerank: string | null;
+    desde: string | null;
+    voyage_chave: boolean;
+    peca: PecaMemoria | null;
+    medicao: {
+      quando?: string;
+      teste: { busca_s: number } | null;
+      recomendacao: { pc: string; onde: string; marcado: string; motivo: string };
+      perfil: { aceleracao: string; placa: string; memoria_placa_gb: number };
+    } | null;
+    medindo: boolean;
+    medir_erro: string;
+  };
+};
+
 export class Supervisor {
   constructor(
     readonly base: string,
     private readonly buscar: Buscar = (u, i) => fetch(u, i),
   ) {}
 
-  async pedir<T>(metodo: "GET" | "POST" | "PUT", caminho: string, corpo?: unknown): Promise<T> {
+  async pedir<T>(metodo: "GET" | "POST" | "PUT", caminho: string, corpo?: unknown, espera = 10_000): Promise<T> {
     const e = lerEndereco(this.base);
     if (!e) throw new ErroSupervisor("o supervisor da Alice não está rodando");
     const r = await this.buscar(e.url + caminho, {
       method: metodo,
       headers: { Authorization: `Bearer ${e.token}`, "Content-Type": "application/json" },
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(espera),
     });
     const dados = (await r.json().catch(() => ({}))) as T & { erro?: string };
     if (!r.ok && r.status !== 422)
@@ -100,6 +139,22 @@ export class Supervisor {
   pecas = () => this.pedir<{ pecas: Peca[]; catalogo_erro: string }>("GET", "/pecas");
   peca = (id: string, acao: AcaoPeca) =>
     this.pedir<{ pecas: Peca[]; catalogo_erro: string }>("POST", `/pecas/${encodeURIComponent(id)}/${acao}`);
+
+  memoria = () => this.pedir<Memoria>("GET", "/memoria");
+  memoriaGrafo = (p: Partial<Pick<GrafoMemoria, "ligado" | "provedor" | "limite_mes" | "limite_dia">>) =>
+    this.pedir<Memoria>("POST", "/memoria/grafo", p);
+  memoriaBusca = (jeito: string, modelos?: string, aceito?: boolean) =>
+    this.pedir<Memoria>("POST", "/memoria/busca", { jeito, modelos, aceito });
+  // Testar a chave fala com o provedor pela internet: espera mais que o resto.
+  memoriaChave = (qual: string, valor: string, guardar: boolean) =>
+    this.pedir<{ resultado: "ok" | "recusou" | "rede"; guardada?: boolean }>(
+      "POST",
+      "/memoria/chave",
+      { qual, valor, guardar },
+      40_000,
+    );
+  memoriaMedir = (testar: boolean) => this.pedir<Memoria>("POST", "/memoria/medir", { testar });
+  instalarPeca = (id: string) => this.pedir<Memoria>("POST", `/pecas/${encodeURIComponent(id)}/instalar`);
 
   /** Está de pé e responde? */
   async vivo(): Promise<boolean> {

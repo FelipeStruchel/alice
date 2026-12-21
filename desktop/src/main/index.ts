@@ -528,6 +528,25 @@ function comandos(): void {
     if (!["atualizar", "voltar", "desinstalar", "ficar"].includes(acao)) throw new Error("ação desconhecida");
     return sup.peca(String(id), acao);
   });
+  canal("app:memoria", () => sup.memoria());
+  canal("app:memoriaGrafo", (p: Record<string, unknown>) => {
+    const ok = ["ligado", "provedor", "limite_mes", "limite_dia"];
+    const limpo = Object.fromEntries(Object.entries(p ?? {}).filter(([k]) => ok.includes(k)));
+    return sup.memoriaGrafo(limpo);
+  });
+  canal("app:memoriaBusca", (jeito: string, modelos?: string, aceito?: boolean) => {
+    if (!["pc", "voyage", "palavras"].includes(jeito)) throw new Error("jeito desconhecido");
+    return sup.memoriaBusca(jeito, modelos === "padrao" ? "padrao" : "lite", aceito === true);
+  });
+  canal("app:memoriaChave", (qual: string, valor: string, guardar: boolean) => {
+    if (!["gemini", "deepseek", "openai", "voyage"].includes(qual)) throw new Error("chave desconhecida");
+    return sup.memoriaChave(qual, String(valor ?? ""), guardar === true);
+  });
+  canal("app:memoriaMedir", (testar: boolean) => sup.memoriaMedir(testar === true));
+  canal("app:instalarPeca", (id: string) => {
+    if (!/^[a-z0-9_-]+$/.test(String(id))) throw new Error("peça desconhecida");
+    return sup.instalarPeca(String(id));
+  });
   canal("app:config", () => sup.config());
   canal("app:conferirConfig", (t: string) => sup.conferirConfig(String(t)));
   canal("app:salvarConfig", (t: string) => sup.salvarConfig(String(t)));
