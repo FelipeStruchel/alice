@@ -23,6 +23,7 @@ import {
   Tray,
 } from "electron";
 import { type Ajustes, gravarAjustes, lerAjustes, teclasDoAtalho, validar } from "./ajustes";
+import { abrirComOLinux, executavel } from "./autostart";
 import {
   AINDA_NA_BANDEJA,
   ATUALIZACAO,
@@ -485,7 +486,13 @@ function registrarAtalho(anterior?: string): void {
 }
 
 function abrirComOSistema(): void {
-  if (process.platform === "linux") return; // no Linux, o autostart é um arquivo .desktop (ver docs/app-de-pc.md)
+  if (process.platform === "linux") {
+    if (!app.isPackaged) return; // rodando do código: não grava o electron de desenvolvimento no autostart
+    try {
+      abrirComOLinux(ajustes.abrirComSistema, executavel(process.env, process.execPath));
+    } catch {}
+    return;
+  }
   app.setLoginItemSettings({ openAtLogin: ajustes.abrirComSistema, args: ["--ao-entrar"] });
 }
 
