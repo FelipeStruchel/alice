@@ -29,6 +29,7 @@ function converter(bloco: string): EventoResposta | null {
   if (nome === "parada") return { tipo: "parada" };
   if (nome === "lembrancas") return { tipo: "lembrancas", itens: dados.itens ?? [] };
   if (nome === "texto") return { tipo: "texto", texto: dados.texto ?? "" };
+  if (nome === "cartoes") return { tipo: "cartoes", itens: dados.itens ?? [] };
   if (nome === "erro") return { tipo: "erro", mensagem: dados.mensagem ?? "" };
   if (nome === "fim") return { tipo: "fim" };
   return null;

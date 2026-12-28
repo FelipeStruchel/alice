@@ -2,6 +2,7 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { flushSync } from "react-dom";
 import {
   type ApiAlice,
+  type CartaoAlice,
   type CartaoEntendi,
   type Conversa,
   classificarErro,
@@ -25,6 +26,7 @@ import { useConfirmar } from "./dialogo";
 import { EtiquetasAlimenta, ExtrasDaResposta, type FrentesDoBloco, SugestaoDeMover } from "./frentes/conversa-frentes";
 import { useEstiloRevisar } from "./frentes/revisar-comum";
 import { Calendario } from "./icones";
+import { CartoesDaResposta } from "./lembretes/CartaoDaAlice";
 import { OQueEuEntendi } from "./OQueEuEntendi";
 import { PrimeirosPassos, useEstiloPrimeirosPassos } from "./PrimeirosPassos";
 import { hashDaConversa } from "./rotas";
@@ -45,6 +47,8 @@ type Bloco =
       demorando?: boolean;
       /** o Felipe apertou Parar: o que chegou fica, com "Tentar de novo" */
       parada?: boolean;
+      /** lembretes e tarefas que ela propôs nesta resposta */
+      cartoes?: CartaoAlice[];
     }
   | { tipo: "erro"; chave: number; mensagem: string; tentar: boolean };
 
@@ -95,6 +99,7 @@ export function TelaConversa(props: Props) {
             lembrancas: m.lembrancas ?? null,
             cursor: false,
             trilha: m.trilha ?? [],
+            cartoes: m.cartoes,
           },
     ),
   );
@@ -299,6 +304,7 @@ export function TelaConversa(props: Props) {
       const fluxo: AsyncIterable<EventoResposta> = reenviar ? api.reenviar(conversa) : api.responder(conversa, texto);
       for await (const ev of fluxo) {
         if (ev.tipo === "lembrancas") atualizarUltimaAlice(() => ({ lembrancas: ev.itens }), k);
+        else if (ev.tipo === "cartoes") atualizarUltimaAlice(() => ({ cartoes: ev.itens }), k);
         else if (ev.tipo === "erro") erro = ev.mensagem;
         else if (ev.tipo === "parada") parou = true;
         const frase = ao.evento(ev, performance.now());
@@ -389,7 +395,18 @@ export function TelaConversa(props: Props) {
   useEstiloRevisar(!!fc || ativas.length > 0);
 
   /** O que vai sob a resposta da Alice que veio depois da mensagem `mid` dele (undefined: nada). */
-  function abaixoDa(mid: number | undefined) {
+  function abaixoDa(mid: number | undefined, cartoes?: CartaoAlice[]) {
+    const marcas = marcasDa(mid);
+    if (!cartoes?.length) return marcas;
+    return (
+      <>
+        {marcas}
+        <CartoesDaResposta itens={cartoes} api={api} frentes={frentes ?? []} anunciar={anunciar} />
+      </>
+    );
+  }
+
+  function marcasDa(mid: number | undefined) {
     if (!fc || !conversaAtual || mid === undefined) return undefined;
     const extras: FrentesDoBloco = { marcas: fc.trechos[String(mid)], cartao: fc.demandas[String(mid)] };
     if (!extras.marcas?.length && !extras.cartao) return undefined;
@@ -487,7 +504,7 @@ export function TelaConversa(props: Props) {
                 bloco={b}
                 esquecidos={esquecidos}
                 esquecer={esquecer}
-                abaixo={b.cursor ? undefined : abaixoDa(ultimaDele)}
+                abaixo={b.cursor ? undefined : abaixoDa(ultimaDele, b.cartoes)}
                 tentar={b.parada ? tentarDeNovo : undefined}
               />
             );

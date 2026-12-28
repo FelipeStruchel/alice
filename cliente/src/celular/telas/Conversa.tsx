@@ -5,6 +5,7 @@ import { RespostaAoVivo, ROTULO_INICIAL } from "../../nucleo/aoVivo";
 import type { CartaoEntendi } from "../../nucleo/entendi";
 import { classificarErro } from "../../nucleo/erros";
 import { dia, resumir } from "../../nucleo/formatos";
+import type { CartaoAlice } from "../../nucleo/lembretes";
 import { temMarca } from "../../nucleo/marcado";
 import type { Passos } from "../../nucleo/primeirosPassos";
 import type { EventoResposta, Lembranca } from "../../nucleo/tipos";
@@ -12,12 +13,14 @@ import { lerAjustes } from "../armazenamento";
 import { EtapaViva, Trilha, useMenosMovimento } from "../componentes/AoVivo";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { Botao, T, TextoMarcado } from "../componentes/base";
+import { CartaoDaAlice, QuerAvisoAqui } from "../componentes/CartaoDaAlice";
 import { Compositor } from "../componentes/Compositor";
 import { Voltar } from "../componentes/icones";
 import { OQueEuEntendiCelular } from "../componentes/OQueEuEntendi";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { confirmarComDigital } from "../digital";
+import { useLembretes } from "../lembretes";
 import { cor, fonte } from "../tema";
 
 type Bloco =
@@ -32,6 +35,7 @@ type Bloco =
       trilha?: string[];
       demorando?: boolean;
       parada?: boolean;
+      cartoes?: CartaoAlice[];
     }
   | { tipo: "erro"; chave: number; mensagem: string };
 
@@ -44,9 +48,20 @@ type Props = {
   voltar: () => void;
   aoCriar: (id: string) => void;
   irPara?: (p: keyof Passos) => void;
+  verAvisos: (lembrete?: string) => void;
+  verAprovacoes: () => void;
 };
 
-export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar, irPara }: Props) {
+export function Conversa({
+  id,
+  titulo: tituloInicial,
+  primeira,
+  voltar,
+  aoCriar,
+  irPara,
+  verAvisos,
+  verAprovacoes,
+}: Props) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, canal } = conexao;
@@ -76,6 +91,9 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar,
     const t = setTimeout(lerCartoes, lendo ? 3000 : 15000);
     return () => clearTimeout(t);
   }, [cartoes, lerCartoes]);
+  const lembretes = useLembretes();
+  /** o bloco do lembrete criado agora, para perguntar embaixo dele se este celular avisa também */
+  const [perguntarEm, setPerguntarEm] = useState<number | null>(null);
 
   // Só carrega o histórico de uma conversa que já existia ao abrir a tela. Quando a conversa nova ganha id
   // no primeiro envio, o histórico já está na tela (recarregar aqui duplicaria a mensagem).
@@ -96,6 +114,7 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar,
                   lembrancas: m.lembrancas ?? [],
                   cursor: false,
                   trilha: m.trilha ?? [],
+                  cartoes: m.cartoes,
                 },
           ),
         );
@@ -146,6 +165,7 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar,
             : api.responder(cid.current, texto);
           for await (const ev of fluxo) {
             if (ev.tipo === "lembrancas") muda(() => ({ lembrancas: ev.itens }));
+            else if (ev.tipo === "cartoes") muda(() => ({ cartoes: ev.itens }));
             else if (ev.tipo === "erro") erro = ev.mensagem;
             else if (ev.tipo === "parada") parou = true;
             const frase = ao.evento(ev, Date.now());
@@ -270,7 +290,26 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar,
                 esquecidos={esquecidos}
                 esquecer={esquecer}
                 tentar={b.parada && pcLigado ? () => enviar("", true) : undefined}
-              />
+              >
+                {!b.cursor &&
+                  b.cartoes?.map((c) => (
+                    <CartaoDaAlice
+                      key={c.id}
+                      api={api}
+                      cartao={c}
+                      desligado={!pcLigado}
+                      verAvisos={verAvisos}
+                      verAprovacoes={verAprovacoes}
+                      aoCriar={() => {
+                        setPerguntarEm(b.chave);
+                        lembretes.carregar();
+                      }}
+                    />
+                  ))}
+                {perguntarEm === b.chave && lembretes.avisaAqui === undefined && (
+                  <QuerAvisoAqui aoEscolher={lembretes.mudarAvisaAqui} />
+                )}
+              </BlocoAlice>
               {aqui.map(cartao)}
             </View>
           );
@@ -289,12 +328,15 @@ function BlocoAlice({
   esquecidos,
   esquecer,
   tentar,
+  children,
 }: {
   bloco: Extract<Bloco, { tipo: "alice" }>;
   esquecidos: ReadonlySet<string>;
   esquecer: (l: Lembranca) => void;
   /** resposta parada: "Tentar de novo" */
   tentar?: () => void;
+  /** os cartões de lembrete e tarefa */
+  children?: React.ReactNode;
 }) {
   const [aberta, setAberta] = useState(false);
   const notas = bloco.lembrancas.slice(0, 4).filter((l) => !esquecidos.has(l.episodio_id));
@@ -316,6 +358,7 @@ function BlocoAlice({
           {tentar && <Botao rotulo="Tentar de novo" tipo="secundario" onPress={tentar} />}
         </View>
       )}
+      {children}
       {comNotas && (
         <Pressable
           accessibilityRole="button"

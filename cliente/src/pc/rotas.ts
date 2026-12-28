@@ -7,7 +7,7 @@ import type { AbaAprovacoes } from "../nucleo";
  * #/aprovacoes/n/<id> (detalhe de uma ação), #/navegador e #/navegador/entrar/<id>,
  * as dos conectores: #/conectores e #/conectores/<nome>, e as das frentes: #/frentes, #/frentes/<id>,
  * #/frentes/relatorios/<id>, #/frentes/nova, #/frentes/sugestoes/<id> e #/frentes/<id>/finalizar, e a das
- * tarefas agendadas de todas as frentes: #/tarefas, e as do app de PC: #/computador, #/computador/registros(/<parte>)
+ * tarefas agendadas de todas as frentes: #/tarefas, a dos lembretes: #/avisos(/<id>, com ele aceso), e as do app de PC: #/computador, #/computador/registros(/<parte>)
  * #/computador/ajustes(/conta|/memoria|/avancado|/pedidos) e #/computador/atualizacao (o que mudou na versão nova).
  */
 export type Rota =
@@ -22,6 +22,7 @@ export type Rota =
   | { tela: "trechosZap"; conversa: string; frente: string }
   | { tela: "frentes" }
   | { tela: "tarefas" }
+  | { tela: "avisos"; id: string | null }
   | { tela: "frente"; id: string }
   | { tela: "relatorio"; id: string }
   | { tela: "nova-frente" }
@@ -59,6 +60,8 @@ export function lerRota(hash: string): Rota {
   if (h.startsWith("/conectores/")) return { tela: "conector", nome: decodeURIComponent(h.slice(12)) };
   if (h.startsWith("/c/")) return { tela: "conversa", id: decodeURIComponent(h.slice(3)) };
   if (h === "/tarefas") return { tela: "tarefas" };
+  if (h === "/avisos") return { tela: "avisos", id: null };
+  if (h.startsWith("/avisos/")) return { tela: "avisos", id: decodeURIComponent(h.slice(8)) };
   // App de PC (só dentro do app; no navegador a casca não mostra o link).
   if (h === "/computador") return { tela: "computador" };
   if (h === "/computador/registros") return { tela: "registros", parte: null };

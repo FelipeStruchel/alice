@@ -268,6 +268,14 @@ class Painel:
         self.c.salvar_config(novas, self.base)
         return self.estado()
 
+    def marca_compromissos(self) -> bool:
+        """Conectado e sabe marcar um compromisso só dele (``extras.marcar``), como a Google Agenda."""
+        return hasattr(self._extras, "marcar") and self.estado()["situacao"] == "conectado"
+
+    def marcar(self, titulo: str, inicio: str) -> dict[str, Any]:
+        """O clique dele em "Marcar também na Google Agenda"."""
+        return self._extras.marcar(titulo, inicio)
+
     def aprovar(self, pid: str) -> dict[str, Any]:
         if not self._extras:
             raise KeyError(pid)

@@ -1,17 +1,17 @@
 # Agendador das tarefas agendadas
 
-As frentes têm tarefas agendadas ("Conferir no grupo quem confirmou, todo dia às 19h, até 23/12"; "Lembrar de
-tirar o pavê do congelador, 23/12 às 20h"). O agendador faz essas tarefas rodarem na hora marcada, dentro do
-próprio núcleo.
+As frentes têm tarefas agendadas ("Conferir no grupo quem confirmou, todo dia às 19h, até 23/12"). O agendador faz
+essas tarefas rodarem na hora marcada, dentro do próprio núcleo. O que é só para avisar ("tirar o pavê do congelador,
+23/12 às 20h") é um [lembrete](lembretes.md): usa o mesmo relógio e o mesmo "quando", mas não roda modelo.
 
 ```mermaid
 flowchart LR
     V[Você agenda na frente] -- "quando escrito" --> E[entender: regra + próxima vez]
     E --> B[(frentes.db)]
     R[Relógio: fio alice-agendador] -- "a cada 30 s, no máximo" --> B
-    R -- "venceu" --> A[Aviso no celular]
-    R -- "rodada na fila" --> T[Trabalhador]
+    R -- "venceu: rodada na fila" --> T[Trabalhador]
     T -- "modelo só de leitura" --> L[Relatório na frente]
+    L --> A[Aviso: relatório pronto]
 ```
 
 ## O que entra e de onde vem
@@ -37,29 +37,27 @@ sem ano que já passou neste ano vai para o ano que vem. "Toda semana" ou "todo 
 
 ## Quando chega a hora
 
-1. **Aviso no celular, na hora.** Título "Frente: tarefa"; o texto diz o horário marcado. O aviso não espera o
-   modelo: uma demanda longa rodando não atrasa o lembrete.
-2. **Rodada só de leitura.** A tarefa entra na fila do trabalho das frentes, na frente das demandas, e roda com
+1. **Rodada só de leitura.** A tarefa entra na fila do trabalho das frentes, na frente das demandas, e roda com
    um provedor **só de leitura**: memória (`recall`, `ver_fonte`) e as ferramentas que o manifesto de cada
    conector marca como `leitura`. Nada de rascunho na fila, evento, convite, mensagem ou gasto: ninguém está
    olhando. O que depender disso fica em "o que falta com você", como numa demanda. Com o claude-cli, isso é
    garantido por `--allowedTools` (só leitura) e `--disallowedTools` (o resto), não só pelo texto das
    instruções.
-3. **Resultado.** Se a tarefa era só um lembrete, a frente ganha "Lembrete: …" em "Desde a sua última visita",
-   sem relatório. Senão, entra um relatório de execução com a marca "Novo", listado como "Tarefa agendada, todo
-   dia às 19h". Se o modelo fizer uma pergunta, ela vai para "o que falta com você" (ninguém responde agora).
+2. **Resultado e um aviso só.** Entra um relatório de execução com a marca "Novo", listado como "Tarefa agendada,
+   todo dia às 19h", e o aviso sai agora, não na hora marcada: "Relatório pronto: quem confirmou no grupo". Se a
+   tarefa era só para lembrar, ela vira um lembrete em Avisos, com a mesma repetição, e não roda mais. Se o modelo fizer uma pergunta, ela vai para "o que falta com você" (ninguém responde agora).
    Se der erro, a frente registra que a tarefa não terminou e o motivo.
-4. A de uma vez sai da lista "Tarefas agendadas" depois que roda; a que se repete passa para a próxima vez e sai
+3. A de uma vez sai da lista "Tarefas agendadas" depois que roda; a que se repete passa para a próxima vez e sai
    da lista depois do "até".
 
 ## Alice desligada, frente pausada, reinício
 
 | Situação | O que acontece |
 | --- | --- |
-| Tarefa **de uma vez** venceu com a Alice desligada | Roda assim que a Alice volta, por mais atrasada que esteja. O aviso diz "Era para 23/12 às 20:00; a Alice estava desligada e rodou agora." Um lembrete não some em silêncio. |
+| Tarefa **de uma vez** venceu com a Alice desligada | Roda assim que a Alice volta, por mais atrasada que esteja. |
 | Tarefa **que se repete** perdeu uma ou mais vezes | Roda **uma** vez, para a mais recente, se ela passou há até 12 horas; as anteriores não rodam. Se a mais recente passou há mais de 12 horas, nada roda. Em todo caso, a frente registra quantas vezes não rodou e desde quando. |
 | Frente **pausada** | Não dispara nada (o aviso de pausa já diz isso). Ao reativar, a que se repete segue da próxima vez; a de uma vez cujo horário passou durante a pausa não roda e fica registrada na frente. Rodada que já estava na fila quando você pausou também para; a que já estava rodando termina. |
-| Núcleo caiu no meio de uma rodada | A rodada volta para a fila ao reiniciar e roda de novo (é só leitura; repetir não faz mal). O aviso de cada rodada sai uma vez só. |
+| Núcleo caiu no meio de uma rodada | A rodada volta para a fila ao reiniciar e roda de novo (é só leitura; repetir não faz mal). |
 | Ao ligar | O relógio espera 60 s antes da primeira volta, para o nó já estar lendo os avisos e o aviso de uma tarefa perdida chegar ao celular. |
 
 Os números (12 horas, 5 minutos para dizer que atrasou, 60 s na partida) estão em `alice.agendador`.
@@ -71,7 +69,7 @@ todas as frentes que não foram finalizadas, cada uma com a frente, o "quando" e
 (Deu certo com o relatório, Não terminou com o motivo, Parada quando a frente está pausada, Na fila ou Rodando
 agora), e ao lado as próximas execuções, só das frentes ativas. Agendar e cancelar continuam dentro da frente.
 
-**Rodar agora** faz a mesma rodada da hora marcada (aviso no celular e trabalho só de leitura), fora de hora, e
+**Rodar agora** faz a mesma rodada da hora marcada (trabalho só de leitura e aviso no fim), fora de hora, e
 não muda a próxima vez. Uma tarefa que já tem rodada na fila ou rodando não ganha outra; frente pausada não roda.
 
 | Rota | O que faz |

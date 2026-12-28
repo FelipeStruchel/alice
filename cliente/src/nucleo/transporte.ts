@@ -17,6 +17,16 @@ export interface Transporte {
 
 export type Metodo = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
+/** O PC respondeu e recusou: não adianta mandar de novo igual. Sem resposta (PC desligado, conexão caiu), é Error. */
+export class ErroDaApi extends Error {
+  constructor(
+    mensagem: string,
+    readonly status: number,
+  ) {
+    super(mensagem);
+  }
+}
+
 export const ERRO_GENERICO = "Algo deu errado. Tente de novo.";
 export const ERRO_ENVIO = "Não consegui enviar.";
 
@@ -38,7 +48,7 @@ export function transporteLocal(base = "", buscar: Fetch = (u, i) => fetch(u, i)
       } catch {
         /* sem corpo */
       }
-      if (!r.ok) throw new Error(detalheDoErro(dados) ?? ERRO_GENERICO);
+      if (!r.ok) throw new ErroDaApi(detalheDoErro(dados) ?? ERRO_GENERICO, r.status);
       return dados as T;
     },
 

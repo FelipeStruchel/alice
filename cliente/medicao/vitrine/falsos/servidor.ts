@@ -1,6 +1,7 @@
 // A alice-api de mentira dos testes (com os exemplos do design), num estado do WhatsApp escolhido pela URL:
 // ?estado=conectado|pausado|parado|vincular|desvinculado|sem-whatsapp
 import type { ConversaZap, Pedido, ResumoNavegador, ResumoWhatsApp } from "../../../src/nucleo";
+import { cartao, daqui, lembrete, servidorDeLembretes } from "../../../teste/lembretesFalso";
 import { servidorComFila } from "../../../teste/servidorAprovacoes";
 import { pedidosDoNavegador } from "../../../teste/servidorNavegador";
 
@@ -267,11 +268,67 @@ const CONVERSAS_ZAP_DO_DESIGN: ConversaZap[] = [
   conversa({ id: "carla", nome: "Carla", ultima_em: "2026-12-18T19:00:00-03:00" }),
 ];
 
+// ?avisos=lista: os lembretes do design ("Alice: lembretes e Avisos"); ?avisos=vazio: nenhum ainda.
+const FRENTE = (id: string, nome: string, cor: string) =>
+  ({ id, nome, inicial: nome[0], cor, status: "ativa" }) as NonNullable<ReturnType<typeof lembrete>["frente"]>;
+const LEMBRETES_DO_DESIGN = () => {
+  const dia = 24 * 60;
+  return [
+    lembrete({ id: "l1", titulo: "Separar os documentos do carro", em: daqui(-dia) }),
+    lembrete({
+      id: "l2",
+      titulo: "Mandar a foto do medidor para o síndico",
+      em: daqui(-20),
+      frente: FRENTE("casa", "Casa", "menta"),
+      conversa: { id: "c-natal", titulo: "Conversa com o síndico" },
+    }),
+    lembrete({ id: "l3", titulo: "Pagar o boleto da internet", em: daqui(dia) }),
+    lembrete({
+      id: "l4",
+      titulo: "Levar o Thor para a vacina",
+      em: daqui(3 * dia),
+      frente: FRENTE("thor", "Thor", "pessego"),
+    }),
+    lembrete({
+      id: "l5",
+      titulo: "Pôr o lixo reciclável para fora",
+      em: daqui(6 * dia),
+      repete: true,
+      repete_texto: "Toda segunda",
+      frente: FRENTE("casa", "Casa", "menta"),
+    }),
+  ];
+};
+const CONVERSA_COM_CARTOES = () => [
+  { id: 1, papel: "felipe", texto: "me lembra amanhã às 9 de pagar o boleto", em: daqui(-5) },
+  {
+    id: 2,
+    papel: "alice",
+    texto: "Deixei o lembrete pronto. Ele só vale depois que você criar.",
+    em: daqui(-4),
+    lembrancas: [],
+    cartoes: [
+      cartao(),
+      cartao({
+        id: "c2",
+        situacao: "criado",
+        partes: ["", "Lembrete criado", " para amanhã, às 9:00: pagar o boleto da internet."],
+        lembrete: "l3",
+      }),
+      cartao({ id: "c3", situacao: "recusado", frase: "Lembrete mantido: pagar o boleto da internet.", tipo: "mudar" }),
+    ],
+  },
+];
+
 const resposta = (d: unknown) => new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json" } });
 
 export const servidorDaUrl = () => {
   const q = new URLSearchParams(location.search);
-  return servidorPara(q.get("estado") ?? "conectado", { nav: q.get("nav"), agenda: q.get("agenda") });
+  return servidorPara(q.get("estado") ?? "conectado", {
+    nav: q.get("nav"),
+    agenda: q.get("agenda"),
+    avisos: q.get("avisos"),
+  });
 };
 
 /** ?nav= mostra a linha do Navegador em Conectores num estado (pronto, pedido, pedidos, extensao, parado, desligado). */
@@ -300,15 +357,21 @@ function navegadorDaVitrine(nav: string | null): ResumoNavegador {
   };
 }
 
-export function servidorPara(estado: string, o: { nav?: string | null; agenda?: string | null } = {}) {
+export function servidorPara(
+  estado: string,
+  o: { nav?: string | null; agenda?: string | null; avisos?: string | null } = {},
+) {
   const conexao = (
     estado === "pausado" || estado === "sem-whatsapp" ? "conectado" : estado
   ) as ResumoWhatsApp["conexao"];
   const s = servidorComFila({ conexao });
   comODoDesign(s.pedidos);
+  const avisos = servidorDeLembretes(o.avisos === "lista" ? LEMBRETES_DO_DESIGN() : []);
   return async (url: string, init?: RequestInit): Promise<Response> => {
     const caminho = new URL(url, "http://127.0.0.1:8766").pathname;
     const metodo = init?.method ?? "GET";
+    if (caminho.startsWith("/api/lembretes")) return avisos.buscar(url, init);
+    if (caminho === "/api/conversas/c-natal/mensagens" && o.avisos) return resposta(CONVERSA_COM_CARTOES());
     // A barra lateral do design tem Frentes (a lista em si não é fotografada aqui) e as conversas do exemplo.
     if (caminho === "/api/frentes") return resposta({ frentes: [], sugestoes: [], cores: [] });
     if (caminho === "/api/conversas" && metodo === "GET") return resposta(CONVERSAS_DO_DESIGN);

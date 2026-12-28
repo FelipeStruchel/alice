@@ -368,6 +368,51 @@ def semear_frentes(n: Nucleo) -> dict[str, str]:
     return {"natal": natal["id"], "internet": internet["id"], "relatorio": rel, "sugestao": sug["id"] if sug else ""}
 
 
+def semear_lembretes(n: Nucleo, natal: str) -> str:
+    """Avisos com o que atrasou, o que vem e o que foi feito, e uma conversa com os cartões. A página usa o relógio
+    de verdade, então as horas saem de agora. Devolve o id da conversa."""
+    from datetime import UTC, timedelta
+
+    from alice.agendador import Regra, iso
+    from alice.cartoes import propor
+
+    lb = n.lembretes
+    if lb is None or n.cartoes is None:
+        raise RuntimeError("alice-api sem lembretes")
+    agora = datetime.now(UTC)
+
+    def marcar(titulo: str, horas: float, frente: str | None = None, dias: tuple[int, ...] = ()) -> str:
+        em = agora + timedelta(hours=horas)
+        p = em.astimezone(lb.fuso)
+        regra = (
+            Regra("semana", p.hour, p.minute, dias=dias) if dias else Regra("uma_vez", p.hour, p.minute, data=p.date())
+        )
+        return lb._gravar(titulo, regra, em, frente_id=frente, conversa_id=None)["id"]
+
+    marcar("Separar os documentos do carro", -20)
+    marcar("Mandar a foto do medidor para o síndico", -1)
+    marcar("Pagar o boleto da internet", 24)
+    marcar("Tirar o pavê do congelador", 72, natal)
+    marcar(
+        "Pôr o lixo reciclável para fora", 24 * 6, None, ((agora + timedelta(days=6)).astimezone(lb.fuso).weekday(),)
+    )
+    lb.feito(marcar("Tomar o remédio", -2))
+    c = n.conversas
+    cid = c.criar()["id"]
+    c.adicionar(cid, "felipe", "me lembra amanhã às 9 do boleto e confere no grupo quem confirmou")
+    mid = c.adicionar(cid, "alice", "Deixei os dois prontos. Só valem depois do seu clique.")
+    desde = iso(lb.agora())
+    propor(lb, "lembrete", {"titulo": "Comprar ração", "quando": "amanhã às 9h"})
+    propor(lb, "lembrete", {"titulo": "Ligar para o dentista", "quando": ""})
+    propor(lb, "tarefa", {"titulo": "Conferir quem confirmou", "quando": "todo dia às 19h", "frente_id": natal})
+    n.cartoes.fechar_resposta(cid, mid, desde)
+    mid = c.adicionar(cid, "alice", "Este já foi criado.")
+    desde = iso(lb.agora())
+    propor(lb, "lembrete", {"titulo": "Comprar as velas", "quando": "amanhã às 18h"})
+    n.cartoes.aceitar(n.cartoes.fechar_resposta(cid, mid, desde)[0]["id"])
+    return cid
+
+
 def main() -> None:
     telas, porta = Path(sys.argv[1]).resolve(), int(sys.argv[2])
     casa = Path(tempfile.mkdtemp(prefix="alice-medicao-"))
@@ -381,10 +426,11 @@ def main() -> None:
     telas_novas = sys.argv[3:4] == ["celulares"]
     if telas_novas:
         ids = semear_frentes(n)
+        ids["cartoes"] = semear_lembretes(n, ids["natal"])
     else:
-        # A comparação com o PC aprovado da etapa 2 roda numa alice-api sem frentes: com elas, a barra lateral
-        # ganha o bloco "Áreas" (aprovado no design das frentes, 19/12) e o resto tem que continuar igual.
-        n.frentes, n.trabalhador, ids = None, None, {}
+        # A comparação com o PC aprovado da etapa 2 roda numa alice-api sem frentes nem lembretes: com eles, a
+        # barra lateral ganha o bloco "Áreas" (aprovado no design das frentes, 19/12) e o resto tem que continuar igual.
+        n.frentes, n.trabalhador, n.lembretes, n.cartoes, ids = None, None, None, None, {}
     # Foto dos bancos logo depois de semear: cada cenário começa dela, nas duas versões.
     vivos = [n.memoria.repo._con, n.conversas._con, n.cofre._con]
     fotos = []

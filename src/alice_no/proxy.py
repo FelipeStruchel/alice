@@ -28,6 +28,8 @@ _ROTAS = re.compile(
     rf"|frentes(/{_SEG}){{0,3}}|primeiros-passos"
     # o que eu entendi: o celular confere e guarda; trazer o arquivo de outro assistente fica no PC
     rf"|entendi(/{_SEG}/(guardar|adiar|reabrir|tentar))?"
+    # lembretes: a visão Avisos e os cartões da conversa, com as mesmas ações do PC
+    rf"|lembretes(/entender|/{_SEG}(/(feito|adiar))?|/acoes/{_SEG}/desfazer|/cartoes/{_SEG}/(aceitar|recusar|desfazer))?"
     # conectores: o celular vê, muda o aviso e desconecta; conectar e aprovar convite ficam no PC
     rf"|conectores(/{_SEG}(/preferencias)?)?)$"
 )

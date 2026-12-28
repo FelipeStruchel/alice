@@ -218,6 +218,15 @@ function EsteApp({ anunciar }: { anunciar: (t: string) => void }) {
       </section>
       <section>
         <h2>Notificações</h2>
+        {aj.notificarLembretes !== undefined && (
+          <Chave
+            id="aj-n-lembretes"
+            titulo="Lembretes"
+            texto="Desligado, eles não aparecem na tela deste PC. Continuam em Avisos e no celular."
+            ligada={aj.notificarLembretes}
+            aoMudar={(v) => mudar({ notificarLembretes: v })}
+          />
+        )}
         <Chave
           id="aj-n-aprov"
           titulo="Aprovações"
@@ -240,7 +249,7 @@ function EsteApp({ anunciar }: { anunciar: (t: string) => void }) {
         <Chave
           id="aj-n-conteudo"
           titulo="Mostrar o conteúdo nas notificações"
-          texto='Desligue se você compartilha a tela. Elas passam a dizer só "Uma aprovação nova".'
+          texto='Desligue se você compartilha a tela. Elas passam a dizer só o tipo, como "Um lembrete para você" ou "Uma aprovação nova".'
           ligada={aj.mostrarConteudo}
           aoMudar={(v) => mudar({ mostrarConteudo: v })}
         />

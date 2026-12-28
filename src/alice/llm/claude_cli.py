@@ -28,11 +28,15 @@ from ..conectores import Conector, instrucoes
 from . import Evento, ProvedorIndisponivel
 
 # Só leitura: gravar vem do núcleo e esquecer é decisão do Felipe pela interface.
-# propor_mensagem_whatsapp só deixa um rascunho na fila de aprovação; nada sai sem o sim dele.
+# As propor_* só deixam algo para ele decidir: um rascunho na fila de aprovação ou um cartão na conversa.
 FERRAMENTAS_PERMITIDAS = (
     "mcp__alice-memoria__recall",
     "mcp__alice-memoria__ver_fonte",
     "mcp__alice-memoria__propor_mensagem_whatsapp",
+    "mcp__alice-memoria__ver_lembretes",
+    "mcp__alice-memoria__propor_lembrete",
+    "mcp__alice-memoria__propor_mudar_lembrete",
+    "mcp__alice-memoria__propor_tarefa_agendada",
 )
 # Sem ninguém olhando (tarefa agendada): só ler. Nem rascunho na fila.
 FERRAMENTAS_LEITURA = ("mcp__alice-memoria__recall", "mcp__alice-memoria__ver_fonte")
@@ -40,6 +44,9 @@ FERRAMENTAS_MEMORIA_QUE_MUDAM = (
     "mcp__alice-memoria__registrar",
     "mcp__alice-memoria__esquecer",
     "mcp__alice-memoria__propor_mensagem_whatsapp",
+    "mcp__alice-memoria__propor_lembrete",
+    "mcp__alice-memoria__propor_mudar_lembrete",
+    "mcp__alice-memoria__propor_tarefa_agendada",
 )
 
 
@@ -52,6 +59,11 @@ FRASES_MEMORIA: dict[str, tuple[str, str | None]] = {
         "Deixando o rascunho do WhatsApp em Aprovações",
         "Deixou um rascunho do WhatsApp em Aprovações",
     ),
+    # Sem "depois" nas que propõem: o cartão embaixo da resposta já mostra o que ficou pronto.
+    "mcp__alice-memoria__ver_lembretes": ("Olhando os seus lembretes", "Olhou os seus lembretes"),
+    "mcp__alice-memoria__propor_lembrete": ("Preparando o lembrete", None),
+    "mcp__alice-memoria__propor_mudar_lembrete": ("Preparando a mudança do lembrete", None),
+    "mcp__alice-memoria__propor_tarefa_agendada": ("Preparando a tarefa agendada", None),
 }
 FRASE_GENERICA = ("Usando uma ferramenta", None)
 
