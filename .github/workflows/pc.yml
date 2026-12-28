@@ -63,10 +63,12 @@ jobs:
           ALICE_TELAS_CHAVE_PRIVADA="$PRIV" python -m alice.telas montar cliente/dist --versao teste
           rm -rf desktop/recursos/telas && cp -r cliente/dist desktop/recursos/telas
           echo "ALICE_TELAS_CHAVES=$PUB" >> "$GITHUB_ENV"
-      - name: Empacotar numa pasta (sem assinar)
+      - name: Empacotar numa pasta (sem certificado; no Mac, assinatura ad hoc)
         working-directory: desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # Num PR o electron-builder pula a assinatura; sem isto, o Mac sairia sem a ad hoc que a versão tem.
+          CSC_FOR_PULL_REQUEST: "true"
         run: npm run dist:pasta -- --publish never
       - name: Assinatura ad hoc no Mac (sem ela o app aparece como danificado)
         if: runner.os == 'macOS'
