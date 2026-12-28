@@ -7,6 +7,7 @@ import gzip
 import hashlib
 import shutil
 import subprocess
+import sys
 import time
 
 import httpx
@@ -142,10 +143,13 @@ def _gpg_teste(casa):
     gpg = shutil.which("gpg")
     if not gpg:
         pytest.skip("sem gpg neste computador")
+    if sys.platform == "win32":
+        # a conferência pelo gpg só roda no Linux; no Windows o gpg à mão é o do Git (MSYS), que é outro programa
+        pytest.skip("a conferência do pacote do Linux só roda no Linux e no Mac")
     casa.mkdir(mode=0o700)
     base = [gpg, "--homedir", str(casa), "--batch"]
     subprocess.run(
-        [*base, "--passphrase", "", "--quick-gen-key", "Repositório de teste <teste@exemplo.com>", "ed25519", "sign"],
+        [*base, "--passphrase", "", "--quick-gen-key", "Repositorio de teste <teste@exemplo.com>", "ed25519", "sign"],
         check=True,
         capture_output=True,
     )

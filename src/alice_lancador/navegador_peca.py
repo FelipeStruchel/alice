@@ -22,7 +22,9 @@ from __future__ import annotations
 
 import contextlib
 import json
+import ntpath
 import os
+import posixpath
 import shutil
 import sys
 import threading
@@ -74,15 +76,16 @@ def achar_chrome(
     if plataforma.startswith("win"):
         raizes = [env.get(k) for k in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")]
         raizes = [r for r in raizes if r]
-        if any(existe(os.path.join(r, "Google", "Chrome", "Application", "chrome.exe")) for r in raizes):
+        # os caminhos no jeito do sistema pedido (ntpath/posixpath), não do que roda o teste
+        if any(existe(ntpath.join(r, "Google", "Chrome", "Application", "chrome.exe")) for r in raizes):
             nome = "Chrome"
-        edge = any(existe(os.path.join(r, "Microsoft", "Edge", "Application", "msedge.exe")) for r in raizes)
+        edge = any(existe(ntpath.join(r, "Microsoft", "Edge", "Application", "msedge.exe")) for r in raizes)
     elif plataforma == "darwin":
-        for raiz in ("/Applications", os.path.join(env.get("HOME", ""), "Applications")):
-            if existe(os.path.join(raiz, "Google Chrome.app")):
+        for raiz in ("/Applications", posixpath.join(env.get("HOME", ""), "Applications")):
+            if existe(posixpath.join(raiz, "Google Chrome.app")):
                 nome = "Chrome"
                 break
-            if existe(os.path.join(raiz, "Chromium.app")):
+            if existe(posixpath.join(raiz, "Chromium.app")):
                 nome = "Chromium"
         edge = existe("/Applications/Microsoft Edge.app")
     else:
