@@ -3,6 +3,7 @@
  * cifrados de ponta a ponta, presença do PC e reconexão. O relay só vê tamanhos e ids.
  */
 
+import type { CartaoAlice } from "../lembretes";
 import type { EventoResposta, Lembranca } from "../tipos";
 import { detalheDoErro, ERRO_ENVIO, ERRO_GENERICO, type Metodo, type Transporte } from "../transporte";
 import { b64d } from "./base64url";
@@ -160,6 +161,7 @@ export class Canal {
   private abridor: Abridor;
   private esperas = new Map<string, Espera>();
   private ouvintes = new Set<(e: EstadoCanal) => void>();
+  private ouvintesDeAviso = new Set<(tipo: string) => void>();
   private tentativa = 0;
   private relogio: ReturnType<typeof setTimeout> | null = null;
   private parado = false;
@@ -173,6 +175,12 @@ export class Canal {
     this.ouvintes.add(f);
     f(this.estado);
     return () => this.ouvintes.delete(f);
+  }
+
+  /** O que o PC manda sem ninguém pedir ("lembretes": algum mudou, buscar a lista de novo). */
+  aoAvisar(f: (tipo: string) => void): () => void {
+    this.ouvintesDeAviso.add(f);
+    return () => this.ouvintesDeAviso.delete(f);
   }
 
   private mudar(e: EstadoCanal) {
@@ -245,6 +253,7 @@ export class Canal {
       }
       const ref = m.corpo.ref;
       if (typeof ref === "string") this.esperas.get(ref)?.(m);
+      else for (const f of this.ouvintesDeAviso) f(m.tipo);
     } else if (q.t === "no") {
       this.mudar({ tipo: "pronto", pcLigado: !!q.online });
     } else if (q.t === "guardado" || q.t === "erro") {
@@ -327,6 +336,7 @@ export function transporteRelay(canal: Canal): Transporte {
           else if (ev === "parada") yield { tipo: "parada" };
           else if (ev === "lembrancas") yield { tipo: "lembrancas", itens: (d.itens ?? []) as Lembranca[] };
           else if (ev === "texto") yield { tipo: "texto", texto: String(d.texto ?? "") };
+          else if (ev === "cartoes") yield { tipo: "cartoes", itens: (d.itens ?? []) as CartaoAlice[] };
           else if (ev === "erro") yield { tipo: "erro", mensagem: String(d.mensagem ?? "") };
           else if (ev === "fim") yield { tipo: "fim" };
         } else if (m.tipo === "resposta") {

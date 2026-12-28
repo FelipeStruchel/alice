@@ -123,7 +123,9 @@ def tarefa(pasta: Path, o_que: str, quando: str, frente: str) -> dict[str, Any]:
         nomes = [x["nome"] for x in abertas]
         return {"ok": False, "erro": "não achei essa frente; pergunte em qual fica", "frentes": nomes}
     with _aberto(pasta) as lb:
-        if erro := _erro_do_quando(lb, quando):
-            return {"ok": False, "erro": erro}
+        try:
+            entender(quando, lb.agora(), lb.fuso)
+        except QuandoInvalido as e:  # aqui hora passada também volta: a tarefa não tem "amanhã na mesma hora?"
+            return {"ok": False, "erro": str(e)}
         propor(lb, "tarefa", {"titulo": titulo, "quando": quando, "frente_id": f["id"]})
     return {"ok": True, "frente": f["nome"], "situacao": NO_CARTAO}

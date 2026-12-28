@@ -181,11 +181,13 @@ class Cartoes:
             "titulo": i["titulo"], "em": i.get("em"), "frente": self._frente(i.get("frente_id")), "repete": False,
             "negrito": "", "resto": "", "quando": "",
         }  # fmt: skip
+        if i.get("de"):  # mudar ou apagar um que já existe: a hora de hoje dele
+            out["linha"] = maiuscula(quando_na_frase(datetime.fromisoformat(i["de"]), agora, fuso))
         if not i.get("em"):
             return out
         regra, em = Regra.de_json(i["regra"]), datetime.fromisoformat(i["em"])
         out["repete"] = regra.repete
-        out["quando"] = quando_escrito(regra, em, fuso)
+        out["quando"] = quando_escrito(regra, em, fuso, agora)
         out["negrito"], out["resto"] = quando_no_cartao(regra, em, agora, fuso)
         hoje = _parede(agora, fuso).date()
         # Na lista de vários: "Amanhã, às 9:00", "Quinta, 31/12, às 14:00".
@@ -414,17 +416,13 @@ class Cartoes:
             i["titulo"] = " ".join(titulo.split())[:200]
         if mudou_frente:
             i["frente_id"] = self.lb._conferir_frente(frente_id)
-        if quando is not None:
-            atual = i.get("em") and quando_escrito(
-                Regra.de_json(i["regra"]), datetime.fromisoformat(i["em"]), self.lb.fuso
-            )
-            if quando.strip() != atual:
-                regra = entender(quando, agora, self.lb.fuso)  # QuandoInvalido sobe com a frase
-                em = regra.proxima(agora, self.lb.fuso)
-                assert em is not None  # noqa: S101
-                for k in ("passou", "evento_em"):
-                    i.pop(k, None)
-                i |= {"em": iso(em), "regra": regra.para_json()}
+        if quando is not None and (not i.get("em") or not self.lb.mesmo_quando(quando, i["regra"], i["em"])):
+            regra = entender(quando, agora, self.lb.fuso)  # QuandoInvalido sobe com a frase
+            em = regra.proxima(agora, self.lb.fuso)
+            assert em is not None  # noqa: S101
+            for k in ("passou", "evento_em"):
+                i.pop(k, None)
+            i |= {"em": iso(em), "regra": regra.para_json()}
         return i
 
     def _criar(self, i: dict[str, Any], conversa_id: str) -> str:

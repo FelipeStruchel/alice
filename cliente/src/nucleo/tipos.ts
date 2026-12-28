@@ -1,4 +1,5 @@
 /** Formatos que a alice-api devolve. O núcleo da Alice (Python) é a fonte da verdade. */
+import type { CartaoAlice, Lembrete } from "./lembretes";
 
 export type Conversa = {
   id: string;
@@ -24,6 +25,8 @@ export type Mensagem = {
   lembrancas?: Lembranca[];
   /** o que ela usou para responder, no passado ("Olhou sua agenda"); vazio sem ferramenta */
   trilha?: string[];
+  /** o que ela deixou pronto nesta resposta e espera um clique dele */
+  cartoes?: CartaoAlice[];
 };
 
 export type Segredo = {
@@ -48,6 +51,7 @@ export type EventoResposta =
   | { tipo: "etapa"; rotulo: string; depois?: string | null }
   | { tipo: "lembrancas"; itens: Lembranca[] }
   | { tipo: "texto"; texto: string }
+  | { tipo: "cartoes"; itens: CartaoAlice[] }
   | { tipo: "erro"; mensagem: string }
   /** o Felipe apertou Parar: nada foi gravado */
   | { tipo: "parada" }
@@ -363,6 +367,8 @@ export type DetalheFrente = Frente & {
   esperam_voce: Espera[];
   chats: ChatDaFrente[];
   tarefas: Tarefa[];
+  /** os lembretes ligados a esta frente (moram em Avisos) */
+  lembretes?: Lembrete[];
   /** nomes dos segredos liberados para esta frente */
   segredos: string[];
   memoria: { lembrancas: number };
@@ -429,6 +435,8 @@ export type Finalizacao = {
   frente: Frente;
   relatorio_final: Relatorio | null;
   tarefas: Tarefa[];
+  /** quantos lembretes continuam em Avisos, sem frente */
+  lembretes?: number;
   chats: number;
   segredos: string[];
 };

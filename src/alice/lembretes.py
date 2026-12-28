@@ -164,11 +164,14 @@ def _hora_escrita(h: int, m: int) -> str:
     return f"{h}h{m:02d}" if m else f"{h}h"
 
 
-def quando_escrito(r: Regra, em: datetime, fuso: tzinfo | None) -> str:
-    """Do jeito que ele escreveria, e que ``entender`` lê de volta igual: "29/12 às 9h", "toda segunda às 7h"."""
+def quando_escrito(r: Regra, em: datetime, fuso: tzinfo | None, agora: datetime | None = None) -> str:
+    """Do jeito que ele escreveria, e que ``entender`` lê de volta igual: "29/12 às 9h", "toda segunda às 7h". Com
+    `agora`, o ano só aparece quando faz falta (data que já passou ou de daqui a muito tempo)."""
     if not r.repete:
         p = _parede(em, fuso)
-        return f"{p.day}/{p.month}/{p.year} às {_hora_escrita(p.hour, p.minute)}"
+        perto = agora is not None and timedelta(0) <= em - agora < timedelta(days=350)
+        ano = "" if perto else f"/{p.year}"
+        return f"{p.day}/{p.month}{ano} às {_hora_escrita(p.hour, p.minute)}"
     t = f"{repete_texto(r)} às {_hora_escrita(r.hora, r.minuto)}"
     return t + (f", até {r.ate.day}/{r.ate.month}/{r.ate.year}" if r.ate else "")
 
@@ -303,7 +306,7 @@ class Lembretes:
             "ocorrencia": r["ocorrencia"],
             "repete": regra.repete,
             "repete_texto": maiuscula(repete_texto(regra)),
-            "quando": quando_escrito(regra, em, self.fuso),
+            "quando": quando_escrito(regra, em, self.fuso, self.agora()),
             "frente": frente,
             "parado": bool(frente and frente.get("status") == "pausada"),
             "conversa": {"id": r["conversa_id"], "titulo": titulo} if titulo is not None else None,
@@ -432,8 +435,7 @@ class Lembretes:
                 novo["frente_id"] = None
             elif frente_id is not None:
                 novo["frente_id"] = self._conferir_frente(frente_id)
-            atual = quando_escrito(Regra.de_json(json.loads(r["regra"])), datetime.fromisoformat(r["em"]), self.fuso)
-            if quando is not None and quando.strip() != atual:
+            if quando is not None and not self.mesmo_quando(quando, json.loads(r["regra"]), r["em"]):
                 agora = self.agora()
                 regra = entender(quando, agora, self.fuso)
                 em = regra.proxima(agora, self.fuso)
@@ -446,6 +448,12 @@ class Lembretes:
         return {"lembrete": self.obter(lid), "acao": acao}
 
     # ------------------------------------------------------------------ feito, adiar, apagar, desfazer
+
+    def mesmo_quando(self, quando: str, regra: dict[str, Any], em: str) -> bool:
+        """O campo "Quando" voltou como estava (com ou sem o ano)?"""
+        r, t = Regra.de_json(regra), datetime.fromisoformat(em)
+        perto = t - timedelta(days=1)  # um "agora" qualquer em que o ano não aparece
+        return quando.strip() in (quando_escrito(r, t, self.fuso), quando_escrito(r, t, self.fuso, perto))
 
     def _ativo(self, lid: str) -> sqlite3.Row:
         r = self._linha(lid)
