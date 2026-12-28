@@ -367,3 +367,15 @@ def test_o_no_repassa_as_rotas_ao_celular(caminho, passa):
     else:
         with pytest.raises(proxy.PedidoInvalido):
             proxy.validar(corpo)
+
+
+def test_duas_conversas_respondendo_ao_mesmo_tempo(casa):
+    """A que termina primeiro não apaga o que a outra, que começou antes, já tinha deixado pronto."""
+    cartoes, lb = casa.n.cartoes, casa.n.lembretes
+    comeco_da_longa = casa.t.astimezone(UTC).isoformat()
+    casa.t += timedelta(seconds=5)
+    propostas.propor(lb, "lembrete", {"titulo": "Pagar o boleto", "quando": "amanhã às 9h"})
+    casa.t += timedelta(seconds=5)
+    assert cartoes.fechar_resposta(casa.conversa, 900, casa.t.astimezone(UTC).isoformat()) == []
+    (c,) = cartoes.fechar_resposta(casa.conversa, 901, comeco_da_longa)
+    assert c["itens"][0]["titulo"] == "Pagar o boleto"

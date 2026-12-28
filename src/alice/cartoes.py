@@ -70,9 +70,10 @@ class Cartoes:
         lb = self.lb
         with lb._lock:
             rows = lb._q("SELECT * FROM proposta WHERE criada_em>=? ORDER BY id", (desde,))
-            # O que sobrou de uma resposta que parou no meio não vira cartão de outra.
-            lb._x("DELETE FROM proposta")
-        agora = lb.agora()
+            # O que é mais antigo que `desde` pode ser de outra conversa que ainda está respondendo: fica. Se era
+            # de uma resposta que parou no meio, nunca mais entra num cartão, e sai depois de uma hora.
+            agora = lb.agora()
+            lb._x("DELETE FROM proposta WHERE criada_em>=? OR criada_em<?", (desde, iso(agora - timedelta(hours=1))))
         soltos: list[tuple[str, list[dict[str, Any]]]] = []
         juntos: list[dict[str, Any]] = []
         for r in rows:
