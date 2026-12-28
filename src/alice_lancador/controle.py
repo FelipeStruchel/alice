@@ -23,6 +23,9 @@ chave dele (``Authorization: Bearer``). A porta e o pid ficam em ``~/.alice/run/
     POST /memoria/medir               {"testar"}: mede este PC (e a busca já ligada) num fio próprio
     POST /pecas/<id>/instalar         instala uma peça do catálogo; /memoria mostra o progresso
     GET  /voce | POST /voce {"nome"}  como a Alice chama a pessoa (vale na hora)
+    GET  /grafo/reconstrucao          Modo avançado: a reconstrução do grafo (andando, parou e por quê, pronta)
+    GET  /grafo/reconstrucao/estimativa?de_novo=1   lembranças, custo, tempo e o que sobra no mês
+    POST /grafo/reconstrucao[/continuar|/parar]     apaga e reconstrói; segue de onde parou; para
 
 Desligar uma parte vale até a próxima vez que a Alice ligar. Uma parte que cai é religada até 3 vezes, com 30 s
 entre as tentativas (o :class:`~alice_lancador.cli.Religador`); depois fica "parado" até alguém pedir de novo.
@@ -54,6 +57,7 @@ from alice_sistema import arquivos
 
 from .config import RELAY_PADRAO, Config, carregar
 from .conta import Conta, ContaErro
+from .grafo_controle import Reconstrucao
 from .memoria_controle import Memoria, testar_busca_ligada
 from .pecas_controle import AcaoInvalida, Pecas
 from .processos import Gerente
@@ -144,6 +148,7 @@ class Supervisao:
         self.pasta_logs.mkdir(parents=True, exist_ok=True)
         self._avisar = avisar or (lambda _t: None)
         self.fim = threading.Event()  # pedido de sair (POST /sair ou SIGTERM)
+        self.ao_ligar: list[Callable[[], None]] = []  # depois de "Alice ligada" (a reconstrução do grafo continua)
         try:
             self.api_url = carregar(self.base, criar=False).api.url
         except (ValueError, OSError):
@@ -244,6 +249,18 @@ class Supervisao:
                     self.estado, self.desde = "ligada", agora_iso()
             if not cancelado:
                 self.registrar("info", "supervisor", "Alice ligada")
+                for f in self.ao_ligar:
+                    threading.Thread(target=f, daemon=True).start()
+
+    def ambiente_grafo(self) -> tuple[str, dict[str, str]] | None:
+        """O python e o ambiente da alice-api, quando a Alice está ligada com o grafo (para reconstruir)."""
+        with self._trava:
+            if self.estado != "ligada" or self.g is None:
+                return None
+            api = next((c for c in self._ativos if c.nome == "api"), None)
+            if api is None or api.ambiente.get("ALICE_GRAFO") != "neo4j":
+                return None
+            return self.g.py, dict(api.ambiente)
 
     def _subir(self, c: Any) -> bool:
         p = self.partes[c.nome]
@@ -646,6 +663,7 @@ def servir(
     pecas: Pecas | None = None,
     memoria: Memoria | None = None,
     conta: Conta | None = None,
+    reconstrucao: Reconstrucao | None = None,
 ) -> Porta:
     token = secrets.token_urlsafe(32)
     base = Path(base)
@@ -718,6 +736,10 @@ def servir(
                 return self._responder(200, memoria.dados())
             if u.path == "/voce":
                 return self._responder(200, {"nome": pessoa.nome(base)})
+            if u.path == "/grafo/reconstrucao" and reconstrucao:
+                return self._responder(200, reconstrucao.dados())
+            if u.path == "/grafo/reconstrucao/estimativa" and reconstrucao:
+                return self._responder(200, reconstrucao.estimativa(de_novo=q.get("de_novo") == "1"))
             if u.path == "/conectores/cliente":
                 return self._responder(200, _conexoes(base).cliente_proprio("google"))
             if conta and u.path == "/conta":
@@ -774,6 +796,12 @@ def servir(
                 return self._responder(202, memoria.dados() if memoria else pecas.listar())
             if memoria and caminho.startswith("/memoria"):
                 return self._memoria(caminho, corpo)
+            if reconstrucao and (m := re.fullmatch(r"/grafo/reconstrucao(/continuar|/parar)?", caminho)):
+                acao = {None: reconstrucao.comecar, "/continuar": reconstrucao.continuar, "/parar": reconstrucao.parar}
+                try:
+                    return self._responder(200, acao[m.group(1)]())
+                except AcaoInvalida as e:
+                    return self._responder(409, {"erro": str(e)})
             if caminho == "/voce":  # o nome vale na hora: os prompts leem o arquivo a cada conversa
                 try:
                     return self._responder(200, {"nome": pessoa.gravar_nome(str(corpo.get("nome", "")), base)})
@@ -928,7 +956,16 @@ def supervisor(base: Path, *, ligar: bool = False, porta: int = 0) -> int:
         ao_aprovar=lambda: threading.Thread(target=sup.acordar_no, daemon=True).start(),
         ao_sair=lambda: threading.Thread(target=sup.parar_no, daemon=True).start(),
     )
-    p = servir(sup, base, porta, pecas=pecas, memoria=Memoria(base, pecas, registrar=sup.registrar), conta=conta)
+    memoria = Memoria(base, pecas, registrar=sup.registrar)
+
+    def log_do_grafo() -> Path:  # o erro aparece em Registros, na parte da peça Memória em grafo
+        pid = memoria.peca("grafo")
+        return sup.pasta_logs / f"{pid['id'] if pid else 'grafo'}.log"
+
+    rec = Reconstrucao(base, sup.ambiente_grafo, registrar=sup.registrar, arquivo_log=log_do_grafo)
+    sup.ao_ligar.append(rec.vigiar_continuacao)
+    rec.comecar_vigia(sup.fim)
+    p = servir(sup, base, porta, pecas=pecas, memoria=memoria, conta=conta, reconstrucao=rec)
     print(f"Supervisor da Alice em 127.0.0.1:{p.porta}", flush=True)
     fim = sup.fim
     for sinal in (signal.SIGTERM, signal.SIGINT):
@@ -954,6 +991,7 @@ def supervisor(base: Path, *, ligar: bool = False, porta: int = 0) -> int:
             except Exception as ex:  # noqa: BLE001 (o supervisor não cai por causa de uma parte)
                 sup.registrar("erro", "supervisor", f"conferência falhou: {ex}")
     p.servidor.shutdown()
+    rec.encerrar()
     sup.desligar("supervisor parado")
     info, tok = arquivos_controle(base)
     for arq in (info, tok):
