@@ -68,6 +68,19 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run dist:pasta -- --publish never
+      - name: Assinatura ad hoc no Mac (sem ela o app aparece como danificado)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          app=$(ls -d desktop/release/mac*/Alice.app | head -1)
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | tee /tmp/assinatura.txt
+          grep -q "Signature=adhoc" /tmp/assinatura.txt
+          # Com a marca de quarentena de um download, o Gatekeeper recusa por não ter desenvolvedor (o aviso
+          # esperado), e não por assinatura quebrada ("danificado").
+          xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" "$app"
+          spctl -a -vv -t exec "$app" 2>&1 | tee /tmp/spctl.txt || true
+          ! grep -qi "damaged\|invalid signature\|code has no resources" /tmp/spctl.txt
       - name: Abrir o app empacotado com o núcleo de verdade (Linux)
         if: runner.os == 'Linux'
         shell: bash
