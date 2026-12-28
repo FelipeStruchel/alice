@@ -12,6 +12,7 @@ import {
   emDia,
   eraPara,
   type Frente,
+  falhaAoDesfazer,
   fraseDeAdiado,
   fraseDeApagado,
   fraseDeFeito,
@@ -23,7 +24,6 @@ import {
   quandoCurto,
   quandoNaFrase,
 } from "../../nucleo";
-import { mensagem } from "../frentes/comum";
 import { Ic } from "../pecas";
 import {
   Alerta,
@@ -42,7 +42,8 @@ type Props = { api: ApiAlice; anunciar: (t: string) => void; destaque?: string |
 const CONFERIR_MS = 20_000;
 const ACESA_MS = 5_000;
 
-type Barra = { texto: string; acao: string; lembrete: string };
+/** Sem `acao`, só diz o que houve. */
+type Barra = { texto: string; acao: string | null; lembrete: string };
 
 const useAgora = () => {
   const [agora, setAgora] = useState(() => new Date());
@@ -105,7 +106,7 @@ export function TelaAvisos({ api, anunciar, destaque }: Props) {
     clearTimeout(relogios.current.get("barra"));
     relogios.current.set(
       "barra",
-      setTimeout(() => setBarra((x) => (x?.acao === b.acao ? null : x)), DESFAZER_MS),
+      setTimeout(() => setBarra((x) => (x === b ? null : x)), DESFAZER_MS),
     );
   }
   const tirarRisco = (id: string) => setRiscados(({ [id]: _, ...resto }) => resto);
@@ -170,7 +171,7 @@ export function TelaAvisos({ api, anunciar, destaque }: Props) {
       anunciar("Desfeito.");
       avisarQueMudou();
     } catch (e) {
-      setErros((x) => ({ ...x, [lembrete]: `Não consegui desfazer: ${mensagem(e)}` }));
+      mostrarBarra({ ...falhaAoDesfazer(e, acao), lembrete });
     }
   }
 
@@ -311,9 +312,11 @@ export function TelaAvisos({ api, anunciar, destaque }: Props) {
       {barra && (
         <div className="av-barra" role="status">
           <span>{barra.texto}</span>
-          <button type="button" onClick={() => desfazer(barra.acao, barra.lembrete)}>
-            Desfazer
-          </button>
+          {barra.acao && (
+            <button type="button" onClick={() => barra.acao && desfazer(barra.acao, barra.lembrete)}>
+              Desfazer
+            </button>
+          )}
         </div>
       )}
     </div>

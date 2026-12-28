@@ -160,6 +160,22 @@ describe("Avisos", () => {
     expect(document.querySelector("#av-l1")).toBeInTheDocument();
   });
 
+  it("Desfazer que não dá certo diz na barra; se o lembrete já mudou de novo, o botão sai", async () => {
+    const s = servidorDeLembretes([lembrete()]);
+    abrir("#/avisos", s.buscar);
+    await clicar(/^Mais ações/);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Apagar" }));
+    await screen.findByRole("button", { name: "Desfazer" });
+    s.estado.falhar = true;
+    await clicar("Desfazer");
+    expect((await screen.findAllByText("Não consegui desfazer agora. Tente de novo.")).length).toBeGreaterThan(0);
+    s.estado.falhar = false;
+    s.estado.mudouDepois = true;
+    await clicar("Desfazer");
+    expect((await screen.findAllByText("Esse lembrete já mudou de novo depois disso.")).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Desfazer" })).toBeNull();
+  });
+
   it("editar só o texto não mexe na hora; apagar deixa Desfazer", async () => {
     const s = servidorDeLembretes([lembrete({ repete: true, repete_texto: "Toda segunda" })]);
     abrir("#/avisos", s.buscar);

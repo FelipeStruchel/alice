@@ -218,6 +218,20 @@ for (const [onde, nome, q, texto] of CONECTORES)
     await page.getByText(texto, { exact: false }).first().waitFor({ timeout: 10000 });
   });
 
+// ---------- Lembretes e Avisos no celular (canvas "Alice: lembretes e Avisos", aprovado em 28/12) ----------
+const AVISOS = [
+  ["avisos", `celular.html?avisos=lista&passos=${p("Mais|Avisos")}`, "Atrasados · 2"],
+  ["ficha", `celular.html?avisos=lista&passos=${p("Mais|Avisos|Pagar o boleto da internet")}`, "Escolher outra hora"],
+  ["novo", `celular.html?avisos=lista&passos=${p("Mais|Avisos|Novo lembrete")}`, "O que lembrar"],
+  ["vazio", `celular.html?avisos=vazio&passos=${p("Mais|Avisos")}`, "Nenhum lembrete ainda"],
+  ["cartoes", `celular.html?avisos=lista&passos=${p("Almoço de Natal e sobremesa")}`, "Lembrete criado"],
+];
+for (const [nome, q, texto] of AVISOS)
+  await tela(`lembretes-cel-${nome}`, CEL, async (page) => {
+    await page.goto(vit(q));
+    await page.getByText(texto, { exact: false }).first().waitFor({ timeout: 10000 });
+  });
+
 // Temporário: as fotos de cada tela no log do CI, para conferir com o design aprovado.
 if (process.env.FOTOS_NO_LOG) {
   const IDS = (

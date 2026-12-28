@@ -12,7 +12,7 @@ const conexao = {
     return api;
   },
   estado: { tipo: "pronto" as const, pcLigado: true },
-  canal: { tentarAgora: () => {} },
+  canal: { tentarAgora: () => {}, aoAvisar: () => () => {} },
   aparelho: { relay: "https://relay.exemplo.com" },
   desparear: async () => {},
 };

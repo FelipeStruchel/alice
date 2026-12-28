@@ -61,7 +61,7 @@ export function CartaoDaAlice({ api, cartao, desligado, verAvisos, verAprovacoes
   if (cartaoResolvido(c)) {
     const ok = cartaoDeuCerto(c);
     const link = (rotulo: string, aoTocar: () => void) => (
-      <Pressable accessibilityRole="button" onPress={aoTocar} disabled={rotulo !== "Ver em Avisos" && parado}>
+      <Pressable accessibilityRole="button" onPress={aoTocar} disabled={!/^(Ver|Abrir)/.test(rotulo) && parado}>
         <T style={s.link}>{rotulo}</T>
       </Pressable>
     );
@@ -92,6 +92,7 @@ export function CartaoDaAlice({ api, cartao, desligado, verAvisos, verAprovacoes
             {c.situacao === "recusado" &&
               (c.tipo === "lembrete" || c.tipo === "tarefa") &&
               link(c.tipo === "tarefa" ? "Agendar mesmo assim" : "Criar mesmo assim", () => aceitar())}
+            {c.situacao === "resolvido" && link("Abrir em Aprovações", verAprovacoes)}
           </View>
         </View>
       </View>

@@ -31,6 +31,8 @@ export default defineConfig({
         find: /^(expo-font|expo-status-bar|expo-secure-store|expo-local-authentication|expo-clipboard|expo-camera|react-native-safe-area-context)$/,
         replacement: expo,
       },
+      // Os avisos do sistema não existem no navegador: o mesmo falso dos testes.
+      { find: /^expo-notifications$/, replacement: aqui("../../teste/notificacoesFalsas.ts") },
       { find: /^\.\.?\/(\.\.\/)?conexao$/, replacement: aqui("./falsos/conexao.tsx") },
     ],
   },

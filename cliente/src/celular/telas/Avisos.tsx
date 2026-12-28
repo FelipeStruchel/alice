@@ -12,6 +12,7 @@ import {
   diaDaLinha,
   emDia,
   eraPara,
+  falhaAoDesfazer,
   fraseDeAdiado,
   fraseDeApagado,
   fraseDeFeito,
@@ -98,6 +99,10 @@ export function Avisos({
     if (destaque) acender(destaque);
   }, [destaque]);
 
+  function mostrarBarra(b: Barra) {
+    setBarra(b);
+    daquiAPouco("barra", () => setBarra((x) => (x === b ? null : x)), DESFAZER_MS);
+  }
   const tirarRisco = (id: string) => setRiscados(({ [id]: _, ...resto }) => resto);
 
   async function agir(
@@ -110,8 +115,7 @@ export function Avisos({
       const r = await fazer();
       setErros(({ [alvo.id]: _, ...resto }) => resto);
       if (r.acao) {
-        setBarra({ texto: texto(r), acao: r.acao });
-        daquiAPouco("barra", () => setBarra((b) => (b?.acao === r.acao ? null : b)), DESFAZER_MS);
+        mostrarBarra({ texto: texto(r), acao: r.acao });
       }
       return r;
     } catch {
@@ -150,7 +154,7 @@ export function Avisos({
       setBarra((b) => (b?.acao === acao ? null : b));
       if (dono) tirarRisco(dono);
     } catch (e) {
-      if (dono) setErros((x) => ({ ...x, [dono]: `Não consegui desfazer: ${(e as Error).message}` }));
+      mostrarBarra(falhaAoDesfazer(e, acao));
     }
   }
 
@@ -295,7 +299,7 @@ export function Avisos({
           </View>
         )}
       </ScrollView>
-      {barra && <BarraDesfazer barra={barra} aoDesfazer={() => desfazer(barra.acao)} />}
+      {barra && <BarraDesfazer barra={barra} aoDesfazer={() => barra.acao && desfazer(barra.acao)} />}
 
       {aberta?.tipo === "ficha" && alvo && (
         <FichaLembrete

@@ -64,7 +64,7 @@ export function servidorDeLembretes(iniciais: Lembrete[], extra: { cartoes?: Car
   const feitos: ListaLembretes["feitos"] = [];
   const antes = new Map<string, Lembrete>();
   const pedidos: { rota: string; corpo: unknown }[] = [];
-  const estado = { falhar: false };
+  const estado = { falhar: false, mudouDepois: false };
   let n = 0;
   const agir = (l: Lembrete, novo: Partial<Lembrete> | null) => {
     const acao = `a${++n}`;
@@ -114,6 +114,7 @@ export function servidorDeLembretes(iniciais: Lembrete[], extra: { cartoes?: Car
       return json({ ...c, situacao: "recusado", frase: "Não criei o lembrete." });
     }
     if (p[0] === "acoes") {
+      if (estado.mudouDepois) return json({ erro: "Esse lembrete já mudou de novo depois disso." }, 409);
       const l = antes.get(p[1]) as Lembrete;
       lembretes = [...lembretes.filter((x) => x.id !== l.id), l];
       const i = feitos.findIndex((f) => f.acao === p[1]);

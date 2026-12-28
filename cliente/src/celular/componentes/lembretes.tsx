@@ -237,22 +237,25 @@ export function Folha({
   );
 }
 
-export type Barra = { texto: string; acao: string };
+/** Sem `acao`, só diz o que houve. */
+export type Barra = { texto: string; acao: string | null };
 
 /** A barra de Desfazer, acima das abas. */
 export function BarraDesfazer({ barra, aoDesfazer }: { barra: Barra; aoDesfazer: () => void }) {
-  const dita = useRef("");
+  const dita = useRef<Barra | null>(null);
   useEffect(() => {
-    if (dita.current === barra.acao) return;
-    dita.current = barra.acao;
+    if (dita.current === barra) return;
+    dita.current = barra;
     AccessibilityInfo.announceForAccessibility(barra.texto);
   }, [barra]);
   return (
     <View style={l.barra}>
       <T style={l.barraTexto}>{barra.texto}</T>
-      <Pressable accessibilityRole="button" onPress={aoDesfazer} style={l.barraBotao}>
-        <T style={l.barraDesfazer}>Desfazer</T>
-      </Pressable>
+      {barra.acao && (
+        <Pressable accessibilityRole="button" onPress={aoDesfazer} style={l.barraBotao}>
+          <T style={l.barraDesfazer}>Desfazer</T>
+        </Pressable>
+      )}
     </View>
   );
 }

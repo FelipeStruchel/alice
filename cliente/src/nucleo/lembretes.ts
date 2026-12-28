@@ -6,6 +6,7 @@
 import type { NomeDesenho } from "./desenhos";
 import { capitalizar } from "./formatos";
 import type { FrenteCurta, StatusFrente } from "./tipos";
+import { ErroDaApi } from "./transporte";
 
 export type FrenteDoLembrete = FrenteCurta & { status: StatusFrente };
 
@@ -273,6 +274,13 @@ export const fraseDeAdiado = (em: string, agora: Date) => `Adiado para ${quandoN
 
 export const fraseDeApagado = (l: Pick<Lembrete, "titulo" | "repete">) =>
   `Lembrete apagado${l.repete ? ", com todas as próximas vezes" : ""}: ${noMeio(l.titulo)}.`;
+
+/** O Desfazer que não deu certo, na própria barra. 409: o lembrete mudou de novo depois, e tentar outra vez não adianta. */
+export function falhaAoDesfazer(e: unknown, acao: string): { texto: string; acao: string | null } {
+  return e instanceof ErroDaApi && e.status === 409
+    ? { texto: "Esse lembrete já mudou de novo depois disso.", acao: null }
+    : { texto: "Não consegui desfazer agora. Tente de novo.", acao };
+}
 
 /** Quanto tempo a barra de Desfazer e a linha riscada ficam na tela. */
 export const DESFAZER_MS = 10_000;

@@ -3,7 +3,7 @@
  * (window.aliceApp); no navegador a barra lateral fica como antes.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { ApiAlice, transporteLocal } from "../../src/nucleo";
 import { AppPC } from "../../src/pc/App";
 import type { EstadoAlice, Parte, Peca, PonteApp } from "../../src/pc/appPc";

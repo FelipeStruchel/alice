@@ -89,6 +89,17 @@ describe("Avisos no celular", () => {
     ]);
   });
 
+  it("Desfazer que não dá certo diz na barra", async () => {
+    const s = abrir([atrasado()]);
+    await irParaAvisos();
+    await tocar("Marcar como feito: Mandar a foto do medidor");
+    await screen.findByText("Feito.");
+    s.estado.mudouDepois = true;
+    await tocar("Desfazer");
+    expect(await screen.findByText("Esse lembrete já mudou de novo depois disso.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Desfazer" })).toBeNull();
+  });
+
   it("a ficha adia, e novo lembrete só cria com o quando entendido", async () => {
     const s = abrir([atrasado()]);
     await irParaAvisos();
