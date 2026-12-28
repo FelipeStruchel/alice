@@ -24,6 +24,7 @@ import { useConfirmar } from "./dialogo";
 import { EtiquetasAlimenta, ExtrasDaResposta, type FrentesDoBloco, SugestaoDeMover } from "./frentes/conversa-frentes";
 import { useEstiloRevisar } from "./frentes/revisar-comum";
 import { Calendario } from "./icones";
+import { PrimeirosPassos, useEstiloPrimeirosPassos } from "./PrimeirosPassos";
 import { hashDaConversa } from "./rotas";
 
 type Bloco =
@@ -89,6 +90,16 @@ export function TelaConversa(props: Props) {
     ),
   );
   const [vazio, setVazio] = useState(!mensagens.length);
+  // Primeiros passos no topo de toda conversa nova; a primeira de todas abre com a pergunta do primeiro dia.
+  const [nova] = useState(id === null && !mensagens.length);
+  const [primeira] = useState(id === null && !mensagens.length && conversas.length === 0);
+  const [nome, setNome] = useState("");
+  useEffect(() => {
+    api.primeirosPassos().then(
+      (d) => setNome(d.nome),
+      () => {},
+    );
+  }, [api]);
   const [enviando, setEnviando] = useState(false);
   const [esquecidos, setEsquecidos] = useState<ReadonlySet<string>>(new Set());
   // Frentes: null enquanto não carregou ou quando a alice-api não tem frentes (aí nada muda na tela).
@@ -338,7 +349,7 @@ export function TelaConversa(props: Props) {
   let ultimaDele: number | undefined;
   return (
     <>
-      <header className={comEtiquetas ? "cab-conversa rv-com-frentes" : "cab-conversa"} hidden={vazio}>
+      <header className={comEtiquetas ? "cab-conversa rv-com-frentes" : "cab-conversa"} hidden={vazio && !primeira}>
         <h1>{titulo}</h1>
         <span>{hoje}</span>
         {comEtiquetas && fc && conversaAtual && (
@@ -352,9 +363,10 @@ export function TelaConversa(props: Props) {
           />
         )}
       </header>
-      <div className="vazio" hidden={!vazio}>
+      <div className="vazio" hidden={!vazio || primeira}>
         <div className="vazio-miolo">
-          <h1>{`${saud}, Felipe.`}</h1>
+          {nova && !primeira && <PrimeirosPassos api={api} />}
+          <h1>{nome ? `${saud}, ${nome}.` : `${saud}.`}</h1>
           <p className="sub">
             Me conte o que importa e eu guardo. Pergunte depois, em outra conversa ou em outro dia, e eu lembro.
           </p>
@@ -377,8 +389,20 @@ export function TelaConversa(props: Props) {
           </div>
         </div>
       </div>
-      <div className="fio" id="fio" ref={fio} hidden={vazio}>
+      <div className="fio" id="fio" ref={fio} hidden={vazio && !primeira}>
         <div className="fio-miolo" aria-busy={enviando ? "true" : undefined}>
+          {nova && (primeira || !vazio) && <PrimeirosPassos api={api} />}
+          {primeira && blocos.length === 0 && (
+            <PerguntaDoPrimeiroDia
+              nome={nome}
+              escolher={(t) => {
+                if (!ta.current) return;
+                ta.current.value = t;
+                ajustar();
+                ta.current.focus();
+              }}
+            />
+          )}
           {blocos.map((b) => {
             if (b.tipo === "felipe") {
               ultimaDele = b.mid;
@@ -690,3 +714,42 @@ const BlocoErro = memo(function BlocoErro({ mensagem, tentar }: { mensagem: stri
     </div>
   );
 });
+
+/** A única pergunta do primeiro dia (quadro "Primeira conversa"): os atalhos só preenchem a caixa de texto. */
+const COMECOS = ["Organizar minha semana", "Não esquecer contas e datas", "Responder mensagens com calma"];
+function PerguntaDoPrimeiroDia({ nome, escolher }: { nome: string; escolher: (t: string) => void }) {
+  useEstiloPrimeirosPassos();
+  return (
+    <div className="pp-pergunta">
+      <p className="pp-fala">{nome ? `Oi, ${nome}. Que bom ter você por aqui.` : "Oi. Que bom ter você por aqui."}</p>
+      <p className="pp-fala">
+        O que você me contar fica guardado neste computador, e eu uso depois para lembrar, organizar e responder por
+        você. Por onde você quer começar?
+      </p>
+      <div className="pp-comecos">
+        {COMECOS.map((c) => (
+          <button key={c} type="button" onClick={() => escolher(c)}>
+            {c}
+          </button>
+        ))}
+      </div>
+      <p className="pp-nota">
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 11v5M12 8v.5" />
+        </svg>
+        <span>Não precisa me contar tudo agora. Se você ligar o WhatsApp ou a Agenda, eu aprendo o resto lendo.</span>
+      </p>
+    </div>
+  );
+}

@@ -164,6 +164,11 @@ function Navegacao() {
           abrirLista={() => ir({ nome: "lista" })}
           abrir={abrirConversa}
           comecar={(texto) => ir({ nome: "conversa", id: null, primeira: texto, chave: chave++ })}
+          irPara={(p) => {
+            if (p === "whatsapp") ir({ nome: "whatsapp" });
+            else if (p === "agenda") ir({ nome: "conectores" });
+            else if (p === "frente") setAba("frentes");
+          }}
         />
       );
       break;

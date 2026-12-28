@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 
+from . import primeiros_passos
 from .api_frentes import rotas_frentes
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente
 from .cofre import TIPOS, SegredoInexistente
@@ -167,6 +168,11 @@ class ConfigNavegador(BaseModel):
     modo: Literal["cdp", "extensao"] | None = None
     sites: dict[str, Literal["livre", "confirmar", "leitura", "bloqueado"] | None] | None = None
     extensao: dict[str, str] | None = None
+
+
+class PrimeirosPassos(BaseModel):
+    fechada: bool | None = None
+    concluida: bool | None = None
 
 
 class Pausar(BaseModel):
@@ -746,6 +752,15 @@ def criar_app(
         if v and v.get("qr"):
             r["vinculo"] = {**v, "qr_modulos": modulos_do_qr(v["qr"]), "qr": None}
         return r
+
+    # --- primeiros passos (D3): a lista no topo das conversas novas, no PC e no celular ---------------------------
+    @app.get("/api/primeiros-passos")
+    def primeiros_passos_dados():
+        return primeiros_passos.dados()
+
+    @app.post("/api/primeiros-passos")
+    def primeiros_passos_fechar(corpo: PrimeirosPassos):
+        return primeiros_passos.mudar(fechada=corpo.fechada, concluida=corpo.concluida)
 
     @app.get("/api/whatsapp")
     def whatsapp_resumo():

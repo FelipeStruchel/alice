@@ -25,7 +25,7 @@ _ROTAS = re.compile(
     # navegador: o celular vê, para, retoma e entra num site; mudar modo e níveis por site fica no PC
     rf"|navegador(/(parar|retomar|entrar))?"
     rf"|whatsapp(/(pausar|desvincular|religar|vincular|conversas(/{_SEG}(/mensagens|/memoria|/frentes/{_SEG}(/trechos/{_SEG})?)?)?))?"
-    rf"|frentes(/{_SEG}){{0,3}}"
+    rf"|frentes(/{_SEG}){{0,3}}|primeiros-passos"
     # conectores: o celular vê, muda o aviso e desconecta; conectar e aprovar convite ficam no PC
     rf"|conectores(/{_SEG}(/preferencias)?)?)$"
 )
