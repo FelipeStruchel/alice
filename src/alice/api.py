@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field, model_validator
 from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 
 from .api_frentes import rotas_frentes
+from .api_lembretes import rotas_lembretes
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente
 from .cofre import TIPOS, SegredoInexistente
 from .convites import ConvitesDosConectores
@@ -233,6 +234,7 @@ def criar_app(
                 print(f"alice: convites dos conectores ({type(e).__name__}: {e})", file=sys.stderr)
 
     nucleo.antes_de_associar = _sincronizar  # convite pedido numa resposta fica ligado à conversa
+    nucleo.agenda_conectada = lambda: next((c for c in por_nome.values() if c.marca_compromissos()), None)
 
     def conector(nome: str) -> Any:
         c = por_nome.get(nome)
@@ -353,6 +355,7 @@ def criar_app(
             raise HTTPException(404, "conversa não existe")
         msgs = nucleo.conversas.mensagens(cid)
         vinculos = nucleo.conversas.lembrancas(cid)
+        cartoes = nucleo.cartoes.da_conversa(cid) if nucleo.cartoes is not None else {}
         for m in msgs:
             if m["papel"] != "alice":
                 continue
@@ -363,12 +366,15 @@ def criar_app(
                     ligadas.append({"episodio_id": eid, "texto": ep["texto"], "ocorreu_em": ep["ocorreu_em"]})
             # respostas antigas ficaram ligadas a tudo que a busca trouxe: mostra só o que o texto citou
             m["lembrancas"] = citadas(m["texto"], ligadas)
+            m["cartoes"] = cartoes.get(m["id"], [])
         return msgs
 
     @app.delete("/api/conversas/{cid}", status_code=204)
     def apagar_conversa(cid: str):
         if not nucleo.conversas.apagar(cid):
             raise HTTPException(404, "conversa não existe")
+        if nucleo.lembretes is not None:
+            nucleo.lembretes.esquecer_conversa(cid)
 
     @app.post("/api/conversas/{cid}/mensagens")
     def enviar(cid: str, corpo: Mensagem):
@@ -386,6 +392,8 @@ def criar_app(
                         yield _sse("texto", {"texto": ev.texto})
                     elif ev.tipo == "etapa":
                         yield _sse("etapa", {"rotulo": ev.texto, "depois": (ev.dados or {}).get("depois")})
+                    elif ev.tipo == "cartoes":
+                        yield _sse("cartoes", {"itens": ev.dados})
                     elif ev.tipo == "erro":
                         yield _sse("erro", {"mensagem": ev.texto})
                     elif ev.tipo == "parada":
@@ -439,6 +447,7 @@ def criar_app(
 
     # --- frentes (ver api_frentes) ------------------------------------------------------------
     rotas_frentes(app, nucleo)
+    rotas_lembretes(app, nucleo)
 
     # --- cofre: a API nunca devolve valor ------------------------------------------------
     @app.get("/api/cofre")
@@ -864,7 +873,9 @@ def criar_app(
     @app.get("/api/avisos")
     def avisos(desde: int = 0):
         f = nucleo.aprovacoes
-        return {"avisos": f.avisos(desde) if f else [], "ultimo": f.ultimo_aviso() if f else 0}
+        if f is None:
+            return {"avisos": [], "mudancas": [], "ultimo": 0}
+        return {"avisos": f.avisos(desde), "mudancas": f.mudancas(desde), "ultimo": f.ultimo_aviso()}
 
     # --- conectores (plugins com painel, como o Google Agenda) ---------------------------------
     # O nó repassa ao celular só ver, mudar preferências e desconectar; conectar e decidir convites ficam no PC.

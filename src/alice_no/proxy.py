@@ -26,6 +26,8 @@ _ROTAS = re.compile(
     rf"|navegador(/(parar|retomar|entrar))?"
     rf"|whatsapp(/(pausar|desvincular|religar|vincular|conversas(/{_SEG}(/mensagens|/memoria|/frentes/{_SEG}(/trechos/{_SEG})?)?)?))?"
     rf"|frentes(/{_SEG}){{0,3}}"
+    # lembretes: a visão Avisos e os cartões da conversa, com as mesmas ações do PC
+    rf"|lembretes(/entender|/{_SEG}(/(feito|adiar))?|/acoes/{_SEG}/desfazer|/cartoes/{_SEG}/(aceitar|recusar|desfazer))?"
     # conectores: o celular vê, muda o aviso e desconecta; conectar e aprovar convite ficam no PC
     rf"|conectores(/{_SEG}(/preferencias)?)?)$"
 )

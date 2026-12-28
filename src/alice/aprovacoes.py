@@ -88,7 +88,9 @@ CREATE INDEX IF NOT EXISTS pedido_conversa ON pedido(conversa_ext, estado);
 CREATE INDEX IF NOT EXISTS pedido_envio ON pedido(envio_id);
 CREATE TABLE IF NOT EXISTS aviso(
   seq INTEGER PRIMARY KEY AUTOINCREMENT, em TEXT NOT NULL, titulo TEXT NOT NULL, texto TEXT NOT NULL,
-  caminho TEXT NOT NULL DEFAULT '');
+  caminho TEXT NOT NULL DEFAULT '',
+  tipo TEXT NOT NULL DEFAULT '',             -- lembrete, lembretes, relatorio... ou mudou (não é aviso: ver avisos)
+  ref TEXT NOT NULL DEFAULT '');             -- do que se trata, em JSON (o lembrete e a vez dele)
 """
 
 
@@ -148,6 +150,10 @@ class Aprovacoes:
         self._con.row_factory = sqlite3.Row
         self._con.execute("PRAGMA journal_mode=WAL")
         self._con.executescript(_ESQUEMA)
+        tem = {r["name"] for r in self._con.execute("PRAGMA table_info(aviso)")}
+        for col in ("tipo", "ref"):  # entraram com os lembretes
+            if col not in tem:
+                self._con.execute(f"ALTER TABLE aviso ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
         self.assinador = assinador
         self.agora = relogio or (lambda: datetime.now(UTC))
         self.validade, self.vencimento = validade, vencimento
@@ -623,32 +629,47 @@ class Aprovacoes:
                     self._reabrir_vencida(p)
 
     # --- avisos para o celular -------------------------------------------------------------
-    def avisar(self, titulo: str, texto: str, caminho: str = "") -> None:
+    def avisar(self, titulo: str, texto: str, caminho: str = "", tipo: str = "", ref: str = "") -> None:
         with self._lock:
             self._con.execute(
-                "INSERT INTO aviso(em,titulo,texto,caminho) VALUES (?,?,?,?)",
-                (_iso(self.agora()), titulo[:120], texto[:300], caminho),
+                "INSERT INTO aviso(em,titulo,texto,caminho,tipo,ref) VALUES (?,?,?,?,?,?)",
+                (_iso(self.agora()), titulo[:120], texto[:300], caminho, tipo, ref),
             )
             # Guarda só os últimos 200: o nó lê em poucos segundos.
             self._con.execute("DELETE FROM aviso WHERE seq <= (SELECT max(seq) - 200 FROM aviso)")
 
+    def lembrete_mudou(self, lembrete_id: str) -> None:
+        """Um lembrete foi criado, feito, adiado, editado ou apagado: não é aviso, é o sinal para o app de PC tirar
+        da tela o que já resolveu e para o celular buscar a lista de novo."""
+        self.avisar("", "", "", "mudou", lembrete_id)
+
     def avisos(self, desde: int = 0) -> list[dict[str, Any]]:
         with self._lock:
-            rows = self._con.execute("SELECT * FROM aviso WHERE seq > ? ORDER BY seq LIMIT 50", (desde,)).fetchall()
+            rows = self._con.execute(
+                "SELECT * FROM aviso WHERE seq > ? AND tipo != 'mudou' ORDER BY seq LIMIT 50", (desde,)
+            ).fetchall()
         return [dict(r) for r in rows]
+
+    def mudancas(self, desde: int = 0) -> list[dict[str, Any]]:
+        """Os lembretes que mudaram depois de `desde`: [{seq, lembrete}]."""
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT seq, ref FROM aviso WHERE seq > ? AND tipo = 'mudou' ORDER BY seq", (desde,)
+            ).fetchall()
+        return [{"seq": r["seq"], "lembrete": r["ref"]} for r in rows]
 
     def ultimo_aviso(self) -> int:
         with self._lock:
             return self._con.execute("SELECT coalesce(max(seq),0) FROM aviso").fetchone()[0]
 
-    def associar_conversa(self, conversa_origem: str, desde: str) -> int:
-        """Pedidos que a Alice criou durante uma resposta ("pede pro Dr. Paulo...") ficam ligados à conversa."""
+    def associar_conversa(self, conversa_origem: str, desde: str) -> list[str]:
+        """Pedidos que a Alice criou durante uma resposta ("pede pro Dr. Paulo...") ficam ligados à conversa.
+        Devolve os ids, na ordem em que nasceram."""
+        soltos = "origem='pedido' AND conversa_origem IS NULL AND criado_em >= ?"
         with self._lock:
-            return self._con.execute(
-                "UPDATE pedido SET conversa_origem=? WHERE origem='pedido' AND conversa_origem IS NULL"
-                " AND criado_em >= ?",
-                (conversa_origem, desde),
-            ).rowcount
+            rows = self._con.execute(f"SELECT id FROM pedido WHERE {soltos} ORDER BY rowid", (desde,)).fetchall()  # noqa: S608
+            self._con.execute(f"UPDATE pedido SET conversa_origem=? WHERE {soltos}", (conversa_origem, desde))  # noqa: S608
+        return [r[0] for r in rows]
 
     def fechar(self) -> None:
         with self._lock:
@@ -661,3 +682,22 @@ def resumo_pedido(p: dict[str, Any]) -> str:
         return sem_marcas(p["texto"])
     d = p["dados"] or {}
     return str(d.get("resumo") or p["texto"] or "Pedido da Alice").replace("**", "")
+
+
+def no_cartao(p: dict[str, Any]) -> dict[str, Any]:
+    """O pedido como o cartão da conversa mostra: o que é, para quem, o texto que sairia e, se já saiu da fila, como
+    terminou ("Mensagem para Marina: enviada")."""
+    nome = {"mensagem": "Mensagem", "convite": "Convite"}.get(p["tipo"])
+    g = "a" if p["tipo"] == "mensagem" else "o"
+    fim = {
+        APROVADA: f"aprovad{g}", ENVIADA: f"enviad{g}", FEITA: f"feit{g}", FALHOU: "não saiu",
+        RECUSADA: "você não aprovou", CANCELADA: f"cancelad{g}", DESCARTADA: f"descartad{g}",
+        VENCIDA: "venceu sem resposta",
+    }.get(p["estado"], "")  # fmt: skip
+    return {
+        "id": p["id"],
+        "titulo": f"{nome} para {p['destino']}" if nome and p["destino"] else "Pedido da Alice",
+        "texto": resumo_pedido(p),
+        "estado": p["estado"],
+        "fim": fim,
+    }

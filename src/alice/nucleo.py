@@ -12,9 +12,10 @@ from pathlib import Path
 
 from . import pessoa
 from .agendador import Agendador
-from .aprovacoes import Aprovacoes
+from .aprovacoes import Aprovacoes, no_cartao
 from .assinatura import Assinador
 from .busca import Busca, corte_relativo_do_ambiente, palavras_chave  # noqa: F401 (palavras_chave: compatibilidade)
+from .cartoes import Cartoes
 from .cofre import Cofre, SegredoInexistente
 from .conversas import Conversas
 from .frentes import FrenteInexistente, Frentes, pedido_de_demanda
@@ -23,6 +24,7 @@ from .grafo.alice_grafo import ligado as grafo_ligado
 from .grafo.consulta import ConsultaGrafo, SintetizadorComGrafo, validade
 from .grafo.derivador import FatoGrafo
 from .grafo.roteador import classificar, usa_grafo
+from .lembretes import Lembretes
 from .llm import Evento, ProvedorLLM, criar_provedor_leitura
 from .memoria import Memoria
 from .navegador import ControleNavegador, Navegador
@@ -59,6 +61,15 @@ o que começou depois.
 Marcação: quando usar na resposta uma informação vinda de <memorias> ou do recall, envolva só \
 esse trecho com [[ e ]], por exemplo: O almoço é [[na casa da Marina, ao meio-dia]]. Não use [[ ]] \
 para mais nada.
+
+Lembretes: "me lembra", "me avisa", "não me deixa esquecer" pedem um lembrete: use propor_lembrete, uma vez \
+para cada coisa, com o dia e a hora completos (a data de hoje vem no começo da mensagem). Nunca use a agenda \
+para isso; "marca" e "agenda" um compromisso é que vão para a agenda, se você tiver uma. Se ela não disse \
+quando, chame com quando vazio: o cartão pergunta. Se ela quer que VOCÊ faça algo numa hora marcada (conferir, \
+ler, resumir), use propor_tarefa_agendada. Para mudar ou tirar um lembrete que já existe, veja o id em \
+ver_lembretes e use propor_mudar_lembrete. Nenhuma dessas cria nada: um cartão aparece embaixo da sua resposta \
+e só vale depois do clique dela. Responda em uma frase curta, como "Deixei o lembrete pronto. Ele só vale depois \
+que você criar.", sem repetir o que o cartão já mostra, e nunca diga que o lembrete está criado.
 
 WhatsApp: se a pessoa pedir para mandar uma mensagem a alguém, use propor_mensagem_whatsapp com o texto \
 que ela mandaria. Isso só deixa um rascunho em Aprovações; diga que está lá esperando o sim dela. \
@@ -151,6 +162,7 @@ class Nucleo:
         frentes: Frentes | None = None,
         llm_resumo: ProvedorLLM | None = None,
         llm_leitura: ProvedorLLM | None = None,
+        lembretes: Lembretes | None = None,
     ):
         """`llm_leitura`: o provedor das tarefas agendadas, que rodam sem ninguém olhando (só ler). Sem ele, o
         núcleo cria o da configuração (``criar_provedor_leitura``) na primeira tarefa; nunca usa o da conversa."""
@@ -178,10 +190,17 @@ class Nucleo:
             )
             self.agendador = Agendador(
                 frentes,
+                lembretes=lembretes,
                 avisar=aprovacoes.avisar if aprovacoes is not None else None,
                 acordar=self.trabalhador.acordar,
             )
         self.aprovacoes = aprovacoes
+        self.lembretes = lembretes
+        self.cartoes: Cartoes | None = None
+        # O painel de um conector que marca compromissos (Google Agenda) e está conectado, ou None. Ligado pela API.
+        self.agenda_conectada: Callable[[], object | None] = lambda: None
+        if lembretes is not None:
+            self._ligar_lembretes(lembretes)
         self.whatsapp: WhatsApp | None = None
         self.navegador: Navegador | None = None
         # Chamado no fim de cada resposta, antes de ligar os pedidos à conversa: traz para a fila os convites que
@@ -189,6 +208,42 @@ class Nucleo:
         self.antes_de_associar: Callable[[], None] | None = None
         if aprovacoes is not None and frentes is not None:
             aprovacoes.executores["frente"] = self._executar_frente
+
+    def _ligar_lembretes(self, lb: Lembretes) -> None:
+        """Liga os lembretes às frentes, às conversas e aos avisos, e monta os cartões da conversa."""
+        fr, ap = self.frentes, self.aprovacoes
+
+        def frente(fid: str) -> dict | None:
+            try:
+                f = fr.obter(fid) if fr is not None else None
+            except FrenteInexistente:
+                return None
+            return {k: f[k] for k in ("id", "nome", "inicial", "cor", "status")} if f else None
+
+        def titulo(cid: str) -> str | None:
+            c = self.conversas.obter(cid)
+            return (c["titulo"] or "Conversa") if c else None
+
+        lb._frente, lb._titulo_da_conversa = frente, titulo
+
+        def pedido(pid: str) -> dict | None:
+            p = ap.obter(pid) if ap is not None else None
+            return no_cartao(p) if p else None
+
+        self.cartoes = Cartoes(
+            lb,
+            fr,
+            pedido=pedido,
+            agenda=lambda: self.agenda_conectada(),
+        )
+        if ap is not None:
+            lb.ao_mudar(ap.lembrete_mudou)
+        if fr is not None:
+            fr.ao_finalizar(lb.soltar_da_frente)
+            if self.trabalhador is not None:
+                self.trabalhador.ao_virar_lembrete = lambda t, r: lb.da_tarefa(
+                    t["titulo"], t["regra"], r["previsto_em"], t["frente_id"]
+                )
 
     def _executar_frente(self, p: dict) -> None:
         """Sugestão de frente aprovada: cria (ou acha) a frente e liga a ela só os trechos sugeridos."""
@@ -288,6 +343,7 @@ class Nucleo:
             grafo=grafo,
             frentes=Frentes(pasta / "frentes.db"),
             llm_leitura=llm_leitura,
+            lembretes=Lembretes(pasta / "lembretes.db"),
         )
 
     def lembrancas(self, texto: str, limite: int = 6) -> list[dict]:
@@ -440,11 +496,18 @@ class Nucleo:
                     self.conversas.definir_sessao(conversa_id, ev.sessao_id)
                 mid = self.conversas.adicionar(conversa_id, "alice", "".join(resposta), trilha=trilha)
                 self.conversas.vincular_lembrancas(mid, [r["episodio_id"] for r in usadas])
+                pedidos: list[str] = []
                 if self.aprovacoes is not None:  # rascunhos que ele pediu nesta resposta ("avisa o Dr. Paulo...")
                     if self.antes_de_associar is not None:
                         with contextlib.suppress(Exception):
                             self.antes_de_associar()
-                    self.aprovacoes.associar_conversa(conversa_id, inicio)
+                    pedidos = self.aprovacoes.associar_conversa(conversa_id, inicio)
+                if self.cartoes is not None:  # o que ela deixou pronto nesta resposta e espera um clique dele
+                    cartoes: list[dict] = []
+                    with contextlib.suppress(Exception):  # sem o cartão, a resposta continua valendo
+                        cartoes = self.cartoes.fechar_resposta(conversa_id, mid, inicio, pedidos)
+                    if cartoes:
+                        yield Evento("cartoes", dados=cartoes)
                 yield ev
 
     def _frentes_na_conversa(self, conversa_id: str, mensagem_id: int, episodio_id: str, texto: str) -> str | None:

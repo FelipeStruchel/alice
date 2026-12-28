@@ -112,14 +112,15 @@ def mundo(tmp_path):
     mem = Memoria(RepositorioSQLite(tmp_path / "memoria.db"))
     trab = Trabalhador(fr, mem, conversa, llm_tarefa=leitura)
     avisos: list[tuple[str, str, str]] = []
-    ag = Agendador(fr, avisar=lambda *a: avisos.append(a), acordar=lambda: None, agora=lambda: rel.t)
+    trab.avisar = lambda *a: avisos.append(a[:3])
+    ag = Agendador(fr, avisar=lambda *a: avisos.append(a[:3]), acordar=lambda: None, agora=lambda: rel.t)
     natal = fr.criar("Natal 2026")
     yield {"rel": rel, "fr": fr, "trab": trab, "ag": ag, "avisos": avisos, "natal": natal, "conversa": conversa,
            "leitura": leitura, "respostas": respostas, "pasta": tmp_path}  # fmt: skip
     fr.fechar()
 
 
-def test_dispara_na_hora_avisa_uma_vez_e_entrega_relatorio_so_de_leitura(mundo):
+def test_dispara_na_hora_avisa_so_no_fim_e_entrega_relatorio_so_de_leitura(mundo):
     rel, fr, ag, natal = mundo["rel"], mundo["fr"], mundo["ag"], mundo["natal"]
     t = fr.agendar(natal["id"], "Conferir no grupo quem confirmou", "todo dia às 19h, até 23/12")
     assert t["repete"] and t["proxima_em"] == "2026-12-20T22:00:00+00:00"
@@ -128,14 +129,16 @@ def test_dispara_na_hora_avisa_uma_vez_e_entrega_relatorio_so_de_leitura(mundo):
     rel.t = DOMINGO.replace(hour=19, minute=0, second=20)
     assert ag.tick() == 1
     assert ag.tick() == 0  # a mesma vez não dispara de novo
-    titulo, texto, caminho = mundo["avisos"][0]
-    assert len(mundo["avisos"]) == 1 and titulo == "Natal 2026: Conferir no grupo quem confirmou"
-    assert (texto, caminho) == ("Tarefa agendada para hoje às 19:00.", f"frentes/{natal['id']}")
+    assert mundo["avisos"] == []  # na hora marcada ainda não há o que ver
     assert mundo["trab"].rodar_pendentes() >= 1  # a rodada (e o "Como está", que muda com o relatório)
     assert not any("tarefa agendada" in c["sistema"] for c in mundo["conversa"].chamadas)  # nunca o da conversa
     assert "sem ninguém olhando" in mundo["leitura"].chamadas[0]["sistema"]
     rels = fr.relatorios(natal["id"])
     assert len(rels) == 1 and rels[0]["tipo"] == "tarefa" and rels[0]["origem"] == "tarefa"
+    assert mundo["avisos"] == [
+        ("Relatório pronto: quem confirmou no grupo", "Tarefa agendada das 19:00. Frente Natal 2026.",
+         f"frentes/{natal['id']}/relatorios/{rels[0]['id']}")
+    ]  # fmt: skip
     assert rels[0]["tarefa_quando"] == "todo dia às 19h, até 23/12" and rels[0]["novo"]
     assert "Ficou pronto o relatório da tarefa agendada" in fr.desde_visita(natal["id"])["eventos"][0]["texto"]
     assert fr.tarefa(t["id"])["proxima_em"] == "2026-12-21T22:00:00+00:00"
@@ -157,8 +160,10 @@ def test_lembrete_nao_vira_relatorio_e_a_de_uma_vez_sai_da_lista(mundo):
     assert mundo["ag"].tick() == 1
     mundo["trab"].rodar_pendentes()
     assert fr.relatorios(natal["id"]) == []
-    assert fr.desde_visita(natal["id"])["eventos"][0]["texto"] == "Lembrete: Lembrar de tirar o pavê do congelador."
-    assert fr.tarefas(natal["id"]) == []
+    assert fr.desde_visita(natal["id"])["eventos"][0]["texto"] == (
+        "“Lembrar de tirar o pavê do congelador” era só para lembrar e passou para Avisos."
+    )
+    assert fr.tarefas(natal["id"]) == [] and mundo["avisos"] == []
 
 
 def test_pergunta_vira_o_que_falta_e_falha_fica_registrada(mundo):
@@ -181,7 +186,8 @@ def test_pergunta_vira_o_que_falta_e_falha_fica_registrada(mundo):
     mundo["ag"].tick()
     mundo["trab"].rodar_pendentes()
     assert "não terminou: claude fora do ar" in fr.desde_visita(natal["id"])["eventos"][0]["texto"]
-    assert len(mundo["avisos"]) == 2  # o aviso saiu mesmo com o modelo fora
+    assert mundo["avisos"][1][:2] == ("Natal 2026: a tarefa agendada parou com um erro",
+                                      "Ver o preço de novo. Tarefa agendada das 12:00. Frente Natal 2026.")  # fmt: skip
 
 
 # ------------------------------------------------------------------ desligado, pausa e reinício
@@ -192,8 +198,8 @@ def test_de_uma_vez_perdida_roda_ao_voltar_com_o_horario_original(mundo):
     fr.agendar(natal["id"], "Lembrar de tirar o pavê do congelador", "23/12 às 20h")
     rel.t = datetime(2026, 12, 26, 9, 0, tzinfo=SP)  # a Alice ficou desligada de 23 a 26
     assert mundo["ag"].tick() == 1
-    assert mundo["avisos"][0][1] == "Era para 23/12 às 20:00; a Alice estava desligada e rodou agora."
     mundo["trab"].rodar_pendentes()
+    assert mundo["avisos"][0][1] == "Tarefa agendada para 23/12 às 20:00. Frente Natal 2026."
     assert "rodando atrasada" not in mundo["leitura"].chamadas[0]["prompt"]
     assert "Ela roda atrasada" in mundo["leitura"].chamadas[0]["prompt"]
 
@@ -203,7 +209,6 @@ def test_recorrente_perdida_roda_uma_vez_se_for_recente(mundo):
     fr.agendar(natal["id"], "Conferir no grupo quem confirmou", "todo dia às 19h")
     rel.t = datetime(2026, 12, 23, 6, 0, tzinfo=SP)  # perdeu 20, 21 e 22 às 19h; a de 22 foi há 11 h
     assert mundo["ag"].tick() == 1
-    assert mundo["avisos"][0][1] == "Era para ontem às 19:00; a Alice estava desligada e rodou agora."
     ev = fr.desde_visita(natal["id"])["eventos"][0]["texto"]
     assert ev == "A tarefa “Conferir no grupo quem confirmou” não rodou 2 vezes, desde 20/12 às 19:00, porque a" \
                  " Alice estava desligada."  # fmt: skip
@@ -340,8 +345,12 @@ def test_nucleo_sem_provedor_de_leitura_nunca_usa_o_da_conversa(tmp_path, monkey
     assert n.agendador.tick() == 1
     n.trabalhador.rodar_pendentes()
     assert not any("tarefa agendada" in c["sistema"] for c in conversa.chamadas)
-    assert n.frentes.desde_visita(f["id"])["eventos"][0]["texto"] == "Lembrete: Lembrar do pavê."
-    assert n.aprovacoes.avisos()[-1]["titulo"] == "Natal: Lembrar do pavê"
+    assert n.frentes.desde_visita(f["id"])["eventos"][0]["texto"].startswith("“Lembrar do pavê” era só para lembrar")
+    n.lembretes.agora = n.agendador.agora
+    n.agendador.tick()  # a tarefa virou lembrete, e o aviso é o do lembrete
+    aviso = n.aprovacoes.avisos()[-1]
+    assert (aviso["titulo"], aviso["tipo"]) == ("Lembrar do pavê", "lembrete")
+    assert aviso["texto"].startswith("Lembrete da") and aviso["texto"].endswith("Frente Natal.")
     n.fechar()
 
 
@@ -418,10 +427,10 @@ def test_rodar_agora_faz_a_rodada_sem_mudar_a_proxima_vez(mundo):
     r = fr.rodar_agora(t["id"])
     assert r["status"] == "na_fila" and fr.rodar_agora(t["id"])["id"] == r["id"]  # não empilha
     assert fr.todas_as_tarefas()["tarefas"][0]["ultima"]["status"] == "na_fila"
-    assert ag.tick() == 0  # nada venceu; só manda o aviso da rodada pedida
-    assert mundo["avisos"] == [("Natal 2026: Conferir no grupo quem confirmou", "Você pediu para rodar agora.",
-                                f"frentes/{natal['id']}")]  # fmt: skip
+    assert ag.tick() == 0 and mundo["avisos"] == []  # nada venceu
     mundo["trab"].rodar_pendentes()
+    assert mundo["avisos"][0][:2] == ("Relatório pronto: quem confirmou no grupo",
+                                      "Você pediu para rodar agora. Frente Natal 2026.")  # fmt: skip
     assert fr.rodada(r["id"])["status"] == "concluida"
     assert fr.tarefa(t["id"])["proxima_em"] == "2026-12-20T22:00:00+00:00"
     assert len(fr.relatorios(natal["id"])) == 1

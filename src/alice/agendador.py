@@ -6,19 +6,20 @@ Como funciona (doc completo em ``docs/agendador.md``):
   ``entender`` transforma esse texto numa ``Regra`` (uma vez, dias da semana ou dia do mês, com "até" opcional) e
   a frente guarda a regra e a próxima vez (``proxima_em``, em UTC) no próprio ``frentes.db``. Texto que não dá
   para entender é recusado na hora, com um exemplo, em vez de virar uma tarefa que nunca roda.
-- Um fio só do relógio (``Agendador``) olha o banco a cada 30 s, no máximo, e dispara o que venceu. Disparar é:
-  mandar o aviso ao celular na hora e deixar uma rodada na fila do ``Trabalhador``, que roda com um modelo SÓ DE
-  LEITURA e entrega um relatório na frente. Nada fala, gasta ou age em nome dele: o que depender disso fica em
-  "o que falta com você", como numa demanda.
+- Um fio só do relógio (``Agendador``) olha o banco a cada 30 s, no máximo, e dispara o que venceu. Disparar é
+  deixar uma rodada na fila do ``Trabalhador``, que roda com um modelo SÓ DE LEITURA e entrega um relatório na
+  frente; o aviso é um só, quando o relatório fica pronto. Nada fala, gasta ou age em nome dele: o que depender
+  disso fica em "o que falta com você", como numa demanda.
+- O mesmo relógio avisa os lembretes (``alice.lembretes``), que não rodam nada.
 - Sem cron, systemd, launchd nem Agendador de Tarefas do Windows: é Python puro dentro do núcleo, igual nos três
   sistemas. O fuso é o do computador (``ALICE_FUSO`` troca, com um nome IANA).
 - Reinício: tudo fica no SQLite. Rodada que estava na fila ou no meio quando o núcleo caiu roda de novo ao voltar
-  (é só leitura, repetir não faz mal). O aviso de cada rodada sai uma vez só.
+  (é só leitura, repetir não faz mal).
 
 Tarefa perdida enquanto a Alice estava desligada (decisão registrada em ``docs/agendador.md``):
 
 - Tarefa de uma vez: roda assim que a Alice volta, por mais atrasada que esteja, e o aviso diz o horário
-  original. Um lembrete não some em silêncio.
+  original. Nada some em silêncio.
 - Tarefa que se repete: roda UMA vez para a ocorrência mais recente, se ela passou há até 12 horas; as outras
   perdidas não rodam, e a frente ganha um aviso em "Desde a sua última visita" dizendo quantas e desde quando.
 - Frente pausada não roda tarefa. Ao reativar, a que se repete segue da próxima vez; a de uma vez cujo horário
@@ -45,6 +46,8 @@ log = logging.getLogger(__name__)
 TOLERANCIA_RECORRENTE = timedelta(hours=12)
 # Mais atrasada do que isto, o aviso e o relatório dizem o horário original.
 ATRASO_QUE_SE_DIZ = timedelta(minutes=5)
+# Duas voltas do relógio mais longe do que isto: o computador dormiu ou a Alice estava parada.
+BURACO = timedelta(minutes=5)
 # Hora usada quando o texto não diz a hora ("23/12", "todo dia").
 HORA_PADRAO = (9, 0)
 EXEMPLO = 'Escreva, por exemplo, "23/12 às 20h", "amanhã às 9h" ou "todo dia às 19h".'
@@ -55,6 +58,14 @@ _NOME_DIA = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domin
 
 class QuandoInvalido(ValueError):
     """O texto do "quando" não dá para entender (ou já passou). Vira 422 na API, com a mensagem."""
+
+
+class QuandoPassou(QuandoInvalido):
+    """Deu para entender, mas a hora já passou ("hoje às 8", pedido às 10). ``era`` é o instante pedido."""
+
+    def __init__(self, era: datetime):
+        super().__init__("Esse horário já passou.")
+        self.era = era
 
 
 def fuso_padrao() -> tzinfo | None:
@@ -190,6 +201,8 @@ _RE_PERIODO = re.compile(r"\b(?:da|de|a|pela)\s+(manha|tarde|noite|madrugada)\b"
 _RE_DAQUI = re.compile(
     r"\b(?:daqui\s+a|daqui|em|dentro de)\s+(\d{1,3}|uma?|duas|dois|meia)\s+(minutos?|min|horas?|h|dias?)\b"
 )
+_RE_SEMANA_QUE_VEM = re.compile(r"\b(?:semana\s+que\s+vem|proxima\s+semana)\b")
+_RE_MES_QUE_VEM = re.compile(r"\b(?:mes\s+que\s+vem|proximo\s+mes)\b")
 _NUMEROS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "meia": 0}
 _DIA_RE = {i: re.compile(rf"\b{n}s?(?:-feiras?|\s+feiras?)?\b") for i, n in enumerate(DIAS_SEMANA)}
 
@@ -266,7 +279,12 @@ def entender(quando: str, agora: datetime, fuso: tzinfo | None = None) -> Regra:
             ate = _data_valida(ano + 1, mes, dia)
 
     resto = _sem_hora(t)
-    repete = re.search(r"\b(tod[oa]s?|cada|diariamente|semanalmente|mensalmente|aos|nas)\b|\bdias?\s+uteis\b", t)
+    semana_que_vem = bool(_RE_SEMANA_QUE_VEM.search(resto))
+    repete = re.search(
+        r"\b(tod[oa]s?|cada|diariamente|semanalmente|mensalmente|aos|nas)\b|\bdias?\s+uteis\b"
+        r"|\bde\s+segunda\s+a\s+sexta\b",
+        t,
+    )
     if repete:
         mensal = re.search(r"\b(?:todo|cada)\s+(?:o\s+)?dia\s+(\d{1,2})\b", resto) or re.search(
             r"\bdia\s+(\d{1,2})\s+de\s+(?:todo|cada)\s+mes\b", resto
@@ -334,21 +352,27 @@ def entender(quando: str, agora: datetime, fuso: tzinfo | None = None) -> Regra:
     elif m := _RE_DIA.search(resto):
         dia = int(m.group(1))
         ano, mes = hoje.year, hoje.month
-        if dia < hoje.day:
+        if dia < hoje.day or _RE_MES_QUE_VEM.search(resto):
             ano, mes = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
         data = _data_valida(ano, mes, dia)
     elif dias := _dias_semana_em(resto):
         alvo = dias[0]
         adiante = (alvo - hoje.weekday()) % 7
+        if semana_que_vem:  # a semana começa na segunda: "sexta da semana que vem" não é a desta semana
+            adiante = 7 - hoje.weekday() + alvo
         data = hoje + timedelta(days=adiante)
         if adiante == 0 and _local(data, h, mi, fuso) <= agora:
             data += timedelta(days=7)
+    elif semana_que_vem:
+        raise QuandoInvalido('Diga o dia, por exemplo "segunda às 9h".')
+    elif _RE_MES_QUE_VEM.search(resto):
+        raise QuandoInvalido('Diga o dia, por exemplo "dia 5 do mês que vem às 9h".')
     elif hm is not None:
         data = hoje if _local(hoje, h, mi, fuso) > agora else hoje + timedelta(days=1)
     if data is None:
         raise QuandoInvalido(f"Não entendi quando. {EXEMPLO}")
     if _local(data, h, mi, fuso) <= agora:
-        raise QuandoInvalido("Esse horário já passou.")
+        raise QuandoPassou(_local(data, h, mi, fuso))
     return Regra("uma_vez", h, mi, data=data)
 
 
@@ -383,50 +407,61 @@ def iso(t: datetime) -> str:
 
 
 class Agendador:
-    """O relógio das tarefas: um fio que dispara o que venceu e acorda o ``Trabalhador``.
+    """O relógio: um fio que avisa os lembretes, dispara as tarefas que venceram e acorda o ``Trabalhador``.
 
-    ``tick`` faz uma volta (os testes chamam direto, com o relógio que quiserem). O disparo e o aviso não esperam
-    o modelo: uma demanda longa rodando não atrasa o lembrete; a rodada (com o modelo) entra na fila dele.
+    ``tick`` faz uma volta (os testes chamam direto, com o relógio que quiserem). O lembrete não espera o modelo:
+    uma demanda longa rodando não atrasa o aviso; a rodada da tarefa (com o modelo) entra na fila dele.
     """
 
     def __init__(
         self,
         frentes: Any,  # alice.frentes.Frentes (sem import, para não criar ciclo)
         *,
-        avisar: Callable[[str, str, str], None] | None = None,
+        lembretes: Any = None,  # alice.lembretes.Lembretes
+        avisar: Callable[..., None] | None = None,
         acordar: Callable[[], None] | None = None,
         agora: Callable[[], datetime] = lambda: datetime.now(UTC),
         intervalo: float = 30.0,
         espera_inicial: float = 60.0,
     ):
-        self.frentes, self.avisar, self.acordar_trabalho = frentes, avisar, acordar
+        self.frentes, self.lembretes = frentes, lembretes
+        self.avisar, self.acordar_trabalho = avisar, acordar
         self.agora, self.intervalo, self.espera_inicial = agora, intervalo, espera_inicial
         self._parar = threading.Event()
         self._acordar = threading.Event()
         self._thread: threading.Thread | None = None
+        # Desde quando o relógio anda sem parar: o que venceu antes disso perdeu a hora porque o PC estava desligado
+        # (ou dormindo, que dá um buraco entre duas voltas).
+        self._ligado_desde: datetime | None = None
+        self._ultima_volta: datetime | None = None
         frentes.ao_agendar(self._acordar.set)
+        if lembretes is not None:
+            lembretes.ao_mudar(lambda _lid: self._acordar.set())
 
     def tick(self) -> int:
-        """Uma volta: dispara as vencidas, manda os avisos que faltam e acorda o trabalho. Devolve quantas rodadas
-        novas entraram na fila."""
+        """Uma volta: avisa os lembretes da hora, dispara as tarefas vencidas e acorda o trabalho. Devolve quantas
+        rodadas novas entraram na fila."""
         agora = self.agora()
+        if self._ultima_volta is None or agora - self._ultima_volta > BURACO:
+            self._ligado_desde = agora
+        self._ultima_volta = agora
+        if self.lembretes is not None and self.avisar is not None:
+            try:
+                for a in self.lembretes.vencidos(agora, self._ligado_desde):
+                    self.avisar(a["titulo"], a["texto"], a["caminho"], a["tipo"], a["ref"])
+            except Exception:  # noqa: BLE001 (um lembrete com defeito não segura as tarefas)
+                log.exception("aviso de lembrete")
         novas = self.frentes.disparar_vencidas(agora)
-        for r in self.frentes.rodadas_sem_aviso():
-            if self.avisar is not None:
-                try:
-                    self.avisar(r["aviso_titulo"], r["aviso_texto"], f"frentes/{r['frente_id']}")
-                except Exception:  # noqa: BLE001 (sem aviso, a rodada segue; a frente registra)
-                    log.exception("aviso da tarefa agendada")
-            self.frentes.marcar_avisada(r["id"])
         if (novas or self.frentes.ha_rodada_na_fila()) and self.acordar_trabalho is not None:
             self.acordar_trabalho()
         return len(novas)
 
     def segundos_ate_a_proxima(self) -> float:
-        p = self.frentes.proximo_vencimento()
-        if p is None:
+        horas = [self.frentes.proximo_vencimento(), self.lembretes.proximo() if self.lembretes is not None else None]
+        proxima = min((h for h in horas if h is not None), default=None)
+        if proxima is None:
             return self.intervalo
-        return min(self.intervalo, max(0.5, (p - self.agora()).total_seconds() + 0.5))
+        return min(self.intervalo, max(0.5, (proxima - self.agora()).total_seconds() + 0.5))
 
     # ------------------------------------------------------------------ fio
     def iniciar(self) -> None:
@@ -439,7 +474,7 @@ class Agendador:
         self._acordar.set()
 
     def acordar(self) -> None:
-        """Mudou alguma tarefa: recalcula a espera já."""
+        """Mudou alguma tarefa ou lembrete: recalcula a espera já."""
         self._acordar.set()
 
     def _laco(self) -> None:

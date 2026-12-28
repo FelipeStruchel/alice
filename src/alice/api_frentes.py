@@ -239,7 +239,9 @@ def rotas_frentes(app: FastAPI, nucleo: Nucleo) -> None:  # noqa: C901 (uma rota
     @app.get("/api/frentes/{fid}")
     @_erros
     def detalhe(fid: str):
-        return _fr(nucleo).detalhe(fid)
+        d = _fr(nucleo).detalhe(fid)
+        d["lembretes"] = nucleo.lembretes.da_frente(fid) if nucleo.lembretes else []
+        return d
 
     @app.patch("/api/frentes/{fid}")
     @_erros
@@ -260,7 +262,9 @@ def rotas_frentes(app: FastAPI, nucleo: Nucleo) -> None:  # noqa: C901 (uma rota
     @app.get("/api/frentes/{fid}/finalizacao")
     @_erros
     def finalizacao(fid: str):
-        return _fr(nucleo).finalizacao(fid)
+        d = _fr(nucleo).finalizacao(fid)
+        d["lembretes"] = len(nucleo.lembretes.da_frente(fid)) if nucleo.lembretes else 0
+        return d
 
     @app.put("/api/frentes/{fid}/relatorio-final")
     @_erros
