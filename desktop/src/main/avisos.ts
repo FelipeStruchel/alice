@@ -12,10 +12,16 @@ export type Notificacao = {
   abrir: string;
   botoes: Botao[];
   tipo: TipoAviso;
+  /** o lembrete de que ela fala: some da tela quando ele é resolvido em outro lugar */
+  lembrete?: AlvoLembrete;
+  /** fica na tela até ele escolher um botão ou fechar */
+  fixa?: boolean;
 };
-export type TipoAviso = "aprovacao" | "relatorio" | "peca" | "atualizacao" | "bandeja" | "conta";
+/** `ocorrencia` diz de qual vez é o aviso: num que se repete, um aviso antigo não mexe na vez seguinte. */
+export type AlvoLembrete = { id: string; ocorrencia: string; titulo: string };
+export type TipoAviso = "lembrete" | "aprovacao" | "relatorio" | "peca" | "atualizacao" | "bandeja" | "conta";
 
-export type AvisoApi = { seq: number; titulo: string; texto: string; caminho: string };
+export type AvisoApi = { seq: number; titulo: string; texto: string; caminho: string; tipo?: string; ref?: string };
 export type PedidoApi = {
   id: string;
   tipo: string;
@@ -25,7 +31,26 @@ export type PedidoApi = {
   dados?: Record<string, unknown> | null;
 };
 
-const SEM_CONTEUDO = { titulo: "Uma aprovação nova", texto: "Abra a Alice para ver." };
+/** Sem o conteúdo, a notificação diz só o tipo. */
+const SO_O_TIPO: Partial<Record<TipoAviso, string>> = {
+  lembrete: "Um lembrete para você",
+  aprovacao: "Uma aprovação nova",
+  relatorio: "Um relatório novo",
+};
+
+export const BOTOES_DO_LEMBRETE: Botao[] = [
+  { acao: "lembrete-feito", rotulo: "Feito" },
+  { acao: "lembrete-1h", rotulo: "Daqui a 1 hora" },
+  { acao: "lembrete-amanha", rotulo: "Amanhã" },
+];
+
+function alvo(a: AvisoApi): AlvoLembrete | undefined {
+  try {
+    const { id, ocorrencia } = JSON.parse(a.ref ?? "") as Partial<AlvoLembrete>;
+    if (id && ocorrencia) return { id, ocorrencia, titulo: a.titulo };
+  } catch {}
+  return undefined;
+}
 
 function frase(t: string): string {
   const s = t.trim().replace(/\s+/g, " ");
@@ -36,6 +61,25 @@ function frase(t: string): string {
 export function deAviso(a: AvisoApi, pedido: PedidoApi | null): Notificacao | null {
   const id = `aviso-${a.seq}`;
   const abrir = `#/${a.caminho}`;
+  if (a.tipo === "lembrete") {
+    const lembrete = alvo(a);
+    const botoes = lembrete ? BOTOES_DO_LEMBRETE : [{ acao: "abrir", rotulo: "Abrir" }];
+    return { id, tipo: "lembrete", titulo: a.titulo, texto: a.texto, abrir, botoes, lembrete, fixa: true };
+  }
+  if (a.tipo === "lembretes") {
+    const botoes = [{ acao: "abrir", rotulo: "Ver em Avisos" }];
+    return { id, tipo: "lembrete", titulo: a.titulo, texto: a.texto, abrir, botoes, fixa: true };
+  }
+  const pronto = /^frentes\/[^/]+\/relatorios\/([^/]+)$/.exec(a.caminho);
+  if (pronto)
+    return {
+      id,
+      tipo: "relatorio",
+      titulo: a.titulo,
+      texto: frase(a.texto),
+      abrir: `#/frentes/relatorios/${pronto[1]}`,
+      botoes: [{ acao: "abrir", rotulo: "Ver relatório" }],
+    };
   if (a.caminho.startsWith("frentes/")) {
     const relatorio = /^(.*): relatório pronto$/.exec(a.titulo);
     if (relatorio)
@@ -171,6 +215,20 @@ export function pedidosNovos(
   return { ...base, id: "pedidos", titulo: `${novos.length} pedidos de acesso esperando você`, texto: lista };
 }
 
+/** O botão de um aviso que não deu certo: ela diz, em vez de fingir que funcionou. */
+export function naoDeu(acao: string, l: AlvoLembrete, ligada: boolean): Notificacao {
+  const feito = acao === "lembrete-feito";
+  const o_que = feito ? `marcar “${l.titulo}” como feito` : `adiar “${l.titulo}”`;
+  return {
+    id: `nao-deu-${l.id}`,
+    tipo: "lembrete",
+    titulo: feito ? "Não consegui marcar o lembrete como feito" : "Não consegui adiar o lembrete",
+    texto: ligada ? `Abra Avisos para ${o_que}.` : `A Alice está desligada. Ligue para ${o_que}.`,
+    abrir: `#/avisos/${l.id}`,
+    botoes: [ligada ? { acao: "abrir", rotulo: "Ver em Avisos" } : { acao: "ligar", rotulo: "Ligar a Alice" }],
+  };
+}
+
 export const ATUALIZACAO: Notificacao = {
   id: "atualizacao",
   tipo: "atualizacao",
@@ -194,11 +252,17 @@ export const AINDA_NA_BANDEJA: Notificacao = {
 
 /** Aplica os ajustes: o que está desligado não sai, e sem conteúdo toda notificação vira a genérica. */
 export function filtrar(n: Notificacao, a: Ajustes): Notificacao | null {
+  if (n.tipo === "lembrete" && !a.notificarLembretes) return null;
   if (n.tipo === "aprovacao" && !a.notificarAprovacoes) return null;
   if (n.tipo === "relatorio" && !a.notificarRelatorios) return null;
   if (n.tipo === "peca" && !a.notificarPecas) return null;
   if (!a.mostrarConteudo && n.tipo !== "bandeja")
-    return { ...n, ...SEM_CONTEUDO, botoes: [{ acao: "abrir", rotulo: "Abrir" }] };
+    return {
+      ...n,
+      titulo: SO_O_TIPO[n.tipo] ?? "Um aviso novo",
+      texto: "Abra a Alice para ver.",
+      botoes: [{ acao: "abrir", rotulo: "Abrir" }],
+    };
   return n;
 }
 
@@ -208,6 +272,8 @@ const CLIQUE: Record<string, string> = {
   "Ver relatório": "Clique para ver o relatório.",
   "Ver o que aconteceu": "Clique para ver o que aconteceu.",
   "Reiniciar agora": "Clique para abrir a Alice e reiniciar.",
+  Feito: "Clique para marcar como feito ou adiar.",
+  "Ligar a Alice": "Clique para abrir a Alice e ligar.",
 };
 
 /**
@@ -227,6 +293,49 @@ export function semBotoes(n: Notificacao): Notificacao {
       botoes: [],
     };
   if (n.texto === "Abra a Alice para ver.") return { ...n, botoes: [] };
+  // Vários atrasados, ou um botão que falhou: a frase ocupa o lugar dos nomes, que não cabem no aviso do Linux.
+  if (n.botoes[0].rotulo === "Ver em Avisos") return { ...n, texto: "Clique para ver em Avisos.", botoes: [] };
   const frase = CLIQUE[n.botoes[0].rotulo] ?? "Clique para abrir na Alice.";
   return { ...n, texto: `${n.texto} ${frase}`, botoes: [] };
+}
+
+// --- lembretes ----------------------------------------------------------------------------------------------
+
+export type MudancaApi = { seq: number; lembrete: string };
+export type LembreteApi = { id: string; em: string; ocorrencia: string };
+
+/** Avisos e mudanças na ordem em que aconteceram. A alice-api manda no máximo 50 avisos por vez: o que vem depois do
+ * último deles fica para a próxima leitura. */
+export function emOrdem(avisos: AvisoApi[], mudancas: MudancaApi[]): (AvisoApi | MudancaApi)[] {
+  const ate = avisos.length >= 50 ? avisos[avisos.length - 1].seq : Number.POSITIVE_INFINITY;
+  return [...avisos, ...mudancas].filter((x) => x.seq <= ate).sort((a, b) => a.seq - b.seq);
+}
+
+/** Dos avisos que o app não leu, só os lembretes que continuam vencidos, na mesma vez, e um aviso por lembrete. */
+export function aindaEsperam(avisos: AvisoApi[], lembretes: LembreteApi[], agora = new Date()): Notificacao[] {
+  const vencidos = new Map(lembretes.filter((l) => new Date(l.em) <= agora).map((l) => [l.id, l.ocorrencia]));
+  const ultimos = new Map<string, Notificacao>();
+  for (const a of avisos) {
+    if (a.tipo !== "lembrete" && a.tipo !== "lembretes") continue;
+    const n = deAviso(a, null);
+    if (!n) continue;
+    if (n.lembrete ? vencidos.get(n.lembrete.id) !== n.lembrete.ocorrencia : vencidos.size < 3) continue;
+    ultimos.set(n.lembrete?.id ?? "varios", n);
+  }
+  return [...ultimos.values()];
+}
+
+/** Os botões do Windows voltam por um endereço alice://acao/..., que leva junto de qual lembrete e de qual vez é. */
+export function alvoNaUrl(n: Notificacao): string {
+  const l = n.lembrete;
+  return l
+    ? `&amp;id=${encodeURIComponent(l.id)}&amp;vez=${encodeURIComponent(l.ocorrencia)}&amp;titulo=${encodeURIComponent(l.titulo)}`
+    : "";
+}
+
+export function alvoDaUrl(u: URL): AlvoLembrete | undefined {
+  const id = u.searchParams.get("id") ?? "";
+  const ocorrencia = u.searchParams.get("vez") ?? "";
+  if (!/^[\w-]{1,60}$/.test(id) || Number.isNaN(Date.parse(ocorrencia))) return undefined;
+  return { id, ocorrencia, titulo: (u.searchParams.get("titulo") ?? "").slice(0, 120) };
 }

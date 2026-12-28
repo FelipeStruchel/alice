@@ -96,6 +96,8 @@ export type CartaoAlice = {
   /** a linha que fica no lugar do cartão: texto, negrito, texto */
   partes?: [string, string, string];
   frase?: string;
+  /** apagado por este cartão: dá para trazer de volta */
+  desfazer?: boolean;
   /** o lembrete criado, para abrir em Avisos */
   lembrete?: string;
   pedido?: { id: string; titulo: string; texto: string; estado: string };

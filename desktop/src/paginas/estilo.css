@@ -562,3 +562,203 @@ kbd {
 .btn[hidden] {
   display: none;
 }
+
+/* O cartão dos lembretes na caixa do atalho (quadro 4, aprovado em 28/12/2026) */
+.cartao {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.cartao + .cartao {
+  border-top: 1px solid #ecedf6;
+}
+.cartao h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.cartao p {
+  margin: 0;
+}
+.cartao .selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 7px;
+  background: #e6e7fb;
+  color: #2a2eb0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.cartao .selo.tarefa {
+  background: #dcebfa;
+  color: #1d4f86;
+}
+.cartao .selo.pedido {
+  background: #fce6d3;
+  color: #8a4300;
+}
+.cartao .quando,
+.cartao .falha,
+.cartao .leitura {
+  display: flex;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #3a3f63;
+}
+.cartao .quando svg {
+  flex: 0 0 18px;
+  margin-top: 1px;
+  color: #565b7d;
+}
+.cartao strong {
+  font-weight: 600;
+  color: #1b1f3b;
+}
+.cartao s {
+  color: #565b7d;
+}
+.cartao .pergunta,
+.cartao .frente {
+  font-size: 15px;
+  color: #3a3f63;
+}
+.cartao .pe {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #565b7d;
+}
+.cartao .falha,
+.cartao .leitura.ruim {
+  color: #b3261e;
+}
+.cartao .leitura {
+  color: #1e7b4b;
+  font-size: 14px;
+}
+.cartao .leitura:empty {
+  display: none;
+}
+.cartao .acoes {
+  align-self: stretch;
+}
+.cartao .acoes .cria {
+  margin-left: auto;
+}
+.cartao .btn.texto {
+  background: none;
+  color: #3438d1;
+  padding: 0 10px;
+}
+.cartao .btn.perigo {
+  background: #b3261e;
+}
+.cartao .fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cartao .fichas button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #bfc1d8;
+  border-radius: 999px;
+  background: #fff;
+  color: #1b1f3b;
+  font: inherit;
+  font-size: 14px;
+}
+.cartao .fichas button[aria-pressed="true"] {
+  border-color: #3438d1;
+  background: #ecedf6;
+  font-weight: 600;
+}
+.cartao .linha-cartao {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.cartao .linha-cartao svg {
+  flex: 0 0 20px;
+  color: #565b7d;
+}
+.cartao .linha-cartao.ok svg {
+  color: #1e7b4b;
+}
+.cartao .linha-cartao span {
+  flex: 1;
+}
+.cartao .link {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  color: #3438d1;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cartao .campos {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cartao .campos label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.cartao .campos input,
+.cartao .campos select {
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid #bfc1d8;
+  border-radius: 10px;
+  background: #fff;
+  color: #1b1f3b;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 400;
+}
+.cartao .na-agenda,
+.cartao .varios label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 15px;
+}
+.cartao input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #3438d1;
+}
+.cartao .varios {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cartao .varios small {
+  display: block;
+  color: #565b7d;
+  font-size: 14px;
+}

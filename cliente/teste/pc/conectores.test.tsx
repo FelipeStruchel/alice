@@ -157,7 +157,7 @@ describe("conectores no PC", () => {
     r.unmount();
     const r2 = abrir("#/conectores/google-agenda", servidorComAgenda(agenda({ situacao: "reconectar" })).buscar);
     expect(await screen.findByRole("heading", { name: "Precisa conectar de novo" })).toBeInTheDocument();
-    expect(screen.getByText(/guarda o pedido para marcar quando voltar/)).toBeInTheDocument();
+    expect(screen.getByText(/Os lembretes em Avisos continuam funcionando/)).toBeInTheDocument();
     r2.unmount();
   });
 

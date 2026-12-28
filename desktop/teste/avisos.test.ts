@@ -3,8 +3,13 @@ import { PADRAO } from "../src/main/ajustes";
 import {
   ACESSO_APROVADO,
   ACESSO_RECUSADO,
+  aindaEsperam,
+  alvoDaUrl,
+  alvoNaUrl,
   deAviso,
+  emOrdem,
   filtrar,
+  naoDeu,
   pecasQuePararam,
   pedidosNovos,
   semBotoes,
@@ -114,5 +119,113 @@ describe("avisos da conta", () => {
       "Já dá para parear o celular e falar com ela fora de casa. Abra a Alice para ver.",
     );
     expect(semBotoes(ACESSO_RECUSADO).botoes).toEqual([]);
+  });
+});
+
+describe("lembretes (quadros 10 e 11 de 28/12)", () => {
+  const OCORRENCIA = "2026-12-29T12:00:00+00:00";
+  const aviso = (seq: number, id = "abc", ocorrencia = OCORRENCIA) => ({
+    seq,
+    titulo: "Pagar o boleto da internet",
+    texto: "Lembrete das 9:00.",
+    caminho: `avisos/${id}`,
+    tipo: "lembrete",
+    ref: JSON.stringify({ id, ocorrencia }),
+  });
+  const n = deAviso(aviso(1), null);
+  if (!n) throw new Error("sem aviso");
+
+  it("o título é o lembrete, com Feito, Daqui a 1 hora e Amanhã, e fica na tela", () => {
+    expect(n).toMatchObject({
+      titulo: "Pagar o boleto da internet",
+      texto: "Lembrete das 9:00.",
+      abrir: "#/avisos/abc",
+      fixa: true,
+      lembrete: { id: "abc", ocorrencia: OCORRENCIA },
+    });
+    expect(n.botoes.map((b) => b.rotulo)).toEqual(["Feito", "Daqui a 1 hora", "Amanhã"]);
+  });
+
+  it("vários atrasados viram um aviso só, que abre Avisos", () => {
+    const v = deAviso(
+      {
+        seq: 2,
+        titulo: "4 lembretes passaram da hora",
+        texto: "A, b e mais 2.",
+        caminho: "avisos",
+        tipo: "lembretes",
+        ref: "",
+      },
+      null,
+    );
+    expect(v?.botoes).toEqual([{ acao: "abrir", rotulo: "Ver em Avisos" }]);
+    if (v) expect(semBotoes(v)).toMatchObject({ texto: "Clique para ver em Avisos.", botoes: [] });
+  });
+
+  it("no Linux a frase troca os botões", () => {
+    expect(semBotoes(n).texto).toBe("Lembrete das 9:00. Clique para marcar como feito ou adiar.");
+  });
+
+  it("sem o conteúdo só abre; desligado em Ajustes não sai", () => {
+    expect(filtrar(n, { ...PADRAO, mostrarConteudo: false })).toMatchObject({
+      titulo: "Um lembrete para você",
+      texto: "Abra a Alice para ver.",
+      botoes: [{ acao: "abrir", rotulo: "Abrir" }],
+    });
+    expect(filtrar(n, { ...PADRAO, notificarLembretes: false })).toBeNull();
+  });
+
+  it("tarefa agendada que terminou leva ao relatório", () => {
+    expect(
+      deAviso(
+        {
+          seq: 3,
+          titulo: "Relatório pronto: quem confirmou no grupo",
+          texto: "Tarefa agendada das 19:00. Frente Festa da Bia.",
+          caminho: "frentes/f1/relatorios/r9",
+          tipo: "relatorio",
+          ref: "",
+        },
+        null,
+      ),
+    ).toMatchObject({ abrir: "#/frentes/relatorios/r9", botoes: [{ acao: "abrir", rotulo: "Ver relatório" }] });
+  });
+
+  it("o botão que não funcionou diz por quê", () => {
+    const l = { id: "abc", ocorrencia: OCORRENCIA, titulo: "Pagar o boleto da internet" };
+    expect(naoDeu("lembrete-1h", l, false)).toMatchObject({
+      titulo: "Não consegui adiar o lembrete",
+      texto: "A Alice está desligada. Ligue para adiar “Pagar o boleto da internet”.",
+      botoes: [{ acao: "ligar", rotulo: "Ligar a Alice" }],
+    });
+    expect(naoDeu("lembrete-feito", l, true).botoes[0].rotulo).toBe("Ver em Avisos");
+  });
+
+  it("o endereço do botão do Windows leva o lembrete e a vez certos, e recusa o que não é um", () => {
+    const u = new URL(`alice://acao/lembrete-feito?abrir=x${alvoNaUrl(n).replaceAll("&amp;", "&")}`);
+    expect(alvoDaUrl(u)).toEqual(n.lembrete);
+    expect(alvoDaUrl(new URL("alice://acao/lembrete-feito?id=../x&vez=2026-12-29T12:00:00Z"))).toBeUndefined();
+    expect(alvoDaUrl(new URL("alice://acao/lembrete-feito?id=abc&vez=nada"))).toBeUndefined();
+  });
+
+  it("avisos e mudanças entram na ordem, e com a leva cheia o resto espera", () => {
+    const m = [{ seq: 2, lembrete: "abc" }];
+    expect(emOrdem([aviso(1), aviso(3)], m).map((x) => x.seq)).toEqual([1, 2, 3]);
+    const cheia = Array.from({ length: 50 }, (_, i) => aviso(i + 1));
+    expect(emOrdem(cheia, [{ seq: 60, lembrete: "abc" }])).toHaveLength(50);
+  });
+
+  it("ao abrir o app, só o que venceu e ainda espera na mesma vez", () => {
+    const agora = new Date("2026-12-29T15:00:00Z");
+    const espera = aindaEsperam(
+      [aviso(1), aviso(2, "feito"), aviso(3, "outra", "2026-12-28T12:00:00+00:00"), aviso(4, "adiado")],
+      [
+        { id: "abc", em: OCORRENCIA, ocorrencia: OCORRENCIA },
+        { id: "outra", em: OCORRENCIA, ocorrencia: OCORRENCIA },
+        { id: "adiado", em: "2026-12-30T12:00:00+00:00", ocorrencia: OCORRENCIA },
+      ],
+      agora,
+    );
+    expect(espera.map((x) => x.lembrete?.id)).toEqual(["abc"]);
   });
 });

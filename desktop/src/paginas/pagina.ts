@@ -1,9 +1,15 @@
 // O que as páginas do app podem pedir (preload-paginas.ts).
+import type { Cartao } from "./cartao";
+
 export type PaginaAlice = {
   acao(acao: string): Promise<void>;
   sair(desligar: boolean, naoPerguntar: boolean): Promise<void>;
   tamanho(altura: number): Promise<void>;
   perguntar(texto: string): Promise<string>;
+  cartao(id: string, acao: string, corpo?: unknown): Promise<Cartao>;
+  entender(quando: string): Promise<{ texto: string | null; erro: string | null }>;
+  frentes(): Promise<{ id: string; nome: string; status: string }[]>;
+  avisos(id?: string): Promise<void>;
   continuarNaJanela(id: string): Promise<void>;
   ligarEPerguntar(): Promise<void>;
   ligar(): Promise<unknown>;

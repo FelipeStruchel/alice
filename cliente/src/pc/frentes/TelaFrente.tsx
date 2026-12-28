@@ -8,10 +8,12 @@ import type {
   DetalheFrente,
   Espera,
   Lembranca,
+  Lembrete,
   Relatorio,
   Tarefa,
 } from "../../nucleo";
-import { dia } from "../../nucleo";
+import { asHora, capitalizar, dia, quandoNaFrase } from "../../nucleo";
+import { avisarQueMudou, CampoTexto, hashDoLembrete, useEstiloLembretes, useLeitura } from "../lembretes/comum";
 import {
   Arquivo,
   Balao,
@@ -46,7 +48,7 @@ type Situacao = "ativa" | "pausada" | "finalizada";
 type Dialogo =
   | { tipo: "editar" }
   | { tipo: "chat" }
-  | { tipo: "agendar" }
+  | { tipo: "agendar"; soLembrar: boolean }
   | { tipo: "memoria" }
   | { tipo: "proposta"; demanda: Demanda }
   | null;
@@ -301,7 +303,10 @@ export function TelaFrente({ api, id, anunciar }: Props) {
           <div className="fr-col-lado">
             {f.esperam_voce.length > 0 && <Esperam itens={f.esperam_voce} />}
             <Chats chats={f.chats} aoLigar={() => setDialogo({ tipo: "chat" })} />
-            <Tarefas tarefas={f.tarefas} aoAgendar={() => setDialogo({ tipo: "agendar" })} />
+            {f.lembretes && (
+              <Lembretes lembretes={f.lembretes} aoCriar={() => setDialogo({ tipo: "agendar", soLembrar: true })} />
+            )}
+            <Tarefas tarefas={f.tarefas} aoAgendar={() => setDialogo({ tipo: "agendar", soLembrar: false })} />
             <section className="fr-caixa fr-lado">
               <h2>Segredos liberados</h2>
               {f.segredos.length ? (
@@ -374,7 +379,12 @@ export function TelaFrente({ api, id, anunciar }: Props) {
       )}
       {dialogo?.tipo === "agendar" && (
         <DialogoAgendar
+          api={api}
+          frente={f.nome}
+          soLembrar={dialogo.soLembrar}
+          comLembretes={!!f.lembretes}
           aoFechar={() => setDialogo(null)}
+          lembrar={(l) => api.criarLembrete({ ...l, frente_id: f.id }).then(recarregar)}
           agendar={(t) => api.agendar(f.id, t).then(recarregar)}
           anunciar={anunciar}
         />
@@ -825,6 +835,40 @@ function Chats({ chats, aoLigar }: { chats: ChatDaFrente[]; aoLigar: () => void 
   );
 }
 
+function Lembretes({ lembretes, aoCriar }: { lembretes: Lembrete[]; aoCriar: () => void }) {
+  return (
+    <section className="fr-caixa fr-lado">
+      <h2>{`Avisos · ${lembretes.length}`}</h2>
+      {lembretes.length > 0 && (
+        <ul className="fr-lista-lado">
+          {lembretes.map((l) => (
+            <li key={l.id}>
+              <span className="fr-lado-icone">
+                <Sino tamanho={18} />
+              </span>
+              <div className="fr-lado-texto">
+                <a className="fr-lado-nome" href={hashDoLembrete(l.id)}>
+                  {l.titulo}
+                </a>
+                <div className="fr-lado-meta">
+                  {l.repete_texto
+                    ? `${l.repete_texto}, ${asHora(l.ocorrencia)}`
+                    : capitalizar(quandoNaFrase(l.em, new Date()))}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="fr-lado-acao">
+        <button className="fr-link fr-link-lado" type="button" onClick={aoCriar}>
+          Novo lembrete nesta frente
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function Tarefas({ tarefas, aoAgendar }: { tarefas: Tarefa[]; aoAgendar: () => void }) {
   return (
     <section className="fr-caixa fr-lado">
@@ -834,7 +878,7 @@ function Tarefas({ tarefas, aoAgendar }: { tarefas: Tarefa[]; aoAgendar: () => v
           {tarefas.map((t) => (
             <li key={t.id}>
               <span className="fr-lado-icone">
-                {/^tod[oa]s?\b/i.test(t.quando) ? <Relogio tamanho={18} /> : <Sino tamanho={18} />}
+                <Relogio tamanho={18} />
               </span>
               <div className="fr-lado-texto">
                 <span className="fr-lado-nome">{t.titulo}</span>
@@ -1021,48 +1065,84 @@ function DialogoChat({
   );
 }
 
+/** Um diálogo só para os dois jeitos de agendar: só avisar na hora, ou a Alice trabalhar e deixar um relatório. */
 function DialogoAgendar({
+  api,
+  frente,
+  soLembrar,
+  comLembretes,
   aoFechar,
+  lembrar,
   agendar,
   anunciar,
 }: {
+  api: ApiAlice;
+  frente: string;
+  soLembrar: boolean;
+  comLembretes: boolean;
   aoFechar: () => void;
+  lembrar: (l: { titulo: string; quando: string }) => Promise<unknown>;
   agendar: (t: { titulo: string; quando: string }) => Promise<unknown>;
   anunciar: (t: string) => void;
 }) {
+  useEstiloLembretes();
+  const [lembrete, setLembrete] = useState(soLembrar);
   const [titulo, setTitulo] = useState("");
   const [quandoTxt, setQuando] = useState("");
+  const leitura = useLeitura(api, quandoTxt, comLembretes);
   const { erro, setErro, enviar } = useEnvio(async () => {
-    await agendar({ titulo: titulo.trim(), quando: quandoTxt.trim() });
-    anunciar("Tarefa agendada.");
+    const pedido = { titulo: titulo.trim(), quando: quandoTxt.trim() };
+    await (lembrete ? lembrar(pedido) : agendar(pedido));
+    anunciar(lembrete ? "Lembrete criado." : "Tarefa agendada.");
+    avisarQueMudou();
     return "";
   });
+  const tipo = (valor: boolean, nome: string, texto: string) => (
+    <label>
+      <input type="radio" name="fr-tipo" checked={lembrete === valor} onChange={() => setLembrete(valor)} />
+      <span>
+        <strong>{nome}</strong>
+        <small>{texto}</small>
+      </span>
+    </label>
+  );
   return (
     <DialogoFrente
-      titulo="Agendar nesta frente"
-      rotuloSim="Agendar"
+      titulo={`Agendar em ${frente}`}
+      rotuloSim={lembrete ? "Criar lembrete" : "Agendar tarefa"}
       aoFechar={aoFechar}
       erro={erro}
       aoConfirmar={() => {
         if (!titulo.trim() || !quandoTxt.trim()) {
-          setErro("Diga o que lembrar e quando.");
+          setErro(lembrete ? "Diga o que lembrar e quando." : "Diga o que fazer e quando.");
           return false;
         }
         return enviar();
       }}
     >
-      <div className="campo dentro-dialogo">
-        <label htmlFor="fr-tarefa">O que a Alice deve fazer</label>
-        <input id="fr-tarefa" value={titulo} onChange={(e) => setTitulo(e.target.value)} autoComplete="off" />
-      </div>
-      <div className="campo dentro-dialogo">
-        <label htmlFor="fr-quando">Quando</label>
-        <input
-          id="fr-quando"
-          value={quandoTxt}
-          onChange={(e) => setQuando(e.target.value)}
-          placeholder="Por exemplo: 23/12 às 20h, ou todo dia às 19h"
-          autoComplete="off"
+      {comLembretes && (
+        <fieldset className="lb-tipos" aria-label="O que agendar">
+          {tipo(true, "Só me lembrar", "Na hora, um aviso no PC e no celular.")}
+          {tipo(
+            false,
+            "Fazer e me contar",
+            "Na hora, a Alice lê o que precisar e deixa um relatório na frente. Não manda nem gasta nada.",
+          )}
+        </fieldset>
+      )}
+      <div className="lb-form">
+        <CampoTexto
+          rotulo={lembrete ? "O que lembrar" : "O que a Alice deve fazer"}
+          valor={titulo}
+          aoMudar={setTitulo}
+          focar
+        />
+        <CampoTexto
+          rotulo="Quando"
+          valor={quandoTxt}
+          aoMudar={setQuando}
+          dica="Por exemplo: 23/12 às 20h, ou todo dia às 19h"
+          leitura={leitura}
         />
       </div>
     </DialogoFrente>

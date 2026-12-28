@@ -11,6 +11,7 @@ import {
 import { linhaDoPc, ponte, useEstadoAlice } from "./appPc";
 import { Camadas, useEstiloFrentes } from "./frentes/comum";
 import { Cadeado, Celular, Computador, Logo, Tomada } from "./icones";
+import { useEstiloLembretes } from "./lembretes/comum";
 import { Ic, useEstiloAprovacoes } from "./pecas";
 import { emComputador, emFrentes, type Rota } from "./rotas";
 import { estadoDoNavegador, useEstiloNavegador } from "./TelaNavegador";
@@ -25,6 +26,8 @@ type Props = {
   conectores?: Conector[] | null;
   /** Navegador da Alice: a linha do estado no rodapé só aparece com ele instalado neste PC. */
   navegador?: ResumoNavegador | null;
+  /** Lembretes atrasados; null ou ausente: a alice-api não tem lembretes e o link Avisos não aparece. */
+  avisos?: number | null;
 };
 
 /** `conversas` null = ainda não carregou (a lista fica vazia, como no frontend antigo). */
@@ -49,7 +52,16 @@ function useEstiloComputadorSe(ligado: boolean) {
   }, [ligado]);
 }
 
-export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = false, conectores, navegador }: Props) {
+export function Lateral({
+  conversas,
+  rota,
+  celulares,
+  aprovacoes,
+  frentes = false,
+  conectores,
+  navegador,
+  avisos = null,
+}: Props) {
   const comConectores = (conectores?.length ?? 0) > 0;
   const comCelulares = celulares?.registrado === true;
   const emCelulares = rota?.tela === "celulares" || rota?.tela === "parear";
@@ -77,11 +89,12 @@ export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = fals
       <a className="btn-nova" href="#/">
         Nova conversa
       </a>
-      {(frentes || comFila) && (
+      {(frentes || comFila || avisos !== null) && (
         <Areas
           rota={rota}
           frentes={frentes}
           aprovacoes={comFila ? aprovacoes : null}
+          avisos={avisos}
           hrefConectores={hrefConectores}
           emConectores={emConectores}
         />
@@ -149,21 +162,25 @@ export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = fals
 }
 
 /**
- * Bloco "Áreas" do design: Frentes e Tarefas agendadas (com as frentes), Aprovações e Conectores (com a fila ativa).
+ * Bloco "Áreas" do design: Frentes e Tarefas agendadas (com as frentes), Aprovações e Conectores (com a fila ativa),
+ * e Avisos, os lembretes, com a conta dos atrasados.
  */
 function Areas({
   rota,
   frentes,
   aprovacoes,
+  avisos,
   hrefConectores,
   emConectores,
 }: {
   rota: Rota | null;
   frentes: boolean;
   aprovacoes: ResumoAprovacoes | null;
+  avisos: number | null;
   hrefConectores: string;
   emConectores: boolean;
 }) {
+  useEstiloLembretes(avisos !== null);
   useEstiloFrentes();
   const emAprovacoes = rota?.tela === "aprovacoes" || rota?.tela === "proposta";
   return (
@@ -179,6 +196,18 @@ function Areas({
           <Ic n="check" t={18} />
           Aprovações
           {aprovacoes.pendentes > 0 && <span className="conta-lateral">{aprovacoes.pendentes}</span>}
+        </a>
+      )}
+      {avisos !== null && (
+        <a href="#/avisos" id="link-avisos" aria-current={rota?.tela === "avisos" ? "page" : undefined}>
+          <Ic n="bell" t={18} />
+          Avisos
+          {avisos > 0 && (
+            <span className="conta-avisos">
+              {avisos}
+              <span className="so-leitor">{avisos === 1 ? " atrasado" : " atrasados"}</span>
+            </span>
+          )}
         </a>
       )}
       {frentes && (

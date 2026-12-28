@@ -302,11 +302,13 @@ class Cartoes:
             if r["status"] == "ativo":
                 vivos.append(r)
         if not vivos:
-            return self._fim_do_lembrete(ids[0], agora) if ids else {"situacao": "recusado", "frase": ""}
+            fim = self._fim_do_lembrete(ids[0], agora) if ids else {"situacao": "recusado", "frase": ""}
+            return {**fim, "desfazer": c["tipo"] == "apagar"}
         if c["tipo"] == "mudar":
             r = vivos[0]
             em = quando_na_frase(datetime.fromisoformat(r["em"]), agora, fuso)
-            return {"situacao": "mudado", "partes": ["", "Lembrete mudado", f" para {em}: {no_meio(r['titulo'])}."]}
+            partes = ["", "Lembrete mudado", f" para {em}: {no_meio(r['titulo'])}."]
+            return {"situacao": "mudado", "partes": partes, "lembrete": r["id"]}
         if len(ids) > 1:
             nomes = "; ".join(no_meio(r["titulo"]) for r in vivos)
             feitos = f"{len(vivos)} lembretes criados" if len(vivos) > 1 else "Lembrete criado"

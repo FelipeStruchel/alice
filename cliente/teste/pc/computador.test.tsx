@@ -107,6 +107,7 @@ function ponteFalsa(e: EstadoAlice, pecas: Peca[] = []) {
       comecarNaBandeja: true,
       fecharDeixaLigada: true,
       atalho: "Control+Alt+Space",
+      notificarLembretes: true,
       notificarAprovacoes: true,
       notificarRelatorios: true,
       notificarPecas: true,
