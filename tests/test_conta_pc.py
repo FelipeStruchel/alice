@@ -86,8 +86,10 @@ def test_google_pelo_navegador(mundo):
     cliente.get(f"/v1/entrar/google/ir/{pedido}", follow_redirects=False)
     google.perfis["x"] = {"sub": "1", "email": "dona@exemplo.com", "email_verified": True, "name": "Felipe"}
     cliente.get(f"/v1/entrar/google/volta?state={pedido}&code=x")
+    # a conta aparece antes de o nó terminar de se registrar: espera os dois
     for _ in range(50):
-        if conta.dados()["conta"]:
+        d = conta.dados()
+        if d["conta"] and d["no"]["ligado"]:
             break
         time.sleep(0.1)
     d = conta.dados()
