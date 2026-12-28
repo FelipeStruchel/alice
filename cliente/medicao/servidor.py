@@ -423,7 +423,7 @@ def main() -> None:
     else:
         # A comparação com o PC aprovado da etapa 2 roda numa alice-api sem frentes nem lembretes: com eles, a
         # barra lateral ganha o bloco "Áreas" (aprovado no design das frentes, 19/12) e o resto tem que continuar igual.
-        n.frentes, n.trabalhador, n.lembretes, n.cartoes, ids = None, None, None, None, {}
+        n.frentes, n.trabalhador, n.lembretes, n.cartoes, n.sabe, ids = None, None, None, None, None, {}
     # Foto dos bancos logo depois de semear: cada cenário começa dela, nas duas versões.
     vivos = [n.memoria.repo._con, n.conversas._con, n.cofre._con]
     fotos = []

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from .nucleo import Nucleo
@@ -57,7 +57,12 @@ class Esquecer(Escolha):
 
 
 def rotas_sabe(app: FastAPI, nucleo: Nucleo) -> None:
-    sabe = nucleo.sabe
+    # Sem a peça (a comparação com o frontend antigo, por exemplo), as rotas respondem que não existem.
+    def ligado() -> None:
+        if nucleo.sabe is None:
+            raise HTTPException(404, "não encontrado")
+
+    rotas = APIRouter(dependencies=[Depends(ligado)])
 
     def escolhidas(e: Escolha) -> list[Lembranca]:
         try:
@@ -66,69 +71,73 @@ def rotas_sabe(app: FastAPI, nucleo: Nucleo) -> None:
             raise HTTPException(422, "data inválida") from None
         if e.tudo and not f.algum:  # a tela só oferece "todas" com um filtro ligado
             raise HTTPException(422, "escolha um filtro antes de marcar todas")
-        itens = sabe.escolhidas(e.ids, [(b.conversa, b.dia) for b in e.blocos], f, do_filtro=e.tudo, vazias=e.vazias)
+        itens = nucleo.sabe.escolhidas(
+            e.ids, [(b.conversa, b.dia) for b in e.blocos], f, do_filtro=e.tudo, vazias=e.vazias
+        )
         if not itens:
             raise HTTPException(404, "nada para esquecer")
         return itens
 
-    @app.get("/api/sabe")
-    def listar(f: _F, antes: _Curto = "", limite: int = POR_PAGINA) -> dict[str, Any]:
-        return sabe.listar(f, antes=antes, limite=limite)
+    @rotas.get("/api/sabe")
+    def listar(f: _F, antes: _Curto = "", limite: int = POR_PAGINA, com: _Curto = "") -> dict[str, Any]:
+        return nucleo.sabe.listar(f, antes=antes, limite=limite, com=com)
 
-    @app.get("/api/sabe/filtros")
+    @rotas.get("/api/sabe/filtros")
     def filtros(f: _F) -> dict[str, Any]:
-        return sabe.opcoes(f)
+        return nucleo.sabe.opcoes(f)
 
-    @app.get("/api/sabe/procurar")
+    @rotas.get("/api/sabe/procurar")
     def procurar(f: _F, q: Annotated[str, Query(max_length=300)] = "") -> dict[str, Any]:
         if not q.strip():
             raise HTTPException(422, "escreva o que procurar")
-        return sabe.procurar(q.strip(), f)
+        return nucleo.sabe.procurar(q.strip(), f)
 
-    @app.get("/api/sabe/vazias")
+    @rotas.get("/api/sabe/vazias")
     def vazias(f: _F) -> list[dict[str, Any]]:
-        return sabe.vazias(f)
+        return nucleo.sabe.vazias(f)
 
-    @app.get("/api/sabe/dia")
+    @rotas.get("/api/sabe/dia")
     def do_dia(f: _F, conversa: _Curto, dia: _Curto) -> list[dict[str, Any]]:
-        return sabe.do_dia(conversa, dia, f)
+        return nucleo.sabe.do_dia(conversa, dia, f)
 
-    @app.get("/api/sabe/lembrancas/{lid}")
+    @rotas.get("/api/sabe/lembrancas/{lid}")
     def ver(lid: str) -> dict[str, Any]:
-        v = sabe.ver(lid)
+        v = nucleo.sabe.ver(lid)
         if v is None:
             raise HTTPException(404, "essa lembrança não está mais guardada")
         return v
 
-    @app.get("/api/sabe/lembrancas/{lid}/parecidas")
+    @rotas.get("/api/sabe/lembrancas/{lid}/parecidas")
     def parecidas(lid: str, da_antiga: bool = False) -> list[dict[str, Any]]:
-        return sabe.parecidas_da_antiga(lid) if da_antiga else sabe.parecidas(lid)
+        return nucleo.sabe.parecidas_da_antiga(lid) if da_antiga else nucleo.sabe.parecidas(lid)
 
-    @app.post("/api/sabe/lembrancas/{lid}/corrigir")
+    @rotas.post("/api/sabe/lembrancas/{lid}/corrigir")
     def corrigir(lid: str, c: Correcao) -> dict[str, Any]:
         try:
-            return sabe.corrigir(lid, c.texto)
+            return nucleo.sabe.corrigir(lid, c.texto)
         except NaoDa as e:
             raise HTTPException(409, str(e)) from None
 
-    @app.post("/api/sabe/lembrancas/{lid}/voltar")
+    @rotas.post("/api/sabe/lembrancas/{lid}/voltar")
     def voltar(lid: str) -> dict[str, Any]:
         try:
-            return sabe.voltar(lid)
+            return nucleo.sabe.voltar(lid)
         except NaoDa as e:
             raise HTTPException(409, str(e)) from None
 
-    @app.post("/api/sabe/previa")
+    @rotas.post("/api/sabe/previa")
     def previa(e: Escolha) -> dict[str, Any]:
-        return sabe.previa(escolhidas(e))
+        return nucleo.sabe.previa(escolhidas(e))
 
-    @app.post("/api/sabe/esquecer")
+    @rotas.post("/api/sabe/esquecer")
     def esquecer(e: Esquecer) -> dict[str, Any]:
-        return sabe.esquecer(escolhidas(e), na_conversa=e.na_conversa)
+        return nucleo.sabe.esquecer(escolhidas(e), na_conversa=e.na_conversa)
 
-    @app.get("/api/sabe/esquecer/{aid}")
+    @rotas.get("/api/sabe/esquecer/{aid}")
     def andamento(aid: str) -> dict[str, Any]:
-        a = sabe.andamento(aid)
+        a = nucleo.sabe.andamento(aid)
         if a is None:
             raise HTTPException(404, "esse andamento não existe mais")
         return a
+
+    app.include_router(rotas)

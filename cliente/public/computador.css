@@ -334,3 +334,6 @@ dialog.mem-janela{width:680px;max-width:calc(100% - 32px);padding:0;border-radiu
 .bg-sozinha{display:flex;align-items:flex-start;gap:14px;padding-left:30px}
 .bg-sozinha .aj-texto{flex:1}
 .bg-abrir{margin-top:8px}
+
+/* O que a Alice sabe, no alto da aba Memória */
+.aj-secoes .mem-sabe h2{margin:0;font-size:16px}

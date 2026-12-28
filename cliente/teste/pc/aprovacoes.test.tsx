@@ -223,8 +223,10 @@ describe("WhatsApp no PC", () => {
     // detalhe da primeira conversa: frentes com trechos, prazo e esquecer
     const detalhe = screen.getByRole("complementary", { name: "Marina" });
     expect(within(detalhe).getByText("31 trechos")).toBeInTheDocument();
-    fireEvent.click(within(detalhe).getByRole("button", { name: "Esquecer as 412 mensagens guardadas" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Esquecer" }));
+    fireEvent.click(within(detalhe).getByRole("button", { name: "Esquecer todas" }));
+    const pergunta = await screen.findByRole("dialog", { name: "Esquecer as 412 mensagens da conversa Marina?" });
+    expect(within(detalhe).getByRole("link", { name: "Ver" })).toHaveAttribute("href", "#/sabe?de=whatsapp%3Amarina");
+    fireEvent.click(within(pergunta).getByRole("button", { name: "Esquecer as 412" }));
     await waitFor(() => expect(s.pedidosFeitos.some((p) => p.metodo === "DELETE")).toBe(true));
     r.unmount();
   });

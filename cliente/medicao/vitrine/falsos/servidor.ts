@@ -2,6 +2,7 @@
 // ?estado=conectado|pausado|parado|vincular|desvinculado|sem-whatsapp
 import type { ConversaZap, Pedido, ResumoNavegador, ResumoWhatsApp } from "../../../src/nucleo";
 import { cartao, daqui, lembrete, servidorDeLembretes } from "../../../teste/lembretesFalso";
+import { servidorDoSabe } from "../../../teste/sabeFalso";
 import { servidorComFila } from "../../../teste/servidorAprovacoes";
 import { pedidosDoNavegador } from "../../../teste/servidorNavegador";
 
@@ -328,6 +329,7 @@ export const servidorDaUrl = () => {
     nav: q.get("nav"),
     agenda: q.get("agenda"),
     avisos: q.get("avisos"),
+    sabe: q.get("sabe"),
   });
 };
 
@@ -357,9 +359,26 @@ function navegadorDaVitrine(nav: string | null): ResumoNavegador {
   };
 }
 
+/** ?sabe=lista|vazio|erro|palavras|parte: "O que a Alice sabe" com os exemplos dos quadros, num estado. */
+function sabeDaVitrine(estado: string) {
+  return servidorDoSabe({
+    itens: estado === "vazio" ? [] : undefined,
+    vazias: estado === "vazio" ? [] : undefined,
+    soPalavras: estado === "palavras",
+    pausado: estado === "pausado",
+    parecidas: { encanador: ["patas-3", "ana"], "dentista~*": ["patas-2"] },
+    falhas: {
+      lista: estado === "erro",
+      busca: estado === "busca",
+      corrigir: estado === "naosalva",
+      esquecer: estado === "parte" ? ["encanador"] : [],
+    },
+  });
+}
+
 export function servidorPara(
   estado: string,
-  o: { nav?: string | null; agenda?: string | null; avisos?: string | null } = {},
+  o: { nav?: string | null; agenda?: string | null; avisos?: string | null; sabe?: string | null } = {},
 ) {
   const conexao = (
     estado === "pausado" || estado === "sem-whatsapp" ? "conectado" : estado
@@ -367,9 +386,11 @@ export function servidorPara(
   const s = servidorComFila({ conexao });
   comODoDesign(s.pedidos);
   const avisos = servidorDeLembretes(o.avisos === "lista" ? LEMBRETES_DO_DESIGN() : []);
+  const sabe = o.sabe ? sabeDaVitrine(o.sabe) : null;
   return async (url: string, init?: RequestInit): Promise<Response> => {
     const caminho = new URL(url, "http://127.0.0.1:8766").pathname;
     const metodo = init?.method ?? "GET";
+    if (sabe && caminho.startsWith("/api/sabe")) return sabe.buscar(url, init);
     if (caminho.startsWith("/api/lembretes")) return avisos.buscar(url, init);
     if (caminho === "/api/conversas/c-natal/mensagens" && o.avisos) return resposta(CONVERSA_COM_CARTOES());
     // A barra lateral do design tem Frentes (a lista em si não é fotografada aqui) e as conversas do exemplo.

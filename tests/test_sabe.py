@@ -107,6 +107,8 @@ def test_paginas_nao_repetem_nem_pulam(ctx):
             break
         antes = d["proxima"]
     assert len(vistos) == len(set(vistos)) == 25
+    d = lista(c, limite=3, com=vistos[20])  # quem chega pela nota de uma conversa já encontra a linha na tela
+    assert vistos[20] in [x["id"] for x in d["linhas"]] and d["alvo"]["id"] == vistos[20]
 
 
 def test_filtros_e_contagens(ctx):

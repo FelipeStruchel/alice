@@ -283,15 +283,20 @@ class Sabe:
             )
         return out
 
-    def listar(self, f: Filtros, *, antes: str = "", limite: int = POR_PAGINA) -> dict[str, Any]:
-        """Uma página da lista, da mais nova para a mais velha. `antes`: o `proxima` da página anterior."""
+    def listar(self, f: Filtros, *, antes: str = "", limite: int = POR_PAGINA, com: str = "") -> dict[str, Any]:
+        """Uma página da lista, da mais nova para a mais velha. `antes`: o `proxima` da página anterior. `com`: uma
+        lembrança que a página precisa alcançar, por mais velha que seja (quem chega pela nota da conversa)."""
         foto = self.foto()
         dentro = [x for x in foto.todas if self._passa(x, f)]
         itens = [x for x in dentro if not x.vazia]
         linhas = self._linhas(foto, itens)
         if antes:
             linhas = [x for x in linhas if x["chave"] < antes]
-        pagina = linhas[: max(1, min(limite, 100))]
+        n = max(1, min(limite, 500))
+        alvo = foto.por_id.get(self.n.memoria.repo.versao_que_vale(com)) if com else None
+        if alvo is not None:
+            n = max(n, sum(1 for x in linhas if x["chave"] >= alvo.chave) + 1)
+        pagina = linhas[:n]
         zaps = [x for x in itens if x.de == "whatsapp"]
         zap = self.n.whatsapp
         return {
@@ -305,6 +310,11 @@ class Sabe:
             },
             "vazias": len(dentro) - len(itens),
             "linhas": pagina,
+            "alvo": (
+                {"id": alvo.id, "conversa": alvo.zap["conversa"] if alvo.zap else None, "dia": alvo.dia}
+                if alvo is not None and self._passa(alvo, f)
+                else None
+            ),
             "proxima": pagina[-1]["chave"] if len(linhas) > len(pagina) else None,
         }
 

@@ -9,6 +9,7 @@ import {
   type ResumoAprovacoes,
   type ResumoCelulares,
   type ResumoNavegador,
+  SEM_FILTROS,
 } from "../nucleo";
 import { FaixaAtualizacao, TelaAtualizacao } from "./Atualizacao";
 import { ProvedorDeDialogo } from "./dialogo";
@@ -22,6 +23,7 @@ import { Lateral } from "./Lateral";
 import { useQuandoMudar } from "./lembretes/comum";
 import { TelaAvisos } from "./lembretes/TelaAvisos";
 import { hashDaConversa, lerRota, type Rota } from "./rotas";
+import { TelaSabe } from "./sabe/TelaSabe";
 import { TelaAjustes } from "./TelaAjustes";
 import { TelaAprovacoes, TelaProposta } from "./TelaAprovacoes";
 import { TelaCelulares, TelaParear } from "./TelaCelulares";
@@ -35,7 +37,7 @@ import { TelaTrechos } from "./TelaTrechos";
 import { TelaConversasZap, TelaWhatsApp } from "./TelaWhatsApp";
 
 type Tela =
-  | { tela: "conversa"; id: string | null; mensagens: Mensagem[]; visita: number }
+  | { tela: "conversa"; id: string | null; mensagem?: number; mensagens: Mensagem[]; visita: number }
   | (Exclude<Rota, { tela: "conversa" }> & { visita: number });
 
 /** A casca do PC: barra lateral, área principal e o anúncio para leitores de tela. */
@@ -51,6 +53,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
   const [navegador, setNavegador] = useState<ResumoNavegador | null>(null);
   /** quantos lembretes atrasados; null: a alice-api não tem lembretes e o link Avisos não aparece */
   const [avisos, setAvisos] = useState<number | null>(null);
+  const [comSabe, setComSabe] = useState(false);
   const envio = useRef(false);
   const rotaAtual = useRef<Rota | null>(null);
   const visitas = useRef(0);
@@ -92,7 +95,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
       }
       if (n !== pedido.current) return; // outra navegação passou na frente
     }
-    setTela({ tela: "conversa", id: r.id, mensagens, visita });
+    setTela({ tela: "conversa", id: r.id, mensagem: r.mensagem, mensagens, visita });
   }, [api, definirRota]);
 
   // Etapa 5: a barra só ganha Aprovações e Conectores quando a fila está ativa (WhatsApp ligado ou algum pedido).
@@ -142,6 +145,12 @@ export function AppPC({ api }: { api: ApiAlice }) {
         () => setComFrentes(true),
         () => {},
       );
+    primeira
+      .then(() => api.sabe(SEM_FILTROS, { limite: 1 }))
+      .then(
+        () => setComSabe(true),
+        () => {},
+      );
     primeira.then(carregarAprovacoes);
     primeira.then(carregarAvisos);
     return () => window.removeEventListener("hashchange", aoMudarHash);
@@ -158,6 +167,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
         conectores={conectores}
         navegador={navegador}
         avisos={avisos}
+        sabe={comSabe}
       />
       <main className="principal" id="principal" tabIndex={-1}>
         {tela?.tela !== "atualizacao" && <FaixaAtualizacao />}
@@ -206,6 +216,16 @@ export function AppPC({ api }: { api: ApiAlice }) {
         {tela?.tela === "nova-frente" && <TelaSugestao key={tela.visita} api={api} id={null} anunciar={anunciar} />}
         {tela?.tela === "sugestao" && <TelaSugestao key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
         {tela?.tela === "finalizar" && <TelaFinalizar key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
+        {tela?.tela === "sabe" && (
+          <TelaSabe
+            key={tela.visita}
+            api={api}
+            anunciar={anunciar}
+            filtros={tela.filtros}
+            lembranca={tela.lembranca}
+            corrigir={tela.corrigir}
+          />
+        )}
         {tela?.tela === "conectores" && (
           <TelaConectores key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setConectores} />
         )}
@@ -223,6 +243,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
             key={tela.visita}
             api={api}
             id={tela.id}
+            mensagem={tela.mensagem}
             mensagens={tela.mensagens}
             conversas={conversas ?? []}
             anunciar={anunciar}

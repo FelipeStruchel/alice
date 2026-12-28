@@ -26,6 +26,7 @@ import { NovaFrente } from "./telas/NovaFrente";
 import { NovoSegredo } from "./telas/NovoSegredo";
 import { Parear } from "./telas/Parear";
 import { Relatorio } from "./telas/Relatorio";
+import { TelaSabe } from "./telas/Sabe";
 import { Sugestao } from "./telas/Sugestao";
 import { Trechos } from "./telas/Trechos";
 import { ConversasZap, WhatsApp } from "./telas/WhatsApp";
@@ -34,9 +35,10 @@ import { ARQUIVOS_DE_FONTE, cor } from "./tema";
 type Tela =
   | { nome: "nova" }
   | { nome: "lista" }
-  | { nome: "conversa"; id: string | null; titulo?: string; primeira?: string; chave: number }
+  | { nome: "conversa"; id: string | null; titulo?: string; primeira?: string; mensagem?: number; chave: number }
   | { nome: "mais" }
   | { nome: "avisos"; lembrete?: string; chave: number }
+  | { nome: "sabe" }
   | { nome: "cofre" }
   | { nome: "novoSegredo" }
   | { nome: "aprovacoes" }
@@ -110,6 +112,7 @@ function Navegacao() {
   });
   const [cofreVersao, setCofreVersao] = useState(0);
   const [filaVersao, setFilaVersao] = useState(0);
+  const [escolhendo, setEscolhendo] = useState(false);
   const [resumo, setResumo] = useState<ResumoAprovacoes | null>(null);
   const pareado = conexao.fase === "pareado" ? conexao : null;
   const pcLigado = pareado?.estado.tipo === "pronto" && pareado.estado.pcLigado;
@@ -182,10 +185,10 @@ function Navegacao() {
 
   const abrirConversa = (c: TipoConversa) => ir({ nome: "conversa", id: c.id, titulo: c.titulo, chave: chave++ });
   // Da frente para um chat ligado: abre a conversa na aba Conversas (a seta de lá volta à lista de conversas).
-  const conversaDaFrente = (id: string, titulo: string) => {
+  const conversaDaFrente = (id: string, titulo: string, mensagem?: number) => {
     setPilhas((p) => ({
       ...p,
-      conversas: [RAIZ.conversas, { nome: "lista" }, { nome: "conversa", id, titulo, chave: chave++ }],
+      conversas: [RAIZ.conversas, { nome: "lista" }, { nome: "conversa", id, titulo, mensagem, chave: chave++ }],
     }));
     setAba("conversas");
   };
@@ -212,6 +215,9 @@ function Navegacao() {
           id={atual.id}
           titulo={atual.titulo}
           primeira={atual.primeira}
+          mensagem={atual.mensagem}
+          abrirConversa={conversaDaFrente}
+          abrirCofre={() => ir({ nome: "cofre" })}
           voltar={() => {
             // a seta leva à lista de conversas, como no design
             setPilhas((p) => ({ ...p, conversas: [RAIZ.conversas, { nome: "lista" }] }));
@@ -226,10 +232,29 @@ function Navegacao() {
       tela = (
         <Mais
           abrirAvisos={() => abrirAvisos()}
+          abrirSabe={() => ir({ nome: "sabe" })}
           abrirCofre={() => ir({ nome: "cofre" })}
           abrirConectores={() => ir({ nome: "conectores" })}
           abrirWhatsApp={() => ir({ nome: "whatsapp" })}
           abrirNavegador={() => ir({ nome: "navegador" })}
+        />
+      );
+      break;
+    case "sabe":
+      tela = (
+        <TelaSabe
+          voltar={voltar}
+          abrirConversa={conversaDaFrente}
+          novaConversa={() => {
+            setPilhas((p) => ({ ...p, conversas: [RAIZ.conversas] }));
+            setAba("conversas");
+          }}
+          escolherConversas={async () => {
+            const zap = await pareado?.api.whatsapp().catch(() => null);
+            ir(zap?.configurado ? { nome: "conversasZap" } : { nome: "conectores" });
+          }}
+          abrirCofre={() => ir({ nome: "cofre" })}
+          aoEscolher={setEscolhendo}
         />
       );
       break;
@@ -386,7 +411,7 @@ function Navegacao() {
       break;
   }
 
-  const comAbas = !SEM_ABAS.includes(atual.nome);
+  const comAbas = !SEM_ABAS.includes(atual.nome) && !escolhendo;
   const pendentes = resumo?.ativo ? resumo.pendentes : null;
   return (
     <View style={{ flex: 1, backgroundColor: cor.papel }}>
