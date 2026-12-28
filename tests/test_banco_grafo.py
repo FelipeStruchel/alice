@@ -181,13 +181,21 @@ def _memoria(tmp_path):
     return Memoria(tmp_path, pecas, cofre=cofre), cofre
 
 
+# Valores de mentira, só deste teste (nenhum é senha de verdade).
+CERTA, ERRADA = "certa", "errada"
+
+
+def _pedido(endereco, palavra):
+    return dict(endereco=endereco, usuario="neo4j", docker=True, abrir_docker=True, **{"senha": palavra})
+
+
 def test_usar_o_banco_que_ja_existe_e_voltar(tmp_path, neo):
     m, cofre = _memoria(tmp_path)
     religou, pedidos = [], []
-    corpo = {"endereco": neo.endereco, "usuario": "neo4j", "senha": "errada", "docker": True, "abrir_docker": True}
+    corpo = _pedido(neo.endereco, ERRADA)
     assert m.usar_banco(corpo, lambda: religou.append(1))["resultado"] == "recusou"
     assert m.dados()["grafo"]["banco"] is None and religou == [] and not cofre.d
-    corpo["senha"] = "certa"
+    corpo = _pedido(neo.endereco, CERTA)
     assert m.usar_banco(corpo, lambda: religou.append(1))["resultado"] == "ok"
     b = m.dados()["grafo"]["banco"]
     assert (b["endereco"], b["usuario"], b["docker"], b["abrir_docker"]) == (neo.endereco, "neo4j", True, True)
