@@ -789,6 +789,18 @@ function comandos(): void {
     if (!["gemini", "deepseek", "openai", "voyage"].includes(qual)) throw new Error("chave desconhecida");
     return sup.memoriaChave(qual, String(valor ?? ""), guardar === true);
   });
+  // O banco do grafo que já existe: só o que a janela precisa, e a senha vai direto para o núcleo (cofre).
+  const pedidoBanco = (p: Record<string, unknown>) => ({
+    endereco: String(p?.endereco ?? "").slice(0, 300),
+    usuario: String(p?.usuario ?? "").slice(0, 200),
+    senha: String(p?.senha ?? "").slice(0, 500),
+    docker: p?.docker === true,
+    abrir_docker: p?.abrir_docker === true,
+  });
+  canal("app:testarBanco", (p: Record<string, unknown>) => sup.testarBanco(pedidoBanco(p)));
+  canal("app:usarBanco", (p: Record<string, unknown>) => sup.usarBanco(pedidoBanco(p)));
+  canal("app:voltarParaPecaDoGrafo", () => sup.voltarParaPecaDoGrafo());
+  canal("app:abrirDocker", () => sup.abrirDocker());
   canal("app:memoriaMedir", (testar: boolean) => sup.memoriaMedir(testar === true));
   canal("app:instalarPeca", (id: string) => {
     if (!/^[a-z0-9_-]+$/.test(String(id))) throw new Error("peça desconhecida");

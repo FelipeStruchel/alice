@@ -326,3 +326,11 @@ dialog.mem-janela{width:680px;max-width:calc(100% - 32px);padding:0;border-radiu
 .rg-fatos dt{color:#565B7D}
 .rg-fatos dd{margin:0}
 .btn-pc.perigo{background:#B3261E;color:#fff;border-color:#B3261E}
+/* Banco do grafo que já existe */
+.mem-campo-texto{border:1px solid var(--linha-forte);border-radius:10px;padding:0 12px;min-height:44px;background:#fff;font:16px var(--sans);color:var(--tinta);box-sizing:border-box;width:100%}
+.bg-par{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.bg-cofre{color:var(--nevoa)}
+.bg-recusou{color:#8A1C1C}
+.bg-sozinha{display:flex;align-items:flex-start;gap:14px;padding-left:30px}
+.bg-sozinha .aj-texto{flex:1}
+.bg-abrir{margin-top:8px}

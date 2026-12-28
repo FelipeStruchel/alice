@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ApiAlice, CoberturaBusca, GastoGrafo } from "../nucleo";
 import { type Memoria, type PecaMemoria, ponte, useEstadoAlice } from "./appPc";
+import { LinhaBancoGrafo } from "./BancoGrafo";
 
 /**
  * Ajustes > Memória (canvas "Alice: peças instaláveis": a tela aprovada em 19/12 e os estados e a janela da chave
@@ -43,7 +44,7 @@ export function lerDolares(t: string): number | null {
 
 type Salvo = { tipo: "salvando" | "salvo" | "erro"; texto: string } | null;
 
-const Aviso = () => (
+export const Aviso = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
     <path d="M12 4l9 16H3z" strokeLinejoin="round" />
     <path d="M12 10v4M12 17v.5" strokeLinecap="round" />
@@ -190,7 +191,7 @@ export function AbaMemoria({ api, anunciar }: { api: ApiAlice; anunciar: (t: str
           </p>
         ) : (
           <>
-            {g.peca && <LinhaPeca peca={g.peca} titulo="Banco do grafo" app={app} aoMudar={setM} />}
+            <LinhaBancoGrafo g={g} app={app} aoMudar={setM} />
             <div className="aj-linha">
               <label className="mem-campo">
                 <span>Quem monta o grafo</span>
@@ -352,16 +353,18 @@ function Barra({ fracao }: { fracao: number }) {
   );
 }
 
-function LinhaPeca({
+export function LinhaPeca({
   peca,
   titulo,
   app,
   aoMudar,
+  extra,
 }: {
   peca: PecaMemoria;
   titulo: string;
   app: NonNullable<ReturnType<typeof ponte>>;
   aoMudar: (m: Memoria) => void;
+  extra?: React.ReactNode;
 }) {
   const [erro, setErro] = useState("");
   if (peca.trabalhando === "instalar") {
@@ -415,6 +418,7 @@ function LinhaPeca({
         <span className="aj-rotulo">{titulo}</span>
         <span>Peça da Alice. As lembranças em grafo ocupam {mb(peca.disco_bytes)} no disco.</span>
       </div>
+      {extra}
     </div>
   );
 }

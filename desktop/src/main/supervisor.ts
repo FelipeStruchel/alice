@@ -77,6 +77,15 @@ export type GrafoMemoria = {
   chave: boolean;
   provedores: { id: string; nome: string; modelo: string }[];
   peca: PecaMemoria | null;
+  banco: BancoGrafo | null;
+};
+export type BancoGrafo = { endereco: string; usuario: string; docker: boolean; abrir_docker: boolean; desde: string };
+export type PedidoBanco = { endereco: string; usuario: string; senha: string; docker: boolean; abrir_docker?: boolean };
+export type TesteBanco = {
+  resultado: "ok" | "recusou" | "sem_resposta" | "versao" | "docker_fechado" | "endereco";
+  nos?: number;
+  versao?: string;
+  mensagem?: string;
 };
 export type Memoria = {
   grafo: GrafoMemoria;
@@ -157,6 +166,17 @@ export class Supervisor {
       { qual, valor, guardar },
       40_000,
     );
+  testarBanco = (p: PedidoBanco) => this.pedir<TesteBanco>("POST", "/memoria/banco/testar", p, 40_000);
+  usarBanco = async (p: PedidoBanco): Promise<Memoria | TesteBanco> => {
+    try {
+      return await this.pedir<Memoria>("POST", "/memoria/banco", p, 40_000);
+    } catch (e) {
+      if (e instanceof ErroSupervisor && e.status === 409 && e.dados) return e.dados as TesteBanco;
+      throw e;
+    }
+  };
+  voltarParaPecaDoGrafo = () => this.pedir<Memoria>("POST", "/memoria/banco/voltar");
+  abrirDocker = () => this.pedir<unknown>("POST", "/docker/abrir");
   memoriaMedir = (testar: boolean) => this.pedir<Memoria>("POST", "/memoria/medir", { testar });
   instalarPeca = (id: string) => this.pedir<Memoria>("POST", `/pecas/${encodeURIComponent(id)}/instalar`);
 
@@ -181,7 +201,12 @@ export class Supervisor {
   voltarClienteOauth = () => this.pedir<ClienteOauth>("POST", "/conectores/cliente/voltar");
   reconstrucao = () => this.pedir<Reconstrucao>("GET", "/grafo/reconstrucao");
   estimativaGrafo = (deNovo = false) =>
-    this.pedir<EstimativaGrafo>("GET", `/grafo/reconstrucao/estimativa${deNovo ? "?de_novo=1" : ""}`);
+    this.pedir<EstimativaGrafo>(
+      "GET",
+      `/grafo/reconstrucao/estimativa${deNovo ? "?de_novo=1" : ""}`,
+      undefined,
+      190_000,
+    );
   reconstruir = (acao: "comecar" | "continuar" | "parar") =>
     this.pedir<Reconstrucao>("POST", acao === "comecar" ? "/grafo/reconstrucao" : `/grafo/reconstrucao/${acao}`);
   voce = () => this.pedir<{ nome: string }>("GET", "/voce");

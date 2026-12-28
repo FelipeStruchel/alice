@@ -87,6 +87,14 @@ export type PecaMemoria = {
   progresso: { baixado: number; total: number } | null;
   erro: string;
 };
+export type BancoGrafo = { endereco: string; usuario: string; docker: boolean; abrir_docker: boolean; desde: string };
+export type PedidoBanco = { endereco: string; usuario: string; senha: string; docker: boolean; abrir_docker?: boolean };
+export type TesteBanco = {
+  resultado: "ok" | "recusou" | "sem_resposta" | "versao" | "docker_fechado" | "endereco";
+  nos?: number;
+  versao?: string;
+  mensagem?: string;
+};
 export type Memoria = {
   grafo: {
     ligado: boolean;
@@ -96,6 +104,7 @@ export type Memoria = {
     chave: boolean;
     provedores: { id: string; nome: string; modelo: string }[];
     peca: PecaMemoria | null;
+    banco?: BancoGrafo | null;
   };
   busca: {
     jeito: "pc" | "voyage" | "palavras" | null;
@@ -295,6 +304,10 @@ export type EstimativaGrafo =
     }
   | { erro: string };
 export type PonteConta = {
+  testarBanco(p: PedidoBanco): Promise<TesteBanco>;
+  usarBanco(p: PedidoBanco): Promise<Memoria | TesteBanco>;
+  voltarParaPecaDoGrafo(): Promise<Memoria>;
+  abrirDocker(): Promise<unknown>;
   reconstrucao(): Promise<Reconstrucao>;
   estimativaGrafo(deNovo?: boolean): Promise<EstimativaGrafo>;
   reconstruir(acao: "comecar" | "continuar" | "parar"): Promise<Reconstrucao>;

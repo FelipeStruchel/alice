@@ -224,4 +224,67 @@ describe("Ajustes > Memória", () => {
     fireEvent.click(screen.getByLabelText("Só por palavras, por enquanto"));
     await waitFor(() => expect(chamadas).toContain("busca palavras"));
   });
+
+  it("banco do grafo que já existe: testar, usar e voltar para a peça", async () => {
+    const { p } = ponte(memoria());
+    const chamadas: string[] = [];
+    let resposta: Record<string, unknown> = { resultado: "recusou" };
+    let banco: Memoria["grafo"]["banco"] = null;
+    Object.assign(p, {
+      memoria: async () => memoria({ grafo: { banco } }),
+      testarBanco: async (x: Record<string, unknown>) => {
+        chamadas.push(`testar ${x.endereco} ${x.senha} ${x.docker}`);
+        return resposta;
+      },
+      usarBanco: async (x: Record<string, unknown>) => {
+        chamadas.push(`usar ${x.abrir_docker}`);
+        banco = { endereco: String(x.endereco), usuario: "neo4j", docker: true, abrir_docker: true, desde: "" };
+        return memoria({ grafo: { banco } });
+      },
+      estimativaGrafo: async () => ({
+        lembrancas: 3900,
+        usd: 0.21,
+        minutos: 20,
+        provedor: "gemini",
+        modelo: "x",
+        gasto_mes_usd: 0,
+        limite_mes_usd: 5,
+        mes: 12,
+      }),
+      voltarParaPecaDoGrafo: async () => {
+        chamadas.push("voltar");
+        banco = null;
+        return memoria();
+      },
+      abrirDocker: async () => chamadas.push("docker"),
+    });
+    abrir(p);
+    fireEvent.click(await screen.findByRole("button", { name: "Usar um que já existe" }));
+    const usar = await screen.findByRole("button", { name: "Usar este banco" });
+    expect((usar as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "s3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Testar a conexão" }));
+    expect(await screen.findByText("Não conectou: o banco recusou o usuário ou a senha.")).toBeTruthy();
+    resposta = { resultado: "versao", versao: "4.4" };
+    fireEvent.click(screen.getByRole("button", { name: "Testar a conexão" }));
+    expect(await screen.findByText(/está na versão 4\.4, e a Alice precisa da 5\.26/)).toBeTruthy();
+    resposta = { resultado: "ok", nos: 12480, versao: "5.26" };
+    fireEvent.click(screen.getByRole("button", { name: "Testar a conexão" }));
+    expect(await screen.findByText("Conectou. O banco tem 12.480 nós e está na versão 5.26.")).toBeTruthy();
+    expect((usar as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "outra" } });
+    expect((usar as HTMLButtonElement).disabled).toBe(true); // mudou a senha: testar de novo
+    fireEvent.click(screen.getByRole("button", { name: "Testar a conexão" }));
+    await screen.findByText(/Conectou/);
+    fireEvent.click(screen.getByRole("button", { name: "Usar este banco" }));
+    expect(
+      await screen.findByText(/Um banco que já existia neste PC, em bolt:\/\/127\.0\.0\.1:7687, no Docker Desktop\./),
+    ).toBeTruthy();
+    expect(chamadas).toContain("usar true");
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para a peça da Alice" }));
+    expect(await screen.findByText("US$ 0,21, com o Gemini")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para a peça" }));
+    expect(await screen.findByRole("button", { name: "Usar um que já existe" })).toBeTruthy();
+    expect(chamadas.at(-1)).toBe("voltar");
+  });
 });
