@@ -51,7 +51,11 @@ def main(argv: list[str]) -> int:
     else:
         print(__doc__, file=sys.stderr)
         return 2
-    erro = problema(arq.read_text(encoding="utf-8"))
+    try:
+        texto = arq.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        texto = ""  # sem ler, nada do que estiver no arquivo aparece no erro
+    erro = problema(texto)
     if erro:
         print(f"o cliente oficial não confere: {erro}", file=sys.stderr)
         return 1
