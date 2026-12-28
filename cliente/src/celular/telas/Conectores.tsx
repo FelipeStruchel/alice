@@ -171,7 +171,7 @@ export function Conectores({
       });
   }
   const disponiveis: LinhaCel[] = plugins
-    .filter((c) => c.situacao === "desconectado" || c.situacao === "sem_cliente")
+    .filter((c) => c.situacao === "desconectado")
     .map((c) => ({
       chave: c.nome,
       marca: MARCA_AGENDA,

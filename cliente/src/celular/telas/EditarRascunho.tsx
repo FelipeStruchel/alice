@@ -5,10 +5,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { hora, type Pedido, semMarcas } from "../../nucleo";
 import { Btn, Citacao, e, Voltar } from "../componentes/aprov";
 import { T } from "../componentes/base";
+import { FolhaDigital } from "../componentes/FolhaDigital";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { cor, fonte } from "../tema";
-import { FolhaDigital } from "./Aprovacoes";
 
 export function EditarRascunho({ p, voltar, pronto }: { p: Pedido; voltar: () => void; pronto: () => void }) {
   const conexao = useConexao();

@@ -21,6 +21,12 @@ class PedidoInvalido(ErroConexao):
     codigo = "pedido_invalido"
 
 
+class EventoSumiu(PedidoInvalido):
+    """O evento foi apagado (ou saiu das agendas dele) depois do pedido."""
+
+    codigo = "evento_sumiu"
+
+
 @dataclass
 class Preferencias:
     calendario: str = "primary"
@@ -65,6 +71,27 @@ def validar_emails(emails: list[str]) -> list[str]:
         if not arroba or not local or "." not in dominio or any(c.isspace() for c in e):
             raise PedidoInvalido(f"convidado precisa ser um e-mail: {e!r}")
         out.append(e)
+    return out
+
+
+def convidados_de(lista: list[str]) -> list[dict[str, str]]:
+    """``["Rogério <rogerio@oficina.example>", "bia@exemplo.com"]`` vira ``[{"nome", "email"}]`` (nome pode ser "")."""
+    out, vistos = [], set()
+    for item in lista:
+        item = item.strip()
+        nome, email = "", item
+        if item.endswith(">") and "<" in item:
+            nome, _, resto = item.rpartition("<")
+            nome, email = nome.strip().strip('"'), resto[:-1].strip()
+        (email,) = validar_emails([email])
+        if email.lower() in vistos:
+            continue
+        vistos.add(email.lower())
+        out.append({"nome": nome[:80], "email": email})
+    if len(out) > MAX_CONVIDADOS:
+        raise PedidoInvalido(f"no máximo {MAX_CONVIDADOS} convidados por pedido")
+    if not out:
+        raise PedidoInvalido("diga quem convidar (e-mails)")
     return out
 
 
@@ -140,8 +167,8 @@ class Agenda:
                 raise AcessoRecusado("o Google não aceitou o acesso; conecte de novo")
             if r.status_code == 403:
                 raise ConexaoFalhou("o Google negou: confira se a API do Google Agenda está ativa no projeto")
-            if r.status_code == 404:
-                raise PedidoInvalido("esse evento não existe nas suas agendas")
+            if r.status_code in (404, 410):
+                raise EventoSumiu("esse evento não existe mais nas suas agendas")
             if r.status_code >= 400:
                 try:
                     msg = r.json().get("error", {}).get("message", "")
@@ -184,18 +211,39 @@ class Agenda:
         e = self._pedir("POST", f"/calendars/{self._cal()}/events", params={"sendUpdates": "none"}, json=corpo)
         return resumo_evento(e)
 
+    def choques(self, evento: dict[str, Any]) -> list[dict[str, Any]]:
+        """Outros eventos dele que pegam o mesmo horário (``evento``: resumo_evento). Dia inteiro não conta."""
+        if evento.get("dia_inteiro") or not evento.get("inicio") or not evento.get("fim"):
+            return []
+        ini, fim = datetime.fromisoformat(evento["inicio"]), datetime.fromisoformat(evento["fim"])
+        out = []
+        for e in self.listar(evento["inicio"], evento["fim"], 20)["eventos"]:
+            if e["id"] == evento["id"] or e["dia_inteiro"] or not e["inicio"] or not e["fim"]:
+                continue
+            if datetime.fromisoformat(e["inicio"]) < fim and datetime.fromisoformat(e["fim"]) > ini:
+                out.append({"titulo": e["titulo"], "inicio": e["inicio"], "fim": e["fim"]})
+        return out[:3]
+
     def convidar(self, evento_id: str, emails: list[str]) -> dict[str, Any]:
-        """Só depois do sim do dono: soma os convidados ao evento e o Google manda o convite a todos."""
+        """Só depois do sim do dono: soma os convidados ao evento e o Google manda o convite aos novos.
+        Quem já estava convidado não recebe outro e-mail."""
         atual = self.obter(evento_id)
         ja = {a.get("email", "").lower() for a in atual.get("attendees", [])}
-        novos = [{"email": e} for e in validar_emails(emails) if e.lower() not in ja]
-        e = self._pedir(
-            "PATCH",
-            f"/calendars/{self._cal()}/events/{quote(evento_id, safe='')}",
-            params={"sendUpdates": "all"},
-            json={"attendees": atual.get("attendees", []) + novos},
-        )
-        return resumo_evento(e)
+        pedidos = validar_emails(emails)
+        novos = [{"email": e} for e in pedidos if e.lower() not in ja]
+        e = atual
+        if novos:
+            e = self._pedir(
+                "PATCH",
+                f"/calendars/{self._cal()}/events/{quote(evento_id, safe='')}",
+                params={"sendUpdates": "all"},
+                json={"attendees": atual.get("attendees", []) + novos},
+            )
+        return {
+            "evento": resumo_evento(e),
+            "enviados": [n["email"] for n in novos],
+            "ja_estavam": [x for x in pedidos if x.lower() in ja],
+        }
 
 
 def conta_com_token(http: httpx.Client, access_token: str) -> str:

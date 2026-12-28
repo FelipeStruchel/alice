@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import threading
@@ -188,6 +189,9 @@ class Nucleo:
         self.ao_primeira_mensagem: Callable[[str, int], str | None] | None = None
         # De onde veio uma lembrança de outras origens (por exemplo "entendi": "Da conversa com a Ana no WhatsApp").
         self.fontes_de_origem: dict[str, Callable[[str], str]] = {}
+        # Chamado no fim de cada resposta, antes de ligar os pedidos à conversa: traz para a fila os convites que
+        # os conectores guardaram durante a resposta (ver alice.convites).
+        self.antes_de_associar: Callable[[], None] | None = None
         if aprovacoes is not None and frentes is not None:
             aprovacoes.executores["frente"] = self._executar_frente
 
@@ -457,6 +461,9 @@ class Nucleo:
                 mid = self.conversas.adicionar(conversa_id, "alice", "".join(resposta), trilha=trilha)
                 self.conversas.vincular_lembrancas(mid, [r["episodio_id"] for r in usadas])
                 if self.aprovacoes is not None:  # rascunhos que ele pediu nesta resposta ("avisa o Dr. Paulo...")
+                    if self.antes_de_associar is not None:
+                        with contextlib.suppress(Exception):
+                            self.antes_de_associar()
                     self.aprovacoes.associar_conversa(conversa_id, inicio)
                 yield ev
 

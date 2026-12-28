@@ -41,7 +41,7 @@ def test_convite_vira_pedido_e_nada_sai(x, google):
 
 def test_convite_para_evento_que_nao_existe(x):
     r = chama(criar_servidor(x), "convidar_pessoas", {"evento_id": "nao-existe", "convidados": ["a@b.co"]})
-    assert r["erro"] == "pedido_invalido" and x.pendentes() == []
+    assert r["erro"] == "evento_sumiu" and x.pendentes() == []
 
 
 def test_aprovar_pelo_dono_envia_convite(x, google):
@@ -87,3 +87,46 @@ def test_agenda_fora_guarda_o_pedido_e_marca_ao_voltar(x, google):
     assert [e["summary"] for e in google.eventos] == ["Dentista"]
     assert x.pendentes_db.guardados() == []
     assert any("estava guardado" in a["texto"] for a in x.atividade())
+
+
+def test_convite_guarda_nomes_choque_e_o_que_o_app_mostra(x, google):
+    srv = criar_servidor(x)
+    chama(srv, "criar_evento", {"titulo": "Dentista", "inicio": "2026-12-24T11:30"})
+    chama(srv, "criar_evento", {"titulo": "Dia de folga", "inicio": "2026-12-24"})  # dia inteiro não conta
+    ev = chama(
+        srv, "criar_evento", {"titulo": "Almoço de Natal", "inicio": "2026-12-24T12:00", "fim": "2026-12-24T15:00"}
+    )
+    r = chama(
+        srv,
+        "convidar_pessoas",
+        {"evento_id": ev["evento"]["id"], "convidados": ["Marina <marina@exemplo.com>", "bia@exemplo.com"]},
+    )
+    assert [c["titulo"] for c in r["choque"]] == ["Dentista"]
+    d = x.pendentes_db.obter(r["pedido_id"])["dados"]
+    assert d["pessoas"] == [{"nome": "Marina", "email": "marina@exemplo.com"}, {"nome": "", "email": "bia@exemplo.com"}]
+    assert d["convidados"] == ["marina@exemplo.com", "bia@exemplo.com"]
+    assert d["fim"] and d["link"] == "https://x" and d["choque"][0]["titulo"] == "Dentista"
+    assert "Marina, bia@exemplo.com" in r["resumo"]
+
+
+def test_quem_ja_estava_convidado_nao_recebe_de_novo(x, google):
+    r = _convite(x)
+    google.eventos[0]["attendees"] = [{"email": "rogerio@oficina.example"}]
+    feito = x.aprovar(r["pedido_id"])["resultado"]
+    assert feito["enviados"] == [] and feito["ja_estavam"] == ["rogerio@oficina.example"]
+    assert not any(p.method == "PATCH" for p in google.pedidos)
+
+
+def test_evento_apagado_antes_do_sim(x, google):
+    r = _convite(x)
+    google.eventos.clear()
+    from alice_google_agenda.agenda import EventoSumiu
+
+    try:
+        x.aprovar(r["pedido_id"])
+    except EventoSumiu:
+        pass
+    else:
+        raise AssertionError("devia avisar que o evento sumiu")
+    p = x.pendentes_db.obter(r["pedido_id"])
+    assert p["situacao"] == "pendente" and "não existe mais" in p["motivo"]
