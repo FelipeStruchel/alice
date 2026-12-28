@@ -105,6 +105,17 @@ describe("a página", () => {
     expect(conexao.canal.tentarAgora).toHaveBeenCalled();
   });
 
+  it("as que não contam nada: mostra se ele pedir, e só dá para esquecer", async () => {
+    const s = await abrir();
+    await tocar("Mostrar essas 2", "link");
+    await tocar("Esquecer: que horas são?");
+    expect(await screen.findByText("Esquecer isto?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Corrigir" })).toBeNull();
+    fireEvent.click((await screen.findAllByRole("button", { name: "Esquecer" })).at(-1) as HTMLElement);
+    expect(await screen.findByText("Esqueci.")).toBeInTheDocument();
+    expect(s.pedidos.at(-1)?.corpo).toEqual({ ids: ["pergunta"], na_conversa: false });
+  });
+
   it("vazia: os dois caminhos", async () => {
     await abrir({ itens: [], vazias: [] });
     expect(await screen.findByText("Ainda não sei nada sobre você")).toBeInTheDocument();

@@ -211,7 +211,7 @@ export function TelaSabe({ voltar, abrirConversa, novaConversa, escolherConversa
               s={s}
               n={lista.vazias}
               agora={agora}
-              abrir={abrir}
+              abrir={(l) => setFolha({ l, modo: "esquecer" })}
               aoEsquecerTodas={() => perguntar({ vazias: true, filtro: s.filtros })}
             />
           )}
@@ -463,6 +463,7 @@ function Meta({ n, t }: { n: NomeDesenho; t: string }) {
 }
 
 function Linha({
+  acao = "Abrir",
   rotulo,
   primeira,
   acesa,
@@ -470,6 +471,8 @@ function Linha({
   aoTocar,
   children,
 }: {
+  /** o que o toque faz, para quem ouve a tela */
+  acao?: string;
   rotulo: string;
   primeira: boolean;
   acesa?: boolean;
@@ -482,7 +485,7 @@ function Linha({
   return (
     <Pressable
       accessibilityRole={escolhendo ? "checkbox" : "button"}
-      accessibilityLabel={`${escolhendo ? "Selecionar" : "Abrir"}: ${rotulo}`}
+      accessibilityLabel={`${escolhendo ? "Selecionar" : acao}: ${rotulo}`}
       accessibilityState={escolhendo ? { checked: marcada } : undefined}
       onPress={aoTocar}
       style={[e.linha, !primeira && e.divisa, acesa && { backgroundColor: "#FFFBEA" }]}
@@ -503,6 +506,7 @@ function Uma({
   l,
   primeira,
   solta,
+  vazia,
   termo,
   agora,
   abrir,
@@ -512,6 +516,8 @@ function Uma({
   primeira: boolean;
   /** fora de Hoje e Ontem a data vai inteira */
   solta?: boolean;
+  /** as que não contam nada: em cinza, e o toque só pergunta se é para esquecer */
+  vazia?: boolean;
   termo?: string;
   agora: Date;
   abrir: (l: LembrancaSabe) => void;
@@ -520,13 +526,14 @@ function Uma({
   const quando = solta ? quandoSabe(l.em, agora) : horaNoGrupo(l.em, agora);
   return (
     <Linha
+      acao={vazia ? "Esquecer" : undefined}
       rotulo={texto.slice(0, 60)}
       primeira={primeira}
       acesa={s.acesa === l.id}
       marcada={s.selecionando ? s.selecao.tudo || s.selecao.ids.has(l.id) : undefined}
       aoTocar={() => (s.selecionando ? s.marcarUma(l.id) : abrir(l))}
     >
-      <T style={e.texto}>
+      <T style={[e.texto, vazia && { color: cor.nevoa }]}>
         {termo
           ? realcar(texto, termo).map((p, i) =>
               p.marcado ? (
@@ -751,7 +758,7 @@ function Vazias({
         <>
           <Secao>
             {s.vazias.map((l, i) => (
-              <Uma key={l.id} s={s} l={l} primeira={!i} solta agora={agora} abrir={abrir} />
+              <Uma key={l.id} s={s} l={l} primeira={!i} solta vazia agora={agora} abrir={abrir} />
             ))}
           </Secao>
           <View style={{ flexDirection: "row", gap: 4 }}>
