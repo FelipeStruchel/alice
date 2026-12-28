@@ -1,3 +1,4 @@
+import type { CartaoEntendi } from "./entendi";
 import type { AcaoLembrete, CartaoAlice, Lembrete, ListaLembretes, MudancaCartao, OpcaoAdiar } from "./lembretes";
 import type {
   AbaAprovacoes,
@@ -239,6 +240,20 @@ export class ApiAlice {
   adiarSugestao = (id: string) => this.t.pedir<null>("POST", `/api/frentes/sugestoes/${e(id)}/adiar`);
   // conectores: o celular vê, muda o aviso e desconecta; conectar começa só no PC
   conectores = () => this.t.pedir<Conector[]>("GET", "/api/conectores");
+  // o que eu entendi (D2): o cartão do primeiro dia
+  cartoesEntendi = (conversa: string) =>
+    this.t.pedir<CartaoEntendi[]>("GET", `/api/entendi?conversa=${encodeURIComponent(conversa)}`);
+  trazerDeOutroAssistente = (conversa: string) =>
+    this.t.pedir<CartaoEntendi>("POST", "/api/entendi/arquivo", { conversa });
+  lerExportacao = (id: string, caminho: string) =>
+    this.t.pedir<CartaoEntendi>("POST", `/api/entendi/${encodeURIComponent(id)}/arquivo`, { caminho });
+  guardarEntendi = (id: string, itens: { id: string; texto?: string }[]) =>
+    this.t.pedir<CartaoEntendi>("POST", `/api/entendi/${encodeURIComponent(id)}/guardar`, { itens });
+  acaoEntendi = (id: string, acao: "adiar" | "reabrir" | "cancelar" | "tentar") =>
+    this.t.pedir<CartaoEntendi>("POST", `/api/entendi/${encodeURIComponent(id)}/${acao}`);
+  primeirosPassos = () => this.t.pedir<DadosPrimeirosPassos>("GET", "/api/primeiros-passos");
+  mudarPrimeirosPassos = (m: { fechada?: boolean; concluida?: boolean }) =>
+    this.t.pedir<DadosPrimeirosPassos>("POST", "/api/primeiros-passos", m);
   conector = (nome: string) => this.t.pedir<Conector>("GET", `/api/conectores/${encodeURIComponent(nome)}`);
   conectar = (nome: string) =>
     this.t.pedir<ConexaoConector>("POST", `/api/conectores/${encodeURIComponent(nome)}/conexao`);
@@ -257,3 +272,10 @@ const caminhoDaFrente = (conversa: string, frente: string) =>
   `/api/whatsapp/conversas/${e(conversa)}/frentes/${e(frente)}`;
 const caminhoDoTrecho = (conversa: string, frente: string, trecho: string) =>
   `${caminhoDaFrente(conversa, frente)}/trechos/${e(trecho)}`;
+
+export type DadosPrimeirosPassos = {
+  fechada_em: string | null;
+  concluida_em: string | null;
+  ja_fechou: boolean;
+  nome: string;
+};

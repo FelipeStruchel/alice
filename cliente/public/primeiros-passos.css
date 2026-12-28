@@ -1,0 +1,29 @@
+/* Primeiros passos e a pergunta do primeiro dia (canvas "Alice: primeira instalação revisada", D2 e D3) */
+.pp{background:#fff;border:1px solid #DCDDEA;border-radius:16px;padding:16px 20px 6px;box-sizing:border-box;width:100%;text-align:left}
+.pp-topo{display:flex;align-items:center;gap:12px}
+.pp-topo h2{margin:0;font-size:16px;font-weight:600;font-family:var(--sans)}
+.pp-conta{font-size:14px;color:#565B7D}
+.pp-barra{flex:0 0 120px;height:6px;border-radius:3px;background:#ECEDF6;overflow:hidden}
+.pp-barra>span{display:block;height:6px;background:#1E7B4B}
+.pp-fechar{margin-left:auto;background:none;border:0;color:#3A3F63;min-width:40px;min-height:40px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;border-radius:8px}
+.pp ul{margin:8px 0 0;padding:0;list-style:none}
+.pp li{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid #ECEDF6}
+.pp-bola{flex:0 0 28px;width:28px;height:28px;border-radius:50%;border:1px solid #BFC1D8;color:#3A3F63;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+.pp-bola.feita{background:#1E7B4B;border-color:#1E7B4B;color:#fff}
+.pp-texto{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.45;color:#565B7D}
+.pp-titulo{font-size:15px;font-weight:600;color:var(--tinta)}
+.pp-titulo.feito{color:#565B7D}
+.pp-pronto,.pp-depois{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:2px 9px;font-size:13px;font-weight:600;white-space:nowrap}
+.pp-pronto{background:#E3F4EA;color:#1E7B4B}
+.pp-depois{background:#ECEDF6;color:#1B1F3B}
+.pp-feitos{background:#E3F4EA;border:1px solid #9ED7B4;border-radius:16px;padding:16px 20px;box-sizing:border-box;display:flex;align-items:center;gap:14px;color:#14532F;width:100%;text-align:left}
+.pp-feitos .pp-fechar{color:#14532F}
+.pp-feitos-texto{flex:1;font-size:15px;line-height:1.5}
+.pp-aviso{display:flex;align-items:center;gap:12px;margin:0;font-size:14px;color:#3A3F63}
+.pp-desfazer{background:none;border:0;color:var(--ultramar);font:600 14px var(--sans);text-decoration:underline;text-underline-offset:3px;min-height:32px;cursor:pointer}
+.pp-pergunta{display:flex;flex-direction:column;gap:14px}
+.pp-fala{margin:0;max-width:600px;font-family:var(--serif);font-size:19px;line-height:1.65}
+.pp-comecos{display:flex;flex-wrap:wrap;gap:8px}
+.pp-comecos button{background:#fff;border:1px solid #BFC1D8;border-radius:18px;padding:0 14px;min-height:36px;font:500 14px var(--sans);color:#1B1F3B;cursor:pointer}
+.pp-nota{margin:0;display:flex;align-items:center;gap:6px;font-size:13px;line-height:1.4;color:#565B7D}
+.vazio-miolo>.pp,.vazio-miolo>.pp-feitos,.vazio-miolo>.pp-aviso{margin-bottom:28px}

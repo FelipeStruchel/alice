@@ -81,7 +81,10 @@ if (-not (Test-Path $Python)) {
   Rodar $Uv @("venv", "--quiet", "--python", $PythonVersao, $Nucleo)
 }
 Write-Host "  núcleo: instalando de $Fonte"
-Rodar $Uv @("pip", "install", "--quiet", "--compile-bytecode", "--python", $Python, "--reinstall-package", "alice", "--refresh-package", "alice", $Fonte)
+# Com o extra do grafo (Graphiti e o driver do Neo4j): sem ele a Memória em grafo não roda numa instalação nova.
+# Uma pasta local vira file:/// para caber no formato "alice[extra] @ endereço".
+if (Test-Path -LiteralPath $Fonte) { $Origem = ([System.Uri](Resolve-Path -LiteralPath $Fonte).Path).AbsoluteUri } else { $Origem = $Fonte }
+Rodar $Uv @("pip", "install", "--quiet", "--compile-bytecode", "--python", $Python, "--reinstall-package", "alice", "--refresh-package", "alice", "alice[grafo-gemini] @ $Origem")
 
 Write-Host "  Node: instalando"
 $env:ALICE_HOME = $Base

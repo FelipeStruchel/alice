@@ -70,3 +70,16 @@ def test_listar(x, google):
     req = google.pedidos[-1]
     assert req.url.params["timeMin"] == "2026-12-23T00:00:00-03:00"
     assert req.url.params["timeMax"] == "2026-12-24T00:00:00-03:00"
+
+
+def test_para_entender_le_os_proximos_dias(x, google):
+    """O cartão "O que eu entendi" do primeiro dia: os eventos viram linhas para o modelo."""
+    from datetime import date, timedelta
+
+    dia = (date.today() + timedelta(days=3)).isoformat()
+    x.agenda().criar(NovoEvento("Dentista", f"{dia}T15:00", local="Rua A"))
+    assert x.PARA_ENTENDER == {"nome": "a Agenda", "origem": "Da sua Agenda"}
+    [linha] = x.para_entender()["linhas"]
+    assert linha.startswith(f"{dia}T15:00") and linha.endswith(": Dentista (Rua A)")
+    fim = (date.today() + timedelta(days=61)).isoformat()  # o dia 60 inteiro: o fim do Google é exclusivo
+    assert google.pedidos[-1].url.params["timeMax"].startswith(fim)

@@ -719,6 +719,17 @@ function comandos(): void {
     return sup.importarClienteOauth(readFileSync(arq, "utf8"));
   });
   canal("app:voltarClienteOauth", () => sup.voltarClienteOauth());
+  // O que eu entendi: a exportação de outro assistente. Só o caminho volta; o núcleo, neste PC, lê o arquivo.
+  canal("app:escolherExportacao", async () => {
+    const dono = BrowserWindow.getFocusedWindow() ?? janela ?? undefined;
+    const opcoes: Electron.OpenDialogOptions = {
+      title: "A exportação do ChatGPT, do Claude ou de outro assistente",
+      properties: ["openFile"],
+      filters: [{ name: "Exportação (.zip ou .json)", extensions: ["zip", "json"] }],
+    };
+    const r = dono ? await dialog.showOpenDialog(dono, opcoes) : await dialog.showOpenDialog(opcoes);
+    return r.canceled ? null : (r.filePaths[0] ?? null);
+  });
   // Modo avançado: Reconstruir o grafo. A estimativa demora alguns segundos (abre o banco e conta o log).
   canal("app:reconstrucao", () => sup.reconstrucao());
   canal("app:estimativaGrafo", (deNovo?: boolean) => sup.estimativaGrafo(deNovo === true));

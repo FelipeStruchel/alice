@@ -203,6 +203,11 @@ class Nucleo:
             self._ligar_lembretes(lembretes)
         self.whatsapp: WhatsApp | None = None
         self.navegador: Navegador | None = None
+        # Primeiro dia (D2): na primeira mensagem da primeira conversa, quem cuida do "O que eu entendi" começa a
+        # ler o que está ligado e devolve uma linha para o prompt (ver alice.entendi).
+        self.ao_primeira_mensagem: Callable[[str, int], str | None] | None = None
+        # De onde veio uma lembrança de outras origens (por exemplo "entendi": "Da conversa com a Ana no WhatsApp").
+        self.fontes_de_origem: dict[str, Callable[[str], str]] = {}
         # Chamado no fim de cada resposta, antes de ligar os pedidos à conversa: traz para a fila os convites que
         # os conectores guardaram durante a resposta (ver alice.convites).
         self.antes_de_associar: Callable[[], None] | None = None
@@ -269,7 +274,8 @@ class Nucleo:
             return f"Você contou na conversa {titulo}" if titulo else "Você contou numa conversa"
         if ep["origem"] == "whatsapp":
             return "Você escreveu no WhatsApp" if ep["autor"] == "felipe" else f"{ep['autor']} escreveu no WhatsApp"
-        return ""
+        outra = self.fontes_de_origem.get(ep["origem"])
+        return outra(episodio_id) if outra else ""
 
     def ligar_whatsapp(self, worker: WorkerWhatsApp, pasta: str | Path, *, em_segundo_plano=None) -> WhatsApp:  # noqa: ANN001
         """Liga o WhatsApp a este núcleo. O redator usa o provedor sem ferramentas (o da síntese)."""
@@ -367,11 +373,18 @@ class Nucleo:
             return []
 
     def _prompt(
-        self, texto: str, lembradas: list[dict], avisos: list[str] | None = None, fatos: list[FatoGrafo] | None = None
+        self,
+        texto: str,
+        lembradas: list[dict],
+        avisos: list[str] | None = None,
+        fatos: list[FatoGrafo] | None = None,
+        dica: str | None = None,
     ) -> str:
         agora = datetime.now().astimezone()
         # dia da semana e hora: "amanhã", "sexta" e "daqui a 2 horas" viram data certa na agenda
         partes = [f"[hoje é {DIAS[agora.weekday()]}, {agora:%d/%m/%Y}, {agora:%H:%M}]"]
+        if dica:  # primeiro dia: o que a resposta precisa contar que vem a seguir
+            partes.append(dica)
         if avisos:  # a resposta precisa saber que a busca veio limitada
             partes.append("[memória: " + "; ".join(avisos) + "]")
         if lembradas:
@@ -435,9 +448,16 @@ class Nucleo:
         achado = self.busca.buscar(seguro, excluir=frozenset([excluir]) if excluir else frozenset())
         lembradas = achado.itens
         # recall antes de gravar, para a mensagem nova não voltar como lembrança dela mesma
+        dica = None
         if not reenviar:
+            primeira = self.ao_primeira_mensagem is not None and not self.conversas.listar()
             reg = self.memoria.registrar(seguro, origem=ORIGEM, escopo=ESCOPO, autor="felipe")
             mid = self.conversas.adicionar(conversa_id, "felipe", seguro, reg.id)
+            if primeira and self.ao_primeira_mensagem is not None:
+                try:
+                    dica = self.ao_primeira_mensagem(conversa_id, mid)
+                except Exception:  # noqa: BLE001 (o cartão é um extra: a conversa segue sem ele)
+                    log.exception("primeiro dia")
             pronta = self._frentes_na_conversa(conversa_id, mid, reg.id, seguro)
             if pronta is not None:  # pedido de demanda: a Alice responde sem gastar modelo
                 aid = self.conversas.adicionar(conversa_id, "alice", pronta)
@@ -456,7 +476,7 @@ class Nucleo:
         usadas: list[dict] = []
         fechados = 0
         sessao = conv["sessao_llm"]
-        prompt = self._prompt(seguro, lembradas, achado.cobertura.avisos, self.fatos_do_grafo(seguro))
+        prompt = self._prompt(seguro, lembradas, achado.cobertura.avisos, self.fatos_do_grafo(seguro), dica)
         if cancelar.is_set():
             yield Evento("parada")
             return

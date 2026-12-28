@@ -1,25 +1,34 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { saudacao } from "../../nucleo/formatos";
+import type { Passos } from "../../nucleo/primeirosPassos";
 import type { EstadoCanal } from "../../nucleo/relay/canal";
 import type { Conversa } from "../../nucleo/tipos";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { EstadoDoPc, T } from "../componentes/base";
 import { Compositor } from "../componentes/Compositor";
 import { Balao, Logo, Menu, Seta } from "../componentes/icones";
+import { PrimeirosPassosCelular } from "../componentes/PrimeirosPassos";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { cor, fonte } from "../tema";
 
-type Props = { abrirLista: () => void; abrir: (c: Conversa) => void; comecar: (texto: string) => void };
+type Props = {
+  abrirLista: () => void;
+  abrir: (c: Conversa) => void;
+  comecar: (texto: string) => void;
+  irPara?: (p: keyof Passos) => void;
+};
 
 /** O app abre aqui: conversa nova, sem teclado aberto (ele só sobe quando a pessoa toca na caixa). */
-export function NovaConversa({ abrirLista, abrir, comecar }: Props) {
+export function NovaConversa({ abrirLista, abrir, comecar, irPara }: Props) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, canal } = conexao;
   const [ultima, setUltima] = useState<Conversa | null>(null);
+  const [primeira, setPrimeira] = useState(false);
+  const [nome, setNome] = useState("");
   const [saud] = useState(() => saudacao(new Date().getHours()));
   const baixo = useSafeAreaInsets().bottom;
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
@@ -28,8 +37,15 @@ export function NovaConversa({ abrirLista, abrir, comecar }: Props) {
     if (!pcLigado) return;
     api
       .conversas()
-      .then((cs) => setUltima(cs[0] ?? null))
+      .then((cs) => {
+        setUltima(cs[0] ?? null);
+        setPrimeira(cs.length === 0);
+      })
       .catch(() => setUltima(null));
+    api.primeirosPassos().then(
+      (d) => setNome(d.nome),
+      () => {},
+    );
   }, [api, pcLigado]);
 
   return (
@@ -43,20 +59,40 @@ export function NovaConversa({ abrirLista, abrir, comecar }: Props) {
         <EstadoDoPc texto={estadoDoPc(estado)} ligado={pcLigado} />
       </View>
       <AvisoDoPc estado={estado} tentarAgora={() => canal.tentarAgora()} />
-      <View style={estilos.meio}>
-        <Logo largura={40} />
-        <T accessibilityRole="header" style={estilos.h1}>{`${saud}, Felipe.`}</T>
-        <T style={estilos.sub}>O que você quer me contar ou perguntar?</T>
-        {ultima && (
-          <View style={{ marginTop: 24, gap: 8 }}>
-            <Pressable accessibilityRole="button" onPress={() => abrir(ultima)} style={estilos.cartao}>
-              <Balao tamanho={20} cor={cor.ultramar} espessura={2} />
-              <T numberOfLines={1} style={estilos.cartaoTexto}>{`Continuar: ${ultima.titulo || "Conversa"}`}</T>
-              <Seta tamanho={18} />
-            </Pressable>
-          </View>
-        )}
-      </View>
+      {pcLigado && primeira ? (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={estilos.primeira}>
+          <PrimeirosPassosCelular api={api} irPara={irPara ?? (() => {})} />
+          <T style={estilos.fala}>
+            {nome ? `Oi, ${nome}. Que bom ter você por aqui.` : "Oi. Que bom ter você por aqui."}
+          </T>
+          <T style={estilos.fala}>
+            O que você me contar fica guardado no seu PC, e eu uso depois para lembrar, organizar e responder por você.
+            Por onde você quer começar?
+          </T>
+        </ScrollView>
+      ) : (
+        <View style={estilos.meio}>
+          {pcLigado && (
+            <View style={{ alignSelf: "stretch", marginBottom: 24 }}>
+              <PrimeirosPassosCelular api={api} irPara={irPara ?? (() => {})} />
+            </View>
+          )}
+          <Logo largura={40} />
+          <T accessibilityRole="header" style={estilos.h1}>
+            {nome ? `${saud}, ${nome}.` : `${saud}.`}
+          </T>
+          <T style={estilos.sub}>O que você quer me contar ou perguntar?</T>
+          {ultima && (
+            <View style={{ marginTop: 24, gap: 8 }}>
+              <Pressable accessibilityRole="button" onPress={() => abrir(ultima)} style={estilos.cartao}>
+                <Balao tamanho={20} cor={cor.ultramar} espessura={2} />
+                <T numberOfLines={1} style={estilos.cartaoTexto}>{`Continuar: ${ultima.titulo || "Conversa"}`}</T>
+                <Seta tamanho={18} />
+              </Pressable>
+            </View>
+          )}
+        </View>
+      )}
       <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: Math.max(baixo, 12) }}>
         <Compositor aoEnviar={comecar} desligado={!pcLigado} />
       </View>
@@ -72,6 +108,8 @@ export function estadoDoPc(e: EstadoCanal): string {
 }
 
 const estilos = StyleSheet.create({
+  primeira: { padding: 16, gap: 16 },
+  fala: { fontFamily: fonte.serif, fontSize: 18, lineHeight: 29, color: cor.tinta },
   cabecalho: {
     paddingTop: 8,
     paddingHorizontal: 12,
