@@ -111,7 +111,7 @@ def test_antes_de_ligar_mostra_o_catalogo_e_o_tamanho(tmp_path):
     nav, *_ = _montar(tmp_path)
     d = nav.dados()
     assert d["no_catalogo"] and not d["instalada"]
-    assert d["catalogo"] == {"versao": "1.2.0", "download_bytes": 60_000_000}
+    assert d["catalogo"] == {"versao": "1.2.0", "download_bytes": 60_000_000, "publicado_em": ""}
     assert d["chrome"] == {"achado": True, "nome": "Chrome", "edge": True}  # sem o navegador rodando: pelo PC
     assert d["ligando"] is None and d["parte"] is None
 
@@ -306,3 +306,23 @@ def test_do_app_ao_supervisor_pela_api_e_pelo_no(tmp_path):
     for nao in ("/api/navegador/peca/desligar", "/api/navegador/peca/desinstalar", "/api/navegador/peca/voltar"):
         with pytest.raises(proxy.PedidoInvalido):
             proxy.validar({"metodo": "POST", "caminho": nao})
+
+
+def test_desinstalar_apaga_o_perfil_e_guarda_as_regras(tmp_path):
+    nav, pecas, mundo, est = _montar(tmp_path, instalada={"versao": "1.2.0", "ligada": True, "manifesto": MANI})
+    pecas._instalador = lambda _c: _Remove(est)
+    dados = est.pasta_dados("navegador")
+    (dados / "perfil" / "Default").mkdir(parents=True)
+    (dados / "config.json").write_text('{"sites": {"github.com": "livre"}}', encoding="utf-8")
+    nav.agir("desinstalar")
+    _esperar(lambda: not (dados / "perfil").exists())
+    assert est.info("navegador") is None and (dados / "config.json").exists()
+
+
+class _Remove:
+    def __init__(self, est):
+        self.est = est
+
+    def remover(self, pid):
+        with self.est.mudar() as d:
+            d["pecas"].pop(pid)

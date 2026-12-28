@@ -5,6 +5,7 @@ import type {
   Conector,
   Conversa,
   Mensagem,
+  PecaNavegador,
   ResumoAprovacoes,
   ResumoCelulares,
   ResumoNavegador,
@@ -18,6 +19,7 @@ import { TelaRelatorio } from "./frentes/TelaRelatorio";
 import { TelaSugestao } from "./frentes/TelaSugestao";
 import { TelaTarefas } from "./frentes/TelaTarefas";
 import { Lateral } from "./Lateral";
+import { TelaAtualizacaoNavegador, TelaLigarNavegador } from "./NavegadorPeca";
 import { hashDaConversa, lerRota, type Rota } from "./rotas";
 import { TelaAjustes } from "./TelaAjustes";
 import { TelaAprovacoes, TelaProposta } from "./TelaAprovacoes";
@@ -46,6 +48,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
   const [comFrentes, setComFrentes] = useState(false);
   const [conectores, setConectores] = useState<Conector[] | null>(null);
   const [navegador, setNavegador] = useState<ResumoNavegador | null>(null);
+  const [pecaNav, setPecaNav] = useState<PecaNavegador | null>(null);
   const envio = useRef(false);
   const rotaAtual = useRef<Rota | null>(null);
   const visitas = useRef(0);
@@ -95,6 +98,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
     api.resumoAprovacoes().then(setAprovacoes, () => {});
     // O estado do navegador no rodapé da barra (só aparece com o navegador instalado neste PC).
     api.navegador().then(setNavegador, () => {});
+    api.pecaNavegador().then(setPecaNav, () => setPecaNav(null)); // o ponto do rodapé segue a linha de Conectores
   }, [api]);
 
   useEffect(() => {
@@ -141,6 +145,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
         frentes={comFrentes}
         conectores={conectores}
         navegador={navegador}
+        pecaNav={pecaNav}
       />
       <main className="principal" id="principal" tabIndex={-1}>
         {tela?.tela !== "atualizacao" && <FaixaAtualizacao />}
@@ -190,6 +195,10 @@ export function AppPC({ api }: { api: ApiAlice }) {
         {tela?.tela === "finalizar" && <TelaFinalizar key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
         {tela?.tela === "conectores" && (
           <TelaConectores key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setConectores} />
+        )}
+        {tela?.tela === "ligarNav" && <TelaLigarNavegador key={tela.visita} api={api} anunciar={anunciar} />}
+        {tela?.tela === "atualizacaoNav" && (
+          <TelaAtualizacaoNavegador key={tela.visita} api={api} anunciar={anunciar} />
         )}
         {tela?.tela === "conector" && (
           <TelaGoogleAgenda

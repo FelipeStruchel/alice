@@ -151,7 +151,12 @@ class NavegadorPeca:
         tamanho = 0
         with contextlib.suppress(Exception):
             tamanho = int(m.tamanho_download(inst.plataforma, None) or 0)
-        return {"versao": m.versao, "download_bytes": tamanho, "novidades": [dict(n) for n in m.novidades]}
+        return {
+            "versao": m.versao,
+            "download_bytes": tamanho,
+            "novidades": [dict(n) for n in m.novidades],
+            "publicado_em": cat.gerado_em,
+        }
 
     def chrome(self, online: bool) -> dict[str, Any]:
         if online:
@@ -174,7 +179,7 @@ class NavegadorPeca:
         config = info.get("config") or {}
         return {
             "no_catalogo": cat is not None,
-            "catalogo": {"versao": cat["versao"], "download_bytes": cat["download_bytes"]} if cat else None,
+            "catalogo": {k: cat[k] for k in ("versao", "download_bytes", "publicado_em")} if cat else None,
             "conferido_em": self.pecas.conferido_em,
             "instalada": bool(info),
             "ligada": bool(info.get("ligada")),
@@ -220,7 +225,21 @@ class NavegadorPeca:
             self.estado.ajustar(ID, "navegador", "edge")
             self._registrar("info", ID, "passa a usar o Microsoft Edge, com um perfil só da Alice")
             return self._ligar_e_testar(religar=True, ja_instalada=True)
-        return self.pecas.agir(ID, acao, religar=self._religar, parar=self._parar)
+        self.pecas.agir(ID, acao, religar=self._religar, parar=self._parar)
+        if acao == "desinstalar":
+            # O painel diz: apaga a peça e o Chrome da Alice, com as sessões; as regras de cada site ficam.
+            threading.Thread(target=self._apagar_perfil, name="navegador-perfil", daemon=True).start()
+        return None
+
+    def _apagar_perfil(self) -> None:
+        while self.pecas.trabalhando.get(ID) == "desinstalar":
+            time.sleep(0.2)
+        if self.estado.info(ID):
+            return  # não desinstalou (o erro aparece na tela)
+        perfil = self.estado.pasta_dados(ID) / "perfil"
+        if perfil.is_dir():
+            shutil.rmtree(perfil, ignore_errors=True)
+            self._registrar("info", ID, "o Chrome da Alice e as sessões dos sites foram apagados")
 
     def ligar(self) -> None:
         """Instala do catálogo e liga, ou só liga se a peça já está aqui (você desligou uma vez)."""

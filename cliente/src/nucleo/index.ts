@@ -6,6 +6,7 @@ export * from "./desenhos";
 export * from "./erros";
 export * from "./formatos";
 export * from "./marcado";
+export * from "./navegadorPeca";
 export { LeitorSse } from "./sse";
 export * from "./textos";
 export * from "./tipos";

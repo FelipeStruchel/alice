@@ -4,6 +4,7 @@ import {
   type Conversa,
   estadoDoZap,
   grupo,
+  type PecaNavegador,
   type ResumoAprovacoes,
   type ResumoCelulares,
   type ResumoNavegador,
@@ -25,6 +26,7 @@ type Props = {
   conectores?: Conector[] | null;
   /** Navegador da Alice: a linha do estado no rodapé só aparece com ele instalado neste PC. */
   navegador?: ResumoNavegador | null;
+  pecaNav?: PecaNavegador | null;
 };
 
 /** `conversas` null = ainda não carregou (a lista fica vazia, como no frontend antigo). */
@@ -49,7 +51,16 @@ function useEstiloComputadorSe(ligado: boolean) {
   }, [ligado]);
 }
 
-export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = false, conectores, navegador }: Props) {
+export function Lateral({
+  conversas,
+  rota,
+  celulares,
+  aprovacoes,
+  frentes = false,
+  conectores,
+  navegador,
+  pecaNav,
+}: Props) {
   const comConectores = (conectores?.length ?? 0) > 0;
   const comCelulares = celulares?.registrado === true;
   const emCelulares = rota?.tela === "celulares" || rota?.tela === "parear";
@@ -61,7 +72,7 @@ export function Lateral({ conversas, rota, celulares, aprovacoes, frentes = fals
   const hrefConectores = "#/conectores";
   const comNavegador = navegador?.instalado === true;
   const zap = aprovacoes?.whatsapp.configurado ? estadoDoZap(aprovacoes.whatsapp) : null;
-  const nav = estadoDoNavegador(navegador ?? null);
+  const nav = estadoDoNavegador(navegador ?? null, pecaNav ?? null);
   useEstiloNavegador(!!nav);
   // Dentro do app de PC: o link Este computador e a linha do estado da Alice neste PC (telas de 19/12/2026).
   const noApp = ponte() !== null;

@@ -5,7 +5,8 @@ import type { AbaAprovacoes } from "../nucleo";
  * e as da etapa 5: #/aprovacoes(/aprovadas|/recusadas), #/aprovacoes/p/<id>, #/whatsapp, #/whatsapp/conversas(/<id>),
  * #/whatsapp/conversas/<id>/frentes/<frente> (os trechos de uma conversa numa frente), as do navegador:
  * #/aprovacoes/n/<id> (detalhe de uma ação), #/navegador e #/navegador/entrar/<id>,
- * as dos conectores: #/conectores e #/conectores/<nome>, e as das frentes: #/frentes, #/frentes/<id>,
+ * as dos conectores: #/conectores e #/conectores/<nome> (e #/conectores/navegador(/atualizacao|/chrome), o navegador
+ * como peça), e as das frentes: #/frentes, #/frentes/<id>,
  * #/frentes/relatorios/<id>, #/frentes/nova, #/frentes/sugestoes/<id> e #/frentes/<id>/finalizar, e a das
  * tarefas agendadas de todas as frentes: #/tarefas, e as do app de PC: #/computador, #/computador/registros(/<parte>)
  * #/computador/ajustes(/conta|/memoria|/avancado|/pedidos) e #/computador/atualizacao (o que mudou na versão nova).
@@ -32,6 +33,9 @@ export type Rota =
   | { tela: "entrar"; id: string }
   | { tela: "conectores" }
   | { tela: "conector"; nome: string }
+  | { tela: "ligarNav" }
+  | { tela: "atualizacaoNav" }
+  | { tela: "chromeNav" }
   | { tela: "computador" }
   | { tela: "registros"; parte: string | null }
   | { tela: "ajustes"; aba: "conta" | "app" | "memoria" | "avancado" | "pedidos" }
@@ -56,6 +60,10 @@ export function lerRota(hash: string): Rota {
   if (h.startsWith("/whatsapp/conversas/"))
     return { tela: "conversasZap", id: decodeURIComponent(h.slice("/whatsapp/conversas/".length)) };
   if (h === "/conectores") return { tela: "conectores" };
+  // o Navegador como peça: ligar (antes, ligando, ligado), a versão nova que espera você e falta o Chrome
+  if (h === "/conectores/navegador") return { tela: "ligarNav" };
+  if (h === "/conectores/navegador/atualizacao") return { tela: "atualizacaoNav" };
+  if (h === "/conectores/navegador/chrome") return { tela: "chromeNav" };
   if (h.startsWith("/conectores/")) return { tela: "conector", nome: decodeURIComponent(h.slice(12)) };
   if (h.startsWith("/c/")) return { tela: "conversa", id: decodeURIComponent(h.slice(3)) };
   if (h === "/tarefas") return { tela: "tarefas" };

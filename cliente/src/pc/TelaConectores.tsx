@@ -4,14 +4,20 @@ import {
   type Conector,
   dadosNav,
   dia,
+  type EstadoPecaNav,
+  estadoDaPeca,
+  horaDe,
+  type PecaNavegador,
   type Pedido,
   type ResumoNavegador,
   type ResumoWhatsApp,
   siteCurto,
   tituloDaAcao,
+  versaoCurta,
 } from "../nucleo";
 import { useConfirmar } from "./dialogo";
 import { Confere, Escudo, IconeGoogle, Info, Olho, Pessoas, Voltar } from "./icones";
+import { Barra, useEstiloPecaNavegador, usePecaNavegador } from "./NavegadorPeca";
 import { Ic } from "./pecas";
 
 type Props = { api: ApiAlice; anunciar: (t: string) => void; aoAtualizar: (c: Conector[]) => void };
@@ -57,14 +63,14 @@ function abrirAba(): Window | null {
 
 // --- Conectores --------------------------------------------------------------------------------
 
-type Tom = "ok" | "warn" | "bad" | "neutro";
+type Tom = "ok" | "warn" | "bad" | "neutro" | "andando";
 type Letra = { letra: string; cor: "verde" | "indigo" | "azul" | "cinza" };
 /** Uma linha de Ligados, no desenho do canvas "Alice: conectores" (e a do Navegador, do canvas do navegador). */
 type LinhaLigada = {
   chave: string;
   marca: Letra;
   titulo: string;
-  sub: string;
+  sub: React.ReactNode;
   estado: { tom: Tom; texto: string };
   acoes: React.ReactNode;
 };
@@ -97,14 +103,24 @@ export function linhaDoZap(z: ResumoWhatsApp): LinhaLigada | null {
 }
 
 /**
- * A linha do Navegador em Ligados, nos estados que já existem: pronto, ação esperando o seu sim, aprovar no seu
- * Chrome, parado por você e desligado. Os da peça instalável (religando, não religou, falta o Chrome, versão nova,
- * baixando) entram com a etapa 7b.
+ * A linha do Navegador em Ligados (canvas "Alice: navegador no app", seção "Navegador em Conectores"). Os estados
+ * da peça (baixando, ligando, religando, não religou, falta o Chrome, versão nova) vêm do supervisor e passam na
+ * frente; depois vêm os de sempre: parado por você, ação esperando o seu sim, aprovar no seu Chrome e pronto.
  */
-export function linhaDoNavegador(r: ResumoNavegador, pedidos: Pedido[], retomar: () => void): LinhaLigada | null {
-  if (!r.instalado) return null;
+export function linhaDoNavegador(
+  r: ResumoNavegador,
+  pedidos: Pedido[],
+  retomar: () => void,
+  peca: EstadoPecaNav | null = null,
+  cancelar: () => void = () => {},
+): LinhaLigada | null {
   const base = { chave: "navegador", marca: { letra: "N", cor: "indigo" } as Letra, titulo: "Navegador" };
   const abrir = <a href="#/navegador">Abrir</a>;
+  if (peca && peca.qual !== "disponivel") {
+    const linha = linhaDaPeca(peca, cancelar);
+    if (linha) return { ...base, ...linha };
+  }
+  if (!r.instalado || peca?.qual === "disponivel") return null;
   if (!r.online)
     return {
       ...base,
@@ -164,12 +180,74 @@ export function linhaDoNavegador(r: ResumoNavegador, pedidos: Pedido[], retomar:
   };
 }
 
+/** Os estados da peça na linha do Navegador. */
+function linhaDaPeca(p: EstadoPecaNav, cancelar: () => void): Omit<LinhaLigada, "chave" | "marca" | "titulo"> | null {
+  switch (p.qual) {
+    case "baixando":
+      return {
+        sub: (
+          <>
+            {`Navegador da Alice ${p.versao}, do catálogo da Alice`}
+            <span className="andamento">
+              <Barra feito={p.baixado} total={p.total} />
+            </span>
+          </>
+        ),
+        estado: { tom: "andando", texto: "Baixando" },
+        acoes: (
+          <button type="button" className="como-link perigo" onClick={cancelar}>
+            Cancelar
+          </button>
+        ),
+      };
+    case "ligando":
+      return {
+        sub:
+          p.fase === "abrindo" ? "Abrindo o Chrome da Alice pela primeira vez" : "Testando: abrir e fechar uma página",
+        estado: { tom: "andando", texto: "Ligando" },
+        acoes: <a href="#/conectores/navegador">Abrir</a>,
+      };
+    case "religando": {
+      const h = horaDe(p.caiu);
+      return {
+        sub: `Parou${h ? ` às ${h}` : ""}. A Alice religa sozinha.`,
+        estado: { tom: "andando", texto: `Religando, ${p.tentativa} de ${p.de}` },
+        acoes: <a href="#/navegador">Abrir</a>,
+      };
+    }
+    case "nao_religou": {
+      const h = horaDe(p.caiu);
+      return {
+        sub: `Tentei religar ${p.de} vezes${h ? ` desde ${h}` : ""}. Sem ele, a Alice não abre sites.`,
+        estado: { tom: "bad", texto: "Não religou" },
+        acoes: <a href="#/navegador">Ver o que houve</a>,
+      };
+    }
+    case "falta_chrome":
+      return {
+        sub: "Não achei o Chrome neste computador.",
+        estado: { tom: "warn", texto: "Falta o Chrome" },
+        acoes: <a href="#/conectores/navegador/chrome">Resolver</a>,
+      };
+    case "versao":
+      return {
+        sub: `Segue na ${p.versao}, que funciona normalmente.`,
+        estado: { tom: "warn", texto: `A ${versaoCurta(p.para)} espera você` },
+        acoes: <a href="#/conectores/navegador/atualizacao">Ver o que mudou</a>,
+      };
+    default:
+      return null;
+  }
+}
+
 export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
   useEstiloConectores();
+  useEstiloPecaNavegador();
   const [lista, setLista] = useState<Conector[] | { erro: string } | null>(null);
   const [zap, setZap] = useState<ResumoWhatsApp | null>(null);
   const [nav, setNav] = useState<ResumoNavegador | null>(null);
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
+  const { peca, agir } = usePecaNavegador(api, nav);
 
   useEffect(() => {
     api.conectores().then(
@@ -201,6 +279,28 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
     location.hash = `#/conectores/${c.nome}`;
   }
 
+  async function cancelarDownload() {
+    try {
+      await agir("cancelar");
+      anunciar("Cancelado. O que já tinha baixado foi apagado.");
+    } catch (e) {
+      anunciar(`Não consegui cancelar: ${(e as Error).message}`);
+    }
+  }
+
+  async function ligarNavegador(p: PecaNavegador) {
+    if (!p.instalada) {
+      location.hash = "#/conectores/navegador"; // a tela de antes de ligar, com o que ele pode fazer
+      return;
+    }
+    try {
+      await agir("ligar"); // você já desligou uma vez: liga na hora, sem tela
+      anunciar("Ligando o navegador.");
+    } catch (e) {
+      anunciar(`Não consegui ligar: ${(e as Error).message}`);
+    }
+  }
+
   async function retomar() {
     try {
       setNav(await api.retomarNavegador());
@@ -214,7 +314,8 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
   const ligados: LinhaLigada[] = [];
   const z = zap && linhaDoZap(zap);
   if (z) ligados.push(z);
-  const n = nav && linhaDoNavegador(nav, pedidos, retomar);
+  const estPeca = estadoDaPeca(peca, nav);
+  const n = nav && linhaDoNavegador(nav, pedidos, retomar, estPeca, () => cancelarDownload());
   if (n) ligados.push(n);
   for (const c of plugins) {
     if (c.situacao === "conectado")
@@ -241,6 +342,8 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
       });
   }
   const disponiveis = plugins.filter((c) => c.situacao === "desconectado");
+  const navDisponivel = estPeca?.qual === "disponivel" && peca ? { e: estPeca, p: peca } : null;
+  const nDisponiveis = disponiveis.length + (navDisponivel ? 1 : 0);
 
   return (
     <div className="pagina">
@@ -276,13 +379,36 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
             </ul>
           </section>
         )}
-        {disponiveis.length > 0 && (
+        {nDisponiveis > 0 && (
           <section className="secao-con" aria-label="Disponíveis">
             <div className="cab-secao">
               <h2>Disponíveis</h2>
-              <span>{disponiveis.length}</span>
+              <span>{nDisponiveis}</span>
             </div>
             <div className="disponiveis">
+              {navDisponivel && (
+                <article>
+                  <div className="topo">
+                    <Marca m={{ letra: "N", cor: "indigo" }} pequena />
+                    <h3>Navegador</h3>
+                  </div>
+                  <p className="desc">
+                    Abre sites e pesquisa por você numa janela própria do Chrome. Comprar, enviar ou apagar algo espera
+                    o seu sim.
+                  </p>
+                  <p className="pede">
+                    <Ic n="pc" t={15} e="2" />
+                    {navDisponivel.e.jaAqui
+                      ? "Já está neste computador · liga na hora"
+                      : `Usa o Chrome deste computador · baixa ${navDisponivel.e.mb} MB`}
+                  </p>
+                  <div>
+                    <button className="btn sec pequeno" type="button" onClick={() => ligarNavegador(navDisponivel.p)}>
+                      Ligar
+                    </button>
+                  </div>
+                </article>
+              )}
               {disponiveis.map((c) => (
                 <article key={c.nome}>
                   <div className="topo">
