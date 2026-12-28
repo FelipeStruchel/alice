@@ -1,3 +1,4 @@
+import type { AcaoLembrete, CartaoAlice, Lembrete, ListaLembretes, MudancaCartao, OpcaoAdiar } from "./lembretes";
 import type { AcaoPecaNavegador, PecaNavegador } from "./navegadorPeca";
 import type {
   AbaAprovacoes,
@@ -61,6 +62,31 @@ export class ApiAlice {
     this.t.fluxo(`/api/conversas/${id}/mensagens`, { reenviar: true });
   /** Botão Parar: a resposta em curso termina com o evento "parada". */
   parar = (id: string) => this.t.pedir<null>("POST", `/api/conversas/${id}/parar`);
+
+  // lembretes: a visão Avisos e os cartões da conversa
+  lembretes = () => this.t.pedir<ListaLembretes>("GET", "/api/lembretes");
+  criarLembrete = (l: { titulo: string; quando: string; frente_id?: string | null }) =>
+    this.t.pedir<Lembrete>("POST", "/api/lembretes", l);
+  /** Enquanto ele digita o "quando": como a Alice entendeu, ou um erro com a frase que diz como escrever. */
+  entenderQuando = (quando: string) =>
+    this.t.pedir<{ em: string; repete: boolean; texto: string }>(
+      "GET",
+      `/api/lembretes/entender?quando=${encodeURIComponent(quando)}`,
+    );
+  editarLembrete = (id: string, m: { titulo?: string; quando?: string; frente_id?: string | null }) =>
+    this.t.pedir<AcaoLembrete>("PATCH", `/api/lembretes/${e(id)}`, m);
+  /** `ocorrencia`: a vez que a tela mostrava. `em`: a hora do toque, quando ele chega depois. */
+  lembreteFeito = (id: string, v: { ocorrencia?: string; em?: string } = {}) =>
+    this.t.pedir<AcaoLembrete>("POST", `/api/lembretes/${e(id)}/feito`, v);
+  adiarLembrete = (id: string, a: { opcao?: OpcaoAdiar; quando?: string; ocorrencia?: string; em?: string }) =>
+    this.t.pedir<AcaoLembrete>("POST", `/api/lembretes/${e(id)}/adiar`, a);
+  apagarLembrete = (id: string) => this.t.pedir<AcaoLembrete>("DELETE", `/api/lembretes/${e(id)}`);
+  desfazerLembrete = (acao: string) =>
+    this.t.pedir<{ lembrete: Lembrete }>("POST", `/api/lembretes/acoes/${e(acao)}/desfazer`);
+  aceitarCartao = (id: string, m: MudancaCartao = {}) =>
+    this.t.pedir<CartaoAlice>("POST", `/api/lembretes/cartoes/${e(id)}/aceitar`, m);
+  recusarCartao = (id: string) => this.t.pedir<CartaoAlice>("POST", `/api/lembretes/cartoes/${e(id)}/recusar`);
+  desfazerCartao = (id: string) => this.t.pedir<CartaoAlice>("POST", `/api/lembretes/cartoes/${e(id)}/desfazer`);
 
   // memória
   esquecer = (episodioId: string) => this.t.pedir<unknown>("DELETE", `/api/memoria/${encodeURIComponent(episodioId)}`);

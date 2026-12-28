@@ -95,10 +95,13 @@ class No:
         finally:
             fim.cancel()
 
-    # --- avisos (rascunho para aprovar, aprovação cancelada, WhatsApp parado) ---------------
+    # --- avisos (rascunho para aprovar, relatório pronto, WhatsApp parado) e lembretes que mudaram ------------
     async def _avisos(self, parar: asyncio.Event) -> None:
         """Lê os avisos da alice-api e manda a cada celular pareado, com push cifrado. Só avança quando está
-        ligado ao relay; na primeira leitura começa do aviso mais novo (não repete o que já passou)."""
+        ligado ao relay; na primeira leitura começa do aviso mais novo (não repete o que já passou).
+
+        Lembrete vai sem push: o celular avisa sozinho na hora, mesmo com o PC desligado, e um push tocaria duas
+        vezes. O que ele precisa daqui é saber que algum mudou, para buscar a lista de novo."""
         desde: int | None = None
         while not parar.is_set():
             with contextlib.suppress(httpx.HTTPError, ValueError, KeyError, TypeError):
@@ -106,12 +109,18 @@ class No:
                     r = await self.api.get("/api/avisos", params={"desde": 1 << 62})
                     desde = int(r.json()["ultimo"])
                 elif self.sessao is not None:
-                    r = await self.api.get("/api/avisos", params={"desde": desde})
-                    for a in r.json()["avisos"]:
-                        corpo = {"titulo": a["titulo"], "texto": a["texto"], "caminho": a["caminho"]}
-                        for ap in self.estado.aparelhos().values():
-                            await self.enviar(ap, "aviso", corpo, push=corpo)
+                    d = (await self.api.get("/api/avisos", params={"desde": desde})).json()
+                    for a in d["avisos"]:
+                        if a.get("tipo") not in ("lembrete", "lembretes"):
+                            corpo = {"titulo": a["titulo"], "texto": a["texto"], "caminho": a["caminho"]}
+                            for ap in self.estado.aparelhos().values():
+                                await self.enviar(ap, "aviso", corpo, push=corpo)
                         desde = int(a["seq"])
+                    if d.get("mudancas"):
+                        for ap in self.estado.aparelhos().values():
+                            await self.enviar(ap, "lembretes", {})
+                        if not d["avisos"]:  # com aviso na frente, a próxima volta avança (não pula nenhum)
+                            desde = int(d["mudancas"][-1]["seq"])
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(parar.wait(), INTERVALO_AVISOS)
 

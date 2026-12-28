@@ -1,12 +1,15 @@
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { CorFrente, FrenteCurta, Pedido, ResumoAprovacoes, Conversa as TipoConversa } from "../nucleo/tipos";
+import { aoTocarNoAviso, tirarDaTela } from "./avisosDoSistema";
 import { type Aba, Abas } from "./componentes/Abas";
 import { ProvedorDeConexao, useConexao } from "./conexao";
+import { ProvedorDeLembretes, useLembretes } from "./lembretes";
 import { Aprovacoes } from "./telas/Aprovacoes";
+import { Avisos } from "./telas/Avisos";
 import { Cofre } from "./telas/Cofre";
 import { ConectorAgenda, Conectores } from "./telas/Conectores";
 import { Conversa } from "./telas/Conversa";
@@ -35,6 +38,7 @@ type Tela =
   | { nome: "lista" }
   | { nome: "conversa"; id: string | null; titulo?: string; primeira?: string; chave: number }
   | { nome: "mais" }
+  | { nome: "avisos"; lembrete?: string; chave: number }
   | { nome: "cofre" }
   | { nome: "novoSegredo" }
   | { nome: "aprovacoes" }
@@ -81,7 +85,9 @@ export function AppCelular() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      <ProvedorDeConexao>{fontes ? <Navegacao /> : <Carregando />}</ProvedorDeConexao>
+      <ProvedorDeConexao>
+        <ProvedorDeLembretes>{fontes ? <Navegacao /> : <Carregando />}</ProvedorDeLembretes>
+      </ProvedorDeConexao>
     </SafeAreaProvider>
   );
 }
@@ -98,6 +104,7 @@ let chave = 1;
 
 function Navegacao() {
   const conexao = useConexao();
+  const lembretes = useLembretes();
   const [aba, setAba] = useState<Aba>("conversas");
   // Uma pilha por aba; o app abre na conversa nova (sem teclado aberto).
   const [pilhas, setPilhas] = useState<Record<Aba, Tela[]>>({
@@ -137,6 +144,32 @@ function Navegacao() {
     const s = BackHandler.addEventListener("hardwareBackPress", voltar);
     return () => s.remove();
   }, [voltar]);
+
+  const abrirAvisos = useCallback((lembrete?: string) => {
+    setPilhas((p) => ({ ...p, mais: [RAIZ.mais, { nome: "avisos", lembrete, chave: chave++ }] }));
+    setAba("mais");
+  }, []);
+  // O toque num aviso do sistema: os botões agem na hora, e o texto abre o lembrete. O que abriu o app espera a lista
+  // guardada carregar.
+  const agora = useRef(lembretes);
+  agora.current = lembretes;
+  const comLista = !!lembretes.lista;
+  useEffect(() => {
+    if (!comLista) return;
+    return aoTocarNoAviso((t) => {
+      if ("relatorio" in t) {
+        setPilhas((p) => ({ ...p, frentes: [RAIZ.frentes, { nome: "relatorio", id: t.relatorio }] }));
+        setAba("frentes");
+        return;
+      }
+      if (t.acao === "abrir") return abrirAvisos(t.lembrete);
+      tirarDaTela(t.aviso).catch(() => {});
+      const l = agora.current.lista?.lembretes.find((x) => x.id === t.lembrete && x.ocorrencia === t.ocorrencia);
+      if (!l) return; // já resolvido em outro aparelho
+      const feito = t.acao === "feito" ? agora.current.feito(l) : agora.current.adiar(l, t.acao);
+      feito.catch(() => abrirAvisos(t.lembrete));
+    });
+  }, [comLista, abrirAvisos]);
 
   if (conexao.fase === "carregando") return <Carregando />;
   if (conexao.fase === "sem-par") return <Parear aoParear={conexao.aoParear} />;
@@ -189,18 +222,24 @@ function Navegacao() {
             setPilhas((p) => ({ ...p, conversas: [RAIZ.conversas, { nome: "lista" }] }));
           }}
           aoCriar={(id) => trocar({ ...atual, id, primeira: undefined })}
+          verAvisos={abrirAvisos}
+          verAprovacoes={() => setAba("aprovacoes")}
         />
       );
       break;
     case "mais":
       tela = (
         <Mais
+          abrirAvisos={() => abrirAvisos()}
           abrirCofre={() => ir({ nome: "cofre" })}
           abrirConectores={() => ir({ nome: "conectores" })}
           abrirWhatsApp={() => ir({ nome: "whatsapp" })}
           abrirNavegador={() => ir({ nome: "navegador" })}
         />
       );
+      break;
+    case "avisos":
+      tela = <Avisos key={atual.chave} voltar={voltar} abrirConversa={conversaDaFrente} destaque={atual.lembrete} />;
       break;
     case "aprovacoes":
       tela = (
@@ -340,6 +379,7 @@ function Navegacao() {
           deixarDemanda={(f) => ir({ nome: "demanda", frente: f })}
           abrirRelatorio={(id) => ir({ nome: "relatorio", id })}
           abrirConversa={(c) => conversaDaFrente(c.conversa_id, c.titulo)}
+          abrirAviso={abrirAvisos}
         />
       );
       break;
@@ -368,7 +408,7 @@ function Navegacao() {
   return (
     <View style={{ flex: 1, backgroundColor: cor.papel }}>
       <View style={{ flex: 1 }}>{tela}</View>
-      {comAbas && <Abas atual={aba} ir={setAba} pendentes={pendentes} />}
+      {comAbas && <Abas atual={aba} ir={setAba} pendentes={pendentes} atrasados={lembretes.atrasados} />}
     </View>
   );
 }

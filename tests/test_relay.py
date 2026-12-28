@@ -285,6 +285,38 @@ def test_push_vai_cifrada_quando_o_celular_esta_fora(relay, nucleo, tmp_path):
     assert (m.tipo, m.corpo["texto"]) == ("notificacao", "Aprovar?")
 
 
+def test_lembrete_nao_vira_push_e_o_celular_sabe_que_mudou(relay, nucleo, tmp_path, monkeypatch):
+    """O celular avisa sozinho na hora (mesmo com o PC desligado): daqui só vai o sinal para buscar a lista."""
+    monkeypatch.setattr("alice_no.servico.INTERVALO_AVISOS", 0.05)
+    e = _no_registrado(relay, tmp_path)
+
+    async def corpo():
+        ap = await _parear_qr(e)
+        async with Canal(ap) as canal:
+            await canal.registrar_push("ExponentPushToken[ok]")
+        async with _no_rodando(e, nucleo) as no:
+            mandados = []
+            de_verdade = no.enviar
+
+            async def enviar(ap_, tipo, corpo_, *, push=None):
+                mandados.append((tipo, corpo_.get("titulo"), push is not None))
+                return await de_verdade(ap_, tipo, corpo_, push=push)
+
+            no.enviar = enviar
+            await asyncio.sleep(0.3)
+            nucleo.aprovacoes.avisar("Pagar o boleto", "Lembrete das 9:00.", "avisos/x", "lembrete")
+            nucleo.aprovacoes.lembrete_mudou("x")
+            nucleo.aprovacoes.avisar("Relatório pronto: preços", "Frente Natal.", "frentes/1", "relatorio")
+            nucleo.aprovacoes.lembrete_mudou("y")
+            await asyncio.sleep(0.6)
+        return mandados
+
+    mandados = asyncio.run(corpo())
+    assert ("aviso", "Relatório pronto: preços", True) in mandados
+    assert not any(t == "Pagar o boleto" for _, t, _ in mandados)
+    assert mandados.count(("lembretes", None, False)) in (1, 2)  # avisou, e não fica repetindo
+
+
 def test_token_morto_e_apagado(relay, nucleo, tmp_path):
     e = _no_registrado(relay, tmp_path)
     relay.push.tokens_mortos.add("ExponentPushToken[morto]")

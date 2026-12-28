@@ -55,7 +55,8 @@ foi visto nessa janela.
 | tipo | de → para | corpo |
 | --- | --- | --- |
 | `pedido` | aparelho → nó | `{"metodo", "caminho", "corpo"?}`: uma rota `/api/...` da alice-api |
-| `evento` | nó → aparelho | `{"ref", "evento", "dados"}`: um evento SSE da conversa (`etapa`, `lembrancas`, `texto`, `erro`, `parada`, `fim`) |
+| `evento` | nó → aparelho | `{"ref", "evento", "dados"}`: um evento SSE da conversa (`etapa`, `lembrancas`, `texto`, `cartoes`, `erro`, `parada`, `fim`) |
+| `lembretes` | nó → aparelho | `{}`: algum lembrete mudou no PC, buscar a lista de novo. Sem push: o celular avisa sozinho na hora |
 | `resposta` | nó → aparelho | `{"ref", "status", "corpo", "fim"?}`: sempre a última mensagem de um pedido |
 | `notificacao` | nó → aparelho (push) | `{"titulo", "texto", "caminho"}` |
 | `ping` / `pong` | aparelho ↔ nó | `{"ref"}` |

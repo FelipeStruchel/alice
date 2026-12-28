@@ -68,6 +68,8 @@ export type Ajustes = {
   comecarNaBandeja: boolean;
   fecharDeixaLigada: boolean;
   atalho: string;
+  /** ausente num app de PC anterior aos lembretes */
+  notificarLembretes?: boolean;
   notificarAprovacoes: boolean;
   notificarRelatorios: boolean;
   notificarPecas: boolean;

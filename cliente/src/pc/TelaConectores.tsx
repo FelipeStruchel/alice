@@ -36,7 +36,7 @@ function useEstiloConectores() {
 }
 
 const DESCRICAO: Record<string, string> = {
-  "google-agenda": "Para a Alice marcar lembretes e compromissos na sua agenda e saber o que você já tem marcado.",
+  "google-agenda": "Para a Alice marcar compromissos na sua agenda e saber o que você já tem marcado.",
 };
 
 function quando(iso: string): string {
@@ -669,7 +669,7 @@ export function TelaGoogleAgenda({ api, anunciar, aoAtualizar, nome }: Props & {
         <p className="lide">
           {aguardando || falhou
             ? "Conectando com a sua conta Google."
-            : "A Alice marca na sua agenda o que você pedir para lembrar."}
+            : "A Alice marca compromissos na sua agenda e sabe o que você já tem marcado."}
         </p>
         {situacao}
         {aviso && (
@@ -691,8 +691,8 @@ export function TelaGoogleAgenda({ api, anunciar, aoAtualizar, nome }: Props & {
           <div className="aviso-info" role="note">
             <Info />
             <div>
-              <strong>Enquanto isso:</strong> a Alice não marca nem lê a sua agenda. Se você pedir um lembrete, ela
-              avisa que não conseguiu e guarda o pedido para marcar quando voltar.
+              <strong>Enquanto isso:</strong> a Alice não marca nem lê a sua agenda. Se você pedir para marcar algo, ela
+              avisa que não conseguiu e guarda o pedido. Os lembretes em Avisos continuam funcionando.
             </div>
           </div>
         )}
@@ -754,7 +754,7 @@ export function TelaGoogleAgenda({ api, anunciar, aoAtualizar, nome }: Props & {
               ) : (
                 <li>
                   <span className="vazio-lista">
-                    Nada ainda. Peça na conversa, por exemplo: me lembra do dentista dia 23 às 14h.
+                    Nada ainda. Peça na conversa, por exemplo: marca o dentista dia 23 às 14h.
                   </span>
                 </li>
               )}
@@ -811,7 +811,8 @@ function Regras() {
           <div>
             <strong>Criar eventos só seus, sem perguntar</strong>
             <small>
-              Ex.: “me lembra do dentista dia 23 às 14h”. O evento entra na sua agenda com aviso no celular do Google.
+              Ex.: “marca o dentista dia 23 às 14h”. O evento entra na sua agenda. Para só ser lembrado, diga “me
+              lembra”: fica em Avisos.
             </small>
           </div>
         </li>

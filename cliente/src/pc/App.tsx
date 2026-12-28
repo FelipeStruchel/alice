@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type {
-  ApiAlice,
-  Conector,
-  Conversa,
-  Mensagem,
-  PecaNavegador,
-  ResumoAprovacoes,
-  ResumoCelulares,
-  ResumoNavegador,
+import {
+  type ApiAlice,
+  type Conector,
+  type Conversa,
+  contarAtrasados,
+  type Mensagem,
+  type PecaNavegador,
+  type ResumoAprovacoes,
+  type ResumoCelulares,
+  type ResumoNavegador,
 } from "../nucleo";
 import { FaixaAtualizacao, TelaAtualizacao } from "./Atualizacao";
 import { ProvedorDeDialogo } from "./dialogo";
@@ -20,6 +21,8 @@ import { TelaRelatorio } from "./frentes/TelaRelatorio";
 import { TelaSugestao } from "./frentes/TelaSugestao";
 import { TelaTarefas } from "./frentes/TelaTarefas";
 import { Lateral } from "./Lateral";
+import { useQuandoMudar } from "./lembretes/comum";
+import { TelaAvisos } from "./lembretes/TelaAvisos";
 import { TelaAtualizacaoNavegador, TelaLigarNavegador } from "./NavegadorPeca";
 import { hashDaConversa, lerRota, type Rota } from "./rotas";
 import { TelaAjustes } from "./TelaAjustes";
@@ -50,6 +53,8 @@ export function AppPC({ api }: { api: ApiAlice }) {
   const [conectores, setConectores] = useState<Conector[] | null>(null);
   const [navegador, setNavegador] = useState<ResumoNavegador | null>(null);
   const [pecaNav, setPecaNav] = useState<PecaNavegador | null>(null);
+  /** quantos lembretes atrasados; null: a alice-api não tem lembretes e o link Avisos não aparece */
+  const [avisos, setAvisos] = useState<number | null>(null);
   const envio = useRef(false);
   const rotaAtual = useRef<Rota | null>(null);
   const visitas = useRef(0);
@@ -102,12 +107,22 @@ export function AppPC({ api }: { api: ApiAlice }) {
     api.pecaNavegador().then(setPecaNav, () => setPecaNav(null)); // o ponto do rodapé segue a linha de Conectores
   }, [api]);
 
+  const carregarAvisos = useCallback(() => {
+    api.lembretes().then(
+      (l) => setAvisos(contarAtrasados(l.lembretes, new Date())),
+      () => {},
+    );
+  }, [api]);
+  useQuandoMudar(carregarAvisos);
+
   useEffect(() => {
     const t = setInterval(() => {
-      if (document.visibilityState === "visible") carregarAprovacoes();
+      if (document.visibilityState !== "visible") return;
+      carregarAprovacoes();
+      carregarAvisos();
     }, 20000);
     return () => clearInterval(t);
-  }, [carregarAprovacoes]);
+  }, [carregarAprovacoes, carregarAvisos]);
 
   useEffect(() => {
     const aoMudarHash = () => {
@@ -133,8 +148,9 @@ export function AppPC({ api }: { api: ApiAlice }) {
         () => {},
       );
     primeira.then(carregarAprovacoes);
+    primeira.then(carregarAvisos);
     return () => window.removeEventListener("hashchange", aoMudarHash);
-  }, [api, carregarConversas, rotear, carregarAprovacoes]);
+  }, [api, carregarConversas, rotear, carregarAprovacoes, carregarAvisos]);
 
   return (
     <ProvedorDeDialogo>
@@ -147,6 +163,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
         conectores={conectores}
         navegador={navegador}
         pecaNav={pecaNav}
+        avisos={avisos}
       />
       <main className="principal" id="principal" tabIndex={-1}>
         {tela?.tela !== "atualizacao" && <FaixaAtualizacao />}
@@ -189,6 +206,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
         )}
         {tela?.tela === "frentes" && <TelaFrentes key={tela.visita} api={api} anunciar={anunciar} />}
         {tela?.tela === "tarefas" && <TelaTarefas key={tela.visita} api={api} anunciar={anunciar} />}
+        {tela?.tela === "avisos" && <TelaAvisos key={tela.visita} api={api} anunciar={anunciar} destaque={tela.id} />}
         {tela?.tela === "frente" && <TelaFrente key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
         {tela?.tela === "relatorio" && <TelaRelatorio key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
         {tela?.tela === "nova-frente" && <TelaSugestao key={tela.visita} api={api} id={null} anunciar={anunciar} />}

@@ -267,7 +267,7 @@ export function Conectores({
         chave: c.nome,
         marca: MARCA_AGENDA,
         titulo: c.titulo,
-        sub: "Lembretes e compromissos",
+        sub: "Compromissos",
         ponto: { tom: "ok", rotulo: "Conectado" },
         onPress: () => abrir(c.nome),
       });

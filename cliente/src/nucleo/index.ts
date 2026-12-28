@@ -5,6 +5,8 @@ export { transporteDaConfiguracao } from "./configuracao";
 export * from "./desenhos";
 export * from "./erros";
 export * from "./formatos";
+export * from "./lembretes";
+export * from "./lembretesSemPc";
 export * from "./marcado";
 export * from "./navegadorPeca";
 export { LeitorSse } from "./sse";

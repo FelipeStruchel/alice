@@ -12,6 +12,9 @@ describe("ajustes do app", () => {
       fecharDeixaLigada: "sim",
     });
     expect(a.mostrarConteudo).toBe(false);
+    expect(a.notificarLembretes).toBe(true);
+    expect(validar({ ultimoAviso: 12 }).ultimoAviso).toBe(12);
+    expect(validar({ ultimoAviso: "12" }).ultimoAviso).toBe(0);
     expect(a.atalho).toBe("Control+Alt+K");
     expect(a.fecharDeixaLigada).toBe(true);
     expect("lixo" in a).toBe(false);

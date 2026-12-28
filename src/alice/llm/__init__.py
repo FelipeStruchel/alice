@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
-TipoEvento = Literal["texto", "fim", "erro", "lembrancas", "etapa", "parada"]
+TipoEvento = Literal["texto", "fim", "erro", "lembrancas", "etapa", "parada", "cartoes"]
 
 
 @dataclass(frozen=True)
@@ -20,7 +20,9 @@ class Evento:
     tipo: TipoEvento
     texto: str = ""  # pedaço de texto ("texto"), mensagem de erro ("erro") ou o que ela está fazendo ("etapa")
     sessao_id: str | None = None  # só no "fim": id para retomar a sessão, se o provedor tiver
-    dados: Any = None  # carga estruturada ("lembrancas": o que a memória trouxe; "etapa": {"depois": frase no passado})
+    # carga estruturada ("lembrancas": o que a memória trouxe; "etapa": {"depois": frase no passado}; "cartoes": o que
+    # espera um clique dele, ver alice.cartoes)
+    dados: Any = None
 
 
 class ProvedorLLM(Protocol):

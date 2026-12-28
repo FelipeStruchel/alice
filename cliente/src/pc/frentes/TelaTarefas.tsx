@@ -136,7 +136,7 @@ export function TelaTarefas({ api, anunciar }: Props) {
                 </svg>
                 <span>
                   Para agendar ou cancelar uma tarefa, abra a frente dela. Rodar agora faz a mesma rodada da hora
-                  marcada e não muda a próxima vez.
+                  marcada e não muda a próxima vez. Só quer ser lembrado? Use <a href="#/avisos">Avisos</a>.
                 </span>
               </p>
             </>
