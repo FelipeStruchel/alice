@@ -134,6 +134,22 @@ function ponteFalsa(e: EstadoAlice, pecas: Peca[] = []) {
     },
     abrirTerminal: async () => {},
     procurarAtualizacao: async () => null,
+    memoria: async () => {
+      throw new Error("sem memória neste teste");
+    },
+    memoriaGrafo: async () => {
+      throw new Error("sem memória neste teste");
+    },
+    memoriaBusca: async () => {
+      throw new Error("sem memória neste teste");
+    },
+    memoriaChave: async () => ({ resultado: "rede" as const }),
+    memoriaMedir: async () => {
+      throw new Error("sem memória neste teste");
+    },
+    instalarPeca: async () => {
+      throw new Error("sem memória neste teste");
+    },
     aoMudar: () => () => {},
   };
   return { p, chamadas };
@@ -213,6 +229,43 @@ describe("app de PC: Este computador, Registros e Ajustes", () => {
     await waitFor(() => expect(chamadas).toContain("parte busca desligar"));
   });
 
+  it("banco do grafo que já existia, no Docker: abrindo, não abriu e as ações da tela Docker 2", async () => {
+    const ligando = ponteFalsa(
+      estado("ligando", [
+        parte("api", "funcionando"),
+        parte("grafo", "ligando", { peca: false, motivo: "abrindo_docker" }),
+      ]),
+    );
+    abrir("#/computador", ligando.p);
+    expect(
+      await screen.findByText("Você já pode conversar. Até o grafo subir, ela lembra pelo resto da memória."),
+    ).toBeInTheDocument();
+    const g1 = await linha("Memória em grafo");
+    expect(
+      within(g1).getByText("O Docker Desktop estava fechado. Abrindo ele para subir o grafo; leva até 1 minuto."),
+    ).toBeInTheDocument();
+    cleanup();
+    const { p, chamadas } = ponteFalsa(
+      estado("ligada", [
+        parte("api", "funcionando"),
+        parte("grafo", "parado", { peca: false, motivo: "docker_nao_abriu" }),
+      ]),
+    );
+    (p as unknown as { abrirDocker: () => Promise<void> }).abrirDocker = async () => {
+      chamadas.push("docker");
+    };
+    abrir("#/computador", p);
+    expect(
+      await screen.findByText("O Docker Desktop não abriu, e o grafo ficou parado. O resto funciona."),
+    ).toBeInTheDocument();
+    const g = await linha("Memória em grafo");
+    expect(within(g).getByText(/não abriu em 2 minutos, então o grafo ficou parado/)).toBeInTheDocument();
+    fireEvent.click(within(g).getByRole("button", { name: "Abrir o Docker Desktop" }));
+    await waitFor(() => expect(chamadas).toContain("docker"));
+    fireEvent.click(within(g).getByRole("button", { name: "Seguir sem o grafo" }));
+    await waitFor(() => expect(chamadas).toContain("parte grafo desligar"));
+  });
+
   it("peça com atualização que espera o sim: Atualizar, Ficar na versão, voltar e desinstalar no menu", async () => {
     const { p, chamadas } = ponteFalsa(estado("ligada", [parte("api", "funcionando"), parte("busca", "funcionando")]), [
       BUSCA,
@@ -232,6 +285,18 @@ describe("app de PC: Este computador, Registros e Ajustes", () => {
     fireEvent.click(within(busca).getByRole("button", { name: "Mais ações: Busca por sentido" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Voltar para a versão 0.9.0" }));
     await waitFor(() => expect(chamadas).toContain("peca busca voltar"));
+  });
+
+  it("peça com um serviço seu: o menu volta para a peça da Alice, sem versão nem desinstalar", async () => {
+    const { p, chamadas } = ponteFalsa(estado("ligada", [parte("api", "funcionando"), parte("busca", "funcionando")]), [
+      { ...BUSCA, servico_seu: true, atualizacao: null },
+    ]);
+    abrir("#/computador", p);
+    const busca = await linha("Busca por sentido");
+    fireEvent.click(within(busca).getByRole("button", { name: "Mais ações: Busca por sentido" }));
+    expect(screen.queryByRole("menuitem", { name: "Desinstalar" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Voltar para a peça da Alice" }));
+    await waitFor(() => expect(chamadas).toContain("peca busca peca_da_alice"));
   });
 
   it("ligando: faixa azul com Cancelar e desligar e a barra da busca", async () => {

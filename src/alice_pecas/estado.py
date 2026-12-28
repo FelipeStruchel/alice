@@ -32,6 +32,9 @@ from . import manifesto as mf
 
 FORMATO = 1
 JEITOS_BUSCA = ("pc", "voyage", "palavras")
+# Quem monta o grafo (Ajustes > Memória): o provedor de alice.grafo.provedores e a chave no cofre (chave:<id>).
+PROVEDORES_GRAFO = ("gemini", "deepseek", "openai")
+GRAFO_PADRAO: dict[str, Any] = {"ligado": True, "provedor": "gemini", "limite_mes": 5.0, "limite_dia": 1.0}
 _trava = threading.Lock()
 
 
@@ -138,6 +141,47 @@ class Estado:
             raise ValueError(f"{campo} aceita {', '.join(ops)}")
         with self.mudar() as d:
             d["pecas"][pid].setdefault("config", {})[campo] = valor
+
+    def grafo(self) -> dict[str, Any]:
+        """As escolhas do grafo feitas em Ajustes > Memória, com os padrões no que ainda não foi escolhido."""
+        return {**GRAFO_PADRAO, **(self.ler().get("grafo") or {})}
+
+    def mudar_grafo(self, **novos: Any) -> dict[str, Any]:
+        if "provedor" in novos and novos["provedor"] not in PROVEDORES_GRAFO:
+            raise ValueError(f"provedor do grafo desconhecido: {novos['provedor']}")
+        for k in ("limite_mes", "limite_dia"):
+            if k in novos:
+                v = float(novos[k])
+                if not (0 < v <= 1000):
+                    raise ValueError("o limite precisa ser um valor em dólares entre 0,01 e 1000")
+                novos[k] = round(v, 2)
+        if "ligado" in novos:
+            novos["ligado"] = bool(novos["ligado"])
+        sobra = set(novos) - set(GRAFO_PADRAO)
+        if sobra:
+            raise ValueError(f"ajuste do grafo desconhecido: {', '.join(sorted(sobra))}")
+        with self.mudar() as d:
+            d["grafo"] = {**(d.get("grafo") or {}), **novos}
+            return {**GRAFO_PADRAO, **d["grafo"]}
+
+    def banco_grafo(self) -> dict[str, Any] | None:
+        """O banco de grafo que já existia neste PC, quando a pessoa escolheu usar ele no lugar da peça
+        (``endereco``, ``usuario``, ``docker``, ``abrir_docker``, ``desde``). A senha fica no cofre."""
+        b = self.ler().get("grafo_banco")
+        return dict(b) if isinstance(b, dict) and b.get("endereco") else None
+
+    def mudar_banco_grafo(self, banco: dict[str, Any] | None) -> None:
+        with self.mudar() as d:
+            if banco is None:
+                d.pop("grafo_banco", None)
+            else:
+                d["grafo_banco"] = {
+                    "endereco": str(banco["endereco"]),
+                    "usuario": str(banco["usuario"]),
+                    "docker": bool(banco.get("docker")),
+                    "abrir_docker": bool(banco.get("abrir_docker")),
+                    "desde": banco.get("desde") or agora(),
+                }
 
     def ligar(self, pid: str, ligada: bool = True) -> None:
         with self.mudar() as d:

@@ -242,3 +242,23 @@ def test_fato_sem_data_herda_a_data_da_fonte_no_log(mem):
     f = rodar(d.buscar("Fibrax"))[0]
     assert f.valido_em == datetime.fromisoformat(mem.repo.obter_episodio(a.id)["ocorreu_em"])
     assert f.inicio_pela_fonte
+
+
+def test_reconstruir_conta_o_andamento(mem, tmp_path):
+    from alice.grafo.cli import _progresso
+
+    reg(mem, "um", 0)
+    reg(mem, "dois", 2)
+    reg(mem, "tres", 100)
+    d = Derivador(mem.repo, MotorMemoria())
+    vistos: list[tuple[int, int]] = []
+    rodar(d.reconstruir(ao_avancar=lambda rel, total: vistos.append((rel.episodios, total))))
+    assert vistos == [(0, 3), (2, 3), (3, 3)]
+
+    arq = tmp_path / "progresso.json"
+    gravar = _progresso(arq)
+    rel = rodar(d.reconstruir(ao_avancar=gravar))
+    gravar(rel, None, fim=True)
+    import json
+
+    assert json.loads(arq.read_text()) == {"total": 3, "feitas": 3, "gasto_usd": 0.0, "fim": True, "parou_por": None}

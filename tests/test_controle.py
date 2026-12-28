@@ -250,6 +250,10 @@ def test_porta_de_controle_pede_a_chave_e_so_local(tmp_path):
         assert httpx.put(url + "/config", json={"texto": "[api]\nporta = 8766\n"}, headers=cab).status_code == 200
         assert (tmp_path / "config.toml").read_text(encoding="utf-8") == "[api]\nporta = 8766\n"
         assert "linhas" in httpx.get(url + "/registros?so_problemas=1", headers=cab).json()
+        assert httpx.get(url + "/voce", headers=cab).json() == {"nome": ""}
+        assert httpx.post(url + "/voce", json={"nome": "  "}, headers=cab).status_code == 409
+        assert httpx.post(url + "/voce", json={"nome": "Ana"}, headers=cab).json() == {"nome": "Ana"}
+        assert httpx.get(url + "/voce", headers=cab).json() == {"nome": "Ana"}
         assert httpx.post(url + "/sair", headers=cab).status_code == 202
         assert sup.fim.is_set()
     finally:
@@ -296,3 +300,43 @@ def test_lancador_gera_a_chave_da_api_so_do_usuario_e_passa_a_api_e_ao_no(tmp_pa
     antes = (tmp_path / "api.token").read_text(encoding="utf-8")
     Gerente(carregar(tmp_path))
     assert (tmp_path / "api.token").read_text(encoding="utf-8") == antes  # a mesma chave, sempre
+
+
+def test_rotas_da_conta_pela_porta_de_controle(tmp_path):
+    from alice_lancador.conta import Conta
+
+    def cai(_req):
+        raise httpx.ConnectError("fora")
+
+    sup, _ = _sup(tmp_path)
+    conta = Conta(tmp_path, lambda: "https://relay.exemplo.com", http=httpx.Client(transport=httpx.MockTransport(cai)))
+    p = servir(sup, tmp_path, conta=conta)
+    try:
+        url, cab = f"http://127.0.0.1:{p.porta}", {"Authorization": f"Bearer {p.token}"}
+        d = httpx.get(url + "/conta", headers=cab).json()
+        assert d["servidor_fora"] is True and d["conta"] is None and d["relay"] == "https://relay.exemplo.com"
+        r = httpx.post(url + "/conta/email", json={"email": "ana@exemplo.com"}, headers=cab)
+        assert r.status_code == 409 and r.json()["erro"] == "servidor"
+        assert httpx.post(url + "/conta/codigo", json={"codigo": "1"}, headers=cab).json()["erro"] == "pedido"
+        assert httpx.post(url + "/conta/pedidos/x/apagar", headers=cab).status_code == 404
+    finally:
+        p.servidor.shutdown()
+
+
+def test_cliente_oauth_proprio_pela_porta_de_controle(tmp_path, monkeypatch):
+    from alice.conexoes import GuardaMemoria, loja
+
+    guarda = GuardaMemoria()
+    monkeypatch.setattr(loja, "GuardaCofre", lambda _base: guarda)
+    sup, _ = _sup(tmp_path)
+    p = servir(sup, tmp_path)
+    try:
+        url, cab = f"http://127.0.0.1:{p.porta}", {"Authorization": f"Bearer {p.token}"}
+        assert httpx.get(url + "/conectores/cliente", headers=cab).json() == {"proprio": False, "desde": None}
+        r = httpx.post(url + "/conectores/cliente", json={"texto": '{"web": {}}'}, headers=cab)
+        assert r.status_code == 409 and r.json() == {"erro": "arquivo"}
+        texto = '{"installed": {"client_id": "a.apps", "client_secret": "b"}}'
+        assert httpx.post(url + "/conectores/cliente", json={"texto": texto}, headers=cab).json()["proprio"] is True
+        assert httpx.post(url + "/conectores/cliente/voltar", headers=cab).json()["proprio"] is False
+    finally:
+        p.servidor.shutdown()

@@ -9,8 +9,29 @@ endereco = "127.0.0.1"
 porta = 8770
 banco = "/var/lib/alice-relay/relay.db"
 
-# "convite": só entra nó com convite (alice-relay convite). "aberto": qualquer nó cria conta.
-cadastro = "convite"
+# "conta": o PC entra com uma conta (Google ou código por e-mail) que quem cuida do servidor aprova; um convite
+# antigo (alice-relay convite) ainda vale. "convite": só com convite. "aberto": qualquer nó cria conta.
+cadastro = "conta"
+
+# Quem cuida do servidor: estes e-mails entram já aprovados e veem os pedidos de acesso no app de PC.
+administradores = []
+
+# Entrar com o Google: o ID do cliente OAuth ("Aplicativo da Web") do Google Cloud, com o endereço de retorno
+# https://SEU_DOMINIO/v1/entrar/google/volta. O segredo do cliente fica num arquivo 0600 (veja o README).
+# Vazio: o app não mostra "Continuar com o Google".
+google_client_id = ""
+google_client_secret_arquivo = ""
+
+# Código de entrar por e-mail: "smtp", "resend" ou vazio (desligado; o app não mostra "Continuar com um e-mail").
+email_jeito = ""
+email_remetente = ""          # "Alice <alice@seudominio.com>"; no SMTP, vazio usa o usuário
+# SMTP (no Gmail: smtp.gmail.com, 587, a conta e uma senha de app; a senha de app pede a verificação em 2 etapas)
+email_smtp_servidor = "smtp.gmail.com"
+email_smtp_porta = 587        # 587 com STARTTLS ou 465 com TLS direto
+email_smtp_usuario = ""
+email_smtp_senha_arquivo = ""
+# Resend: a chave da API num arquivo 0600, e um remetente de um domínio verificado lá.
+email_resend_chave_arquivo = ""
 
 # Quanto tempo um envelope cifrado espera o destino (PC ou celular) voltar, e quantos por destino.
 fila_segundos = 600

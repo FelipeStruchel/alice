@@ -2,12 +2,13 @@
 // do sistema: a bandeja, as notificações, o atalho, ligar e desligar pela porta de controle, a janela das telas
 // conferidas e a atualização. A parte web pede essas coisas por uma lista fechada de comandos (preload.ts).
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   app,
   BrowserWindow,
   clipboard,
+  dialog,
   globalShortcut,
   ipcMain,
   Menu,
@@ -23,7 +24,10 @@ import {
   Tray,
 } from "electron";
 import { type Ajustes, gravarAjustes, lerAjustes, teclasDoAtalho, validar } from "./ajustes";
+import { abrirComOLinux, executavel } from "./autostart";
 import {
+  ACESSO_APROVADO,
+  ACESSO_RECUSADO,
   AINDA_NA_BANDEJA,
   ATUALIZACAO,
   type AvisoApi,
@@ -31,20 +35,23 @@ import {
   filtrar,
   type Notificacao,
   pecasQuePararam,
+  pedidosNovos,
   semBotoes,
 } from "./avisos";
-import { arquivos, nomeDoSistema, pastaAlice } from "./caminhos";
+import { arquivos, comandoAlice, gravarPastaEscolhida, lerPastaEscolhida, nomeDoSistema, pastaAlice } from "./caminhos";
 import { chavesConfiaveis, SERVIDOR_PADRAO } from "./chaves";
+import { Instalacao, nomeSugerido } from "./instalacao";
 import { type Contexto, iconeDaBandeja, linhaDoLinux, modeloMenu } from "./menu";
 import { arquivoDasTelas, ESQUEMA, ORIGEM, repassarApi, respostaArquivo } from "./protocolo";
-import { type AcaoPeca, type EstadoAlice, Supervisor } from "./supervisor";
+import { type AcaoPeca, type DadosConta, type EstadoAlice, Supervisor } from "./supervisor";
 import { type Guardadas, NaoConfere, Telas } from "./telas";
 
 protocol.registerSchemesAsPrivileged([
   { scheme: ESQUEMA, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);
 
-const BASE = pastaAlice();
+const ARQ_PASTA = join(app.getPath("userData"), "pasta.json");
+const BASE = lerPastaEscolhida(ARQ_PASTA) ?? pastaAlice();
 const sup = new Supervisor(BASE);
 const RECURSOS = app.isPackaged ? process.resourcesPath : join(__dirname, "..", "recursos");
 const PAGINAS = join(__dirname, "paginas");
@@ -54,7 +61,7 @@ let ajustes: Ajustes = lerAjustes(ARQ_AJUSTES);
 let estado: EstadoAlice | null = null;
 let aprovacoes = 0;
 let ultimoAviso: number | null = null;
-let atualizacao: { pronta: boolean; versao: string; novidades: string[] } = {
+let atualizacao: { pronta: boolean; versao: string; novidades: string[]; baixadaEm?: string } = {
   pronta: false,
   versao: "",
   novidades: [],
@@ -187,6 +194,40 @@ async function lerAvisos(): Promise<void> {
   } catch {}
 }
 
+/** Entrar com o Google: o navegador abre a página do próprio servidor da Alice, que leva ao Google. */
+function abrirPaginaDaConta(d: DadosConta): void {
+  const url = d.entrada?.metodo === "google" ? d.entrada.endereco : undefined;
+  if (url?.startsWith(`${d.relay}/v1/entrar/google/ir/`) && /^https?:\/\//.test(url)) void shell.openExternal(url);
+}
+
+/** De minuto em minuto: a situação da conta (avisa quando o acesso sai ou é recusado) e, para quem cuida do
+ * servidor, os pedidos novos. */
+async function lerConta(): Promise<void> {
+  if (!ajustes.instalada) return;
+  try {
+    const d = await sup.conta(true);
+    if ("erro" in d || !d.conta) return;
+    const agora = d.conta.situacao;
+    if (agora !== ajustes.contaSituacao) {
+      const antes = ajustes.contaSituacao;
+      mudarAjustes({ contaSituacao: agora });
+      if (antes === "esperando" && agora === "aprovada") notificar(ACESSO_APROVADO);
+      if (antes === "esperando" && agora === "recusada") notificar(ACESSO_RECUSADO);
+    }
+    if (d.conta.admin && agora === "aprovada") {
+      const p = await sup.pedidos();
+      if ("erro" in p) return;
+      const vistos = new Set(ajustes.pedidosAvisados);
+      const novos = p.esperando.filter((x) => !vistos.has(x.id));
+      if (novos.length) {
+        mudarAjustes({ pedidosAvisados: [...ajustes.pedidosAvisados, ...novos.map((x) => x.id)] });
+        const n = pedidosNovos(novos);
+        if (n) notificar(n);
+      }
+    }
+  } catch {}
+}
+
 // --- notificações ------------------------------------------------------------------------------------------
 
 function escaparXml(t: string): string {
@@ -274,7 +315,11 @@ function preferencias(preload: string): Electron.WebPreferences {
   };
 }
 
-function abrirJanela(hash = "#/"): void {
+function abrirJanela(hash = "#/", mesmoInstalando = false): void {
+  if (!ajustes.instalada && !mesmoInstalando) {
+    abrirInstalacao();
+    return;
+  }
   if (!janela) {
     janela = new BrowserWindow({
       width: 1280,
@@ -440,7 +485,10 @@ async function procurarApp(): Promise<void> {
           .split("\n")
           .map((l) => l.replace(/^[-*]\s*/, "").trim())
           .filter(Boolean),
+        // O electron-updater só entrega a versão depois de conferir a assinatura e o hash do arquivo.
+        baixadaEm: new Date().toISOString(),
       };
+      if (janela && !janela.isDestroyed()) janela.webContents.send("alice:atualizacao", atualizacao);
       notificar(ATUALIZACAO);
       atualizarBandeja();
     });
@@ -467,7 +515,7 @@ function mudarAjustes(parcial: Partial<Ajustes>): Ajustes {
   const antes = ajustes;
   ajustes = validar({ ...ajustes, ...parcial });
   gravarAjustes(ARQ_AJUSTES, ajustes);
-  if (antes.atalho !== ajustes.atalho) registrarAtalho(antes.atalho);
+  if (antes.atalho !== ajustes.atalho || antes.atalhoLigado !== ajustes.atalhoLigado) registrarAtalho(antes.atalho);
   if (antes.abrirComSistema !== ajustes.abrirComSistema || antes.comecarNaBandeja !== ajustes.comecarNaBandeja)
     abrirComOSistema();
   atualizarBandeja();
@@ -476,13 +524,108 @@ function mudarAjustes(parcial: Partial<Ajustes>): Ajustes {
 
 function registrarAtalho(anterior?: string): void {
   if (anterior) globalShortcut.unregister(anterior);
+  else globalShortcut.unregister(ajustes.atalho);
+  if (!ajustes.atalhoLigado || !ajustes.instalada) return;
   try {
     globalShortcut.register(ajustes.atalho, abrirPerguntar);
   } catch {}
 }
 
+// --- primeira instalação -------------------------------------------------------------------------------------
+
+const PASTA_INSTALADOR = app.isPackaged
+  ? join(process.resourcesPath, "instalar")
+  : join(__dirname, "..", "..", "instalar");
+let instalacao: Instalacao | null = null;
+let janelaInstalar: BrowserWindow | null = null;
+let acompanhar: NodeJS.Timeout | null = null;
+
+function abrirInstalacao(): void {
+  if (janelaInstalar) return void janelaInstalar.show();
+  instalacao ??= new Instalacao(
+    BASE,
+    PASTA_INSTALADOR,
+    (e) => janelaInstalar?.webContents.send("alice:instalacao", e),
+    sup,
+  );
+  void instalacao.verSeLigada();
+  void nomeSugerido().then((n) => instalacao?.sugerirNome(n));
+  janelaInstalar = new BrowserWindow({
+    width: 960,
+    height: 760,
+    minWidth: 760,
+    minHeight: 600,
+    title: "Alice: primeira instalação",
+    icon: join(RECURSOS, "icones", "app.png"),
+    backgroundColor: "#F4F4FA",
+    webPreferences: preferencias("preload.js"),
+  });
+  janelaInstalar.removeMenu();
+  janelaInstalar.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  janelaInstalar.webContents.on("will-navigate", (e, url) => {
+    if (!url.startsWith(`${ORIGEM}/`)) e.preventDefault();
+  });
+  janelaInstalar.on("closed", () => {
+    janelaInstalar = null;
+    if (acompanhar) clearInterval(acompanhar);
+    acompanhar = null;
+    instalacao?.cancelarLogin();
+  });
+  acompanhar = setInterval(() => void instalacao?.acompanhar(), 1500);
+  telasAbertas = telas.atual();
+  if (!telasAbertas) return void janelaInstalar.loadFile(join(PAGINAS, "nao-confere.html"), { hash: "sem-telas" });
+  void janelaInstalar.loadURL(`${ORIGEM}/index.html#/instalar`);
+}
+
+/** "Já uso a Alice pelo terminal" quando ela não está em ~/.alice: escolher a pasta e abrir o app de novo nela. */
+async function escolherPastaExistente(): Promise<void> {
+  const dono = janelaInstalar ?? undefined;
+  const r = dono
+    ? await dialog.showOpenDialog(dono, {
+        title: "Onde a Alice foi instalada?",
+        properties: ["openDirectory", "showHiddenFiles"],
+      })
+    : await dialog.showOpenDialog({
+        title: "Onde a Alice foi instalada?",
+        properties: ["openDirectory", "showHiddenFiles"],
+      });
+  const pasta = r.filePaths[0];
+  if (r.canceled || !pasta) return;
+  if (!existsSync(comandoAlice(pasta))) {
+    const msg = {
+      type: "info" as const,
+      message: "Esta pasta não tem uma Alice.",
+      detail: "Escolha a pasta em que ela foi instalada pelo terminal: a que tem a pasta nucleo dentro.",
+    };
+    await (dono ? dialog.showMessageBox(dono, msg) : dialog.showMessageBox(msg));
+    return;
+  }
+  gravarPastaEscolhida(ARQ_PASTA, pasta);
+  app.relaunch();
+  app.exit(0);
+}
+
+/** Abrir a Alice (passo Pronto): grava as escolhas, fecha a instalação e abre a janela de sempre. */
+function concluirInstalacao(escolhas: { abrirComSistema: boolean; atalhoLigado: boolean }): void {
+  mudarAjustes({
+    abrirComSistema: !!escolhas.abrirComSistema,
+    atalhoLigado: !!escolhas.atalhoLigado,
+    instalada: true,
+  });
+  abrirComOSistema();
+  registrarAtalho();
+  janelaInstalar?.close();
+  void lerEstado().then(() => abrirJanela());
+}
+
 function abrirComOSistema(): void {
-  if (process.platform === "linux") return; // no Linux, o autostart é um arquivo .desktop (ver docs/app-de-pc.md)
+  if (process.platform === "linux") {
+    if (!app.isPackaged) return; // rodando do código: não grava o electron de desenvolvimento no autostart
+    try {
+      abrirComOLinux(ajustes.abrirComSistema, executavel(process.env, process.execPath));
+    } catch {}
+    return;
+  }
   app.setLoginItemSettings({ openAtLogin: ajustes.abrirComSistema, args: ["--ao-entrar"] });
 }
 
@@ -509,9 +652,112 @@ function comandos(): void {
     pasta: BASE,
   }));
   canal("app:estado", () => sup.estado());
+  // A conta deste PC no servidor da Alice (instalação, passo 3, e Ajustes > Sua conta).
+  // Modo avançado: Cliente OAuth próprio. O arquivo é escolhido aqui e só o texto vai para o núcleo.
+  canal("app:clienteOauth", () => sup.clienteOauth());
+  canal("app:importarClienteOauth", async () => {
+    const dono = BrowserWindow.getFocusedWindow() ?? janela ?? undefined;
+    const opcoes: Electron.OpenDialogOptions = {
+      title: "O arquivo JSON do cliente OAuth",
+      properties: ["openFile"],
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    };
+    const r = dono ? await dialog.showOpenDialog(dono, opcoes) : await dialog.showOpenDialog(opcoes);
+    const arq = r.filePaths[0];
+    if (r.canceled || !arq) return null;
+    if (statSync(arq).size > 64 * 1024) return { erro: "arquivo" };
+    return sup.importarClienteOauth(readFileSync(arq, "utf8"));
+  });
+  canal("app:voltarClienteOauth", () => sup.voltarClienteOauth());
+  // Modo avançado: Reconstruir o grafo. A estimativa demora alguns segundos (abre o banco e conta o log).
+  canal("app:reconstrucao", () => sup.reconstrucao());
+  canal("app:estimativaGrafo", (deNovo?: boolean) => sup.estimativaGrafo(deNovo === true));
+  canal("app:reconstruir", (acao: unknown) => {
+    if (acao !== "comecar" && acao !== "continuar" && acao !== "parar") throw new Error("ação desconhecida");
+    return sup.reconstruir(acao);
+  });
+  canal("app:voce", () => sup.voce());
+  canal("app:mudarVoce", (nome: string) => sup.mudarVoce(String(nome ?? "").slice(0, 60)));
+  canal("conta:dados", (atualizar: boolean) => sup.conta(!!atualizar));
+  canal("conta:google", async (maquina?: string) => {
+    const d = await sup.contaGoogle(typeof maquina === "string" ? maquina.slice(0, 80) : undefined);
+    if (!("erro" in d)) abrirPaginaDaConta(d);
+    return d;
+  });
+  canal("conta:abrirGoogle", async () => {
+    const d = await sup.conta();
+    if (!("erro" in d)) abrirPaginaDaConta(d);
+  });
+  canal("conta:email", (email: string, maquina?: string) =>
+    sup.contaEmail(String(email ?? "").slice(0, 254), typeof maquina === "string" ? maquina.slice(0, 80) : undefined),
+  );
+  canal("conta:reenviar", () => sup.contaReenviar());
+  canal("conta:codigo", (codigo: string) => sup.contaCodigo(String(codigo ?? "").slice(0, 12)));
+  canal("conta:cancelar", () => sup.contaCancelar());
+  canal("conta:sair", async () => {
+    const d = await sup.contaSair();
+    mudarAjustes({ contaSituacao: "" });
+    return d;
+  });
+  canal("conta:tentar", () => sup.contaTentar());
+  canal("conta:pedidos", () => sup.pedidos());
+  canal("conta:responder", (id: string, acao: string, mensagem: string) => {
+    if (!["aprovar", "recusar", "tirar"].includes(acao)) throw new Error("ação desconhecida");
+    return sup.responderPedido(
+      String(id),
+      acao as "aprovar" | "recusar" | "tirar",
+      String(mensagem ?? "").slice(0, 300),
+    );
+  });
+  // A primeira instalação (só a janela da instalação usa).
+  const inst = () => {
+    if (!instalacao) throw new Error("a instalação não está aberta");
+    return instalacao;
+  };
+  canal("inst:estado", () => inst().estado);
+  canal("inst:comecar", (nome: string, modo: "nova" | "existente" | "do-zero") => {
+    if (!["nova", "existente", "do-zero"].includes(modo)) throw new Error("modo desconhecido");
+    const limpo = String(nome ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60);
+    if (!limpo) throw new Error("falta o nome");
+    void inst().comecar(limpo, modo);
+  });
+  canal("inst:tentarBase", () => void inst().seguir());
+  canal("inst:medir", () => void inst().medir());
+  canal("inst:instalarClaude", () => void inst().instalarClaude());
+  canal("inst:escolher", (busca: string, modelos: string | undefined, grafo: boolean) => {
+    if (!["pc", "voyage", "palavras"].includes(busca)) throw new Error("jeito desconhecido");
+    const m = modelos === "padrao" ? "padrao" : modelos === "lite" ? "lite" : undefined;
+    return inst().escolher(busca as "pc" | "voyage" | "palavras", m, !!grafo);
+  });
+  canal(
+    "inst:entrarClaude",
+    () =>
+      void inst().entrarNoClaude((url) => {
+        if (/^https:\/\/(claude\.ai|console\.anthropic\.com)\//.test(url)) void shell.openExternal(url);
+      }),
+  );
+  canal("inst:abrirLogin", () => {
+    const url = inst().estado.login.url;
+    if (url && /^https:\/\/(claude\.ai|console\.anthropic\.com)\//.test(url)) void shell.openExternal(url);
+  });
+  canal("inst:codigoClaude", (codigo: string) => inst().enviarCodigo(String(codigo ?? "")));
+  canal("inst:cancelarLogin", () => inst().cancelarLogin());
+  canal("inst:testarModelo", () => void inst().testarModelo());
+  canal("inst:ligar", () => inst().ligarAlice());
+  canal("inst:escolherPasta", () => escolherPastaExistente());
+  canal("inst:verRegistros", (parte: string) => {
+    if (!/^[a-z0-9_-]{1,40}$/.test(String(parte))) throw new Error("parte desconhecida");
+    abrirJanela(`#/computador/registros/${parte}`, true);
+  });
+  canal("inst:concluir", (e: { abrirComSistema: boolean; atalhoLigado: boolean }) => concluirInstalacao(e ?? {}));
   canal("app:ligar", async () => {
     await sup.garantir({ ligar: true });
-    return sup.ligar("app");
+    const r = await sup.ligar("app");
+    await lerEstado(); // a página "Alice desligada" abre as telas logo depois: que ela já veja ligando
+    return r;
   });
   canal("app:desligar", () => sup.desligar("app"));
   canal("app:reiniciar", () => sup.reiniciar("app"));
@@ -525,8 +771,42 @@ function comandos(): void {
   canal("app:sobre", () => sup.sobre());
   canal("app:pecas", () => sup.pecas());
   canal("app:peca", (id: string, acao: AcaoPeca) => {
-    if (!["atualizar", "voltar", "desinstalar", "ficar"].includes(acao)) throw new Error("ação desconhecida");
+    if (!["atualizar", "voltar", "desinstalar", "ficar", "peca_da_alice"].includes(acao))
+      throw new Error("ação desconhecida");
     return sup.peca(String(id), acao);
+  });
+  canal("app:memoria", () => sup.memoria());
+  canal("app:memoriaGrafo", (p: Record<string, unknown>) => {
+    const ok = ["ligado", "provedor", "limite_mes", "limite_dia"];
+    const limpo = Object.fromEntries(Object.entries(p ?? {}).filter(([k]) => ok.includes(k)));
+    return sup.memoriaGrafo(limpo);
+  });
+  canal("app:memoriaBusca", (jeito: string, modelos?: string, aceito?: boolean) => {
+    if (!["pc", "voyage", "palavras"].includes(jeito)) throw new Error("jeito desconhecido");
+    return sup.memoriaBusca(jeito, modelos === "padrao" ? "padrao" : "lite", aceito === true);
+  });
+  canal("app:memoriaChave", (qual: string, valor: string, guardar: boolean) => {
+    if (!["gemini", "deepseek", "openai", "voyage"].includes(qual)) throw new Error("chave desconhecida");
+    return sup.memoriaChave(qual, String(valor ?? ""), guardar === true);
+  });
+  // O banco do grafo que já existe: só o que a janela precisa, e a senha vai direto para o núcleo (cofre).
+  const pedidoBanco = (p: Record<string, unknown>) => ({
+    endereco: String(p?.endereco ?? "").slice(0, 300),
+    usuario: String(p?.usuario ?? "").slice(0, 200),
+    senha: String(p?.senha ?? "").slice(0, 500),
+    docker: p?.docker === true,
+    abrir_docker: p?.abrir_docker === true,
+  });
+  canal("app:testarBanco", (p: Record<string, unknown>) => sup.testarBanco(pedidoBanco(p)));
+  canal("app:usarBanco", (p: Record<string, unknown>) => sup.usarBanco(pedidoBanco(p)));
+  canal("app:voltarParaPecaDoGrafo", () => sup.voltarParaPecaDoGrafo());
+  canal("app:abrirDocker", () => sup.abrirDocker());
+  // "Instalar de novo" (Docker Desktop desinstalado): o endereço fica aqui, fora das telas assinadas.
+  canal("app:baixarDocker", () => void shell.openExternal("https://www.docker.com/products/docker-desktop/"));
+  canal("app:memoriaMedir", (testar: boolean) => sup.memoriaMedir(testar === true));
+  canal("app:instalarPeca", (id: string) => {
+    if (!/^[a-z0-9_-]+$/.test(String(id))) throw new Error("peça desconhecida");
+    return sup.instalarPeca(String(id));
   });
   canal("app:config", () => sup.config());
   canal("app:conferirConfig", (t: string) => sup.conferirConfig(String(t)));
@@ -692,11 +972,15 @@ if (!app.requestSingleInstanceLock()) {
     }
     registrarAtalho();
     abrirComOSistema();
-    await sup.garantir({ ligar: true });
-    await lerEstado();
-    if (!(process.argv.includes("--ao-entrar") && ajustes.comecarNaBandeja)) abrirJanela();
+    if (!ajustes.instalada) abrirInstalacao();
+    else {
+      await sup.garantir({ ligar: true });
+      await lerEstado();
+      if (!(process.argv.includes("--ao-entrar") && ajustes.comecarNaBandeja)) abrirJanela();
+    }
     deUrl(process.argv);
     setInterval(() => void lerEstado(), 2_000);
+    setInterval(() => void lerConta(), 60_000);
     setInterval(() => {
       if (estado?.alice.estado === "ligando") {
         quadroOnda++;

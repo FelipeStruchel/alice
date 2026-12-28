@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from collections.abc import Coroutine
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Protocol, TypeVar
@@ -149,8 +149,15 @@ class Derivador:
         return feitas
 
     async def derivar(
-        self, *, fechar_abertas: bool = False, max_janelas: int | None = None, agora: datetime | None = None
+        self,
+        *,
+        fechar_abertas: bool = False,
+        max_janelas: int | None = None,
+        agora: datetime | None = None,
+        ao_avancar: Callable[[Relatorio, int], None] | None = None,
     ) -> Relatorio:
+        """``ao_avancar(relatório, episódios da fila)``: chamado no começo e depois de cada janela (o modo avançado
+        mostra "Reconstruindo: 1.240 de 3.900 lembranças")."""
         async with self._lock:
             rel = Relatorio()
             await self.motor.preparar()
@@ -158,6 +165,9 @@ class Derivador:
             janelas = self.janelas_pendentes(fechar_abertas=fechar_abertas, agora=agora)
             abertas = len(self.janelas_pendentes(fechar_abertas=True, agora=agora)) - len(janelas)
             fila = janelas if max_janelas is None else janelas[:max_janelas]
+            total = sum(len(j.episodio_ids) for j in fila)
+            if ao_avancar:
+                ao_avancar(rel, total)
             for janela in fila:
                 antes = self.motor.uso_real()
                 try:
@@ -184,6 +194,10 @@ class Derivador:
                 )
                 rel.janelas += 1
                 rel.episodios += len(janela.episodio_ids)
+                if ao_avancar:
+                    if self.trava is not None:
+                        rel.gasto_usd = self.trava.gasto_execucao
+                    ao_avancar(rel, total)
             rel.aguardando = len(janelas) - rel.janelas + abertas
             if self.trava is not None:
                 rel.chamadas = self.trava.chamadas
@@ -207,13 +221,15 @@ class Derivador:
         except Exception as e:  # sem o motor no ar, a próxima derivação tenta de novo (acha pelo id da janela)
             rel.erros.append(f"não consegui limpar a janela {janela.id}: {type(e).__name__}")
 
-    async def reconstruir(self, *, max_janelas: int | None = None) -> Relatorio:
+    async def reconstruir(
+        self, *, max_janelas: int | None = None, ao_avancar: Callable[[Relatorio, int], None] | None = None
+    ) -> Relatorio:
         """Apaga o grafo inteiro e deriva de novo a partir do log (o log é a fonte)."""
         async with self._lock:
             await self.motor.preparar()
             await self.motor.limpar()
             self.repo.limpar_derivacao(self.nome)
-        return await self.derivar(fechar_abertas=True, max_janelas=max_janelas)
+        return await self.derivar(fechar_abertas=True, max_janelas=max_janelas, ao_avancar=ao_avancar)
 
     async def buscar(self, consulta: str, limite: int = 10) -> list[FatoGrafo]:
         """Fatos do grafo, cada um com os episódios do log que o sustentam. Fato cuja fonte saiu do log

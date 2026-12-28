@@ -32,7 +32,7 @@ export type EstadoAlice = {
   partes: Parte[];
 };
 
-export type AcaoPeca = "atualizar" | "voltar" | "desinstalar" | "ficar";
+export type AcaoPeca = "atualizar" | "voltar" | "desinstalar" | "ficar" | "peca_da_alice";
 export type Peca = {
   id: string;
   titulo: string;
@@ -58,10 +58,11 @@ export type InfoApp = {
   sistema: string;
   nomeDoSistema: string;
   telas: { versao: string; conferidasEm: string } | null;
-  atualizacao: unknown;
+  atualizacao: AtualizacaoApp | null;
   atalho: string[];
   pasta: string;
 };
+export type AtualizacaoApp = { pronta: boolean; versao: string; novidades: string[]; baixadaEm?: string };
 export type Ajustes = {
   abrirComSistema: boolean;
   comecarNaBandeja: boolean;
@@ -75,7 +76,61 @@ export type Ajustes = {
 };
 export type ErroConfig = { linha: number | null; mensagem: string };
 
-export type PonteApp = {
+/** Ajustes > Memória: o que a porta de controle do supervisor devolve em GET /memoria. */
+export type PecaMemoria = {
+  id: string;
+  instalada: boolean;
+  ligada: boolean;
+  disco_bytes: number;
+  download_bytes: number;
+  trabalhando: string | null;
+  progresso: { baixado: number; total: number } | null;
+  erro: string;
+};
+export type BancoGrafo = { endereco: string; usuario: string; docker: boolean; abrir_docker: boolean; desde: string };
+export type PedidoBanco = { endereco: string; usuario: string; senha: string; docker: boolean; abrir_docker?: boolean };
+export type TesteBanco = {
+  resultado: "ok" | "recusou" | "sem_resposta" | "versao" | "docker_fechado" | "endereco";
+  nos?: number;
+  versao?: string;
+  mensagem?: string;
+};
+export type Memoria = {
+  grafo: {
+    ligado: boolean;
+    provedor: string;
+    limite_mes: number;
+    limite_dia: number;
+    chave: boolean;
+    provedores: { id: string; nome: string; modelo: string }[];
+    peca: PecaMemoria | null;
+    banco?: BancoGrafo | null;
+  };
+  busca: {
+    jeito: "pc" | "voyage" | "palavras" | null;
+    modelo: string | null;
+    rerank: string | null;
+    desde: string | null;
+    voyage_chave: boolean;
+    peca: PecaMemoria | null;
+    medicao: {
+      quando?: string;
+      teste: { busca_s: number } | null;
+      recomendacao: { pc: string; onde: string; marcado: string; motivo: string };
+      perfil: {
+        aceleracao: string;
+        placa: string;
+        memoria_placa_gb: number;
+        nucleos?: number;
+        memoria_total_gb?: number;
+      };
+    } | null;
+    medindo: boolean;
+    medir_erro: string;
+  };
+};
+
+export type PonteApp = Partial<PonteConta> & {
   info(): Promise<InfoApp>;
   estado(): Promise<EstadoAlice>;
   ligar(): Promise<EstadoAlice>;
@@ -98,10 +153,184 @@ export type PonteApp = {
   conferirConfig(t: string): Promise<{ erros: ErroConfig[] }>;
   salvarConfig(t: string): Promise<{ salvo?: boolean; erros?: ErroConfig[] }>;
   abrirTerminal(): Promise<void>;
+  memoria(): Promise<Memoria>;
+  memoriaGrafo(p: { ligado?: boolean; provedor?: string; limite_mes?: number; limite_dia?: number }): Promise<Memoria>;
+  memoriaBusca(jeito: "pc" | "voyage" | "palavras", modelos?: "lite" | "padrao", aceito?: boolean): Promise<Memoria>;
+  memoriaChave(
+    qual: string,
+    valor: string,
+    guardar: boolean,
+  ): Promise<{ resultado: "ok" | "recusou" | "rede"; guardada?: boolean }>;
+  memoriaMedir(testar: boolean): Promise<Memoria>;
+  instalarPeca(id: string): Promise<Memoria>;
   procurarAtualizacao(): Promise<unknown>;
   abrirPasta(qual: "alice" | "registros"): Promise<void>;
   aoMudar(f: (e: EstadoAlice) => void): () => void;
+  aoAtualizacao?(f: (a: AtualizacaoApp) => void): () => void;
+  reiniciarParaAtualizar?(): Promise<void>;
 };
+
+/** A primeira instalação: o que src/main/instalacao.ts do app conta a cada mudança. */
+export type ErroInstalacao = { motivo: string; detalhes: [string, string][] };
+export type EstadoInstalacao = {
+  existente: { pasta: string; pastaCurta?: string; nome: string; relay: string | null; ligada: boolean } | null;
+  nomeSugerido: string;
+  sistema: string;
+  base: {
+    fase: "esperando" | "trabalhando" | "pronto" | "erro";
+    etapa: number;
+    total: number;
+    texto: string;
+    erro: ErroInstalacao | null;
+  };
+  claude: {
+    fase: "esperando" | "conferindo" | "falta" | "instalando" | "pronto" | "erro";
+    origem: "alice" | "pc" | "configurado" | null;
+    versao: string | null;
+    entrou: boolean;
+    erro: ErroInstalacao | null;
+  };
+  login: {
+    fase: "parado" | "esperando" | "testando" | "pronto" | "erro";
+    url: string | null;
+    erro: ErroInstalacao | null;
+  };
+  discoLivre: number | null;
+  memoria: Memoria | null;
+  medindo: boolean;
+  ligar: EstadoAlice | null;
+};
+export type PonteInstalacao = {
+  instEstado(): Promise<EstadoInstalacao>;
+  instComecar(nome: string, modo: "nova" | "existente" | "do-zero"): Promise<void>;
+  instTentarBase(): Promise<void>;
+  instMedir(): Promise<void>;
+  instInstalarClaude(): Promise<void>;
+  instEscolher(
+    busca: "pc" | "voyage" | "palavras",
+    modelos: "lite" | "padrao" | undefined,
+    grafo: boolean,
+  ): Promise<void>;
+  instEntrarClaude(): Promise<void>;
+  instAbrirLogin(): Promise<void>;
+  instCodigoClaude(codigo: string): Promise<boolean>;
+  instCancelarLogin(): Promise<void>;
+  instTestarModelo(): Promise<void>;
+  instLigar(): Promise<void>;
+  instConcluir(e: { abrirComSistema: boolean; atalhoLigado: boolean }): Promise<void>;
+  instEscolherPasta?(): Promise<void>;
+  instVerRegistros?(parte: string): Promise<void>;
+  aoInstalacao(f: (e: EstadoInstalacao) => void): () => void;
+};
+
+// --- a conta deste PC no servidor da Alice (src/alice_lancador/conta.py, pela porta de controle) -----------
+
+export type ContaInfo = {
+  id: string;
+  nome: string;
+  email: string | null;
+  metodo: "google" | "email" | null;
+  situacao: "esperando" | "aprovada" | "recusada";
+  admin: boolean;
+  pedido_em: number | null;
+  resposta_em: number | null;
+  mensagem: string | null;
+};
+export type DadosConta = {
+  relay: string;
+  servidor: string;
+  servidor_fora: boolean;
+  entrar: { google: boolean; email: boolean };
+  conta: ContaInfo | null;
+  entrada: {
+    metodo: "google" | "email";
+    pedido: string;
+    endereco?: string;
+    email?: string;
+    vale_ate?: number;
+    reenviar_em_s?: number;
+  } | null;
+  aviso: "recusou" | "google" | null;
+  maquina: string;
+  sistema: string;
+  no: { registrado: boolean; nome: string; ligado: boolean; erro: string };
+};
+/** Um aviso da conta que a tela mostra no lugar certo (código errado, servidor fora, envio que falhou). */
+export type ErroConta = {
+  erro: string;
+  mensagem?: string;
+  reenviar_em_s?: number;
+  travado_ate?: number;
+  restam?: number;
+};
+export type PedidoAcesso = ContaInfo & {
+  maquina: string | null;
+  sistema: string | null;
+  pcs: number;
+  celulares: number;
+  visto_em: number | null;
+  voce: boolean;
+};
+export type Pedidos = {
+  servidor: string;
+  esperando: PedidoAcesso[];
+  com_acesso: PedidoAcesso[];
+  nao_aprovados: PedidoAcesso[];
+};
+export type ClienteOauth = { proprio: boolean; desde: string | null };
+export type Reconstrucao = {
+  pode: boolean;
+  fase: "andando" | "parou" | "pronta" | null;
+  motivo: "voce" | "limite_mes" | "limite_dia" | "erro" | null;
+  feitas: number | null;
+  total: number | null;
+  gasto_usd: number | null;
+  inicio: string | null;
+  fim: string | null;
+  mes: number | null;
+  limite_mes: number | null;
+  limite_dia: number | null;
+};
+export type EstimativaGrafo =
+  | {
+      lembrancas: number;
+      usd: number;
+      minutos: number;
+      provedor: string | null;
+      modelo: string | null;
+      gasto_mes_usd: number;
+      limite_mes_usd: number;
+      mes: number;
+    }
+  | { erro: string };
+export type PonteConta = {
+  testarBanco(p: PedidoBanco): Promise<TesteBanco>;
+  usarBanco(p: PedidoBanco): Promise<Memoria | TesteBanco>;
+  voltarParaPecaDoGrafo(): Promise<Memoria>;
+  abrirDocker(): Promise<unknown>;
+  baixarDocker(): Promise<void>;
+  reconstrucao(): Promise<Reconstrucao>;
+  estimativaGrafo(deNovo?: boolean): Promise<EstimativaGrafo>;
+  reconstruir(acao: "comecar" | "continuar" | "parar"): Promise<Reconstrucao>;
+  clienteOauth(): Promise<ClienteOauth>;
+  importarClienteOauth(): Promise<ClienteOauth | { erro: string } | null>;
+  voltarClienteOauth(): Promise<ClienteOauth>;
+  voce(): Promise<{ nome: string }>;
+  mudarVoce(nome: string): Promise<{ nome: string }>;
+  conta(atualizar?: boolean): Promise<DadosConta | ErroConta>;
+  contaGoogle(maquina?: string): Promise<DadosConta | ErroConta>;
+  contaAbrirGoogle(): Promise<void>;
+  contaEmail(email: string, maquina?: string): Promise<DadosConta | ErroConta>;
+  contaReenviar(): Promise<DadosConta | ErroConta>;
+  contaCodigo(codigo: string): Promise<DadosConta | ErroConta>;
+  contaCancelar(): Promise<DadosConta | ErroConta>;
+  contaSair(): Promise<DadosConta | ErroConta>;
+  contaTentar(): Promise<DadosConta | ErroConta>;
+  pedidos(): Promise<Pedidos | ErroConta>;
+  responderPedido(id: string, acao: "aprovar" | "recusar" | "tirar", mensagem?: string): Promise<Pedidos | ErroConta>;
+};
+export const ehErroConta = (x: unknown): x is ErroConta =>
+  !!x && typeof x === "object" && typeof (x as ErroConta).erro === "string";
 
 export function ponte(): PonteApp | null {
   return ((globalThis as { aliceApp?: PonteApp }).aliceApp ?? null) as PonteApp | null;

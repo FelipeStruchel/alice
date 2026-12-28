@@ -41,9 +41,19 @@ class RegistroFalhou(RuntimeError):
     pass
 
 
-def registrar_no(e: Estado, relay: str, convite: str | None, nome: str, *, http: httpx.Client | None = None) -> str:
-    """Registra a chave deste nó no relay e grava o estado. Devolve o id do nó."""
-    if e.registrado:
+def registrar_no(
+    e: Estado,
+    relay: str,
+    convite: str | None,
+    nome: str,
+    *,
+    http: httpx.Client | None = None,
+    sessao: str | None = None,
+    de_novo: bool = False,
+) -> str:
+    """Registra a chave deste nó no relay e grava o estado. Devolve o id do nó. Com ``sessao`` (a conta do app de PC,
+    já aprovada), o nó fica na conta; ``de_novo`` leva para a conta um nó que já estava registrado no mesmo relay."""
+    if e.registrado and not de_novo:
         raise RegistroFalhou(
             f"este nó já está registrado em {e.relay} como {e.no_id}; para recomeçar, apague {e.pasta}"
         )
@@ -52,8 +62,9 @@ def registrar_no(e: Estado, relay: str, convite: str | None, nome: str, *, http:
     corpo = {"nome": nome, "assinatura": ident.assinatura_pub, "prova": assinar_registro(ident.assinatura, relay, nome)}
     if convite:
         corpo["convite"] = convite
+    cab = {"Authorization": f"Bearer {sessao}"} if sessao else {}
     try:
-        r = (http or httpx).post(f"{relay}/v1/nos", json=corpo, timeout=15)
+        r = (http or httpx).post(f"{relay}/v1/nos", json=corpo, headers=cab, timeout=15)
     except httpx.HTTPError as ex:
         raise RegistroFalhou(f"não consegui falar com o relay: {ex}") from None
     if r.status_code != 201:

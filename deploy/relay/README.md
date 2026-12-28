@@ -65,6 +65,35 @@ alice-no parear                                                   # QR para o ce
 alice-no servico                                                  # como deixar o nó rodando sozinho
 ```
 
+## Contas (Google e código por e-mail)
+
+Com `cadastro = "conta"`, cada PC entra com uma conta, e cada conta nova espera a aprovação de quem cuida do
+servidor (os e-mails em `administradores`, que entram já aprovados e veem os pedidos em Ajustes > Pedidos de
+acesso no app de PC). Enquanto o pedido espera, a Alice funciona no PC; só o celular depende do sim. Os PCs que já
+estavam ligados por convite continuam ligados e passam para a conta de quem entrar neles.
+
+Os dois jeitos de entrar são independentes; ligue um, os dois ou nenhum (`/v1/saude` diz quais estão ligados).
+
+**Google.** No Google Cloud, crie um cliente OAuth do tipo "Aplicativo da Web" com o endereço de retorno
+`https://SEU_DOMINIO/v1/entrar/google/volta` e os escopos `openid`, `email` e `profile`. Ponha o ID do cliente
+em `google_client_id` e o segredo num arquivo (abaixo).
+
+**E-mail.** O envio do código é trocável pela configuração (`alice_relay/email.py`): `email_jeito = "smtp"`
+serve qualquer servidor SMTP (no beta, um Gmail normal com uma senha de app), e `email_jeito = "resend"` usa a API
+do Resend. Trocar de um para o outro é só mudar o `relay.toml`.
+
+Senhas, segredos e chaves nunca ficam no `relay.toml`: cada um vai num arquivo 0600 dentro do volume do relay.
+No Docker, grave pelo próprio contêiner (o arquivo fica do usuário do relay):
+
+```bash
+docker compose exec -T relay sh -c 'umask 077; cat > /var/lib/alice-relay/google.segredo' < segredo-do-google.txt
+docker compose exec -T relay sh -c 'umask 077; cat > /var/lib/alice-relay/smtp.senha' < senha-de-app.txt
+```
+
+e aponte `google_client_secret_arquivo = "/var/lib/alice-relay/google.segredo"` e
+`email_smtp_senha_arquivo = "/var/lib/alice-relay/smtp.senha"` (ou `email_resend_chave_arquivo`). Depois,
+`docker compose restart relay`.
+
 ## Páginas públicas e registros de acesso
 
 Com `site = "/app/site"` no `relay.toml` (no Docker), o relay serve a página inicial em `/`, a política de

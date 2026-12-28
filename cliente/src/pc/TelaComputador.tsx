@@ -290,6 +290,12 @@ export function TelaComputador({ api, anunciar, celulares }: Props) {
         icone: D.x,
         fazer: () => acaoPeca(nome, "desinstalar", "Desinstalando. Os dados da peça ficam guardados."),
       });
+    } else if (pc?.servico_seu) {
+      itens.push({
+        rotulo: "Voltar para a peça da Alice",
+        icone: D.voltar,
+        fazer: () => acaoPeca(nome, "peca_da_alice", "Voltando para a peça da Alice."),
+      });
     }
     return itens;
   };
@@ -304,6 +310,68 @@ export function TelaComputador({ api, anunciar, celulares }: Props) {
       </button>
     </div>
   );
+
+  /** Telas Docker 1 e 2 (canvas "Alice: app de PC", aprovadas em 19/12/2026): o banco que já existia, no Docker. */
+  const docker2 = (motivo: string): { texto: string; botoes: React.ReactNode } | null => {
+    if (motivo === "docker_nao_abriu")
+      return {
+        texto:
+          "O Docker Desktop não abriu em 2 minutos, então o grafo ficou parado. A Alice continua lembrando pelo resto da memória; só responde pior \u201co que mudou desde\u2026\u201d.",
+        botoes: (
+          <div className="pc-botoes">
+            <button
+              type="button"
+              className="btn-pc primario"
+              onClick={() => acaoParte("grafo", "tentar", "Tentando de novo.")}
+            >
+              Tentar de novo
+            </button>
+            <button
+              type="button"
+              className="btn-pc"
+              onClick={() =>
+                app.abrirDocker?.().then(
+                  () => anunciar("Abrindo o Docker Desktop."),
+                  (e: Error) => anunciar(e.message),
+                )
+              }
+            >
+              Abrir o Docker Desktop
+            </button>
+            <button
+              type="button"
+              className="btn-pc"
+              onClick={() => acaoParte("grafo", "desligar", "A Alice segue sem o grafo até ligar de novo.")}
+            >
+              Seguir sem o grafo
+            </button>
+          </div>
+        ),
+      };
+    if (motivo === "docker_desinstalado")
+      return {
+        texto: "O Docker Desktop foi desinstalado.",
+        botoes: (
+          <div className="pc-botoes">
+            <button type="button" className="btn-pc" onClick={() => app.baixarDocker?.()}>
+              Instalar de novo
+            </button>
+          </div>
+        ),
+      };
+    if (motivo === "docker_sem_grafo")
+      return {
+        texto: "O Docker abriu, mas o grafo não subiu.",
+        botoes: (
+          <div className="pc-botoes">
+            <button type="button" className="btn-pc" onClick={() => verRegistro("grafo")}>
+              Ver registro
+            </button>
+          </div>
+        ),
+      };
+    return null;
+  };
 
   /** O texto de versão e a atualização que espera o sim, nas peças instaladas pela Alice. */
   const daPeca = (id: string, base: string): { detalhe: string; botoes?: React.ReactNode } => {
@@ -397,20 +465,26 @@ export function TelaComputador({ api, anunciar, celulares }: Props) {
       ? `Gasto em ${MESES[gasto.mes - 1]}: ${usd(gasto.mes_usd)} de ${usd(gasto.limite_mes_usd)}.`
       : "";
     const pc = peca("grafo");
-    const base = pc?.servico_seu
+    // A parte "grafo" sem peça por trás é um banco que já existia neste PC (Ajustes > Memória).
+    const existente = !grafo.peca || pc?.servico_seu;
+    const base = existente
       ? "Usando um banco de grafo que já existia neste PC. Ligar, desligar e atualizar esse banco ficam com você."
       : grafo.situacao === "na_fila" && busca && busca.situacao !== "funcionando"
         ? "Espera a busca por sentido."
         : textoGasto;
     const queda = detalheDeQueda(grafo, "Lembrar continua funcionando pelo resto da memória.");
-    const p = queda ? { detalhe: queda } : pc?.servico_seu ? { detalhe: base } : daPeca("grafo", base);
+    const p = queda ? { detalhe: queda } : existente ? { detalhe: base } : daPeca("grafo", base);
+    const docker = grafo.situacao === "parado" ? docker2(grafo.motivo) : null;
     linhas.push({
       id: "grafo",
       parte: "grafo",
       titulo: "Memória em grafo",
       icone: D.grafo,
-      detalhe: grafo.situacao === "na_fila" ? base : p.detalhe,
-      botoes: grafo.situacao === "parado" ? botoesParado("grafo") : p.botoes,
+      detalhe:
+        grafo.situacao === "ligando" && grafo.motivo === "abrindo_docker"
+          ? "O Docker Desktop estava fechado. Abrindo ele para subir o grafo; leva até 1 minuto."
+          : (docker?.texto ?? (grafo.situacao === "na_fila" ? base : p.detalhe)),
+      botoes: docker ? docker.botoes : grafo.situacao === "parado" ? botoesParado("grafo") : p.botoes,
       status: statusDe(grafo),
       menu: menuDe("grafo"),
     });
@@ -566,7 +640,7 @@ function MenuPeca({ titulo, itens, aoEscolher }: { titulo: string; itens: ItemMe
   useEffect(() => {
     caixa.current?.querySelector<HTMLButtonElement>("button")?.focus();
   }, []);
-  const comuns = itens.filter((i) => !i.rotulo.startsWith("Voltar para a versão") && i.rotulo !== "Desinstalar");
+  const comuns = itens.filter((i) => !i.rotulo.startsWith("Voltar para a") && i.rotulo !== "Desinstalar");
   const daPeca = itens.filter((i) => !comuns.includes(i));
   const botao = (i: ItemMenu) => (
     <button
@@ -621,10 +695,13 @@ function Faixa({
   const paradas = estado.partes.filter((p) => p.situacao === "parado");
   if (estado.alice.estado === "ligando") {
     const busca = estado.partes.find((p) => p.nome === "busca");
+    const grafo = estado.partes.find((p) => p.nome === "grafo");
     const texto =
       busca && busca.situacao !== "funcionando"
         ? "Você já pode conversar: até a busca por sentido terminar, ela procura só por palavras."
-        : "Você já pode conversar.";
+        : grafo?.motivo === "abrindo_docker"
+          ? "Você já pode conversar. Até o grafo subir, ela lembra pelo resto da memória."
+          : "Você já pode conversar.";
     return (
       <div className="pc-faixa ligando">
         <div>
@@ -649,7 +726,12 @@ function Faixa({
       <div className="pc-faixa problema">
         <div>
           <h2>{paradas.length === 1 ? "Ligada, com um problema" : `Ligada, com ${paradas.length} problemas`}</h2>
-          <p>{quem} O resto funciona.</p>
+          <p>
+            {paradas.length === 1 && paradas[0].nome === "grafo" && paradas[0].motivo === "docker_nao_abriu"
+              ? "O Docker Desktop não abriu, e o grafo ficou parado."
+              : quem}{" "}
+            O resto funciona.
+          </p>
         </div>
         <div className="pc-botoes">
           <button type="button" className="btn-pc" onClick={aoReiniciar}>

@@ -42,7 +42,10 @@ export type GastoGrafo = {
   limite_mes_usd: number;
   limite_dia_usd: number;
   mes: number;
+  parou_em?: string | null;
+  parou_por?: "mes" | "dia" | null;
 };
+export type CoberturaBusca = { jeito: string; episodios: number; com_vetor: number; modelo: string | null };
 
 export class ApiAlice {
   constructor(private readonly t: Transporte) {}
@@ -72,6 +75,7 @@ export class ApiAlice {
 
   // grafo: gasto da extração no mês e nas últimas 24 h (Este computador e Ajustes > Memória)
   grafoGasto = () => this.t.pedir<GastoGrafo>("GET", "/api/grafo/gasto");
+  buscaCobertura = () => this.t.pedir<CoberturaBusca>("GET", "/api/busca/cobertura");
 
   // celulares: só o PC (o nó não repassa estas rotas aos aparelhos)
   celulares = () => this.t.pedir<ResumoCelulares>("GET", "/api/celulares");

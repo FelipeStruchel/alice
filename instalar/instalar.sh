@@ -80,8 +80,9 @@ if [ ! -x "$NUCLEO/bin/python" ]; then
   "$UV" venv --quiet --python "$PYTHON_VERSAO" "$NUCLEO"
 fi
 echo "  núcleo: instalando de $FONTE"
-# --compile-bytecode: a primeira vez que a Alice liga fica rápida (no Mac, bem mais)
-"$UV" pip install --quiet --compile-bytecode --python "$NUCLEO/bin/python" --reinstall-package alice "$FONTE"
+# --compile-bytecode: a primeira vez que a Alice liga fica rápida (no Mac, bem mais). --refresh-package: sem
+# ele, o uv reaproveita o pacote montado antes de uma pasta local e o núcleo não muda ao atualizar.
+"$UV" pip install --quiet --compile-bytecode --python "$NUCLEO/bin/python" --reinstall-package alice --refresh-package alice "$FONTE"
 
 echo "  Node: instalando"
 ALICE_HOME="$BASE" "$NUCLEO/bin/alice" runtimes instalar >/dev/null

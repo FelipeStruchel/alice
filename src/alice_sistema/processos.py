@@ -62,6 +62,11 @@ def do_usuario() -> Iterator[tuple[int, list[str], dict[str, str]]]:
             continue
 
 
+def sem_janela() -> dict:
+    """Argumentos do ``subprocess.run`` para um comando rápido que, no Windows, não pisca uma janela de console."""
+    return {"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {}
+
+
 def opcoes_novo_grupo() -> dict:
     """Argumentos do ``subprocess.Popen`` para um serviço que segue rodando depois que o terminal fecha e que pode
     ser parado com tudo o que abrir. No Windows, sem janela de console aparecendo."""

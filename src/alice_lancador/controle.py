@@ -13,6 +13,23 @@ chave dele (``Authorization: Bearer``). A porta e o pid ficam em ``~/.alice/run/
     GET  /config                      o config.toml como está
     POST /config/conferir             {"texto"} → {"erros": [{"linha", "mensagem"}]}
     PUT  /config                      {"texto"}: confere, grava e reinicia a Alice
+    GET  /memoria                     Ajustes > Memória: grafo, busca, peças, chaves (só se existem) e medição
+    POST /memoria/grafo               {"ligado", "provedor", "limite_mes", "limite_dia"} (só o que mudou)
+    GET  /conectores/cliente          Modo avançado: o cliente OAuth do Google é o seu? desde quando
+    POST /conectores/cliente          {"texto"}: o JSON do Google Cloud vira o seu cliente (o da Alice fica guardado)
+    POST /conectores/cliente/voltar   volta para o cliente da Alice
+    POST /memoria/busca               {"jeito": pc|voyage|palavras, "modelos": lite|padrao, "aceito"}
+    POST /memoria/chave               {"qual", "valor", "guardar"} → {"resultado": ok|recusou|rede}
+    POST /memoria/banco/testar        {"endereco", "usuario", "senha", "docker"} → {"resultado": ok|recusou|...}
+    POST /memoria/banco               os mesmos e "abrir_docker": usa o banco que já existe (só se conectar)
+    POST /memoria/banco/voltar        volta para a peça da Alice (o grafo é montado de novo a partir do log)
+    POST /docker/abrir                abre o Docker Desktop e tenta a Memória em grafo de novo
+    POST /memoria/medir               {"testar"}: mede este PC (e a busca já ligada) num fio próprio
+    POST /pecas/<id>/instalar         instala uma peça do catálogo; /memoria mostra o progresso
+    GET  /voce | POST /voce {"nome"}  como a Alice chama a pessoa (vale na hora)
+    GET  /grafo/reconstrucao          Modo avançado: a reconstrução do grafo (andando, parou e por quê, pronta)
+    GET  /grafo/reconstrucao/estimativa?de_novo=1   lembranças, custo, tempo e o que sobra no mês
+    POST /grafo/reconstrucao[/continuar|/parar]     apaga e reconstrói; segue de onde parou; para
 
 Desligar uma parte vale até a próxima vez que a Alice ligar. Uma parte que cai é religada até 3 vezes, com 30 s
 entre as tentativas (o :class:`~alice_lancador.cli.Religador`); depois fica "parado" até alguém pedir de novo.
@@ -39,9 +56,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
+from alice import pessoa
 from alice_sistema import arquivos
 
-from .config import Config, carregar
+from .config import RELAY_PADRAO, Config, carregar
+from .conta import Conta, ContaErro
+from .grafo_controle import Reconstrucao
+from .memoria_controle import Memoria, testar_busca_ligada
 from .pecas_controle import AcaoInvalida, Pecas
 from .processos import Gerente
 
@@ -131,6 +152,7 @@ class Supervisao:
         self.pasta_logs.mkdir(parents=True, exist_ok=True)
         self._avisar = avisar or (lambda _t: None)
         self.fim = threading.Event()  # pedido de sair (POST /sair ou SIGTERM)
+        self.ao_ligar: list[Callable[[], None]] = []  # depois de "Alice ligada" (a reconstrução do grafo continua)
         try:
             self.api_url = carregar(self.base, criar=False).api.url
         except (ValueError, OSError):
@@ -150,6 +172,10 @@ class Supervisao:
     def instantaneo(self) -> dict[str, Any]:
         with self._trava:
             partes = [p.como_dict() for p in self.partes.values()]
+            for d in partes:  # o banco que já existia diz o que está fazendo enquanto liga (abrindo o Docker)
+                c = next((c for c in self._ativos if c.nome == d["nome"]), None)
+                if d["situacao"] == "ligando" and c is not None and getattr(c, "motivo", None):
+                    d["motivo"] = c.motivo()
             problema = any(p["situacao"] == "parado" for p in partes)
             return {
                 "alice": {
@@ -231,6 +257,18 @@ class Supervisao:
                     self.estado, self.desde = "ligada", agora_iso()
             if not cancelado:
                 self.registrar("info", "supervisor", "Alice ligada")
+                for f in self.ao_ligar:
+                    threading.Thread(target=f, daemon=True).start()
+
+    def ambiente_grafo(self) -> tuple[str, dict[str, str]] | None:
+        """O python e o ambiente da alice-api, quando a Alice está ligada com o grafo (para reconstruir)."""
+        with self._trava:
+            if self.estado != "ligada" or self.g is None:
+                return None
+            api = next((c for c in self._ativos if c.nome == "api"), None)
+            if api is None or api.ambiente.get("ALICE_GRAFO") != "neo4j":
+                return None
+            return self.g.py, dict(api.ambiente)
 
     def _subir(self, c: Any) -> bool:
         p = self.partes[c.nome]
@@ -241,7 +279,8 @@ class Supervisao:
             if ok:
                 p.mudar("funcionando", tentativa=0, proxima_em=None, caiu_em=None, motivo="")
             else:
-                p.mudar("parado", motivo="não subiu", tentativa=0)
+                motivo = (c.motivo() if getattr(c, "motivo", None) else "") or "não subiu"
+                p.mudar("parado", motivo=motivo, tentativa=0)
                 if c.nome != "api":
                     self.registrar("erro", c.nome, "não subiu; a Alice segue sem esta parte")
         if c.peca and getattr(self.g, "supervisor", None):
@@ -311,6 +350,33 @@ class Supervisao:
             self._desligadas.discard(nome)
             self.registrar("info", nome, "subindo de novo, a pedido")
             self._subir(c)
+
+    def acordar_no(self) -> None:
+        """O acesso da conta saiu: sobe o nó agora, sem religar a Alice inteira."""
+        with self._trava:
+            if self.estado != "ligada" or self.g is None:
+                return
+        with self._op:
+            if any(c.nome == "no" for c in self._ativos) or not self.g.no_registrado():
+                return
+            c = next((c for c in self.g.componentes if c.nome == "no"), None)
+            if c is None:
+                return
+            self._ativos.append(c)
+            self.registrar("info", "no", "este PC entrou numa conta com acesso: subindo o nó")
+            self._subir(c)
+
+    def parar_no(self) -> None:
+        """Saiu da conta: o nó para e fica fora até entrar de novo."""
+        with self._op:
+            c = next((c for c in self._ativos if c.nome == "no"), None)
+            if c is None or self.g is None:
+                return
+            self.g.parar(c, avisar=lambda t: self.registrar("info", "no", t.strip()))
+            self._ativos.remove(c)
+            with self._trava:
+                if "no" in self.partes:
+                    self.partes["no"].mudar("fora", motivo="Este PC saiu da conta da Alice.")
 
     # --- religar o que cai -------------------------------------------------------------------------------------
     def rodada(self) -> None:
@@ -599,7 +665,15 @@ def sobre(base: Path) -> dict[str, Any]:
     return {"llm": {"id": llm, "nome": nome, "detalhe": detalhe}, "relay": relay, "no_ativo": no_ativo}
 
 
-def servir(sup: Supervisao, base: Path, porta: int = 0, pecas: Pecas | None = None) -> Porta:
+def servir(
+    sup: Supervisao,
+    base: Path,
+    porta: int = 0,
+    pecas: Pecas | None = None,
+    memoria: Memoria | None = None,
+    conta: Conta | None = None,
+    reconstrucao: Reconstrucao | None = None,
+) -> Porta:
     token = secrets.token_urlsafe(32)
     base = Path(base)
 
@@ -667,6 +741,20 @@ def servir(sup: Supervisao, base: Path, porta: int = 0, pecas: Pecas | None = No
                 return self._responder(200, sobre(base))
             if u.path == "/pecas":
                 return self._responder(200, pecas.listar() if pecas else {"pecas": [], "catalogo_erro": ""})
+            if u.path == "/memoria" and memoria:
+                return self._responder(200, memoria.dados())
+            if u.path == "/voce":
+                return self._responder(200, {"nome": pessoa.nome(base)})
+            if u.path == "/grafo/reconstrucao" and reconstrucao:
+                return self._responder(200, reconstrucao.dados())
+            if u.path == "/grafo/reconstrucao/estimativa" and reconstrucao:
+                return self._responder(200, reconstrucao.estimativa(de_novo=q.get("de_novo") == "1"))
+            if u.path == "/conectores/cliente":
+                return self._responder(200, _conexoes(base).cliente_proprio("google"))
+            if conta and u.path == "/conta":
+                return self._responder(200, conta.dados(atualizar=q.get("atualizar") == "1"))
+            if conta and u.path == "/conta/pedidos":
+                return self._conta(lambda: conta.pedidos())
             if u.path == "/config":
                 arq = base / "config.toml"
                 texto = arq.read_text(encoding="utf-8") if arq.exists() else ""
@@ -692,6 +780,15 @@ def servir(sup: Supervisao, base: Path, porta: int = 0, pecas: Pecas | None = No
                 return self._responder(202, sup.instantaneo())
             if caminho == "/config/conferir":
                 return self._responder(200, {"erros": conferir_config(str(corpo.get("texto", "")), base)})
+            if caminho == "/docker/abrir":  # Este computador, Docker 2: abre o Docker Desktop e tenta o grafo de novo
+                from .banco_grafo import abrir_docker
+
+                if not abrir_docker():
+                    return self._responder(409, {"erro": "não consegui abrir o Docker Desktop"})
+                with contextlib.suppress(EstadoErrado):
+                    sup.conferir_parte("grafo", "tentar")
+                    threading.Thread(target=sup.parte, args=("grafo", "tentar"), daemon=True).start()
+                return self._responder(202, sup.instantaneo())
             m = re.fullmatch(r"/partes/([a-z0-9_-]+)/(reiniciar|desligar|tentar)", caminho)
             if m:
                 try:
@@ -700,7 +797,7 @@ def servir(sup: Supervisao, base: Path, porta: int = 0, pecas: Pecas | None = No
                     return self._responder(409, {"erro": str(e)})
                 threading.Thread(target=sup.parte, args=m.groups(), daemon=True).start()
                 return self._responder(202, sup.instantaneo())
-            m = re.fullmatch(r"/pecas/([a-z0-9_-]+)/(atualizar|voltar|desinstalar|ficar)", caminho)
+            m = re.fullmatch(r"/pecas/([a-z0-9_-]+)/(atualizar|voltar|desinstalar|ficar|peca_da_alice)", caminho)
             if m and pecas:
                 try:
                     pecas.agir(
@@ -709,10 +806,109 @@ def servir(sup: Supervisao, base: Path, porta: int = 0, pecas: Pecas | None = No
                 except AcaoInvalida as e:
                     return self._responder(409, {"erro": str(e)})
                 return self._responder(202, pecas.listar())
+            if pecas and (m := re.fullmatch(r"/pecas/([a-z0-9_-]+)/instalar", caminho)):
+                try:
+                    pecas.instalar(m.group(1), religar=lambda: _religar_se_ligada(sup))
+                except AcaoInvalida as e:
+                    return self._responder(409, {"erro": str(e)})
+                return self._responder(202, memoria.dados() if memoria else pecas.listar())
+            if memoria and caminho.startswith("/memoria"):
+                return self._memoria(caminho, corpo)
+            if reconstrucao and (m := re.fullmatch(r"/grafo/reconstrucao(/continuar|/parar)?", caminho)):
+                acao = {None: reconstrucao.comecar, "/continuar": reconstrucao.continuar, "/parar": reconstrucao.parar}
+                try:
+                    return self._responder(200, acao[m.group(1)]())
+                except AcaoInvalida as e:
+                    return self._responder(409, {"erro": str(e)})
+            if caminho == "/voce":  # o nome vale na hora: os prompts leem o arquivo a cada conversa
+                try:
+                    return self._responder(200, {"nome": pessoa.gravar_nome(str(corpo.get("nome", "")), base)})
+                except ValueError as e:
+                    return self._responder(409, {"erro": str(e)})
+            if caminho == "/conectores/cliente":  # Modo avançado: Cliente OAuth próprio
+                from alice.conexoes import NaoConfigurado, ler_json_do_google
+
+                try:
+                    cliente = ler_json_do_google(str(corpo.get("texto", "")))
+                except NaoConfigurado:
+                    return self._responder(409, {"erro": "arquivo"})
+                c = _conexoes(base)
+                c.registrar_cliente("google", cliente, proprio=True)
+                return self._responder(200, c.cliente_proprio("google"))
+            if caminho == "/conectores/cliente/voltar":
+                c = _conexoes(base)
+                c.voltar_para_o_da_alice("google")
+                return self._responder(200, c.cliente_proprio("google"))
+            if conta and caminho.startswith("/conta/"):
+                return self._rota_conta(caminho, corpo)
             if caminho == "/sair":  # o app de PC fecha: desliga tudo e o supervisor sai (igual nos 3 sistemas)
                 sup.fim.set()
                 return self._responder(202, {"saindo": True})
             return self._responder(404, {"erro": "não existe"})
+
+        def _conta(self, f: Any) -> None:
+            try:
+                return self._responder(200, f())
+            except ContaErro as e:
+                return self._responder(409, {"erro": e.codigo, "mensagem": str(e), **e.dados})
+
+        def _rota_conta(self, caminho: str, corpo: dict[str, Any]) -> None:
+            if conta is None:
+                return self._responder(404, {"erro": "não existe"})
+            acoes = {
+                "/conta/google": lambda: conta.google(corpo.get("maquina")),
+                "/conta/email": lambda: conta.email(str(corpo.get("email", ""))[:254], corpo.get("maquina")),
+                "/conta/email/reenviar": conta.reenviar,
+                "/conta/codigo": lambda: conta.codigo(str(corpo.get("codigo", ""))[:12]),
+                "/conta/cancelar": conta.cancelar,
+                "/conta/sair": conta.sair,
+                "/conta/tentar": lambda: conta.dados(atualizar=True),
+            }
+            if caminho in acoes:
+                return self._conta(acoes[caminho])
+            m = re.fullmatch(r"/conta/pedidos/([A-Za-z0-9_-]{1,80})/(aprovar|recusar|tirar)", caminho)
+            if m:
+                return self._conta(lambda: conta.responder(m[1], m[2], str(corpo.get("mensagem", ""))[:300]))
+            return self._responder(404, {"erro": "não existe"})
+
+        def _memoria(self, caminho: str, corpo: dict[str, Any]) -> None:
+            if memoria is None:
+                return self._responder(404, {"erro": "não existe"})
+
+            def religar() -> None:
+                threading.Thread(target=_religar_se_ligada, args=(sup,), daemon=True).start()
+
+            try:
+                if caminho == "/memoria/grafo":
+                    memoria.mudar_grafo(corpo, religar)
+                elif caminho == "/memoria/busca":
+                    memoria.escolher_busca(
+                        str(corpo.get("jeito", "")), corpo.get("modelos"), bool(corpo.get("aceito")), religar
+                    )
+                elif caminho == "/memoria/banco/testar":  # o banco do grafo que já existe
+                    return self._responder(200, memoria.testar_banco(corpo))
+                elif caminho == "/memoria/banco":
+                    r = memoria.usar_banco(corpo, religar)
+                    if r.get("resultado") != "ok":
+                        return self._responder(409, {"erro": "teste", **r})
+                elif caminho == "/memoria/banco/voltar":
+                    memoria.voltar_para_peca(religar, reconstrucao.pedir if reconstrucao else lambda: None)
+                elif caminho == "/memoria/chave":
+                    r = memoria.chave(
+                        str(corpo.get("qual", "")),
+                        str(corpo.get("valor", "")),
+                        guardar=bool(corpo.get("guardar")),
+                        religar=religar,
+                    )
+                    return self._responder(200, r)
+                elif caminho == "/memoria/medir":
+                    memoria.medir(testar_busca_ligada(base) if corpo.get("testar") else None)
+                    return self._responder(202, memoria.dados())
+                else:
+                    return self._responder(404, {"erro": "não existe"})
+            except AcaoInvalida as e:
+                return self._responder(409, {"erro": str(e)})
+            return self._responder(200, memoria.dados())
 
         def do_PUT(self) -> None:  # noqa: N802
             if not self._autorizado():
@@ -748,6 +944,19 @@ def servir(sup: Supervisao, base: Path, porta: int = 0, pecas: Pecas | None = No
     return Porta(srv.server_address[1], token, srv)
 
 
+def _conexoes(base: Path) -> Any:
+    from alice.conexoes import Conexoes
+
+    return Conexoes(base)
+
+
+def _relay_da_config(base: Path) -> str:
+    try:
+        return carregar(base, criar=False).no.relay
+    except Exception:  # noqa: BLE001 (config com erro: a conta usa o servidor de sempre)
+        return RELAY_PADRAO
+
+
 def ja_rodando(base: Path) -> bool:
     c = ler_controle(base)
     if c is None:
@@ -766,7 +975,23 @@ def supervisor(base: Path, *, ligar: bool = False, porta: int = 0) -> int:
         print("O supervisor da Alice já está rodando neste PC.")
         return 0
     sup = Supervisao(base, avisar=lambda t: print(t, flush=True))
-    p = servir(sup, base, porta, pecas=Pecas(base, registrar=sup.registrar))
+    pecas = Pecas(base, registrar=sup.registrar)
+    conta = Conta(
+        base,
+        lambda: _relay_da_config(base),
+        ao_aprovar=lambda: threading.Thread(target=sup.acordar_no, daemon=True).start(),
+        ao_sair=lambda: threading.Thread(target=sup.parar_no, daemon=True).start(),
+    )
+    memoria = Memoria(base, pecas, registrar=sup.registrar)
+
+    def log_do_grafo() -> Path:  # o erro aparece em Registros, na parte da peça Memória em grafo
+        pid = memoria.peca("grafo")
+        return sup.pasta_logs / f"{pid['id'] if pid else 'grafo'}.log"
+
+    rec = Reconstrucao(base, sup.ambiente_grafo, registrar=sup.registrar, arquivo_log=log_do_grafo)
+    sup.ao_ligar.append(rec.vigiar_continuacao)
+    rec.comecar_vigia(sup.fim)
+    p = servir(sup, base, porta, pecas=pecas, memoria=memoria, conta=conta, reconstrucao=rec)
     print(f"Supervisor da Alice em 127.0.0.1:{p.porta}", flush=True)
     fim = sup.fim
     for sinal in (signal.SIGTERM, signal.SIGINT):
@@ -774,6 +999,17 @@ def supervisor(base: Path, *, ligar: bool = False, porta: int = 0) -> int:
             signal.signal(sinal, lambda *_: fim.set())
     if ligar:
         sup.ligar("ao abrir")
+
+    def atualizar_pecas() -> None:  # 5 min depois de abrir e a cada 6 h
+        espera = 300.0
+        while not fim.wait(espera):
+            espera = 6 * 3600
+            try:
+                pecas.atualizar_sozinhas(lambda: _religar_se_ligada(sup))
+            except Exception as ex:  # noqa: BLE001 (sem rede ou catálogo fora do ar: tenta na próxima)
+                sup.registrar("aviso", "supervisor", f"não deu para procurar atualizações das peças: {ex}")
+
+    threading.Thread(target=atualizar_pecas, name="atualizar-pecas", daemon=True).start()
     with contextlib.suppress(KeyboardInterrupt):
         while not fim.wait(5):
             try:
@@ -781,6 +1017,7 @@ def supervisor(base: Path, *, ligar: bool = False, porta: int = 0) -> int:
             except Exception as ex:  # noqa: BLE001 (o supervisor não cai por causa de uma parte)
                 sup.registrar("erro", "supervisor", f"conferência falhou: {ex}")
     p.servidor.shutdown()
+    rec.encerrar()
     sup.desligar("supervisor parado")
     info, tok = arquivos_controle(base)
     for arq in (info, tok):
