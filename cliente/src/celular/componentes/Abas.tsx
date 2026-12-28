@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { cor, fonte } from "../tema";
+import { cor, fonte, tom } from "../tema";
 import { Desenho } from "./aprov";
 import { T } from "./base";
 import { Balao, Camadas, Pontos } from "./icones";
@@ -11,7 +11,18 @@ export type Aba = "conversas" | "frentes" | "aprovacoes" | "mais";
  * Barra de abas do design: Conversas, Frentes, Aprovações e Mais. Aprovações entra quando a fila está ativa
  * no PC (etapa 5), com o número de pendentes; até lá a barra mostra só o que funciona.
  */
-export function Abas({ atual, ir, pendentes }: { atual: Aba; ir: (a: Aba) => void; pendentes?: number | null }) {
+export function Abas({
+  atual,
+  ir,
+  pendentes,
+  atrasados = 0,
+}: {
+  atual: Aba;
+  ir: (a: Aba) => void;
+  pendentes?: number | null;
+  /** lembretes atrasados: a conta âmbar em Mais, onde fica Avisos */
+  atrasados?: number;
+}) {
   const baixo = useSafeAreaInsets().bottom;
   const itens: { aba: Aba; rotulo: string; icone: (c: string) => React.ReactNode }[] = [
     { aba: "conversas", rotulo: "Conversas", icone: (c) => <Balao cor={c} /> },
@@ -34,7 +45,20 @@ export function Abas({ atual, ir, pendentes }: { atual: Aba; ir: (a: Aba) => voi
             ),
           },
         ]),
-    { aba: "mais", rotulo: "Mais", icone: (c) => <Pontos cor={c} /> },
+    {
+      aba: "mais",
+      rotulo: "Mais",
+      icone: (c) => (
+        <View>
+          <Pontos cor={c} />
+          {atrasados > 0 && (
+            <View style={[estilos.conta, { backgroundColor: tom.pontoProposta }]}>
+              <T style={[estilos.contaTexto, { color: cor.tinta }]}>{String(atrasados)}</T>
+            </View>
+          )}
+        </View>
+      ),
+    },
   ];
   return (
     <View accessibilityRole="tablist" style={[estilos.barra, { paddingBottom: Math.max(baixo, 10) }]}>
@@ -46,7 +70,13 @@ export function Abas({ atual, ir, pendentes }: { atual: Aba; ir: (a: Aba) => voi
             key={aba}
             accessibilityRole="tab"
             accessibilityState={{ selected: ativa }}
-            accessibilityLabel={aba === "aprovacoes" && pendentes ? `${rotulo}, ${pendentes} pendentes` : rotulo}
+            accessibilityLabel={
+              aba === "aprovacoes" && pendentes
+                ? `${rotulo}, ${pendentes} pendentes`
+                : aba === "mais" && atrasados
+                  ? `${rotulo}, ${atrasados} ${atrasados === 1 ? "lembrete atrasado" : "lembretes atrasados"}`
+                  : rotulo
+            }
             onPress={() => ir(aba)}
             style={estilos.item}
           >

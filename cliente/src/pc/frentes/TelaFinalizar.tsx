@@ -1,6 +1,8 @@
 /** Finalizar uma frente (#/frentes/<id>/finalizar): revisar o relatório final e decidir o que sobra. */
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { ApiAlice, Finalizacao, Frente } from "../../nucleo";
+import { useEstiloLembretes } from "../lembretes/comum";
+import { Ic } from "../pecas";
 import {
   Caminho,
   IconeArquivar,
@@ -28,6 +30,7 @@ const daFrente = (id: string) => `#/frentes/${encodeURIComponent(id)}`;
 
 export function TelaFinalizar({ api, anunciar, id }: Props) {
   useEstiloRevisar();
+  useEstiloLembretes();
   const uid = useId();
   const [dados, setDados] = useState<Finalizacao | null>(null);
   const [ativas, setAtivas] = useState<Frente[]>([]);
@@ -76,7 +79,7 @@ export function TelaFinalizar({ api, anunciar, id }: Props) {
     );
   }
 
-  const { frente, tarefas, chats, segredos } = dados;
+  const { frente, tarefas, chats, segredos, lembretes = 0 } = dados;
   const faltam = tarefas.filter((t) => !destinos[t.id]);
 
   async function terminarEdicao() {
@@ -206,6 +209,20 @@ export function TelaFinalizar({ api, anunciar, id }: Props) {
               </div>
             ))}
           </section>
+        )}
+
+        {lembretes > 0 && (
+          <p className="lb-finalizar" role="note">
+            <Ic n="bell" t={20} e="1.9" />
+            <span>
+              <strong>
+                {lembretes === 1
+                  ? "O lembrete desta frente continua em Avisos,"
+                  : `Os ${lembretes} lembretes desta frente continuam em Avisos,`}
+              </strong>
+              {" sem frente. As tarefas agendadas param."}
+            </span>
+          </p>
         )}
 
         <section className="rv-secao rv-secao-ao">

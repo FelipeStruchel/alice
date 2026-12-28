@@ -132,6 +132,12 @@ CREATE TABLE IF NOT EXISTS concessao(
 """
 
 
+def _das_hora(t: datetime, fuso: tzinfo | None) -> str:
+    """ "das 19:00", "da 1:00", na hora de parede dele."""
+    p = t.astimezone(fuso) if fuso is not None else t.astimezone()
+    return f"{'da' if p.hour == 1 else 'das'} {p.hour}:{p.minute:02d}"
+
+
 class FrenteInexistente(KeyError):
     pass
 
@@ -232,6 +238,7 @@ class Frentes:
         self.fuso: tzinfo | None = fuso_padrao() if fuso == "sistema" else fuso  # type: ignore[assignment]
         self._ouvintes: list[Callable[[str, str], None]] = []
         self._ao_agendar: list[Callable[[], None]] = []
+        self._ao_finalizar: list[Callable[[str], None]] = []
         self._migrar()
 
     def _migrar(self) -> None:
@@ -281,6 +288,10 @@ class Frentes:
     def ao_agendar(self, f: Callable[[], None]) -> None:
         """Avisado quando uma tarefa entra, sai ou muda de hora (o agendador recalcula a espera)."""
         self._ao_agendar.append(f)
+
+    def ao_finalizar(self, f: Callable[[str], None]) -> None:
+        """Avisado com o id da frente que ele finalizou (os lembretes dela continuam, sem frente)."""
+        self._ao_finalizar.append(f)
 
     def _agendou(self) -> None:
         for f in self._ao_agendar:
@@ -623,6 +634,8 @@ class Frentes:
             "UPDATE frente SET status='finalizada', finalizada_em=?, pausada_em=NULL WHERE id=?", (agora, frente_id)
         )
         self.evento(frente_id, "Você finalizou a frente.")
+        for f_ in self._ao_finalizar:
+            f_(frente_id)
         return self.obter(frente_id)
 
     # ------------------------------------------------------------------ concessões de segredo (por frente)
@@ -1210,10 +1223,9 @@ class Frentes:
                 rid = _id()
                 agora = self._agora()
                 self._con.execute(
-                    "INSERT INTO rodada(id,tarefa_id,frente_id,previsto_em,disparada_em,aviso_titulo,aviso_texto)"
-                    " VALUES (?,?,?,?,?,?,?)",
-                    (rid, tarefa_id, t["frente_id"], agora, agora, f"{f['nome']}: {t['titulo']}"[:120],
-                     "Você pediu para rodar agora."),
+                    "INSERT INTO rodada(id,tarefa_id,frente_id,previsto_em,disparada_em,aviso_texto)"
+                    " VALUES (?,?,?,?,?,?)",
+                    (rid, tarefa_id, t["frente_id"], agora, agora, "Você pediu para rodar agora."),
                 )  # fmt: skip
             else:
                 rid = aberta[0]
@@ -1244,9 +1256,9 @@ class Frentes:
         self._agendou()
 
     def disparar_vencidas(self, agora: datetime) -> list[dict[str, Any]]:
-        """Tarefas de frentes ativas cuja hora chegou viram rodadas na fila (com o texto do aviso pronto) e passam
-        para a próxima vez. Uma rodada por tarefa por volta, mesmo que várias ocorrências tenham passado; ver as
-        regras de tarefa perdida em ``alice.agendador``. Seguro rodar de novo: o que já disparou não dispara."""
+        """Tarefas de frentes ativas cuja hora chegou viram rodadas na fila e passam para a próxima vez. Uma rodada
+        por tarefa por volta, mesmo que várias ocorrências tenham passado; ver as regras de tarefa perdida em
+        ``alice.agendador``. Seguro rodar de novo: o que já disparou não dispara."""
         novas: list[dict[str, Any]] = []
         with self._lock:
             rows = self._con.execute(
@@ -1278,10 +1290,10 @@ class Frentes:
                 if not roda:
                     continue
                 atrasada = agora - ultima > ATRASO_QUE_SE_DIZ
-                texto = f"Tarefa agendada para {quando_curto(ultima, agora, self.fuso)}."
+                # O texto do aviso, que sai quando o relatório fica pronto (``Trabalhador._avisar_rodada``).
+                texto = f"Tarefa agendada {_das_hora(ultima, self.fuso)}."
                 if atrasada:
-                    texto = (f"Era para {quando_curto(ultima, agora, self.fuso)}; a Alice estava desligada e rodou"
-                             " agora.")  # fmt: skip
+                    texto = f"Tarefa agendada para {quando_curto(ultima, agora, self.fuso)}."
                 rid = _id()
                 self._con.execute(
                     "INSERT INTO rodada(id,tarefa_id,frente_id,previsto_em,disparada_em,atrasada,aviso_titulo,"
@@ -1302,13 +1314,6 @@ class Frentes:
         d = dict(r[0])
         d["atrasada"] = bool(d["atrasada"])
         return d
-
-    def rodadas_sem_aviso(self) -> list[dict[str, Any]]:
-        ids = self._q("SELECT id FROM rodada WHERE avisada_em IS NULL ORDER BY disparada_em")
-        return [self.rodada(r[0]) for r in ids]
-
-    def marcar_avisada(self, rodada_id: str) -> None:
-        self._x("UPDATE rodada SET avisada_em=? WHERE id=?", (self._agora(), rodada_id))
 
     def ha_rodada_na_fila(self) -> bool:
         return bool(self._q("SELECT 1 FROM rodada WHERE status='na_fila' LIMIT 1"))
@@ -1359,11 +1364,14 @@ class Frentes:
         return out
 
     def rodada_lembrete(self, rodada_id: str) -> dict:
-        """Tarefa que era só lembrete: o aviso já foi; fica o registro na frente, sem relatório."""
+        """Tarefa que era só lembrete (de antes de Avisos existir): sai das tarefas agendadas. Quem chama cria o
+        lembrete com a mesma regra (ver ``Trabalhador.ao_virar_lembrete``)."""
         r = self.rodada(rodada_id)
         if r["status"] != "rodando":
             return r
-        self.evento(r["frente_id"], f"Lembrete: {r['titulo']}.")
+        self._x("UPDATE tarefa SET encerrada_em=? WHERE id=? AND encerrada_em IS NULL", (self._agora(), r["tarefa_id"]))
+        self.evento(r["frente_id"], f"“{r['titulo']}” era só para lembrar e passou para Avisos.")
+        self._agendou()
         return self._fechar_rodada(rodada_id, "lembrete")
 
     def falhou_rodada(self, rodada_id: str, motivo: str) -> dict:

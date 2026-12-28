@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { quandoNaFrente } from "../../nucleo/lembretes";
 import type { ChatDaFrente, Demanda, DetalheFrente, Espera, Frente as TipoFrente } from "../../nucleo/tipos";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { Botao, T } from "../componentes/base";
@@ -27,6 +28,7 @@ type Props = {
   deixarDemanda: (f: TipoFrente) => void;
   abrirRelatorio: (id: string) => void;
   abrirConversa: (c: ChatDaFrente) => void;
+  abrirAviso: (lembrete: string) => void;
 };
 
 const ORIGEM: Record<string, string> = { whatsapp: "WhatsApp", "whatsapp-grupo": "grupo" };
@@ -53,7 +55,7 @@ function subtitulo(d: Demanda): string {
   }
 }
 
-export function Frente({ id, voltar, deixarDemanda, abrirRelatorio, abrirConversa }: Props) {
+export function Frente({ id, voltar, deixarDemanda, abrirRelatorio, abrirConversa, abrirAviso }: Props) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, canal } = conexao;
@@ -271,6 +273,24 @@ export function Frente({ id, voltar, deixarDemanda, abrirRelatorio, abrirConvers
               </Secao>
             ) : null}
 
+            {f.lembretes?.length ? (
+              <Secao titulo={`Avisos · ${f.lembretes.length}`}>
+                {f.lembretes.map((l) => (
+                  <Pressable
+                    key={l.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Abrir lembrete: ${l.titulo}`}
+                    onPress={() => abrirAviso(l.id)}
+                    style={ef.linhaLista}
+                  >
+                    <T style={{ fontSize: 15, lineHeight: 22 }}>
+                      {`${l.titulo} `}
+                      <T style={estilos.meta}>{`· ${quandoNaFrente(l, new Date())}`}</T>
+                    </T>
+                  </Pressable>
+                ))}
+              </Secao>
+            ) : null}
             {f.tarefas.length ? (
               <Secao titulo={`Tarefas agendadas · ${f.tarefas.length}`}>
                 {f.tarefas.map((t) => (

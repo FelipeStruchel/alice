@@ -1,5 +1,6 @@
 // A caixa do atalho (tela "Perguntar à Alice", aprovada em 19/12/2026): pergunta rápida, resposta curta; para
 // seguir conversando, leva para a janela. Esc ou clicar fora fecha sem perder o que foi digitado.
+import { type Cartao, CartaoNaCaixa } from "./cartao";
 import { esc, ic, onda } from "./icones";
 import { pagina } from "./pagina";
 
@@ -16,6 +17,15 @@ let conversa: string | null = null;
 let texto = "";
 let trilha: string[] = [];
 let atalho = ["Ctrl"];
+/** O que ela propôs criar nesta resposta, e o pedido que gerou: Enter de novo, sem mudar o texto, cria. */
+let cartoes: CartaoNaCaixa[] = [];
+let propostos: Cartao[] = [];
+let perguntado = "";
+let fechando: ReturnType<typeof setTimeout> | undefined;
+/** Depois de criar, a caixa fecha sozinha; com um erro na tela, não. */
+const FECHA_MS = 4000;
+/** O cartão já diz tudo. Uma resposta maior que isto fala de outra coisa também, e fica em cima dele. */
+const FALA_CURTA = 160;
 
 function ajustar(): void {
   void pagina.tamanho(caixa.getBoundingClientRect().height + 40);
@@ -48,6 +58,39 @@ function vivo(rotulo: string): void {
   ajustar();
 }
 
+function fecharDaquiAPouco(sim: boolean): void {
+  clearTimeout(fechando);
+  if (!sim || cartoes.some((c) => c.pendente)) return;
+  fechando = setTimeout(() => {
+    void pagina.acao("fechar-perguntar");
+    entrada.value = "";
+    enviar.disabled = true;
+    texto = "";
+    conversa = null;
+    cartoes = [];
+    dicas();
+  }, FECHA_MS);
+}
+
+/** Os cartões no lugar da resposta. */
+function mostrarCartoes(): void {
+  if (texto.length > FALA_CURTA) resposta(false);
+  else corpo.innerHTML = "";
+  cartoes = propostos.map((c) => {
+    const div = document.createElement("div");
+    corpo.append(div);
+    return new CartaoNaCaixa(div, c, {
+      cartao: (id, acao, dados) => pagina.cartao(id, acao, dados),
+      entender: (q) => pagina.entender(q),
+      frentes: () => pagina.frentes(),
+      avisos: (id) => void pagina.avisos(id),
+      ajustar,
+      resolvido: fecharDaquiAPouco,
+    });
+  });
+  ajustar();
+}
+
 function resposta(final: boolean): void {
   const linhas = trilha
     .map((t) => `<p class="trilha">${ic(/agenda/i.test(t) ? "agenda" : "aprovacoes", 15, 2)}<span>${esc(t)}</span></p>`)
@@ -71,10 +114,15 @@ async function perguntar(): Promise<void> {
   texto = "";
   trilha = [];
   conversa = null;
+  cartoes = [];
+  propostos = [];
+  perguntado = q;
+  clearTimeout(fechando);
   vivo("Pensando");
   try {
     conversa = await pagina.perguntar(q);
-    resposta(true);
+    if (propostos.length) mostrarCartoes();
+    else resposta(true);
   } catch {
     corpo.innerHTML = `<div class="desligada"><span>Não consegui enviar.</span></div>`;
     ajustar();
@@ -92,6 +140,8 @@ pagina.no("perguntar:evento", (ev: { evento: string; dados: Record<string, unkno
   } else if (ev.evento === "texto") {
     texto += String(ev.dados.texto ?? "");
     resposta(false);
+  } else if (ev.evento === "cartoes") {
+    propostos = (ev.dados.itens as Cartao[] | undefined) ?? [];
   } else if (ev.evento === "erro") {
     texto = String(ev.dados.mensagem ?? "Algo deu errado. Tente de novo.");
     resposta(false);
@@ -114,9 +164,13 @@ entrada.addEventListener("input", () => {
 });
 form.addEventListener("submit", (e) => {
   e.preventDefault();
+  if (entrada.value.trim() === perguntado && cartoes.find((c) => c.pendente)?.enter()) return;
   void perguntar();
 });
 document.addEventListener("keydown", (e) => {
+  const passo = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key] as 1 | -1 | undefined;
+  const noFim = entrada.selectionStart === entrada.value.length || e.key === "ArrowDown" || e.key === "ArrowUp";
+  if (passo && noFim && cartoes.find((c) => c.pendente)?.seta(passo)) e.preventDefault();
   if (e.key === "Escape") void pagina.acao("fechar-perguntar");
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();

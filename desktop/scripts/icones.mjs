@@ -68,3 +68,17 @@ png("clara-atualizacao", svg({ ...clara, marca: "#7BE0A0" }));
 const app = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><rect width="120" height="120" fill="#1B1F3B"/><g transform="translate(17.38 29.75) scale(2.75)"><path d="${ONDA}" fill="none" stroke="#A9ADFF" stroke-width="2.6" stroke-linecap="round"/><circle cx="29" cy="7" r="4.4" fill="#FBE38E"/></g></svg>`;
 writeFileSync(join(raiz, "app.png"), new Resvg(app, { fitTo: { mode: "width", value: 512 } }).render().asPng());
 console.log("ícones em recursos/icones");
+
+// Os mesmos do app do celular (cliente/assets): o logo inteiro, e a onda sozinha onde o sistema recorta ou pinta. O
+// Android corta as bordas do ícone (só os 61% do meio sempre aparecem) e desenha o aviso só com a silhueta.
+const celular = join(raiz, "..", "..", "..", "cliente", "assets");
+const onda = (lado, escala, traco = "#A9ADFF", ponto = "#FBE38E") =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${lado}" height="${lado}" viewBox="0 0 120 120"><g transform="translate(${60 - 17 * escala} ${60 - 11 * escala}) scale(${escala})"><path d="${ONDA}" fill="none" stroke="${traco}" stroke-width="2.6" stroke-linecap="round"/><circle cx="29" cy="7" r="4.4" fill="${ponto}"/></g></svg>`;
+const gravar = (nome, s, lado) =>
+  writeFileSync(join(celular, nome), new Resvg(s, { fitTo: { mode: "width", value: lado } }).render().asPng());
+gravar("icon.png", app, 1024);
+gravar("splash-icon.png", app, 1024);
+gravar("android-icon-foreground.png", onda(512, 1.9), 512);
+gravar("android-icon-monochrome.png", onda(432, 1.9, "#FFFFFF", "#FFFFFF"), 432);
+gravar("notification-icon.png", onda(96, 3.3, "#FFFFFF", "#FFFFFF"), 96);
+console.log("ícones em cliente/assets");

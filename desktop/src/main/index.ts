@@ -29,11 +29,19 @@ import {
   ACESSO_APROVADO,
   ACESSO_RECUSADO,
   AINDA_NA_BANDEJA,
+  type AlvoLembrete,
   ATUALIZACAO,
   type AvisoApi,
+  aindaEsperam,
+  alvoDaUrl,
+  alvoNaUrl,
   deAviso,
+  emOrdem,
   filtrar,
+  type LembreteApi,
+  type MudancaApi,
   type Notificacao,
+  naoDeu,
   pecasQuePararam,
   pedidosNovos,
   semBotoes,
@@ -177,11 +185,21 @@ async function lerAvisos(): Promise<void> {
     aprovacoes = (await api<{ pendentes: number }>("/api/aprovacoes/resumo")).pendentes;
     if (ultimoAviso === null) {
       ultimoAviso = (await api<{ ultimo: number }>(`/api/avisos?desde=${2 ** 53 - 1}`)).ultimo;
+      await lembretesPerdidos(ajustes.ultimoAviso, ultimoAviso);
+      mudarAjustes({ ultimoAviso });
       return;
     }
-    const { avisos } = await api<{ avisos: AvisoApi[] }>(`/api/avisos?desde=${ultimoAviso}`);
-    for (const a of avisos) {
+    const { avisos, mudancas = [] } = await api<{ avisos: AvisoApi[]; mudancas?: MudancaApi[] }>(
+      `/api/avisos?desde=${ultimoAviso}`,
+    );
+    for (const a of emOrdem(avisos, mudancas)) {
       ultimoAviso = a.seq;
+      if ("lembrete" in a) {
+        // Feito, adiado, mudado ou apagado em qualquer aparelho: o aviso dele sai da tela.
+        lembretesNaTela.get(a.lembrete)?.close();
+        lembretesNaTela.delete(a.lembrete);
+        continue;
+      }
       let pedido = null;
       const id = /^aprovacoes\/([^/]+)$/.exec(a.caminho)?.[1];
       if (id)
@@ -191,7 +209,31 @@ async function lerAvisos(): Promise<void> {
       const n = deAviso(a, pedido);
       if (n) notificar(n);
     }
+    if (ultimoAviso !== ajustes.ultimoAviso) mudarAjustes({ ultimoAviso });
   } catch {}
+}
+
+/** Os lembretes que venceram com o app fechado (o PC desligado, por exemplo) e ainda esperam: aparecem ao abrir. */
+async function lembretesPerdidos(desde: number, ate: number): Promise<void> {
+  if (!desde || desde >= ate) return;
+  const { avisos } = await api<{ avisos: AvisoApi[] }>(`/api/avisos?desde=${desde}`);
+  const { lembretes } = await api<{ lembretes: LembreteApi[] }>("/api/lembretes");
+  for (const n of aindaEsperam(avisos, lembretes)) notificar(n);
+}
+
+/** Feito, Daqui a 1 hora ou Amanhã, direto do aviso. */
+async function resolverLembrete(acao: string, l: AlvoLembrete): Promise<void> {
+  const [caminho, corpo] =
+    acao === "lembrete-feito" ? ["feito", {}] : ["adiar", { opcao: acao === "lembrete-1h" ? "1h" : "amanha" }];
+  try {
+    await api(`/api/lembretes/${encodeURIComponent(l.id)}/${caminho}`, {
+      method: "POST",
+      body: JSON.stringify({ ...corpo, ocorrencia: l.ocorrencia }),
+    });
+  } catch (e) {
+    if (/: 404$/.test(String(e))) return; // já não existe: não há o que marcar
+    notificar(naoDeu(acao, l, estado?.alice.estado === "ligada"));
+  }
 }
 
 /** Entrar com o Google: o navegador abre a página do próprio servidor da Alice, que leva ao Google. */
@@ -234,20 +276,23 @@ function escaparXml(t: string): string {
   return t.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
+const lembretesNaTela = new Map<string, Notification>();
+
 function notificar(bruta: Notificacao): void {
   const filtrada = filtrar(bruta, ajustes);
   if (!filtrada || !Notification.isSupported()) return;
   const n = process.platform === "linux" ? semBotoes(filtrada) : filtrada;
   const opcoes: Electron.NotificationConstructorOptions = { title: n.titulo, body: n.texto, silent: false };
+  if (n.fixa) opcoes.timeoutType = "never";
   if (process.platform === "win32" && n.botoes.length) {
     // Os botões do Windows abrem alice://acao/..., que volta para este app (second-instance).
     const acoes = n.botoes
       .map(
         (b) =>
-          `<action content="${escaparXml(b.rotulo)}" activationType="protocol" arguments="${ESQUEMA}://acao/${encodeURIComponent(b.acao)}?abrir=${encodeURIComponent(n.abrir)}"/>`,
+          `<action content="${escaparXml(b.rotulo)}" activationType="protocol" arguments="${ESQUEMA}://acao/${encodeURIComponent(b.acao)}?abrir=${encodeURIComponent(n.abrir)}${alvoNaUrl(n)}"/>`,
       )
       .join("");
-    opcoes.toastXml = `<toast launch="${ESQUEMA}://acao/abrir?abrir=${encodeURIComponent(n.abrir)}" activationType="protocol"><visual><binding template="ToastGeneric"><text>${escaparXml(n.titulo)}</text><text>${escaparXml(n.texto)}</text></binding></visual><actions>${acoes}</actions></toast>`;
+    opcoes.toastXml = `<toast launch="${ESQUEMA}://acao/abrir?abrir=${encodeURIComponent(n.abrir)}" activationType="protocol"${n.fixa ? ' scenario="reminder"' : ""}><visual><binding template="ToastGeneric"><text>${escaparXml(n.titulo)}</text><text>${escaparXml(n.texto)}</text></binding></visual><actions>${acoes}</actions></toast>`;
   } else if (process.platform === "darwin") {
     opcoes.actions = n.botoes
       .filter((b) => b.acao !== "abrir")
@@ -257,15 +302,20 @@ function notificar(bruta: Notificacao): void {
   nota.on("click", () => abrirJanela(n.abrir));
   nota.on("action", (_e, i) => {
     const b = n.botoes.filter((x) => x.acao !== "abrir")[i];
-    if (b) void executar(b.acao, n.abrir);
+    if (b) void executar(b.acao, n.abrir, n.lembrete);
   });
+  if (n.lembrete) {
+    lembretesNaTela.get(n.lembrete.id)?.close();
+    lembretesNaTela.set(n.lembrete.id, nota);
+  }
   nota.show();
 }
 
 // --- o que a bandeja, as notificações e as telas pedem --------------------------------------------------------
 
-async function executar(acao: string, abrir = "#/"): Promise<void> {
+async function executar(acao: string, abrir = "#/", lembrete?: AlvoLembrete): Promise<void> {
   menuJanela?.hide();
+  if (acao.startsWith("lembrete-")) return lembrete ? resolverLembrete(acao, lembrete) : abrirJanela(abrir);
   if (acao.startsWith("tentar:")) {
     for (const nome of acao.slice(7).split(",")) await sup.parte(nome, "tentar").catch(() => {});
     return void lerEstado();
@@ -866,6 +916,27 @@ function comandos(): void {
   });
   canal("pagina:copiar", (t: string) => clipboard.writeText(String(t)));
   canal("pagina:perguntar", (texto: string) => perguntarAgora(String(texto)));
+  // O cartão da caixa do atalho: criar, recusar, desfazer, e a leitura do "quando" enquanto ele digita.
+  canal("pagina:cartao", (id: string, acao: string, corpo: unknown) => {
+    if (!["aceitar", "recusar", "desfazer"].includes(acao)) throw new Error("ação desconhecida");
+    return api(`/api/lembretes/cartoes/${encodeURIComponent(String(id))}/${acao}`, {
+      method: "POST",
+      body: JSON.stringify(corpo ?? {}),
+    });
+  });
+  canal("pagina:entender", async (quando: string) => {
+    const r = await fetch(`${urlApi()}/api/lembretes/entender?quando=${encodeURIComponent(String(quando))}`, {
+      headers: { Authorization: `Bearer ${tokenApi()}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const d = (await r.json()) as { texto?: string; erro?: string };
+    return r.ok ? { texto: d.texto ?? null, erro: null } : { texto: null, erro: d.erro ?? null };
+  });
+  canal("pagina:frentes", async () => (await api<{ frentes: unknown[] }>("/api/frentes")).frentes);
+  canal("pagina:avisos", (id: string) => {
+    perguntar?.hide();
+    abrirJanela(id ? `#/avisos/${encodeURIComponent(String(id))}` : "#/avisos");
+  });
   canal("pagina:continuarNaJanela", (id: string) => {
     perguntar?.hide();
     abrirJanela(`#/c/${encodeURIComponent(String(id))}`);
@@ -942,7 +1013,7 @@ function deUrl(argv: string[]): void {
   const u = new URL(url);
   const acao = decodeURIComponent(u.pathname.replace(/^\//, ""));
   const abrir = u.searchParams.get("abrir") ?? "#/";
-  if (/^[\w:-]+$/.test(acao) && abrir.startsWith("#/")) void executar(acao, abrir);
+  if (/^[\w:-]+$/.test(acao) && abrir.startsWith("#/")) void executar(acao, abrir, alvoDaUrl(u));
 }
 
 if (!app.requestSingleInstanceLock()) {

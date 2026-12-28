@@ -59,6 +59,12 @@ class Extras:
             n += 1
         return n
 
+    def marcar(self, titulo: str, inicio: str) -> dict[str, Any]:
+        """O clique dele no cartão do lembrete: um evento só dele, de 1 hora, sem convidados."""
+        criado = self.agenda().criar(NovoEvento(titulo, inicio))
+        self.pendentes_db.anotar(f"Criou “{criado['titulo']}” para {criado['inicio']}.")
+        return criado
+
     def ao_conectar(self, conta: str) -> None:
         texto = f"Conectado à conta {conta}." if conta else "Conectado ao Google Agenda."
         try:  # leitura de teste: prova que o acesso funciona

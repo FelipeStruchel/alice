@@ -86,11 +86,12 @@ def test_google_pelo_navegador(mundo):
     cliente.get(f"/v1/entrar/google/ir/{pedido}", follow_redirects=False)
     google.perfis["x"] = {"sub": "1", "email": "dona@exemplo.com", "email_verified": True, "name": "Felipe"}
     cliente.get(f"/v1/entrar/google/volta?state={pedido}&code=x")
-    for _ in range(50):
-        if conta.dados()["conta"]:
+    # A conta aparece primeiro e o nó liga logo depois, no mesmo fio em segundo plano: espera os dois.
+    for _ in range(100):
+        d = conta.dados()
+        if d["conta"] and d["no"]["ligado"]:
             break
         time.sleep(0.1)
-    d = conta.dados()
     assert d["conta"]["admin"] and d["conta"]["situacao"] == "aprovada" and d["no"]["ligado"]
     assert conta.pedidos()["com_acesso"][0]["voce"] is True
 
