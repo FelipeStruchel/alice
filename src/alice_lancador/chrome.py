@@ -382,7 +382,9 @@ class InstaladorChrome:
         ok = self._rodar(["codesign", "--verify", "--deep", "--strict", str(app)])
         info = self._rodar(["codesign", "-dv", str(app)])
         if ok.returncode != 0 or f"TeamIdentifier={GOOGLE_EQUIPE_MAC}" not in (info.stderr + info.stdout):
-            raise ErroChrome("assinatura")
+            conferido = f"verify {ok.returncode}: {(ok.stderr or ok.stdout).strip()[-200:]}"
+            equipe = next((ln for ln in (info.stderr + info.stdout).splitlines() if "TeamIdentifier" in ln), "")
+            raise ErroChrome("assinatura", conferido=f"{conferido}; {equipe or 'sem equipe'}")
 
     def _rodar_com_senha(self, cmd: list[str]) -> subprocess.CompletedProcess:
         """O passo que pede a senha (osascript no Mac, pkexec no Linux), que Cancelar pode fechar."""
