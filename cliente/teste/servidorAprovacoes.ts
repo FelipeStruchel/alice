@@ -173,9 +173,94 @@ export function conversasIniciais(): ConversaZap[] {
   ];
 }
 
-export function servidorComFila(opcoes: { conexao?: ResumoWhatsApp["conexao"] } = {}) {
+/** Convites da Agenda como no design: um novo (Rogério), um com choque (Natal) e um que não saiu. */
+export function convitesDeExemplo(): Pedido[] {
+  const convite = (id: string, dados: Record<string, unknown>, o: Partial<Pedido> = {}): Pedido => ({
+    ...base,
+    id,
+    tipo: "convite",
+    estado: "pendente",
+    aba: "pendentes",
+    destino: "",
+    conversa_ext: null,
+    trecho: null,
+    responde: null,
+    base_em: null,
+    texto_alice: "",
+    texto: "",
+    lembrancas: [],
+    criado_em: "2026-12-19T10:41:00-03:00",
+    atualizado_em: "2026-12-19T10:41:00-03:00",
+    vence_em: "2026-12-20T10:41:00-03:00",
+    conversa_origem: "c-carro",
+    conversa_origem_titulo: "Revisão do carro",
+    frentes: [{ id: "carro", nome: "Carro" }],
+    dados: {
+      pedido_conector: `pc-${id}`,
+      conector: "google-agenda",
+      evento_id: `ev-${id}`,
+      link: "https://calendar.google.com/event?eid=abc",
+      dia_inteiro: false,
+      choque: [],
+      ...dados,
+    },
+    ...o,
+  });
+  return [
+    convite("cv-corsa", {
+      titulo: "Revisão do Corsa",
+      inicio: "2026-12-27T09:00:00-03:00",
+      fim: "2026-12-27T10:00:00-03:00",
+      local: "Oficina do Rogério",
+      pessoas: [{ nome: "Rogério", email: "rogerio@oficina.example" }],
+    }),
+    convite(
+      "cv-natal",
+      {
+        titulo: "Almoço de Natal",
+        inicio: "2026-12-24T12:00:00-03:00",
+        fim: "2026-12-24T15:00:00-03:00",
+        local: "Casa da Marina",
+        pessoas: [
+          { nome: "Marina", email: "marina@exemplo.com" },
+          { nome: "Bia", email: "bia@exemplo.com" },
+          { nome: "Pedro", email: "pedro@exemplo.com" },
+        ],
+        choque: [{ titulo: "Dentista", inicio: "2026-12-24T11:30:00-03:00", fim: "2026-12-24T12:30:00-03:00" }],
+      },
+      { frentes: [{ id: "natal", nome: "Natal 2026" }], conversa_origem_titulo: "Almoço de Natal" },
+    ),
+    convite(
+      "cv-semrede",
+      {
+        titulo: "Churrasco",
+        inicio: "2026-12-28T13:00:00-03:00",
+        fim: "2026-12-28T18:00:00-03:00",
+        local: "Casa do Pedro",
+        pessoas: [{ nome: "Pedro", email: "pedro@exemplo.com" }],
+        erro: "sem_conexao",
+      },
+      { falha: "o PC não conseguiu falar com o Google", atualizado_em: "2026-12-19T10:44:00-03:00" },
+    ),
+    convite(
+      "cv-acesso",
+      {
+        titulo: "Reunião do condomínio",
+        inicio: "2026-12-22T19:00:00-03:00",
+        fim: "2026-12-22T20:00:00-03:00",
+        local: "Salão de festas",
+        pessoas: [{ nome: "", email: "sindico@exemplo.com" }],
+        erro: "precisa_conectar_de_novo",
+      },
+      { falha: "o Google não aceita mais o acesso" },
+    ),
+  ];
+}
+
+export function servidorComFila(opcoes: { conexao?: ResumoWhatsApp["conexao"]; pedidos?: () => Pedido[] } = {}) {
   const resto = servidorFalso();
-  let pedidos = pedidosIniciais();
+  const iniciais = opcoes.pedidos ?? pedidosIniciais;
+  let pedidos = iniciais();
   let conversas = conversasIniciais();
   const zap: ResumoWhatsApp = {
     configurado: true,
@@ -255,6 +340,29 @@ export function servidorComFila(opcoes: { conexao?: ResumoWhatsApp["conexao"] } 
           ],
         });
       }
+      const atual = pedidos.find((x) => x.id === id);
+      if (oque === "aprovar" && atual?.tipo === "convite")
+        return mudar(id, {
+          estado: "feita",
+          aba: "aprovadas",
+          falha: null,
+          aprovado_onde: corpo?.confirmado_com ? "celular" : "pc",
+          confirmado_com: corpo?.confirmado_com ?? null,
+          resolvido_em: "2026-12-19T10:44:00-03:00",
+          dados: {
+            ...atual.dados,
+            erro: undefined,
+            enviados: ((atual.dados?.pessoas ?? []) as { email: string }[]).map((x) => x.email),
+            ja_estavam: [],
+          },
+        });
+      if (oque === "tirar")
+        return mudar(id, {
+          estado: "cancelada",
+          aba: "recusadas",
+          nota: "O evento foi apagado da sua agenda antes do seu sim.",
+          resolvido_em: "2026-12-19T15:10:00-03:00",
+        });
       if (oque === "aprovar")
         return mudar(id, {
           estado: "enviada",
@@ -333,7 +441,7 @@ export function servidorComFila(opcoes: { conexao?: ResumoWhatsApp["conexao"] } 
       return pedidos;
     },
     reiniciar() {
-      pedidos = pedidosIniciais();
+      pedidos = iniciais();
       conversas = conversasIniciais();
     },
   };

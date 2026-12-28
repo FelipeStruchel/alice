@@ -1,6 +1,6 @@
 /** O que o PC e o celular dividem nas telas de Aprovações e WhatsApp: textos, agrupamentos e a comparação. */
 import { grupo } from "./formatos";
-import type { ConexaoWhatsApp, DadosNavegador, Pedido, ResumoWhatsApp } from "./tipos";
+import type { ConexaoWhatsApp, DadosConvite, DadosNavegador, Pedido, ResumoWhatsApp } from "./tipos";
 
 const fmtHora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const fmtDiaMes = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" });
@@ -43,6 +43,7 @@ export const ROTULO_TIPO: Record<Pedido["tipo"], string> = {
   segredo: "Pedido de segredo",
   frente: "Sugestão da Alice",
   navegador: "Ação no navegador",
+  convite: "Convite em seu nome",
 };
 
 const GRUPO_TIPO: Record<Pedido["tipo"], string> = {
@@ -51,6 +52,7 @@ const GRUPO_TIPO: Record<Pedido["tipo"], string> = {
   segredo: "Pedidos de segredo",
   frente: "Sugestões da Alice",
   navegador: "Navegador",
+  convite: "Convites em seu nome",
 };
 
 const texto = (d: Record<string, unknown> | null, k: string) => (d && typeof d[k] === "string" ? (d[k] as string) : "");
@@ -98,6 +100,7 @@ export function porQuePede(d: DadosNavegador): string {
 
 /** A linha cinza ao lado do tipo: para quem, por onde e quando, conforme a situação. */
 export function metaDoPedido(p: Pedido, agora: Date = new Date(), curta = false): string {
+  if (p.tipo === "convite") return metaDoConvite(p, agora, curta);
   const nav = dadosNav(p);
   if (nav) {
     const partes = [siteCurto(nav.dominio)];
@@ -223,7 +226,7 @@ export function agrupar(itens: Pedido[], por: Agrupar, agora: Date = new Date())
   if (por === "frente")
     grupos.sort((a, b) => (a.chave === SEM_FRENTE ? 1 : b.chave === SEM_FRENTE ? -1 : b.itens.length - a.itens.length));
   if (por === "tipo") {
-    const ordem = ["navegador", "mensagem", "ferramenta", "segredo", "frente"];
+    const ordem = ["navegador", "mensagem", "convite", "ferramenta", "segredo", "frente"];
     grupos.sort((a, b) => ordem.indexOf(a.chave) - ordem.indexOf(b.chave));
   }
   return grupos;
@@ -313,3 +316,99 @@ export const segundosAte = (iso: string | null | undefined, agora = Date.now()) 
   iso ? Math.max(0, Math.round((new Date(iso).getTime() - agora) / 1000)) : 0;
 
 export const esperandoSair = (r: ResumoWhatsApp) => r.esperando ?? [];
+
+// --- convite da agenda ---------------------------------------------------------------------
+
+/** Os dados de um convite do Google Agenda (ou null, se o pedido não for um). */
+export const dadosConvite = (p: Pedido): DadosConvite | null =>
+  p.tipo === "convite" && p.dados ? (p.dados as unknown as DadosConvite) : null;
+
+/** "Google Agenda · hoje 10:41", "enviado hoje 10:44", "recusado por você 11:02"... */
+function metaDoConvite(p: Pedido, agora: Date, curta: boolean): string {
+  const em = (iso: string | null) => (iso ? (curta ? hora(iso) : quando(iso, agora)) : "");
+  const fonte = curta ? [] : ["Google Agenda"];
+  switch (p.estado) {
+    case "pendente":
+      return [...fonte, em(p.criado_em)].join(" · ");
+    case "feita":
+      return [...fonte, `enviado ${em(p.resolvido_em)}`].join(" · ");
+    case "recusada":
+      return [...fonte, p.nota ? `recusado ${em(p.resolvido_em)}` : `recusado por você ${em(p.resolvido_em)}`].join(
+        " · ",
+      );
+    case "vencida":
+      return [...fonte, `venceu ${em(p.resolvido_em)}`].join(" · ");
+    case "cancelada":
+      return [...fonte, `tirado da fila ${em(p.resolvido_em)}`].join(" · ");
+    default:
+      return [...fonte, em(p.atualizado_em)].join(" · ");
+  }
+}
+
+const fmtSemana = new Intl.DateTimeFormat("pt-BR", { weekday: "short" });
+const fmtMes = new Intl.DateTimeFormat("pt-BR", { month: "short" });
+const curto = (s: string) => s.replace(".", "");
+const ehDia = (iso: string) => /^\d{4}-\d{2}-\d{2}$/.test(iso);
+const dataDe = (iso: string) => (ehDia(iso) ? new Date(`${iso}T12:00:00`) : new Date(iso));
+
+/** O quadradinho do calendário: { semana: "SÁB", dia: "27", mes: "dez" }. */
+export function folhinha(d: DadosConvite): { semana: string; dia: string; mes: string } {
+  const dt = dataDe(d.inicio);
+  return {
+    semana: curto(fmtSemana.format(dt)).toLocaleUpperCase("pt-BR"),
+    dia: String(dt.getDate()),
+    mes: curto(fmtMes.format(dt)),
+  };
+}
+
+/** "09:00 às 10:00" (ou "Dia inteiro"). */
+export function horarioDoEvento(d: DadosConvite): string {
+  if (d.dia_inteiro || ehDia(d.inicio)) return "Dia inteiro";
+  return d.fim ? `${hora(d.inicio)} às ${hora(d.fim)}` : hora(d.inicio);
+}
+
+/** "sáb, 27/12, 09:00": o evento numa linha, como nos cartões de Aprovadas e Recusadas. */
+export function quandoEvento(d: DadosConvite): string {
+  const dt = dataDe(d.inicio);
+  const dia = `${curto(fmtSemana.format(dt))}, ${diaMes(dt.toISOString())}`;
+  return d.dia_inteiro || ehDia(d.inicio) ? dia : `${dia}, ${hora(d.inicio)}`;
+}
+
+/** "Rogério", "Marina, Bia e Pedro" (quem não tem nome aparece pelo e-mail). */
+export function quemConvida(pessoas: { nome: string; email: string }[], so?: string[]): string {
+  const lista = so ? pessoas.filter((p) => so.some((e) => e.toLowerCase() === p.email.toLowerCase())) : pessoas;
+  const nomes = lista.map((p) => p.nome || p.email);
+  return nomes.length <= 1 ? (nomes[0] ?? "") : `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`;
+}
+
+/** "Dentista, das 11:30 às 12:30": o outro evento dele no mesmo horário. */
+export function choqueDoConvite(d: DadosConvite): string | null {
+  const c = d.choque?.[0];
+  if (!c) return null;
+  return `“${c.titulo}”, das ${hora(c.inicio)} às ${hora(c.fim)}`;
+}
+
+/** "hoje, 10:41", "amanhã, 10:41" ou "02/01, 10:41": até quando o convite espera o sim. */
+export function ateQuando(iso: string | null, agora = new Date()): string {
+  if (!iso) return "";
+  const dt = new Date(iso);
+  const amanha = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + 1);
+  const h = hora(iso);
+  if (dt.toDateString() === agora.toDateString()) return `hoje, ${h}`;
+  if (dt.toDateString() === amanha.toDateString()) return `amanhã, ${h}`;
+  return `${diaMes(iso)}, ${h}`;
+}
+
+/** "Marina e Pedro" receberam; "Bia já estava na lista de convidados" (sem supor gênero de ninguém). */
+export function jaEstavam(d: DadosConvite): string | null {
+  if (!d.ja_estavam?.length) return null;
+  const ja = quemConvida(d.pessoas, d.ja_estavam);
+  return `${ja} já ${d.ja_estavam.length === 1 ? "estava" : "estavam"} na lista de convidados`;
+}
+
+/** O que o celular e o PC dizem quando o convite não saiu, conforme o motivo. */
+export function porQueNaoSaiu(p: Pedido): "sem_conexao" | "precisa_conectar_de_novo" | "evento_sumiu" | "erro" | null {
+  const d = dadosConvite(p);
+  if (!d || p.estado !== "pendente" || !p.falha) return null;
+  return d.erro ?? "erro";
+}

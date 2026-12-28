@@ -183,11 +183,12 @@ describe("conectores no PC", () => {
     r.unmount();
   });
 
-  it("sem o app registrado no Google: mostra o passo do dono", async () => {
+  it("cópia sem o app da Alice no Google: não mostra tela nenhuma e volta para a lista", async () => {
     const s = servidorComAgenda(agenda({ situacao: "sem_cliente", conta: "" }));
     const r = abrir("#/conectores/google-agenda", s.buscar);
-    expect(await screen.findByText("Falta registrar o app da Alice no Google")).toBeInTheDocument();
-    expect(screen.getByText("alice-conexao registrar-cliente google arquivo.json")).toBeInTheDocument();
+    await waitFor(() => expect(location.hash).toBe("#/conectores"));
+    expect(screen.queryByText(/Google Cloud/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/registrar-cliente/)).not.toBeInTheDocument();
     expect(s.pedidos).not.toContain("POST /api/conectores/google-agenda/conexao");
     r.unmount();
   });

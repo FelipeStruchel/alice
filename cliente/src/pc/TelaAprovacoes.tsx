@@ -7,6 +7,7 @@ import {
   agrupar,
   comparar,
   type DetalhePedido,
+  dadosConvite,
   dadosNav,
   diaMes,
   filtrar,
@@ -19,12 +20,14 @@ import {
   ondeAprovou,
   origemDoPedido,
   type Pedido,
+  quemConvida,
   ROTULO_TIPO,
   rotuloNav,
   SEM_FRENTE,
   semMarcas,
   trechoDaLembranca,
 } from "../nucleo";
+import { HistoricoConvite, PendenteConvite } from "./convite";
 import { useConfirmar } from "./dialogo";
 import { Caixa, Etiqueta, Ic, Marcado, Origem, Selo, useEstiloAprovacoes } from "./pecas";
 import { HistoricoNavegador, PendenteNavegador, useEstiloNavegador } from "./TelaNavegador";
@@ -37,6 +40,7 @@ const ICONE_TIPO = {
   segredo: "lock",
   frente: "frentes",
   navegador: "globe",
+  convite: "cal",
 } as const;
 const ABAS: { aba: AbaAprovacoes; rotulo: string; href: string }[] = [
   { aba: "pendentes", rotulo: "Pendentes", href: "#/aprovacoes" },
@@ -45,7 +49,7 @@ const ABAS: { aba: AbaAprovacoes; rotulo: string; href: string }[] = [
 ];
 const LIDE: Record<AbaAprovacoes, string> = {
   pendentes:
-    "Tudo que a Alice quer fazer em seu nome espera aqui: mensagens, ações de ferramenta, segredos e sugestões. Uma fila só, separada por frente.",
+    "Tudo que a Alice quer fazer em seu nome espera aqui: mensagens, convites, ações de ferramenta, segredos e sugestões. Uma fila só, separada por frente.",
   aprovadas: "O que você aprovou e o que aconteceu depois. Se um envio falhar, ele volta para cá com o motivo.",
   recusadas:
     "O que você recusou, as aprovações canceladas porque a conversa andou antes do envio, o que a Alice descartou e o que venceu sem resposta. Nada daqui foi enviado.",
@@ -74,6 +78,19 @@ function useAcoes({ api, anunciar, aoMudar }: Props, recarregar: () => Promise<v
   );
 
   const recusar = async (p: Pedido) => {
+    const conv = dadosConvite(p);
+    if (conv) {
+      const motivo = await confirmar({
+        titulo: `Recusar o convite para ${quemConvida(conv.pessoas)}?`,
+        texto: `Ninguém recebe nada. O evento ${conv.titulo} continua na sua agenda, só para você. Se quiser tirar o evento também, apague no Google Agenda. O motivo ajuda a Alice a acertar da próxima vez e fica só neste PC.`,
+        rotuloSim: "Recusar o convite",
+        rotuloNao: "Manter na fila",
+        campo: { rotulo: "Por que recusou? (se quiser)", texto: true, opcional: true },
+      });
+      if (motivo === false) return;
+      await fazer(p, () => api.recusar(p.id, motivo), "Convite recusado. Ninguém recebeu nada.");
+      return;
+    }
     const motivo = await confirmar({
       titulo: p.tipo === "mensagem" ? `Recusar a mensagem para ${p.destino}?` : "Recusar este pedido?",
       trecho: p.tipo === "mensagem" ? semMarcas(p.texto) : undefined,
@@ -245,6 +262,15 @@ export function TelaAprovacoes({ aba, ...props }: Props & { aba: AbaAprovacoes }
               </span>
             </p>
           )}
+          {aba === "pendentes" && itens.some((p) => p.tipo === "convite") && (
+            <p className="assinatura-nota">
+              <Ic n="shield" t={20} />
+              <span>
+                Convidar alguém é falar em seu nome, por isso o convite espera aqui. A Alice cria eventos só seus
+                sozinha, mas não tem como enviar convite sem o seu sim, aqui ou no celular.
+              </span>
+            </p>
+          )}
         </div>
       </div>
     </div>
@@ -278,7 +304,13 @@ function PedidoPc(props: PropsPedido) {
         rotulo={nav ? rotuloNav(nav) : ROTULO_TIPO[p.tipo]}
         meta={metaDoPedido(p)}
       />
-      {nav ? (
+      {p.tipo === "convite" ? (
+        p.aba === "pendentes" ? (
+          <PendenteConvite p={p} api={props.api} fazer={acoes.fazer} recusar={acoes.recusar} />
+        ) : (
+          <HistoricoConvite p={p} />
+        )
+      ) : nav ? (
         p.aba === "pendentes" ? (
           <PendenteNavegador p={p} api={props.api} fazer={acoes.fazer} anunciar={acoes.anunciar} />
         ) : (

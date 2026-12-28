@@ -524,6 +524,8 @@ def criar_app(
     def _enriquecer(p: dict[str, Any]) -> dict[str, Any]:
         fr = nucleo.frentes
         ids = fr.do_trecho(p["trecho"]) if fr and p["trecho"] else list((p["dados"] or {}).get("frentes", []))
+        if fr and not ids and p["tipo"] == "convite" and p["conversa_origem"]:
+            ids = [f["id"] for f in fr.frentes_do_chat(p["conversa_origem"])]  # a frente da conversa em que pediu
         p["frentes"] = [{"id": i, "nome": n} for i, n in zip(ids, fr.nomes(ids), strict=False)] if fr else []
         conv = nucleo.conversas.obter(p["conversa_origem"]) if p["conversa_origem"] else None
         p["conversa_origem_titulo"] = conv["titulo"] if conv else None

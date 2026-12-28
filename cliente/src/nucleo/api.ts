@@ -93,6 +93,8 @@ export class ApiAlice {
   recusar = (id: string, motivo = "") =>
     this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/recusar`, { motivo });
   reabrir = (id: string) => this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/reabrir`);
+  /** Convite cujo evento sumiu da agenda: sai da fila para Recusadas, sem nada enviado. */
+  tirarDaFila = (id: string) => this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/tirar`);
   tentarEnvio = (id: string) => this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/tentar`);
   cancelarEnvio = (id: string) => this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/cancelar`);
   outraVersao = (id: string, pedido: string) =>

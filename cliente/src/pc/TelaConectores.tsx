@@ -240,7 +240,7 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
         ),
       });
   }
-  const disponiveis = plugins.filter((c) => c.situacao === "desconectado" || c.situacao === "sem_cliente");
+  const disponiveis = plugins.filter((c) => c.situacao === "desconectado");
 
   return (
     <div className="pagina">
@@ -295,16 +295,9 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
                     Sua conta Google
                   </p>
                   <div>
-                    {c.situacao === "sem_cliente" ? (
-                      // Sem o app registrado no Google ainda não dá para abrir o login: a tela explica o passo do dono.
-                      <a className="btn sec pequeno" href={`#/conectores/${c.nome}`}>
-                        Conectar
-                      </a>
-                    ) : (
-                      <button className="btn sec pequeno" type="button" onClick={() => conectar(c)}>
-                        Conectar
-                      </button>
-                    )}
+                    <button className="btn sec pequeno" type="button" onClick={() => conectar(c)}>
+                      Conectar
+                    </button>
                   </div>
                 </article>
               ))}
@@ -354,7 +347,12 @@ export function TelaGoogleAgenda({ api, anunciar, aoAtualizar, nome }: Props & {
 
   // Desconectado sem nada em andamento: o lugar de conectar é a lista (como no design aprovado).
   useEffect(() => {
-    if (c && "nome" in c && c.situacao === "desconectado" && c.conexao.fase === "nenhuma")
+    // Sem o app de login (cópia montada do código), também: a Agenda nem aparece em Conectores.
+    if (
+      c &&
+      "nome" in c &&
+      (c.situacao === "sem_cliente" || (c.situacao === "desconectado" && c.conexao.fase === "nenhuma"))
+    )
       location.hash = "#/conectores";
   }, [c]);
 
@@ -515,13 +513,7 @@ export function TelaGoogleAgenda({ api, anunciar, aoAtualizar, nome }: Props & {
       </Situacao>
     );
   } else {
-    situacao = (
-      <Situacao
-        ponto="parado"
-        titulo="Falta registrar o app da Alice no Google"
-        texto="É um passo do dono da Alice, feito uma vez. Ele identifica o app, não a sua conta. Depois, conectar é só escolher a conta e aceitar."
-      />
-    );
+    return null; // sem o app de login (cópia montada do código) não há tela: o efeito acima leva à lista
   }
 
   return (
@@ -540,7 +532,6 @@ export function TelaGoogleAgenda({ api, anunciar, aoAtualizar, nome }: Props & {
             {aviso}
           </p>
         )}
-        {c.situacao === "sem_cliente" && !aguardando && !falhou && <ComoRegistrar />}
         {falhou && (
           <div className="aviso-info" role="note">
             <Info />
@@ -550,7 +541,7 @@ export function TelaGoogleAgenda({ api, anunciar, aoAtualizar, nome }: Props & {
             </div>
           </div>
         )}
-        {aguardando && <PedidoDoGoogle />}
+        {aguardando && <PedidoDoGoogle aviso={!!c.aviso_nao_verificado} />}
         {c.situacao === "reconectar" && !aguardando && !falhou && (
           <div className="aviso-info" role="note">
             <Info />
@@ -640,22 +631,6 @@ function frase(erro: string): string {
   return `Não deu certo: ${erro}`;
 }
 
-function ComoRegistrar() {
-  return (
-    <section className="pedido-google">
-      <h2>Como registrar (uma vez, uns 5 minutos)</h2>
-      <ol>
-        <li>No Google Cloud, crie o app da Alice no modo Pessoal e ative a API do Google Agenda.</li>
-        <li>Baixe o arquivo do cliente.</li>
-        <li>
-          No terminal do PC: <code>alice-conexao registrar-cliente google arquivo.json</code>
-        </li>
-      </ol>
-      <p>O passo a passo completo está em docs/conectores.md. Depois disso, o botão Conectar aparece aqui.</p>
-    </section>
-  );
-}
-
 function Situacao({
   ponto,
   titulo,
@@ -720,7 +695,7 @@ function Regras() {
   );
 }
 
-function PedidoDoGoogle() {
+function PedidoDoGoogle({ aviso }: { aviso: boolean }) {
   return (
     <section className="pedido-google">
       <h2>O que o Google vai pedir</h2>
@@ -730,6 +705,13 @@ function PedidoDoGoogle() {
       </p>
       <ol>
         <li>Escolha a sua conta.</li>
+        {aviso && (
+          <li>
+            Se o Google avisar que <strong>ainda não verificou a Alice</strong>, toque em <strong>Avançado</strong> e em{" "}
+            <strong>Acessar Alice</strong>.
+            <span className="passo-nota">Só aparece até o Google terminar de conferir a Alice.</span>
+          </li>
+        )}
         <li>
           Toque em <strong>Continuar</strong> para dar a permissão.
         </li>

@@ -29,7 +29,7 @@
         "noReactNativeRawText": {
           "level": "error",
           "options": {
-            "skip": ["T"]
+            "skip": ["T", "LinhaComIcone", "CaixaAviso"]
           }
         }
       }
