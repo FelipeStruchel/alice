@@ -1,0 +1,32 @@
+/* O que eu entendi (canvas "Alice: primeira instalação revisada", D2) */
+.oe{background:#fff;border:1px solid #DCDDEA;border-left:4px solid #FBE38E;border-radius:14px;padding:16px 20px;max-width:760px;box-sizing:border-box;font-family:var(--sans);color:var(--tinta)}
+.oe-topo{display:flex;align-items:center;gap:10px}
+.oe-topo h2{margin:0;font-size:16px;font-weight:600;font-family:var(--sans)}
+.oe-badge{display:inline-flex;align-items:center;gap:5px;background:#E6E7FB;color:#2A2EB0;border-radius:6px;padding:2px 9px;font-size:13px;font-weight:600;white-space:nowrap}
+.oe-texto{margin:8px 0 0;font-size:15px;line-height:1.55;color:#3A3F63}
+.oe-nota{margin:6px 0 0;font-size:14px;line-height:1.5;color:#565B7D}
+.oe-aviso{margin:6px 0 0;font-size:15px;line-height:1.5;color:#3A3F63;font-weight:500}
+.oe-lendo{display:flex;align-items:center;gap:12px;min-height:32px;margin-top:10px;font-size:15px;line-height:1.4;color:#3A3F63;font-weight:500}
+.oe-onda{display:inline-flex;flex:0 0 34px}
+.oe-itens{margin:6px 0 0;padding:0;list-style:none}
+.oe-itens li{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid #ECEDF6}
+.oe-itens input[type=checkbox]{width:20px;height:20px;margin:2px 0 0;accent-color:#3438D1;flex:0 0 20px}
+.oe-item{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.oe-frase{font-size:16px;line-height:1.5}
+.oe-origem{font-size:13px;color:#565B7D}
+.oe-corrigir-link,.oe-link{background:none;border:0;color:#3438D1;font:500 14px var(--sans);text-decoration:underline;text-underline-offset:3px;min-height:32px;cursor:pointer;padding:0}
+.oe-link{margin-left:auto;font-weight:400}
+.oe-corrigir{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.oe-corrigir textarea{width:100%;box-sizing:border-box;border:2px solid #3438D1;border-radius:10px;padding:8px 12px;font:16px/1.5 var(--sans);color:#1B1F3B;resize:vertical}
+.oe-corrigir-botoes{display:flex;gap:8px}
+.oe-btn-p{min-height:36px;font-size:14px}
+.oe-oculto{position:absolute;left:-9999px}
+.oe-botoes{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.oe-btn{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0 18px;text-decoration:none;cursor:pointer}
+.oe-btn-texto{background:none;color:#3438D1;border:0;border-radius:10px;padding:0 18px;min-height:44px;font:600 15px var(--sans);cursor:pointer}
+.oe-alerta{margin-top:10px;display:flex;gap:10px;align-items:flex-start;background:#FCE8E6;border:1px solid #F0A39C;border-radius:12px;padding:12px 14px;color:#7A1A14;font-size:15px;line-height:1.5}
+.oe-alerta-icone{flex:0 0 20px;margin-top:1px}
+.oe-erro{margin:8px 0 0;font-size:14px;color:#7A1A14}
+.oe-guardei{margin:0;display:flex;gap:8px;align-items:center;font-size:14px;line-height:1.5;color:#565B7D}
+.oe-guardei svg{flex:0 0 16px}
+.oe-guardei a{color:#3438D1;font-weight:500;text-underline-offset:3px}

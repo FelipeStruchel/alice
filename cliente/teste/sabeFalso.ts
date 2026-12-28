@@ -2,6 +2,7 @@
  * que entra na lista, na busca e no esquecer é o núcleo (tests/test_sabe.py). */
 import type {
   BlocoZap,
+  CartaoEntendi,
   DetalheSabe,
   EscolhaSabe,
   FrenteSabe,
@@ -121,13 +122,27 @@ export function doDesign(): LembrancaSabe[] {
   ];
 }
 
+const TRAZER = "Trazer o que outro assistente sabe";
+const cartaoDeTrazer = (conversa_id: string): CartaoEntendi => ({
+  id: "e-trazer",
+  conversa_id,
+  depois_de: null,
+  tipo: "arquivo",
+  fase: "escolher",
+  andamento: null,
+  itens: [],
+  guardadas: 0,
+  corrigidas: 0,
+  aviso: false,
+});
+
 type Op = {
   itens?: LembrancaSabe[];
   vazias?: LembrancaSabe[];
   soPalavras?: boolean;
   parecidas?: Record<string, string[]>;
   pausado?: boolean;
-  falhas?: { lista?: boolean; busca?: boolean; corrigir?: boolean; esquecer?: string[] };
+  falhas?: { lista?: boolean; busca?: boolean; corrigir?: boolean; esquecer?: string[]; trazer?: boolean };
   outras?: (url: string, init?: RequestInit) => Promise<Response>;
 };
 
@@ -144,6 +159,7 @@ export function servidorDoSabe(op: Op = {}) {
   /** o que falta para o trabalho em curso andar: cada consulta faz mais 90 */
   let fila: string[] = [];
   let n = 0;
+  let trazido: CartaoEntendi | null = null;
   const outras = op.outras ?? servidorFalso();
   const daVez = (q: URLSearchParams | Record<string, string | undefined>) => {
     const v = (k: string) => (q instanceof URLSearchParams ? q.get(k) : q[k]) ?? "";
@@ -224,6 +240,21 @@ export function servidorDoSabe(op: Op = {}) {
   const buscar = async (url: string, init: RequestInit = {}): Promise<Response> => {
     const u = new URL(url, "http://127.0.0.1:8766");
     const metodo = init.method ?? "GET";
+    if (metodo === "POST" && u.pathname === "/api/entendi/arquivo") {
+      const corpo = JSON.parse(String(init.body));
+      pedidos.push({ rota: `POST ${u.pathname}`, corpo });
+      if (falhas.trazer) return json({ detail: "fora do ar" }, 500);
+      trazido = cartaoDeTrazer(corpo.conversa ?? "c-trazer");
+      return json(trazido);
+    }
+    if (trazido && u.pathname === "/api/entendi")
+      return json(u.searchParams.get("conversa") === trazido.conversa_id ? [trazido] : []);
+    if (trazido && metodo === "GET" && u.pathname === "/api/conversas") {
+      const c = { id: "c-trazer", titulo: TRAZER, criada_em: dia(0), atualizada_em: dia(0), ultima: TRAZER };
+      return json([c, ...(await (await outras(url, init)).json())]);
+    }
+    if (trazido && u.pathname === "/api/conversas/c-trazer/mensagens")
+      return json([{ id: 900, papel: "felipe", texto: TRAZER, em: dia(0), apagada: false }]);
     if (!u.pathname.startsWith("/api/sabe")) {
       if (metodo !== "GET") pedidos.push({ rota: `${metodo} ${u.pathname}` });
       return outras(url, init);

@@ -307,6 +307,13 @@ const SABE_PC = {
   ],
   pausado: ["pausado"],
   vazio: ["vazio"],
+  trazer: [
+    "vazio",
+    async (g) => {
+      await tocar(g, "Trazer o arquivo");
+      await g.getByRole("button", { name: "Escolher o arquivo" }).waitFor();
+    },
+  ],
   erro: ["erro"],
 };
 const tocar = (g, nome) => botao(g, nome);

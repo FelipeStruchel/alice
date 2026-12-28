@@ -821,6 +821,7 @@ function Vazio({ novaConversa, escolherConversas }: { novaConversa: () => void; 
         </View>
       ))}
       <View style={{ borderTopWidth: 1, borderTopColor: cor.linha }} />
+      <T style={[e.pe, { marginTop: 16 }]}>Para trazer o que outro assistente sabe, abra a Alice no computador.</T>
     </View>
   );
 }

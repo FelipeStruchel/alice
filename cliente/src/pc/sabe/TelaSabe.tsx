@@ -30,6 +30,7 @@ import {
 } from "../../nucleo";
 import { ponte } from "../appPc";
 import { Caixa, Ic } from "../pecas";
+import { hashDaConversa } from "../rotas";
 import { DeOnde, Filtros, Procurar, useEstiloSabe } from "./comum";
 import { Esquecendo, EsquecerUma, EsquecerVarias } from "./Esquecer";
 import { LinhaLembranca, LinhaZap } from "./Linhas";
@@ -41,9 +42,11 @@ type Props = {
   /** quem chega pela nota de uma conversa: a lembrança, aberta ou já para corrigir */
   lembranca: string | null;
   corrigir: boolean;
+  /** uma conversa nova nasceu daqui: a barra lateral lê a lista de novo */
+  aoCriarConversa: () => void;
 };
 
-export function TelaSabe({ api, anunciar, filtros, lembranca, corrigir }: Props) {
+export function TelaSabe({ api, anunciar, filtros, lembranca, corrigir, aoCriarConversa }: Props) {
   useEstiloSabe();
   const s = useSabe(api, { filtros, com: lembranca }, anunciar);
   const [agora, setAgora] = useState(() => new Date());
@@ -94,7 +97,7 @@ export function TelaSabe({ api, anunciar, filtros, lembranca, corrigir }: Props)
       <div className="pagina">
         <div className="sb-miolo">
           <h1>{NOME_SABE}</h1>
-          <Vazio api={api} />
+          <Vazio api={api} aoCriarConversa={aoCriarConversa} />
           {lista.vazias > 0 && (
             <Pe s={s} n={lista.vazias} agora={agora} aoEsquecer={setUma} aoEsquecerTodas={perguntar} />
           )}
@@ -471,8 +474,23 @@ function Selecionadas({ s, agora, aoEsquecer }: { s: Sabe; agora: Date; aoEsquec
   );
 }
 
-function Vazio({ api }: { api: ApiAlice }) {
+function Vazio({ api, aoCriarConversa }: { api: ApiAlice; aoCriarConversa: () => void }) {
   const [temZap, setTemZap] = useState(false);
+  const [abrindo, setAbrindo] = useState(false);
+  const [falhou, setFalhou] = useState(false);
+  // O arquivo é escolhido e conferido numa conversa nova, no cartão de "O que eu entendi".
+  async function trazer() {
+    setAbrindo(true);
+    setFalhou(false);
+    try {
+      const cartao = await api.trazerDeOutroAssistente();
+      aoCriarConversa();
+      location.hash = hashDaConversa(cartao.conversa_id);
+    } catch {
+      setFalhou(true);
+      setAbrindo(false);
+    }
+  }
   useEffect(() => {
     api.whatsapp().then(
       (w) => setTemZap(w.configurado),
@@ -503,6 +521,22 @@ function Vazio({ api }: { api: ApiAlice }) {
           <a className="lb-btn sec" href={temZap ? "#/whatsapp/conversas" : "#/conectores"}>
             Escolher conversas
           </a>
+        </li>
+        <li>
+          <Ic n="arquivo" t={24} />
+          <span>
+            <strong>Trazer o que outro assistente sabe</strong>
+            Leio o arquivo que ele exporta e você confere antes de eu guardar.
+            {falhou && (
+              <span className="lb-nao-entendi" role="alert">
+                <Ic n="alert" t={16} e="2" />
+                <span>Não consegui abrir agora. Tente de novo.</span>
+              </span>
+            )}
+          </span>
+          <button type="button" className="lb-btn sec" disabled={abrindo} onClick={trazer}>
+            Trazer o arquivo
+          </button>
         </li>
       </ul>
     </section>

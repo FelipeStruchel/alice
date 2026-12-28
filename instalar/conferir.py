@@ -83,6 +83,14 @@ def main() -> None:
     if not npm or not dentro_da_alice(npm[-1]):
         falhar(f"o npm não é o da Alice: {npm}")
 
+    passo("grafo no núcleo (Graphiti, o driver do Neo4j e o cliente do Gemini)")
+    try:
+        import google.genai  # noqa: F401
+        import graphiti_core  # noqa: F401
+        import neo4j  # noqa: F401
+    except ImportError as e:
+        falhar(f"o núcleo veio sem a parte do grafo: {e}")
+
     passo("ligando a Alice (modelo de mentira)")
     if alice("iniciar", "--sem-parear").returncode != 0:
         falhar("alice iniciar")

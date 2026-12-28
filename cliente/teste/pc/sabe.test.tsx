@@ -107,6 +107,20 @@ describe("a lista", () => {
     expect(await botao("Esquecer as 2")).toBeInTheDocument();
   });
 
+  it("vazia: trazer o arquivo de outro assistente abre uma conversa com o cartão de escolher", async () => {
+    const s = abrir("#/sabe", { itens: [], vazias: [], falhas: { trazer: true } });
+    expect(await screen.findByText("Trazer o que outro assistente sabe")).toBeInTheDocument();
+    await clicar("Trazer o arquivo");
+    expect(await screen.findByText("Não consegui abrir agora. Tente de novo.")).toBeInTheDocument();
+    s.falhas.trazer = false;
+    await clicar("Trazer o arquivo");
+    expect(await botao("Escolher o arquivo")).toBeInTheDocument();
+    expect(location.hash).toBe("#/c/c-trazer");
+    expect(s.pedidos.filter((p) => p.rota === "POST /api/entendi/arquivo").at(-1)?.corpo).toEqual({});
+    // a conversa fica na barra lateral, para voltar ao cartão
+    expect(await screen.findByRole("link", { name: /Trazer o que outro assistente sabe/ })).toBeInTheDocument();
+  });
+
   it("vazia: diz os caminhos; com erro: nada se perdeu e tenta de novo", async () => {
     const vazio = abrir("#/sabe", { itens: [], vazias: [] });
     expect(await screen.findByRole("heading", { name: "Ainda não sei nada sobre você" })).toBeInTheDocument();

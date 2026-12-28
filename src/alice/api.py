@@ -27,12 +27,14 @@ from pydantic import BaseModel, Field, model_validator
 
 from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 
+from . import primeiros_passos
 from .api_frentes import rotas_frentes
 from .api_lembretes import rotas_lembretes
 from .api_sabe import rotas_sabe
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente
 from .cofre import TIPOS, SegredoInexistente
 from .convites import ConvitesDosConectores
+from .entendi import Entendimento, LeituraInexistente, fontes_do_whatsapp, fontes_dos_conectores
 from .frentes import FrenteInexistente, Proibido
 from .instancia import descrever, pasta_web, telas_geradas_em
 from .llm import ProvedorIndisponivel, criar_provedor
@@ -173,6 +175,28 @@ class ConfigNavegador(BaseModel):
     extensao: dict[str, str] | None = None
 
 
+class PrimeirosPassos(BaseModel):
+    fechada: bool | None = None
+    concluida: bool | None = None
+
+
+class NovoArquivoEntendi(BaseModel):
+    conversa: str | None = Field(default=None, min_length=1, max_length=64)  # sem ela, abre uma conversa nova
+
+
+class ArquivoEntendi(BaseModel):
+    caminho: str = Field(min_length=1, max_length=4096)
+
+
+class ItemEntendi(BaseModel):
+    id: str = Field(min_length=1, max_length=40)
+    texto: str | None = Field(default=None, max_length=500)
+
+
+class GuardarEntendi(BaseModel):
+    itens: list[ItemEntendi] = Field(max_length=100)
+
+
 class Pausar(BaseModel):
     pausar: bool = True
 
@@ -186,6 +210,9 @@ class ConfigConversa(BaseModel):
     sugerir: bool | None = None
     retencao_dias: int | None = None
 
+
+TRAZER = "Trazer o que outro assistente sabe"
+ARQUIVO_MAX_ENVIO = 2 * 1024 * 1024 * 1024  # a exportação de um assistente, enviada por um navegador deste PC
 
 # Header que o nó põe ao repassar um pedido de celular pareado (o celular não escolhe headers).
 CABECALHO_APARELHO = "x-alice-aparelho"
@@ -204,6 +231,7 @@ def criar_app(
     *,
     whatsapp_em_fundo: bool = True,
     token: str | None = None,
+    entendimento: Entendimento | None = None,
 ) -> FastAPI:
     """`token`: a chave da API local. Com ela, cada pedido a /api precisa trazer `Authorization: Bearer <token>`
     (o app de PC, o nó e o lançador) ou o cookie de sessão que `/entrar` dá a um navegador deste PC. Sem ela
@@ -792,6 +820,88 @@ def criar_app(
             r["vinculo"] = {**v, "qr_modulos": modulos_do_qr(v["qr"]), "qr": None}
         return r
 
+    # --- primeiros passos (D3): a lista no topo das conversas novas, no PC e no celular ---------------------------
+    @app.get("/api/primeiros-passos")
+    def primeiros_passos_dados():
+        return primeiros_passos.dados()
+
+    @app.post("/api/primeiros-passos")
+    def primeiros_passos_fechar(corpo: PrimeirosPassos):
+        return primeiros_passos.mudar(fechada=corpo.fechada, concluida=corpo.concluida)
+
+    # --- o que eu entendi (D2): o cartão do primeiro dia e o "Trazer o que outro assistente sabe" ----------------
+    def _entendi() -> Entendimento:
+        if entendimento is None:
+            raise HTTPException(404, "o primeiro dia não está ligado")
+        return entendimento
+
+    def _cartao(fazer):  # noqa: ANN001
+        try:
+            return fazer()
+        except LeituraInexistente:
+            raise HTTPException(404, "esse cartão não existe") from None
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from None
+
+    @app.get("/api/entendi")
+    def entendi_da_conversa(conversa: str):
+        # sem o primeiro dia ligado (rodando só a API, nos testes e na medição), a conversa não tem cartões
+        return [] if entendimento is None else entendimento.da_conversa(conversa)
+
+    @app.post("/api/entendi/arquivo")
+    def entendi_novo_arquivo(corpo: NovoArquivoEntendi, request: Request):
+        if request.headers.get(CABECALHO_APARELHO):
+            raise HTTPException(403, "trazer de outro assistente é só no PC")
+        e = _entendi()
+        conversa = corpo.conversa
+        if conversa is None:  # de "O que a Alice sabe": o pedido vira a primeira mensagem, e a conversa fica na lista
+            conversa = nucleo.conversas.criar()["id"]
+            nucleo.conversas.adicionar(conversa, "felipe", TRAZER)
+        elif nucleo.conversas.obter(conversa) is None:
+            raise HTTPException(404, "conversa não existe")
+        return e.novo_arquivo(conversa)
+
+    @app.post("/api/entendi/{lid}/arquivo")
+    def entendi_ler_arquivo(lid: str, corpo: ArquivoEntendi, request: Request):
+        """O arquivo que a pessoa escolheu no app de PC (o caminho neste computador; ele não sai daqui)."""
+        if request.headers.get(CABECALHO_APARELHO):
+            raise HTTPException(403, "trazer de outro assistente é só no PC")
+        caminho = Path(corpo.caminho).expanduser()
+        if not caminho.is_file():
+            raise HTTPException(400, "esse arquivo não existe")
+        return _cartao(lambda: _entendi().ler_arquivo(lid, caminho))
+
+    @app.post("/api/entendi/{lid}/enviar")
+    async def entendi_enviar_arquivo(lid: str, nome: str, request: Request):
+        """O mesmo, de um navegador deste PC: o arquivo vem no corpo e fica numa pasta da Alice até ser lido."""
+        if request.headers.get(CABECALHO_APARELHO):
+            raise HTTPException(403, "trazer de outro assistente é só no PC")
+        e = _entendi()
+        sufixo = Path(nome).suffix.lower()
+        pasta_tmp = e.base / "entendi"
+        pasta_tmp.mkdir(parents=True, exist_ok=True)
+        destino = pasta_tmp / f"{secrets.token_hex(8)}{sufixo if sufixo in ('.zip', '.json') else '.bin'}"
+        total = 0
+        with destino.open("wb") as f:
+            async for pedaco in request.stream():
+                total += len(pedaco)
+                if total > ARQUIVO_MAX_ENVIO:
+                    f.close()
+                    destino.unlink(missing_ok=True)
+                    raise HTTPException(413, "arquivo grande demais")
+                f.write(pedaco)
+        return _cartao(lambda: e.ler_arquivo(lid, destino, nome=Path(nome).name[:120], temporario=True))
+
+    @app.post("/api/entendi/{lid}/guardar")
+    def entendi_guardar(lid: str, corpo: GuardarEntendi):
+        return _cartao(lambda: _entendi().guardar(lid, [i.model_dump() for i in corpo.itens]))
+
+    @app.post("/api/entendi/{lid}/{acao}")
+    def entendi_acao(lid: str, acao: Literal["adiar", "reabrir", "cancelar", "tentar"]):
+        e = _entendi()
+        fazer = {"adiar": e.adiar, "reabrir": e.reabrir, "cancelar": e.cancelar, "tentar": e.tentar_de_novo}[acao]
+        return _cartao(lambda: fazer(lid))
+
     @app.get("/api/whatsapp")
     def whatsapp_resumo():
         return _resumo_zap()
@@ -957,6 +1067,34 @@ def criar_app(
     return app
 
 
+def montar_entendimento(nucleo: Nucleo, conectores: list[Any], pasta: Path) -> Entendimento:
+    """O "O que eu entendi" do primeiro dia, ligado ao núcleo: lê pelo modelo da síntese (sem ferramentas nem
+    memória), não propõe o que a memória já tem e guarda pela mesma redação das conversas."""
+    from .nucleo import ESCOPO
+    from .redacao import redigir
+
+    def registrar(texto: str, ref: str) -> str:
+        seguro = redigir(nucleo.cofre.mascarar(texto)).texto
+        return nucleo.memoria.registrar(seguro, origem="entendi", escopo=ESCOPO, autor="felipe", ref_externa=ref).id
+
+    e = Entendimento(
+        llm=nucleo._provedor_sintese,  # noqa: SLF001
+        fontes=lambda: fontes_do_whatsapp(nucleo.whatsapp) + fontes_dos_conectores(conectores),
+        ja_sabe=lambda texto: [r["texto"] for r in nucleo.memoria.recall(texto, limite=5)],
+        registrar=registrar,
+        base=pasta,
+    )
+    nucleo.ao_primeira_mensagem = e.primeiro_dia
+    nucleo.fontes_de_origem["entendi"] = e.origem_da_lembranca
+
+    def esquecer(ids: list[str]) -> None:
+        eps = [nucleo.memoria.repo.obter_episodio(i) for i in ids]
+        e.esquecer(ids, [ep["texto"] for ep in eps if ep])
+
+    nucleo.memoria.limpezas.append(esquecer)
+    return e
+
+
 def _laco_whatsapp(nucleo: Nucleo, parar: threading.Event) -> None:
     """Fica buscando os eventos do worker (espera longa) e cuida dos prazos da fila a cada meio minuto."""
     zap = nucleo.whatsapp
@@ -1001,14 +1139,16 @@ def main() -> None:
             nucleo.agendador.iniciar()  # o relógio das tarefas agendadas (ver alice.agendador)
     # O app (cliente/, Expo) é compilado com `npm run build:pc`; sem a pasta, a API sobe sem servir telas.
     web = pasta_web()
+    conectores = paineis(carregar(), Conexoes(pasta))
     uvicorn.run(
         criar_app(
             nucleo,
             web,
             PainelCelulares(),
-            paineis(carregar(), Conexoes(pasta)),
+            conectores,
             descrever(web),
             token=ler_token(os.environ.get("ALICE_API_TOKEN_ARQUIVO")),
+            entendimento=montar_entendimento(nucleo, conectores, pasta),
         ),
         host="127.0.0.1",
         port=int(os.environ.get("ALICE_PORTA", "8766")),

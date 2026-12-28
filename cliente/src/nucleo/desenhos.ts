@@ -367,6 +367,10 @@ export const DESENHOS = {
     ["path", { d: "M14 3v4h4M10 12h5M10 16h5" }],
   ],
   up: [["path", { d: "M6 15l6-6 6 6" }]],
+  arquivo: [
+    ["path", { d: "M7 3h7l4 4v14H7z" }],
+    ["path", { d: "M14 3v4h4" }],
+  ],
 } as const satisfies Record<string, readonly (readonly [string, Record<string, string>])[]>;
 
 export type NomeDesenho = keyof typeof DESENHOS;

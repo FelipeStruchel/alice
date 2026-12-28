@@ -69,6 +69,11 @@ class Conversas:
             r = self._con.execute("SELECT * FROM conversa WHERE id=?", (cid,)).fetchone()
         return dict(r) if r else None
 
+    def ela_ja_respondeu(self) -> bool:
+        """Se já houve uma conversa de verdade: a primeira resposta dela, em qualquer conversa."""
+        with self._lock:
+            return self._con.execute("SELECT 1 FROM mensagem WHERE papel='alice' LIMIT 1").fetchone() is not None
+
     def listar(self) -> list[dict[str, Any]]:
         with self._lock:
             # `ultima`: texto da mensagem mais recente, para a lista do celular mostrar onde a conversa parou.

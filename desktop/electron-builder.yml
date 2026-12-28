@@ -34,9 +34,18 @@ nsis:
   allowElevation: false
   deleteAppDataOnUninstall: false
 mac:
-  target: dmg
+  # Só Mac com chip Apple (a página de downloads oferece Windows, Mac com chip Apple e AppImage no Linux).
+  target:
+    - target: dmg
+      arch: [arm64]
   icon: recursos/icones/app.png
   category: public.app-category.productivity
+  # Assinatura ad hoc ("-"), de graça: sem nenhuma assinatura, o Mac com chip Apple diz que o app está
+  # "danificado" e não abre; com ela, mostra o aviso de desenvolvedor não identificado e abre por Ajustes do
+  # Sistema > Privacidade e Segurança > Abrir mesmo assim. Um certificado da Apple (pago) tiraria o aviso.
+  identity: "-"
+  hardenedRuntime: false
+  gatekeeperAssess: false
 linux:
   target: AppImage
   icon: recursos/icones/app.png

@@ -390,7 +390,7 @@ export function servidorPara(
   return async (url: string, init?: RequestInit): Promise<Response> => {
     const caminho = new URL(url, "http://127.0.0.1:8766").pathname;
     const metodo = init?.method ?? "GET";
-    if (sabe && caminho.startsWith("/api/sabe")) return sabe.buscar(url, init);
+    if (sabe && /^\/api\/(sabe|entendi|conversas\/c-trazer)\b/.test(caminho)) return sabe.buscar(url, init);
     if (caminho.startsWith("/api/lembretes")) return avisos.buscar(url, init);
     if (caminho === "/api/conversas/c-natal/mensagens" && o.avisos) return resposta(CONVERSA_COM_CARTOES());
     // A barra lateral do design tem Frentes (a lista em si não é fotografada aqui) e as conversas do exemplo.

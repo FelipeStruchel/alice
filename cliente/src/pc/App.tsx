@@ -226,6 +226,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
             filtros={tela.filtros}
             lembranca={tela.lembranca}
             corrigir={tela.corrigir}
+            aoCriarConversa={carregarConversas}
           />
         )}
         {tela?.tela === "conectores" && (

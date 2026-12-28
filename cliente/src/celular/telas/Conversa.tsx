@@ -11,10 +11,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BarraSabe } from "../../comum/useSabe";
 import { RespostaAoVivo, ROTULO_INICIAL } from "../../nucleo/aoVivo";
+import type { CartaoEntendi } from "../../nucleo/entendi";
 import { classificarErro } from "../../nucleo/erros";
 import { dia, resumir } from "../../nucleo/formatos";
 import { type CartaoAlice, DESFAZER_MS } from "../../nucleo/lembretes";
 import { temMarca } from "../../nucleo/marcado";
+import type { Passos } from "../../nucleo/primeirosPassos";
 import { comApagadas, ESQUECI_MS, fraseDeEsquecidas, type LembrancaSabe, textoSabe } from "../../nucleo/sabe";
 import type { EventoResposta, Lembranca } from "../../nucleo/tipos";
 import { EtapaViva, Trilha, useMenosMovimento } from "../componentes/AoVivo";
@@ -24,6 +26,7 @@ import { Botao, T, TextoMarcado } from "../componentes/base";
 import { CartaoDaAlice, QuerAvisoAqui } from "../componentes/CartaoDaAlice";
 import { Compositor } from "../componentes/Compositor";
 import { Voltar } from "../componentes/icones";
+import { OQueEuEntendiCelular } from "../componentes/OQueEuEntendi";
 import { type AbrirConversa, BarraDoSabe, FolhaDaLembranca, type ModoFolha, TireiASenha } from "../componentes/sabe";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
@@ -57,6 +60,7 @@ type Props = {
   mensagem?: number;
   voltar: () => void;
   aoCriar: (id: string) => void;
+  irPara?: (p: keyof Passos) => void;
   verAvisos: (lembrete?: string) => void;
   verAprovacoes: () => void;
   abrirConversa: AbrirConversa;
@@ -70,6 +74,7 @@ export function Conversa({
   mensagem,
   voltar,
   aoCriar,
+  irPara,
   verAvisos,
   verAprovacoes,
   abrirConversa,
@@ -89,12 +94,29 @@ export function Conversa({
   const [tirouSenha, setTirouSenha] = useState<string | null>(null);
   const relogio = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(relogio.current), []);
-  const irPara = useRef(mensagem);
+  const alvo = useRef(mensagem);
   const cid = useRef(id);
   const rolagem = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const baixo = useSafeAreaInsets().bottom;
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
   const menosMovimento = useMenosMovimento();
+  // O que eu entendi (D2): os cartões desta conversa, depois da resposta à mensagem que começou a leitura.
+  const [cartoes, setCartoes] = useState<CartaoEntendi[]>([]);
+  const lerCartoes = useCallback(() => {
+    const conversa = cid.current;
+    if (!conversa) return;
+    api.cartoesEntendi(conversa).then(
+      (r) => cid.current === conversa && setCartoes(r),
+      () => {},
+    );
+  }, [api]);
+  useEffect(() => {
+    const lendo = cartoes.some((c) => c.fase === "lendo");
+    const nada = cartoes.some((c) => c.fase === "nada");
+    if (!lendo && !nada) return;
+    const t = setTimeout(lerCartoes, lendo ? 3000 : 15000);
+    return () => clearTimeout(t);
+  }, [cartoes, lerCartoes]);
   const lembretes = useLembretes();
   /** o bloco do lembrete criado agora, para perguntar embaixo dele se este celular avisa também */
   const [perguntarEm, setPerguntarEm] = useState<number | null>(null);
@@ -124,14 +146,15 @@ export function Conversa({
           ),
         );
         if (!tituloInicial && ms[0]) setTitulo(ms[0].texto.slice(0, 60));
+        lerCartoes();
       })
       .catch((e) => setBlocos([{ tipo: "erro", chave: n++, mensagem: (e as Error).message }]));
-  }, [api, idInicial, tituloInicial]);
+  }, [api, idInicial, tituloInicial, lerCartoes]);
 
   const enviar = useCallback(
     async (texto: string, reenviar = false) => {
       if (enviando) return;
-      irPara.current = undefined;
+      alvo.current = undefined;
       setEnviando(true);
       try {
         if (!cid.current) {
@@ -196,13 +219,14 @@ export function Conversa({
           return r;
         });
         AccessibilityInfo.announceForAccessibility(parou ? "Você parou a resposta." : "Resposta pronta.");
+        lerCartoes();
       } catch (e) {
         setBlocos((bs) => [...bs, { tipo: "erro", chave: n++, mensagem: (e as Error).message }]);
       } finally {
         setEnviando(false);
       }
     },
-    [api, aoCriar, enviando, menosMovimento],
+    [api, aoCriar, enviando, menosMovimento, lerCartoes],
   );
   const parar = useCallback(() => {
     if (cid.current) api.parar(cid.current).catch(() => {}); // já terminou: o fluxo fecha sozinho
@@ -270,10 +294,18 @@ export function Conversa({
 
   /** Abrir na mensagem pedida: rola até ela quando o tamanho aparece, e não para o fim. */
   const naMensagem = (mid: number | undefined) =>
-    mid !== undefined && mid === irPara.current
+    mid !== undefined && mid === alvo.current
       ? (ev: LayoutChangeEvent) =>
           rolagem.current?.scrollTo({ y: Math.max(0, ev.nativeEvent.layout.y - 40), animated: false })
       : undefined;
+
+  const mudarCartao = (c: CartaoEntendi) =>
+    setCartoes((cs) => cs.map((x) => (x.id === c.id ? c : x)).filter((x) => x.fase !== "cancelada"));
+  const cartao = (c: CartaoEntendi) => (
+    <OQueEuEntendiCelular key={c.id} api={api} cartao={c} aoMudar={mudarCartao} irPara={irPara ?? (() => {})} />
+  );
+  const comLugar = new Set(blocos.flatMap((b) => (b.tipo === "felipe" && b.mid !== undefined ? [b.mid] : [])));
+  let ultimaDele: number | undefined;
 
   return (
     <Tela>
@@ -296,52 +328,61 @@ export function Conversa({
         style={{ flex: 1 }}
         contentContainerStyle={estilos.fio}
         onContentSizeChange={() => {
-          if (irPara.current === undefined) rolagem.current?.scrollToEnd({ animated: false });
+          if (alvo.current === undefined) rolagem.current?.scrollToEnd({ animated: false });
         }}
         keyboardShouldPersistTaps="handled"
       >
-        {blocos.map((b) =>
-          b.tipo === "felipe" ? (
-            <View key={b.chave} style={[estilos.felipe, b.apagada && estilos.apagada]} onLayout={naMensagem(b.mid)}>
-              <T style={[estilos.felipeTexto, b.apagada && { color: cor.nevoa }]}>
-                {b.apagada ? "Você apagou esta mensagem" : b.texto}
-              </T>
+        {blocos.map((b) => {
+          if (b.tipo === "felipe") {
+            ultimaDele = b.mid;
+            return (
+              <View key={b.chave} style={[estilos.felipe, b.apagada && estilos.apagada]} onLayout={naMensagem(b.mid)}>
+                <T style={[estilos.felipeTexto, b.apagada && { color: cor.nevoa }]}>
+                  {b.apagada ? "Você apagou esta mensagem" : b.texto}
+                </T>
+              </View>
+            );
+          }
+          if (b.tipo !== "alice")
+            return (
+              <BlocoErro key={b.chave} mensagem={b.mensagem} tentar={pcLigado ? () => enviar("", true) : undefined} />
+            );
+          const aqui = b.cursor ? [] : cartoes.filter((c) => c.depois_de !== null && c.depois_de === ultimaDele);
+          return (
+            <View key={b.chave} style={{ gap: 14 }} onLayout={naMensagem(b.mid)}>
+              <BlocoAlice
+                bloco={b}
+                esquecidos={esquecidos}
+                corrigidas={corrigidas}
+                abrirNota={abrirNota}
+                tirouSenha={tirouSenha}
+                abrirCofre={abrirCofre}
+                tentar={b.parada && pcLigado ? () => enviar("", true) : undefined}
+              >
+                {!b.cursor &&
+                  b.cartoes?.map((c) => (
+                    <CartaoDaAlice
+                      key={c.id}
+                      api={api}
+                      cartao={c}
+                      desligado={!pcLigado}
+                      verAvisos={verAvisos}
+                      verAprovacoes={verAprovacoes}
+                      aoCriar={() => {
+                        setPerguntarEm(b.chave);
+                        lembretes.carregar();
+                      }}
+                    />
+                  ))}
+                {perguntarEm === b.chave && lembretes.avisaAqui === undefined && (
+                  <QuerAvisoAqui aoEscolher={lembretes.mudarAvisaAqui} />
+                )}
+              </BlocoAlice>
+              {aqui.map(cartao)}
             </View>
-          ) : b.tipo === "alice" ? (
-            <BlocoAlice
-              key={b.chave}
-              bloco={b}
-              aoMedir={naMensagem(b.mid)}
-              esquecidos={esquecidos}
-              corrigidas={corrigidas}
-              abrirNota={abrirNota}
-              tirouSenha={tirouSenha}
-              abrirCofre={abrirCofre}
-              tentar={b.parada && pcLigado ? () => enviar("", true) : undefined}
-            >
-              {!b.cursor &&
-                b.cartoes?.map((c) => (
-                  <CartaoDaAlice
-                    key={c.id}
-                    api={api}
-                    cartao={c}
-                    desligado={!pcLigado}
-                    verAvisos={verAvisos}
-                    verAprovacoes={verAprovacoes}
-                    aoCriar={() => {
-                      setPerguntarEm(b.chave);
-                      lembretes.carregar();
-                    }}
-                  />
-                ))}
-              {perguntarEm === b.chave && lembretes.avisaAqui === undefined && (
-                <QuerAvisoAqui aoEscolher={lembretes.mudarAvisaAqui} />
-              )}
-            </BlocoAlice>
-          ) : (
-            <BlocoErro key={b.chave} mensagem={b.mensagem} tentar={pcLigado ? () => enviar("", true) : undefined} />
-          ),
-        )}
+          );
+        })}
+        {cartoes.filter((c) => c.depois_de === null || !comLugar.has(c.depois_de)).map(cartao)}
       </ScrollView>
       {barra && (
         <View>
@@ -369,7 +410,6 @@ export function Conversa({
 
 function BlocoAlice({
   bloco,
-  aoMedir,
   esquecidos,
   corrigidas,
   abrirNota,
@@ -380,7 +420,6 @@ function BlocoAlice({
 }: {
   bloco: Extract<Bloco, { tipo: "alice" }>;
   esquecidos: ReadonlySet<string>;
-  aoMedir?: (e: LayoutChangeEvent) => void;
   corrigidas: Record<string, Lembranca>;
   abrirNota: AbrirNota;
   /** a nota cujo texto tinha uma senha, tirada antes de guardar */
@@ -398,7 +437,7 @@ function BlocoAlice({
     ? `Esconder ${notas.length === 1 ? "a lembrança" : `as ${notas.length} lembranças`}`
     : `${notas.length} ${notas.length === 1 ? "lembrança" : "lembranças"} desta resposta`;
   return (
-    <View style={{ gap: 8 }} onLayout={aoMedir}>
+    <View style={{ gap: 8 }}>
       {!!bloco.trilha?.length && <Trilha itens={bloco.trilha} />}
       {bloco.etapa && !bloco.texto ? (
         <EtapaViva rotulo={bloco.etapa} demorando={bloco.demorando} />

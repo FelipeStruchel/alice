@@ -119,6 +119,7 @@ describe("a página", () => {
   it("vazia: os dois caminhos", async () => {
     await abrir({ itens: [], vazias: [] });
     expect(await screen.findByText("Ainda não sei nada sobre você")).toBeInTheDocument();
+    expect(screen.getByText(/^Para trazer o que outro assistente sabe/)).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Escolher conversas" })).toBeInTheDocument();
     await tocar("Nova conversa");
     expect(screen.queryByText("Ainda não sei nada sobre você")).toBeNull();

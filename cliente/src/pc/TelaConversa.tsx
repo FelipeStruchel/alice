@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import {
   type ApiAlice,
   type CartaoAlice,
+  type CartaoEntendi,
   type Conversa,
   classificarErro,
   comApagadas,
@@ -28,6 +29,8 @@ import { EtiquetasAlimenta, ExtrasDaResposta, type FrentesDoBloco, SugestaoDeMov
 import { useEstiloRevisar } from "./frentes/revisar-comum";
 import { Calendario } from "./icones";
 import { CartoesDaResposta } from "./lembretes/CartaoDaAlice";
+import { OQueEuEntendi } from "./OQueEuEntendi";
+import { PrimeirosPassos, useEstiloPrimeirosPassos } from "./PrimeirosPassos";
 import { hashDaConversa, hashDeCorrigir } from "./rotas";
 import { useEstiloSabe } from "./sabe/comum";
 import { EsquecerUma } from "./sabe/Esquecer";
@@ -108,6 +111,16 @@ export function TelaConversa(props: Props) {
     ),
   );
   const [vazio, setVazio] = useState(!mensagens.length);
+  // Primeiros passos no topo de toda conversa nova; a primeira de todas abre com a pergunta do primeiro dia.
+  const [nova] = useState(id === null && !mensagens.length);
+  const [primeira] = useState(id === null && !mensagens.length && conversas.length === 0);
+  const [nome, setNome] = useState("");
+  useEffect(() => {
+    api.primeirosPassos().then(
+      (d) => setNome(d.nome),
+      () => {},
+    );
+  }, [api]);
   const [enviando, setEnviando] = useState(false);
   const [esquecidos, setEsquecidos] = useState<ReadonlySet<string>>(new Set());
   /** a lembrança de uma nota que ele pediu para esquecer: abre a pergunta */
@@ -115,6 +128,8 @@ export function TelaConversa(props: Props) {
   // Frentes: null enquanto não carregou ou quando a alice-api não tem frentes (aí nada muda na tela).
   const [frentes, setFrentes] = useState<Frente[] | null>(null);
   const [fc, setFc] = useState<FrentesDaConversa | null>(null);
+  // O que eu entendi (D2): os cartões desta conversa; vazio quando a alice-api não tem o primeiro dia.
+  const [cartoes, setCartoes] = useState<CartaoEntendi[]>([]);
 
   const cid = useRef(id);
   const envio = useRef(false);
@@ -177,6 +192,41 @@ export function TelaConversa(props: Props) {
     }
     if (cid.current === conversa) setFc(r);
   }
+  async function carregarCartoes(conversa: string) {
+    try {
+      const r = await api.cartoesEntendi(conversa);
+      if (cid.current === conversa) setCartoes(r);
+    } catch {
+      /* sem o primeiro dia na alice-api: nada muda */
+    }
+  }
+  const cartoesRef = useRef(carregarCartoes);
+  cartoesRef.current = carregarCartoes;
+  // Enquanto lê, o cartão mostra o andamento; "nada ligado" confere de vez em quando se a pessoa ligou algo.
+  useEffect(() => {
+    const lendo = cartoes.some((c) => c.fase === "lendo");
+    const nada = cartoes.some((c) => c.fase === "nada");
+    if (!lendo && !nada) return;
+    const t = setTimeout(() => cid.current && cartoesRef.current(cid.current), lendo ? 2500 : 15000);
+    return () => clearTimeout(t);
+  }, [cartoes]);
+  const mudarCartao = useCallback((c: CartaoEntendi) => {
+    setCartoes((cs) => cs.map((x) => (x.id === c.id ? c : x)).filter((x) => x.fase !== "cancelada"));
+  }, []);
+  const trazer = useCallback(async () => {
+    if (!cid.current) return;
+    try {
+      const novo = await api.trazerDeOutroAssistente(cid.current);
+      setCartoes((cs) => [...cs, novo]);
+      requestAnimationFrame(() => {
+        const f = fio.current;
+        if (f) f.scrollTop = f.scrollHeight;
+      });
+    } catch {
+      /* sem o primeiro dia na alice-api */
+    }
+  }, [api]);
+
   const carregarRef = useRef(carregarFrentes);
   carregarRef.current = carregarFrentes;
   const recarregarFrentes = useCallback(() => {
@@ -190,7 +240,10 @@ export function TelaConversa(props: Props) {
       (l) => vivo && setFrentes(l.frentes),
       () => {},
     );
-    if (cid.current) carregarFrentes(cid.current);
+    if (cid.current) {
+      carregarFrentes(cid.current);
+      carregarCartoes(cid.current);
+    }
     return () => {
       vivo = false;
     };
@@ -302,7 +355,8 @@ export function TelaConversa(props: Props) {
     noFim();
     ta.current?.focus();
     props.aoResponder();
-    carregarFrentes(conversa, true);
+    await carregarFrentes(conversa, true);
+    carregarCartoes(conversa);
   }
 
   // Funções estáveis: os blocos que não mudaram não são desenhados de novo a cada pedaço da resposta.
@@ -389,10 +443,19 @@ export function TelaConversa(props: Props) {
     );
   }
 
+  const cartoesDe = (mid: number | undefined) =>
+    cartoes
+      .filter((c) => c.depois_de !== null && c.depois_de === mid)
+      .map((c) => (
+        <OQueEuEntendi key={c.id} api={api} cartao={c} aoMudar={mudarCartao} aoTrazer={trazer} anunciar={anunciar} />
+      ));
+  const comLugar = new Set(blocos.flatMap((b) => (b.tipo === "felipe" && b.mid !== undefined ? [b.mid] : [])));
+  const noFimDoFio = cartoes.filter((c) => c.depois_de === null || !comLugar.has(c.depois_de));
+
   let ultimaDele: number | undefined;
   return (
     <>
-      <header className={comEtiquetas ? "cab-conversa rv-com-frentes" : "cab-conversa"} hidden={vazio}>
+      <header className={comEtiquetas ? "cab-conversa rv-com-frentes" : "cab-conversa"} hidden={vazio && !primeira}>
         <h1>{titulo}</h1>
         <span>{hoje}</span>
         {comEtiquetas && fc && conversaAtual && (
@@ -406,9 +469,10 @@ export function TelaConversa(props: Props) {
           />
         )}
       </header>
-      <div className="vazio" hidden={!vazio}>
+      <div className="vazio" hidden={!vazio || primeira}>
         <div className="vazio-miolo">
-          <h1>{`${saud}, Felipe.`}</h1>
+          {nova && !primeira && <PrimeirosPassos api={api} />}
+          <h1>{nome ? `${saud}, ${nome}.` : `${saud}.`}</h1>
           <p className="sub">
             Me conte o que importa e eu guardo. Pergunte depois, em outra conversa ou em outro dia, e eu lembro.
           </p>
@@ -431,8 +495,20 @@ export function TelaConversa(props: Props) {
           </div>
         </div>
       </div>
-      <div className="fio" id="fio" ref={fio} hidden={vazio}>
+      <div className="fio" id="fio" ref={fio} hidden={vazio && !primeira}>
         <div className="fio-miolo" aria-busy={enviando ? "true" : undefined}>
+          {nova && (primeira || !vazio) && <PrimeirosPassos api={api} />}
+          {primeira && blocos.length === 0 && (
+            <PerguntaDoPrimeiroDia
+              nome={nome}
+              escolher={(t) => {
+                if (!ta.current) return;
+                ta.current.value = t;
+                ajustar();
+                ta.current.focus();
+              }}
+            />
+          )}
           {blocos.map((b) => {
             if (b.tipo === "felipe") {
               ultimaDele = b.mid;
@@ -441,6 +517,7 @@ export function TelaConversa(props: Props) {
             if (b.tipo !== "alice")
               return <BlocoErro key={b.chave} mensagem={b.mensagem} tentar={b.tentar ? tentarDeNovo : undefined} />;
             const sugestoes = ultimaDele === undefined ? undefined : sugestoesPorMensagem.get(ultimaDele);
+            const doCartao = b.cursor ? [] : cartoesDe(ultimaDele);
             const alice = (
               <BlocoAlice
                 key={b.chave}
@@ -451,16 +528,28 @@ export function TelaConversa(props: Props) {
                 tentar={b.parada ? tentarDeNovo : undefined}
               />
             );
-            if (!sugestoes?.length || b.cursor) return alice;
+            if ((!sugestoes?.length || b.cursor) && !doCartao.length) return alice;
             return (
               <Fragment key={b.chave}>
                 {alice}
-                {sugestoes.map((s) => (
-                  <SugestaoDeMover key={s.id} s={s} api={api} anunciar={anunciar} aoMudar={recarregarFrentes} />
-                ))}
+                {!b.cursor &&
+                  sugestoes?.map((s) => (
+                    <SugestaoDeMover key={s.id} s={s} api={api} anunciar={anunciar} aoMudar={recarregarFrentes} />
+                  ))}
+                {doCartao}
               </Fragment>
             );
           })}
+          {noFimDoFio.map((c) => (
+            <OQueEuEntendi
+              key={c.id}
+              api={api}
+              cartao={c}
+              aoMudar={mudarCartao}
+              aoTrazer={trazer}
+              anunciar={anunciar}
+            />
+          ))}
         </div>
       </div>
       <div className="compositor-area">
@@ -770,3 +859,42 @@ const BlocoErro = memo(function BlocoErro({ mensagem, tentar }: { mensagem: stri
     </div>
   );
 });
+
+/** A única pergunta do primeiro dia (quadro "Primeira conversa"): os atalhos só preenchem a caixa de texto. */
+const COMECOS = ["Organizar minha semana", "Não esquecer contas e datas", "Responder mensagens com calma"];
+function PerguntaDoPrimeiroDia({ nome, escolher }: { nome: string; escolher: (t: string) => void }) {
+  useEstiloPrimeirosPassos();
+  return (
+    <div className="pp-pergunta">
+      <p className="pp-fala">{nome ? `Oi, ${nome}. Que bom ter você por aqui.` : "Oi. Que bom ter você por aqui."}</p>
+      <p className="pp-fala">
+        O que você me contar fica guardado neste computador, e eu uso depois para lembrar, organizar e responder por
+        você. Por onde você quer começar?
+      </p>
+      <div className="pp-comecos">
+        {COMECOS.map((c) => (
+          <button key={c} type="button" onClick={() => escolher(c)}>
+            {c}
+          </button>
+        ))}
+      </div>
+      <p className="pp-nota">
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 11v5M12 8v.5" />
+        </svg>
+        <span>Não precisa me contar tudo agora. Se você ligar o WhatsApp ou a Agenda, eu aprendo o resto lendo.</span>
+      </p>
+    </div>
+  );
+}
