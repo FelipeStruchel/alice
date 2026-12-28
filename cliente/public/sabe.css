@@ -35,8 +35,8 @@
 .sb-escolhas [role="option"]:is(:hover,:focus){background:var(--papel)}
 .sb-escolhas [aria-selected="true"]{background:#ECEDFB;font-weight:600}
 .sb-datas{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 0;padding:12px 12px 8px;border-top:1px solid #ECEDF6}
-.sb-datas label{flex:1 1 130px;font-size:14px;font-weight:600;display:flex;flex-direction:column;gap:5px}
-.sb-datas input{width:100%;border:1px solid var(--linha-forte);border-radius:10px;padding:0 10px;min-height:44px;background:var(--branco);font-size:15px;font-weight:400}
+.sb-datas label{flex:1 1 0;min-width:0;font-size:14px;font-weight:600;display:flex;flex-direction:column;gap:5px}
+.sb-datas input{width:100%;min-width:0;border:1px solid var(--linha-forte);border-radius:10px;padding:0 8px;min-height:44px;background:var(--branco);font-size:14px;font-weight:400}
 .sb-datas .lb-nao-entendi{flex:1 1 100%;margin:0}
 
 .sb-miolo>.caixa{margin-top:18px}
@@ -51,7 +51,7 @@
 .sb-grupo>header span{font-size:14px;color:var(--nevoa)}
 .sb-grupo>ul,.sb-vazias,.sb-msgs>ul,.sb-tambem>ul{margin:0;padding:0;list-style:none}
 .sb-linha{padding:12px 0;border-bottom:1px solid var(--linha);transition:background .6s}
-.sb-linha.editando{padding:14px 0}
+.sb-linha.sb-editando{padding:14px 0}
 .sb-linha.acesa,.sb-msg.acesa{background:#FFFBEA;box-shadow:-14px 0 #FFFBEA,14px 0 #FFFBEA}
 .sb-cab{display:flex;align-items:flex-start;gap:10px}
 .sb-corpo{flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
@@ -116,6 +116,7 @@
 .sb-tambem{margin-top:14px;border-top:1px solid var(--linha);padding-top:14px;display:flex;flex-direction:column;gap:4px}
 .sb-tambem h3{margin:0;font-size:16px;font-weight:600}
 .sb-tambem>.lb-btn{align-self:flex-start;padding:0}
+.acesa .sb-tambem{margin-bottom:-12px;padding-bottom:12px;background:var(--papel);box-shadow:-14px 0 var(--papel),14px 0 var(--papel)}
 
 /* --- esquecer --- */
 .sb-dialogo{border-radius:16px;box-shadow:0 16px 40px rgba(27,31,59,.25)}

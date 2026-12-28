@@ -113,6 +113,8 @@ describe("a lista", () => {
     vazio.unmount();
     const s = abrir("#/sabe", { falhas: { lista: true } });
     expect(await screen.findByText("Não consegui abrir a lista.")).toBeInTheDocument();
+    // Um tropeço não tira a página do menu.
+    expect(await screen.findByRole("link", { name: "O que a Alice sabe" })).toHaveAttribute("aria-current", "page");
     s.falhas.lista = false;
     await clicar("Tentar de novo");
     expect(await screen.findByRole("heading", { name: "Hoje" })).toBeInTheDocument();

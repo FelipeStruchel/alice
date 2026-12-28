@@ -71,7 +71,7 @@ export function LinhaLembranca(p: Comum & { l: LembrancaSabe }) {
   );
   if (p.editando === l.id)
     return (
-      <li className="sb-linha editando" ref={ref} id={`sb-${l.id}`}>
+      <li className="sb-linha sb-editando" ref={ref} id={`sb-${l.id}`}>
         <Editor
           l={l}
           meta={meta}
@@ -404,7 +404,7 @@ function Mensagem(p: Comum & { l: LembrancaSabe; b: BlocoZap; marcada: boolean; 
   const acesa = s.acesa === l.id;
   if (p.editando === l.id)
     return (
-      <li className="sb-msg editando" id={`sb-${l.id}`}>
+      <li className="sb-msg sb-editando" id={`sb-${l.id}`}>
         <Editor
           l={l}
           meta={<DeOnde l={l} hora={quandoSabe(l.em, agora)} />}

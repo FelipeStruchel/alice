@@ -5,6 +5,7 @@ import {
   type Conector,
   type Conversa,
   contarAtrasados,
+  ErroDaApi,
   type Mensagem,
   type ResumoAprovacoes,
   type ResumoCelulares,
@@ -149,7 +150,8 @@ export function AppPC({ api }: { api: ApiAlice }) {
       .then(() => api.sabe(SEM_FILTROS, { limite: 1 }))
       .then(
         () => setComSabe(true),
-        () => {},
+        // Só some do menu quando esta Alice não tem a lista (404); um tropeço não tira o link.
+        (e) => setComSabe(e instanceof ErroDaApi && e.status !== 404),
       );
     primeira.then(carregarAprovacoes);
     primeira.then(carregarAvisos);
