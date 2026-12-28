@@ -1,6 +1,7 @@
 """A conta do PC (alice_lancador.conta) falando com um relay de verdade, em memória."""
 
 import json
+import os
 import time
 
 import httpx
@@ -67,7 +68,8 @@ def test_entra_por_email_espera_e_liga_o_no_quando_o_acesso_sai(mundo):
     assert d["conta"]["situacao"] == "esperando" and d["entrada"] is None
     assert d["conta"]["nome"] == "Ana"  # o nome da instalação
     assert not (base / "no" / "no.json").exists()
-    assert (base / "conta.json").stat().st_mode & 0o077 == 0
+    if os.name == "posix":  # no Windows o arquivo fica só do usuário pela ACL, que o st_mode não mostra
+        assert (base / "conta.json").stat().st_mode & 0o077 == 0
 
     admin = _sessao_da_dona(cliente, email)
     cliente.post(f"/v1/pedidos/{d['conta']['id']}/aprovar", headers=admin)
