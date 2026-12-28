@@ -24,6 +24,7 @@ mkdirSync(SAIDA, { recursive: true });
 
 const browser = await chromium.launch();
 const resultado = [];
+const FOTOS = process.env.FOTOS_NO_LOG;
 // como o PC e o celular descobrem que a alice-api não tem frentes nem "O que a Alice sabe"
 const SEM_ESTAS = /\/api\/(frentes|sabe\?.*)$/;
 
@@ -37,6 +38,7 @@ async function tela(nome, tamanho, passos, { em } = {}) {
   if (em) await ctx.clock.setFixedTime(new Date(em));
   const page = await ctx.newPage();
   const erros = [];
+  let foto;
   page.on("pageerror", (e) => erros.push(String(e)));
   // o react-native-web avisa que não tem BackHandler (o botão voltar do Android): no navegador não importa
   // e o 404 de /api/frentes é como o PC descobre que a alice-api não tem frentes: os outros 404 contam
@@ -54,10 +56,18 @@ async function tela(nome, tamanho, passos, { em } = {}) {
     await page.waitForFunction(() => document.fonts.status === "loaded");
     await page.waitForTimeout(400);
     await page.screenshot({ path: join(SAIDA, `${nome}.png`), fullPage: true, animations: "disabled" });
+    if (FOTOS) foto = await page.screenshot({ type: "jpeg", quality: 70, scale: "css", fullPage: true });
   } catch (e) {
     erros.push(String(e));
   } finally {
     await ctx.close();
+  }
+  // FOTOS_NO_LOG com uma expressão ("^sabe-"): a foto dessas telas vai para o log do CI
+  if (!erros.length && FOTOS && new RegExp(FOTOS).test(nome)) {
+    const b64 = foto.toString("base64");
+    console.log(`FOTO-INICIO ${nome}`);
+    for (let i = 0; i < b64.length; i += 4000) console.log(`FOTO ${nome} ${b64.slice(i, i + 4000)}`);
+    console.log(`FOTO-FIM ${nome}`);
   }
   console.log(`sem design ${nome}: ${erros.length ? erros.join("; ") : "ok"}`);
   resultado.push({ tela: nome, erros });
@@ -411,7 +421,7 @@ await tela(
 );
 
 // Temporário: as fotos de cada tela no log do CI, para conferir com o design aprovado.
-if (process.env.FOTOS_NO_LOG) {
+if (FOTOS === "1") {
   const IDS = (
     "pc-fila pc-rascunho pc-aprovadas pc-recusadas pc-conversas pc-zap pc-vincular pc-parado " +
     "cel-fila cel-editar cel-digital cel-aprovadas cel-conversas cel-zap cel-vincular " +
