@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLeitura } from "../../comum/useLeitura";
 import type {
   ApiAlice,
   ChatDaFrente,
@@ -13,7 +14,7 @@ import type {
   Tarefa,
 } from "../../nucleo";
 import { asHora, capitalizar, dia, quandoNaFrase } from "../../nucleo";
-import { avisarQueMudou, CampoTexto, hashDoLembrete, useEstiloLembretes, useLeitura } from "../lembretes/comum";
+import { avisarQueMudou, CampoTexto, hashDoLembrete, useEstiloLembretes } from "../lembretes/comum";
 import {
   Arquivo,
   Balao,

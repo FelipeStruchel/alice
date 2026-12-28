@@ -16,7 +16,7 @@ const conexao = {
     return new ApiAlice(transporteLocal("", servidor.buscar));
   },
   estado: { tipo: "pronto" as const, pcLigado: true },
-  canal: { tentarAgora: () => {} },
+  canal: { tentarAgora: () => {}, aoAvisar: () => () => {} },
   aparelho: { relay: "https://relay.exemplo.com" },
   desparear: vi.fn(),
 };

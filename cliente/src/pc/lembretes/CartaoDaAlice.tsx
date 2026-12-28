@@ -1,8 +1,16 @@
 /** O cartão que a Alice deixa sob a resposta: lembrete, tarefa agendada, mudar ou apagar um lembrete, e o atalho para
  * um pedido em Aprovações. Nada acontece sem o clique dele (quadros 1 a 3 do canvas "Alice: lembretes e Avisos"). */
 import { useState } from "react";
+import { useLeitura } from "../../comum/useLeitura";
 import type { ApiAlice, CartaoAlice, Frente, ItemCartao, MudancaCartao, NomeDesenho } from "../../nucleo";
-import { fichasDeQuando } from "../../nucleo";
+import {
+  CARTAO_NAO_DEU,
+  cartaoDesfaz,
+  cartaoDeuCerto,
+  cartaoResolvido,
+  fichasDeQuando,
+  SELO_DO_CARTAO,
+} from "../../nucleo";
 import { Ic } from "../pecas";
 import {
   Alerta,
@@ -13,26 +21,9 @@ import {
   hashDoLembrete,
   SeletorFrente,
   useEstiloLembretes,
-  useLeitura,
 } from "./comum";
 
-const SELOS: Record<CartaoAlice["tipo"], { icone: NomeDesenho; nome: string; classe: string }> = {
-  lembrete: { icone: "bell", nome: "Lembrete", classe: "" },
-  mudar: { icone: "bell", nome: "Lembrete", classe: "" },
-  apagar: { icone: "bell", nome: "Lembrete", classe: "" },
-  tarefa: { icone: "clock", nome: "Tarefa agendada", classe: " tarefa" },
-  pedido: { icone: "check", nome: "Pedido de aprovação", classe: " pedido" },
-};
-
 const OUTRA_HORA = "Escolher outra hora";
-const NAO_DEU: Record<CartaoAlice["tipo"], string> = {
-  lembrete: "Não consegui criar o lembrete agora. Tente de novo.",
-  tarefa: "Não consegui agendar a tarefa agora. Tente de novo.",
-  mudar: "Não consegui mudar o lembrete agora. Tente de novo.",
-  apagar: "Não consegui apagar o lembrete agora. Tente de novo.",
-  pedido: "",
-};
-
 type Props = {
   api: ApiAlice;
   cartao: CartaoAlice;
@@ -77,16 +68,15 @@ function CartaoDaAlice({ api, cartao, frentes, anunciar }: Props) {
   const recusar = () => agir(() => api.recusarCartao(c.id));
   const desfazer = () => agir(() => api.desfazerCartao(c.id));
 
-  if (c.partes || ["recusado", "apagado"].includes(c.situacao))
-    return <Resolvido c={c} falhou={!!falhou} aceitar={() => aceitar()} desfazer={desfazer} />;
+  if (cartaoResolvido(c)) return <Resolvido c={c} falhou={!!falhou} aceitar={() => aceitar()} desfazer={desfazer} />;
   if (c.tipo === "pedido") return <Pedido c={c} />;
 
   const item = c.itens[0];
-  const selo = SELOS[c.tipo];
+  const selo = SELO_DO_CARTAO[c.tipo];
   const varios = c.itens.length > 1;
   return (
     <section className="lb-cartao" aria-label="Cartão da Alice">
-      <span className={`lb-selo${selo.classe}`}>
+      <span className={c.tipo === "tarefa" ? "lb-selo tarefa" : "lb-selo"}>
         <Ic n={selo.icone} t={15} e="2" />
         {varios ? `${c.itens.length} lembretes` : selo.nome}
       </span>
@@ -94,7 +84,7 @@ function CartaoDaAlice({ api, cartao, frentes, anunciar }: Props) {
         <>
           <h3>{varios ? c.itens.map((i) => i.titulo).join("; ") : item.titulo}</h3>
           {!varios && item.em && <Quando item={item} />}
-          <Alerta>{NAO_DEU[c.tipo]}</Alerta>
+          <Alerta>{CARTAO_NAO_DEU[c.tipo]}</Alerta>
           <div className="lb-botoes">
             <button className="lb-btn" type="button" disabled={ocupado} onClick={falhou}>
               Tentar de novo
@@ -415,10 +405,8 @@ function Resolvido({
   aceitar: () => void;
   desfazer: () => void;
 }) {
-  const ok =
-    ["criado", "agendado", "mudado", "feito"].includes(c.situacao) ||
-    ["enviada", "feita", "aprovada"].includes(c.pedido?.estado ?? "");
-  const podeDesfazer = ["criado", "agendado", "mudado"].includes(c.situacao) || !!c.desfazer;
+  const ok = cartaoDeuCerto(c);
+  const podeDesfazer = cartaoDesfaz(c);
   return (
     <div className={ok ? "lb-linha ok" : "lb-linha"}>
       <Ic n={ok ? "check" : "x"} t={20} e="2.1" />

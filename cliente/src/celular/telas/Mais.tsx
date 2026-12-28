@@ -9,7 +9,8 @@ import { Cadeado, Digital, Fechar, Monitor, Servidor, Seta, Tomada } from "../co
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { confirmarComDigital } from "../digital";
-import { cor, fonte } from "../tema";
+import { useLembretes } from "../lembretes";
+import { cor, fonte, tom } from "../tema";
 
 function Item({
   icone,
@@ -18,6 +19,7 @@ function Item({
   onPress,
   ultimo,
   direita,
+  alerta,
 }: {
   icone: React.ReactNode;
   rotulo: string;
@@ -25,12 +27,18 @@ function Item({
   onPress?: () => void;
   ultimo?: boolean;
   direita?: React.ReactNode;
+  /** o valor em âmbar: pede atenção */
+  alerta?: boolean;
 }) {
   const conteudo = (
     <>
       <View style={{ width: 22 }}>{icone}</View>
       <T style={{ flex: 1, fontSize: 16 }}>{rotulo}</T>
-      {valor ? <T style={{ fontSize: 14, color: cor.nevoa }}>{valor}</T> : null}
+      {valor ? (
+        <T style={[{ fontSize: 14, color: cor.nevoa }, alerta && { color: tom.ambar, fontFamily: fonte.sansForte }]}>
+          {valor}
+        </T>
+      ) : null}
       {direita}
       {onPress ? <Seta tamanho={18} cor={cor.nevoa} /> : null}
     </>
@@ -46,11 +54,13 @@ function Item({
 }
 
 export function Mais({
+  abrirAvisos,
   abrirCofre,
   abrirConectores,
   abrirWhatsApp,
   abrirNavegador,
 }: {
+  abrirAvisos: () => void;
   abrirCofre: () => void;
   abrirConectores: () => void;
   abrirWhatsApp?: () => void;
@@ -59,6 +69,7 @@ export function Mais({
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, aparelho, desparear } = conexao;
+  const lembretes = useLembretes();
   const [segredos, setSegredos] = useState<number | null>(null);
   const [zap, setZap] = useState<ResumoWhatsApp | null>(null);
   const [nav, setNav] = useState<ResumoNavegador | null>(null);
@@ -90,7 +101,7 @@ export function Mais({
   const mudarDigital = async (v: boolean) => {
     // Desligar a digital também pede a digital: senão qualquer um com o celular desbloqueado desliga.
     if (!v && !(await confirmarComDigital("Confirme para desligar a digital"))) return;
-    const novo = { ...(ajustes ?? { digital: true }), digital: v };
+    const novo = { ...(await lerAjustes()), digital: v };
     setAjustes(novo);
     await guardarAjustes(novo);
   };
@@ -131,6 +142,19 @@ export function Mais({
         </T>
         <T style={estilos.secao}>Na Alice</T>
         <View style={estilos.grupo}>
+          {(lembretes.lista || lembretes.naoAbriu) && (
+            <Item
+              icone={<Desenho n="bell" t={22} c={cor.ultramar} />}
+              rotulo="Avisos"
+              valor={
+                lembretes.atrasados
+                  ? `${lembretes.atrasados} ${lembretes.atrasados === 1 ? "atrasado" : "atrasados"}`
+                  : undefined
+              }
+              alerta
+              onPress={abrirAvisos}
+            />
+          )}
           <Item
             icone={<Cadeado tamanho={22} cor={cor.ultramar} />}
             rotulo="Cofre de segredos"
@@ -168,8 +192,23 @@ export function Mais({
             />
           )}
         </View>
-        <T style={estilos.secao}>Acesso</T>
+        <T style={estilos.secao}>Neste celular</T>
         <View style={estilos.grupo}>
+          {lembretes.lista && (
+            <Item
+              icone={<Desenho n="bell" t={22} c={cor.ultramar} />}
+              rotulo="Lembretes avisam aqui"
+              direita={
+                <Switch
+                  accessibilityLabel="Lembretes avisam aqui"
+                  value={lembretes.avisaAqui ?? false}
+                  onValueChange={lembretes.mudarAvisaAqui}
+                  trackColor={{ true: cor.ultramar, false: cor.linhaForte }}
+                  thumbColor={cor.branco}
+                />
+              }
+            />
+          )}
           <Item
             icone={<Digital tamanho={22} cor={cor.ultramar} />}
             rotulo="Aprovar com a digital"

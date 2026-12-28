@@ -19,7 +19,7 @@ const conexao = {
   get estado() {
     return { tipo: "pronto" as const, pcLigado: estado.pcLigado };
   },
-  canal: { tentarAgora: () => {} },
+  canal: { tentarAgora: () => {}, aoAvisar: () => () => {} },
   aparelho: { relay: "https://relay.exemplo.com" },
   desparear: vi.fn(),
 };

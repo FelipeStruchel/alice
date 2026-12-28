@@ -1,6 +1,7 @@
 /** Avisos (#/avisos): o que ele pediu para lembrar. Na hora a Alice só avisa. Quadros 5 a 9 do canvas "Alice:
  * lembretes e Avisos". Feito, Adiar e Apagar agem na hora e deixam um Desfazer por 10 segundos. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLeitura } from "../../comum/useLeitura";
 import {
   type AcaoLembrete,
   type ApiAlice,
@@ -32,7 +33,6 @@ import {
   SeletorFrente,
   useEstiloLembretes,
   useFrentes,
-  useLeitura,
   useQuandoMudar,
 } from "./comum";
 

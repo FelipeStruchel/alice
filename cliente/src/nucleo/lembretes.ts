@@ -3,6 +3,7 @@
  * O núcleo entende o "quando" e escreve o cartão da conversa; aqui ficam só as listas e as barras de Desfazer, que o
  * celular também mostra com o PC desligado.
  */
+import type { NomeDesenho } from "./desenhos";
 import { capitalizar } from "./formatos";
 import type { FrenteCurta, StatusFrente } from "./tipos";
 
@@ -39,6 +40,8 @@ export type LembreteFeito = {
   feito_em: string;
   repete_texto: string;
   frente: FrenteDoLembrete | null;
+  /** marcado no celular com o PC desligado: ainda não chegou lá */
+  pendente?: boolean;
 };
 
 export type ListaLembretes = { agora: string; lembretes: Lembrete[]; feitos: LembreteFeito[]; atrasados: number };
@@ -102,6 +105,30 @@ export type CartaoAlice = {
   lembrete?: string;
   pedido?: { id: string; titulo: string; texto: string; estado: string };
 };
+
+/** Selo do cartão: ícone e nome. */
+export const SELO_DO_CARTAO: Record<CartaoAlice["tipo"], { icone: NomeDesenho; nome: string }> = {
+  lembrete: { icone: "bell", nome: "Lembrete" },
+  mudar: { icone: "bell", nome: "Lembrete" },
+  apagar: { icone: "bell", nome: "Lembrete" },
+  tarefa: { icone: "clock", nome: "Tarefa agendada" },
+  pedido: { icone: "check", nome: "Pedido de aprovação" },
+};
+
+export const CARTAO_NAO_DEU: Record<CartaoAlice["tipo"], string> = {
+  lembrete: "Não consegui criar o lembrete agora. Tente de novo.",
+  tarefa: "Não consegui agendar a tarefa agora. Tente de novo.",
+  mudar: "Não consegui mudar o lembrete agora. Tente de novo.",
+  apagar: "Não consegui apagar o lembrete agora. Tente de novo.",
+  pedido: "",
+};
+
+/** O cartão já virou uma linha: o que ficou, e o que ainda dá para fazer. */
+export const cartaoResolvido = (c: CartaoAlice) => !!c.partes || ["recusado", "apagado"].includes(c.situacao);
+export const cartaoDeuCerto = (c: CartaoAlice) =>
+  ["criado", "agendado", "mudado", "feito"].includes(c.situacao) ||
+  ["enviada", "feita", "aprovada"].includes(c.pedido?.estado ?? "");
+export const cartaoDesfaz = (c: CartaoAlice) => ["criado", "agendado", "mudado"].includes(c.situacao) || !!c.desfazer;
 
 export type MudancaCartao = {
   titulo?: string;
@@ -236,6 +263,9 @@ const COMUM =
 /** O título no meio da frase: "Pagar o boleto" vira "pagar o boleto"; nome próprio fica como está. */
 export const noMeio = (t: string) => (COMUM.test(t.split(/\s+/)[0] ?? "") ? t.charAt(0).toLowerCase() + t.slice(1) : t);
 
+/** "Toda segunda" no meio da frase. */
+export const minuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+
 export const fraseDeFeito = (titulo: string, proximo: string | null, agora: Date) =>
   proximo ? `Feito. O próximo é ${noDia(proximo, agora)}.` : `Feito: ${noMeio(titulo)}.`;
 
@@ -256,4 +286,14 @@ export function horaNoCelular(iso: string, agora: Date): string {
   if (n === -1) return `Ontem, ${horaCurta(iso)}`;
   const dia = capitalizar(DIAS[new Date(iso).getDay()].slice(0, 3));
   return `${dia}, ${n > 1 && n <= 7 ? "" : `${ddmm(iso, agora)}, `}${horaCurta(iso)}`;
+}
+
+/** "sábado, 10h", "8/1 às 18h", "toda segunda às 7h": a linha dentro de uma frente, no celular. */
+export function quandoNaFrente(l: Lembrete, agora: Date): string {
+  const d = new Date(l.em);
+  const hora = `${d.getHours()}h${d.getMinutes() ? String(d.getMinutes()).padStart(2, "0") : ""}`;
+  if (l.repete_texto) return `${minuscula(l.repete_texto)} às ${hora}`;
+  const n = diasAte(l.em, agora);
+  if (n >= -1 && n <= 1) return `${relativo(l.em, agora)}, ${hora}`;
+  return n > 0 && n < 7 ? `${DIAS[d.getDay()]}, ${hora}` : `${ddmm(l.em, agora)} às ${hora}`;
 }

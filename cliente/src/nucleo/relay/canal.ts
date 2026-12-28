@@ -5,7 +5,7 @@
 
 import type { CartaoAlice } from "../lembretes";
 import type { EventoResposta, Lembranca } from "../tipos";
-import { detalheDoErro, ERRO_ENVIO, ERRO_GENERICO, type Metodo, type Transporte } from "../transporte";
+import { detalheDoErro, ERRO_ENVIO, ERRO_GENERICO, ErroDaApi, type Metodo, type Transporte } from "../transporte";
 import { b64d } from "./base64url";
 import { Abridor, EnvelopeInvalido, type Mensagem, selar } from "./envelope";
 import { assinarEntrada, Identidade, normalizarRelay, urlWs } from "./identidade";
@@ -161,7 +161,7 @@ export class Canal {
   private abridor: Abridor;
   private esperas = new Map<string, Espera>();
   private ouvintes = new Set<(e: EstadoCanal) => void>();
-  private ouvintesDeAviso = new Set<(tipo: string) => void>();
+  private ouvintesDeAviso = new Set<(tipo: string, corpo: Record<string, unknown>) => void>();
   private tentativa = 0;
   private relogio: ReturnType<typeof setTimeout> | null = null;
   private parado = false;
@@ -177,8 +177,9 @@ export class Canal {
     return () => this.ouvintes.delete(f);
   }
 
-  /** O que o PC manda sem ninguém pedir ("lembretes": algum mudou, buscar a lista de novo). */
-  aoAvisar(f: (tipo: string) => void): () => void {
+  /** O que o PC manda sem ninguém pedir ("lembretes": algum mudou, buscar a lista de novo; "aviso": título, texto e
+   * caminho). */
+  aoAvisar(f: (tipo: string, corpo: Record<string, unknown>) => void): () => void {
     this.ouvintesDeAviso.add(f);
     return () => this.ouvintesDeAviso.delete(f);
   }
@@ -253,7 +254,7 @@ export class Canal {
       }
       const ref = m.corpo.ref;
       if (typeof ref === "string") this.esperas.get(ref)?.(m);
-      else for (const f of this.ouvintesDeAviso) f(m.tipo);
+      else for (const f of this.ouvintesDeAviso) f(m.tipo, m.corpo);
     } else if (q.t === "no") {
       this.mudar({ tipo: "pronto", pcLigado: !!q.online });
     } else if (q.t === "guardado" || q.t === "erro") {
@@ -320,7 +321,7 @@ export function transporteRelay(canal: Canal): Transporte {
         if (m.tipo !== "resposta") continue;
         const status = Number(m.corpo.status);
         if (status === 204) return null as T;
-        if (status >= 400) throw new Error(detalheDoErro(m.corpo.corpo) ?? ERRO_GENERICO);
+        if (status >= 400) throw new ErroDaApi(detalheDoErro(m.corpo.corpo) ?? ERRO_GENERICO, status);
         return m.corpo.corpo as T;
       }
       throw new Error(ERRO_GENERICO);
