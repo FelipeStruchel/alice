@@ -45,6 +45,11 @@ class Componente:
     detalhe: Callable[[], str] = field(default=lambda: "")
     preparar: Callable[[], None] | None = None  # roda logo antes de subir (arquivos de config de uma peça)
     peca: bool = False
+    # Serviço de fora, sem comando (o banco de grafo que já existia): ``abrir`` faz o que der para ele subir (abrir o
+    # Docker Desktop) e diz se vale esperar; ``nao_subiu`` anota o porquê; ``motivo`` é o que a tela mostra.
+    abrir: Callable[[], bool] | None = None
+    nao_subiu: Callable[[], None] | None = None
+    motivo: Callable[[], str] | None = None
 
 
 @dataclass
@@ -104,7 +109,10 @@ class Gerente:
         self.supervisor = sup = Supervisor(self.cfg.base, vivo=lambda pid: self._pid_vivo(pid, "") is not None)
         out: list[Componente] = []
         montadas: dict[str, dict] = {}
+        banco = sup.estado.banco_grafo()
         for m, _info in sup.ligadas():
+            if banco and m.tipo == "grafo":  # um banco que já existia faz o papel da peça
+                continue
             try:
                 d = sup.montar(m, _info)
             except Exception as ex:  # noqa: BLE001 (uma peça quebrada não segura as outras)
@@ -138,6 +146,27 @@ class Gerente:
                     detalhe=lambda d=d: f"127.0.0.1:{d['portas']['porta']}",
                     preparar=escrever,
                     peca=True,
+                )
+            )
+        if banco:
+            from .banco_grafo import ESPERA_DOCKER_S, GrafoExistente
+
+            g = GrafoExistente(banco)
+            out.append(
+                Componente(
+                    nome="grafo",
+                    titulo="Memória em grafo",
+                    comando=None,
+                    pasta=None,
+                    ambiente={},
+                    saude=g.saude,
+                    espera_s=ESPERA_DOCKER_S,
+                    marca="",
+                    detalhe=lambda: banco["endereco"],
+                    peca=False,
+                    abrir=g.abrir,
+                    nao_subiu=g.nao_subiu,
+                    motivo=lambda: g.motivo,
                 )
             )
         return out, sup.ambiente_api(montadas)
@@ -387,6 +416,16 @@ class Gerente:
         if c.saude():
             avisar(f"  {c.titulo}: já estava de pé")
             return True
+        if c.comando is None and c.abrir is not None:
+            if c.abrir():
+                avisar(f"  {c.titulo}: esperando o banco responder...")
+                if self._esperar(c, None, avisar):
+                    return True
+            else:
+                avisar(f"  {c.titulo}: o banco não responde")
+            if c.nao_subiu is not None:
+                c.nao_subiu()
+            return False
         if c.comando is None:
             avisar(f"  {c.titulo}: fora do ar (sem comando para subir em config.toml)")
             return False

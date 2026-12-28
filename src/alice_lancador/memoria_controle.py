@@ -170,6 +170,7 @@ class Memoria:
                 "chave": self.tem_chave(g["provedor"]),
                 "provedores": [{"id": p, "nome": NOMES[p][0], "modelo": NOMES[p][1]} for p in PROVEDORES_GRAFO],
                 "peca": self.peca("grafo"),
+                "banco": self.estado.banco_grafo(),
             },
             "busca": {
                 "jeito": busca.get("jeito"),
@@ -237,6 +238,64 @@ class Memoria:
         return {"resultado": "ok", "guardada": True}
 
     # ------------------------------------------------------------------ medir de novo
+    # ------------------------------------------------------------------ banco do grafo que já existe
+    def _senha_banco(self, corpo: dict[str, Any]) -> str:
+        """A senha digitada, ou a guardada quando o endereço e o usuário são os do banco em uso (testar de novo)."""
+        senha = str(corpo.get("senha") or "")
+        b = self.estado.banco_grafo()
+        if not senha and b and b["endereco"] == corpo.get("endereco") and b["usuario"] == corpo.get("usuario"):
+            senha = self.cofre().ler("banco-grafo:senha") or ""
+        return senha
+
+    def testar_banco(self, corpo: dict[str, Any]) -> dict[str, Any]:
+        from . import banco_grafo
+
+        return banco_grafo.testar(
+            str(corpo.get("endereco") or ""),
+            str(corpo.get("usuario") or ""),
+            self._senha_banco(corpo),
+            docker=bool(corpo.get("docker")),
+        )
+
+    def usar_banco(self, corpo: dict[str, Any], religar: Callable[[], None]) -> dict[str, Any]:
+        """ "Usar este banco": confere de novo (só usa um banco que conectou), guarda a senha no cofre e religa."""
+        r = self.testar_banco(corpo)
+        if r.get("resultado") != "ok":
+            return r
+        self.cofre().gravar(
+            "banco-grafo:senha", self._senha_banco(corpo), "Senha do banco de grafo que já existia neste PC", "senha"
+        )
+        self.estado.mudar_banco_grafo(
+            {
+                "endereco": str(corpo["endereco"]).strip(),
+                "usuario": str(corpo["usuario"]).strip(),
+                "docker": bool(corpo.get("docker")),
+                "abrir_docker": bool(corpo.get("docker")) and bool(corpo.get("abrir_docker")),
+            }
+        )
+        self._registrar("info", "grafo", f"usando o banco de grafo que já existia em {corpo['endereco']}")
+        religar()
+        return r
+
+    def voltar_para_peca(self, religar: Callable[[], None], reconstruir: Callable[[], None]) -> None:
+        """ "Voltar para a peça da Alice": deixa o banco da pessoa como está, instala a peça se faltar e pede para
+        montar o grafo de novo a partir do log quando a Alice ligar."""
+        if not self.estado.banco_grafo():
+            raise AcaoInvalida("a Alice já usa a peça do grafo")
+        self.estado.mudar_banco_grafo(None)
+        with contextlib.suppress(Exception):
+            self.cofre().apagar("banco-grafo:senha")
+        reconstruir()
+        self._registrar("info", "grafo", "voltou para a peça Memória em grafo")
+        pid = self._id_por_tipo("grafo")
+        if pid and not self.estado.info(pid):
+            self.pecas.instalar(pid, religar=religar)
+        else:
+            if pid:
+                with contextlib.suppress(KeyError):
+                    self.estado.ligar(pid, True)
+            religar()
+
     def medir(self, testar_busca: Callable[[], dict[str, float] | None] | None = None) -> None:
         if self.medindo:
             raise AcaoInvalida("já está medindo")

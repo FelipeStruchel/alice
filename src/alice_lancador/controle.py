@@ -20,6 +20,10 @@ chave dele (``Authorization: Bearer``). A porta e o pid ficam em ``~/.alice/run/
     POST /conectores/cliente/voltar   volta para o cliente da Alice
     POST /memoria/busca               {"jeito": pc|voyage|palavras, "modelos": lite|padrao, "aceito"}
     POST /memoria/chave               {"qual", "valor", "guardar"} → {"resultado": ok|recusou|rede}
+    POST /memoria/banco/testar        {"endereco", "usuario", "senha", "docker"} → {"resultado": ok|recusou|...}
+    POST /memoria/banco               os mesmos e "abrir_docker": usa o banco que já existe (só se conectar)
+    POST /memoria/banco/voltar        volta para a peça da Alice (o grafo é montado de novo a partir do log)
+    POST /docker/abrir                abre o Docker Desktop e tenta a Memória em grafo de novo
     POST /memoria/medir               {"testar"}: mede este PC (e a busca já ligada) num fio próprio
     POST /pecas/<id>/instalar         instala uma peça do catálogo; /memoria mostra o progresso
     GET  /voce | POST /voce {"nome"}  como a Alice chama a pessoa (vale na hora)
@@ -168,6 +172,10 @@ class Supervisao:
     def instantaneo(self) -> dict[str, Any]:
         with self._trava:
             partes = [p.como_dict() for p in self.partes.values()]
+            for d in partes:  # o banco que já existia diz o que está fazendo enquanto liga (abrindo o Docker)
+                c = next((c for c in self._ativos if c.nome == d["nome"]), None)
+                if d["situacao"] == "ligando" and c is not None and getattr(c, "motivo", None):
+                    d["motivo"] = c.motivo()
             problema = any(p["situacao"] == "parado" for p in partes)
             return {
                 "alice": {
@@ -271,7 +279,8 @@ class Supervisao:
             if ok:
                 p.mudar("funcionando", tentativa=0, proxima_em=None, caiu_em=None, motivo="")
             else:
-                p.mudar("parado", motivo="não subiu", tentativa=0)
+                motivo = (c.motivo() if getattr(c, "motivo", None) else "") or "não subiu"
+                p.mudar("parado", motivo=motivo, tentativa=0)
                 if c.nome != "api":
                     self.registrar("erro", c.nome, "não subiu; a Alice segue sem esta parte")
         if c.peca and getattr(self.g, "supervisor", None):
@@ -771,6 +780,15 @@ def servir(
                 return self._responder(202, sup.instantaneo())
             if caminho == "/config/conferir":
                 return self._responder(200, {"erros": conferir_config(str(corpo.get("texto", "")), base)})
+            if caminho == "/docker/abrir":  # Este computador, Docker 2: abre o Docker Desktop e tenta o grafo de novo
+                from .banco_grafo import abrir_docker
+
+                if not abrir_docker():
+                    return self._responder(409, {"erro": "não consegui abrir o Docker Desktop"})
+                with contextlib.suppress(EstadoErrado):
+                    sup.conferir_parte("grafo", "tentar")
+                    threading.Thread(target=sup.parte, args=("grafo", "tentar"), daemon=True).start()
+                return self._responder(202, sup.instantaneo())
             m = re.fullmatch(r"/partes/([a-z0-9_-]+)/(reiniciar|desligar|tentar)", caminho)
             if m:
                 try:
@@ -867,6 +885,14 @@ def servir(
                     memoria.escolher_busca(
                         str(corpo.get("jeito", "")), corpo.get("modelos"), bool(corpo.get("aceito")), religar
                     )
+                elif caminho == "/memoria/banco/testar":  # o banco do grafo que já existe
+                    return self._responder(200, memoria.testar_banco(corpo))
+                elif caminho == "/memoria/banco":
+                    r = memoria.usar_banco(corpo, religar)
+                    if r.get("resultado") != "ok":
+                        return self._responder(409, {"erro": "teste", **r})
+                elif caminho == "/memoria/banco/voltar":
+                    memoria.voltar_para_peca(religar, reconstrucao.pedir if reconstrucao else lambda: None)
                 elif caminho == "/memoria/chave":
                     r = memoria.chave(
                         str(corpo.get("qual", "")),

@@ -117,7 +117,9 @@ class Reconstrucao:
     def dados(self) -> dict[str, Any]:
         with self._trava:
             d = self._ler()
-            out = self._somar(d) if d.get("fase") == "andando" else d
+            if d.get("fase") == "pedida":  # vai começar quando a Alice ligar: para a tela, já está andando
+                d = {**d, "fase": "andando", "feitas": 0, "gasto_usd": 0.0}
+            out = self._somar(d) if d.get("fase") == "andando" and "base_feitas" in d else d
             return {
                 "pode": self._ambiente() is not None,
                 **{k: out.get(k) for k in ("fase", "motivo", "feitas", "total", "gasto_usd", "inicio", "fim", "mes")},
@@ -187,6 +189,12 @@ class Reconstrucao:
             )
             return self.dados()
 
+    def pedir(self) -> None:
+        """Monta o grafo de novo quando a Alice ligar (voltou para a peça: o grafo dela começa vazio)."""
+        with self._trava:
+            if not self.rodando():
+                self._gravar({"fase": "pedida", "inicio": agora_iso()})
+
     def parar(self) -> dict[str, Any]:
         """Para a reconstrução andando, ou cancela a continuação sozinha depois de um limite."""
         with self._trava:
@@ -197,8 +205,8 @@ class Reconstrucao:
                 d.update(fase="parou", motivo="voce", fim=agora_iso())
                 self._gravar(d)  # antes de matar: o vigia vê "voce" e não troca por erro
                 proc.terminate()
-            elif d.get("fase") == "parou":
-                d.update(motivo="voce")
+            elif d.get("fase") in ("parou", "pedida"):
+                d.update(fase="parou", motivo="voce", feitas=d.get("feitas") or 0, total=d.get("total") or 0)
                 self._gravar(d)
         if proc is not None:
             with contextlib.suppress(subprocess.TimeoutExpired):
@@ -291,6 +299,12 @@ class Reconstrucao:
                 return
             env = amb[1]
             continuar = False
+            if d.get("fase") == "pedida":
+                try:
+                    self.comecar()
+                except AcaoInvalida as e:
+                    self._registrar("erro", "grafo", f"não deu para montar o grafo de novo: {e}")
+                return
             if d.get("fase") == "andando":  # o app ou o PC fechou no meio
                 continuar = True
             elif d.get("fase") == "parou" and d.get("motivo") == "limite_mes":

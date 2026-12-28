@@ -164,6 +164,25 @@ class Estado:
             d["grafo"] = {**(d.get("grafo") or {}), **novos}
             return {**GRAFO_PADRAO, **d["grafo"]}
 
+    def banco_grafo(self) -> dict[str, Any] | None:
+        """O banco de grafo que já existia neste PC, quando a pessoa escolheu usar ele no lugar da peça
+        (``endereco``, ``usuario``, ``docker``, ``abrir_docker``, ``desde``). A senha fica no cofre."""
+        b = self.ler().get("grafo_banco")
+        return dict(b) if isinstance(b, dict) and b.get("endereco") else None
+
+    def mudar_banco_grafo(self, banco: dict[str, Any] | None) -> None:
+        with self.mudar() as d:
+            if banco is None:
+                d.pop("grafo_banco", None)
+            else:
+                d["grafo_banco"] = {
+                    "endereco": str(banco["endereco"]),
+                    "usuario": str(banco["usuario"]),
+                    "docker": bool(banco.get("docker")),
+                    "abrir_docker": bool(banco.get("abrir_docker")),
+                    "desde": banco.get("desde") or agora(),
+                }
+
     def ligar(self, pid: str, ligada: bool = True) -> None:
         with self.mudar() as d:
             if pid not in d["pecas"]:
