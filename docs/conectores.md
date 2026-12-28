@@ -31,8 +31,11 @@ possui). Sem e-mail, contatos, Drive nem as agendas de outras pessoas que você 
 
 Todo app que usa o login do Google precisa de um "cliente OAuth": ele identifica o app, não você. Quem usa a
 Alice nunca mexe no Google Cloud: a versão oficial já traz o cliente do projeto (o arquivo
-`src/alice/conexoes/cliente_oficial.json`, escrito só na hora de montar a versão, a partir de um segredo do
-GitHub; não fica no repositório). O formato é
+`src/alice/conexoes/cliente_oficial.json`, escrito só na hora de montar a versão, a partir do segredo
+`ALICE_CLIENTE_OFICIAL` do GitHub; não fica no repositório). Quem monta é o workflow "núcleo oficial"
+(`.github/workflows/nucleo.yml`), ao empurrar a tag `nucleo-vX.Y.Z` com a versão do `pyproject.toml`: ele publica
+`alice-nucleo.tar.gz` no release da versão e no release `nucleo-atual`, que o instalador baixa primeiro (sem ele,
+o instalador usa a main, e o Google Agenda não aparece). O formato é
 `{"google": {"client_id": "...", "client_secret": "...", "verificado": false}}`; com `"verificado": true`, a
 Alice para de mostrar o passo do aviso abaixo. Para apps instalados, o Google diz que esse segredo do cliente "não é tratado
 como segredo", então ele pode ir dentro do instalável.

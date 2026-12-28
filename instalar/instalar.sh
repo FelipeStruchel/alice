@@ -5,7 +5,7 @@
 # runtimes/node. Nada entra no PATH, no shell nem em pastas do sistema; desinstalar é apagar ~/.alice.
 # Cada download tem versão e hash fixos e é conferido antes de abrir.
 #
-#   sh instalar.sh                 # a versão da main do GitHub
+#   sh instalar.sh                 # a versão oficial (com o app da Alice no Google), ou a da main se não houver
 #   sh instalar.sh /pasta/da/alice # uma cópia local (ou um .whl), para testar um PR
 #
 # Este script vai ser chamado pelo app de PC (etapa 7c); pela linha de comando ele é o modo avançado.
@@ -13,10 +13,31 @@ set -eu
 
 UV_VERSAO="0.14.0"
 PYTHON_VERSAO="3.13"
-FONTE="${1:-${ALICE_FONTE:-https://github.com/felipestruchel/alice/archive/refs/heads/main.tar.gz}}"
+# A versão oficial é montada pelo GitHub (workflow "núcleo oficial") com o cliente do Google da Alice dentro; o
+# código da main não traz esse arquivo, então sem ela o Google Agenda não aparece em Conectores.
+OFICIAL="https://github.com/felipestruchel/alice/releases/download/nucleo-atual/alice-nucleo.tar.gz"
+MAIN="https://github.com/felipestruchel/alice/archive/refs/heads/main.tar.gz"
 BASE="${ALICE_HOME:-$HOME/.alice}"
 
 falhar() { echo "Erro: $*" >&2; exit 1; }
+
+existe() {  # url: responde 200 (seguindo o redirecionamento do GitHub)
+  if command -v curl >/dev/null 2>&1; then
+    curl --proto '=https' --tlsv1.2 -fsIL -o /dev/null "$1" 2>/dev/null
+  else
+    wget -q --spider "$1" 2>/dev/null
+  fi
+}
+
+if [ -n "${1:-}" ]; then
+  FONTE="$1"
+elif [ -n "${ALICE_FONTE:-}" ]; then
+  FONTE="$ALICE_FONTE"
+elif existe "$OFICIAL"; then
+  FONTE="$OFICIAL"
+else
+  FONTE="$MAIN"
+fi
 
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64)  ALVO="x86_64-unknown-linux-gnu";  SHA="5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9" ;;
