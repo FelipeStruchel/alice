@@ -18,7 +18,7 @@ from typing import Any
 
 from alice_sistema import arquivos
 
-from .agenda import Agenda, validar_emails
+from .agenda import Agenda, convidados_de
 
 VALIDADE = timedelta(hours=24)  # mesma proposta da fila de aprovação (pendente vence em 24 h)
 
@@ -87,16 +87,29 @@ class Pendentes:
         return [dict(r) for r in rows]
 
     def pedir_convite(
-        self, evento: dict[str, Any], emails: list[str], *, agora: datetime | None = None
+        self,
+        evento: dict[str, Any],
+        convidados: list[str],
+        *,
+        choque: list[dict[str, Any]] | None = None,
+        agora: datetime | None = None,
     ) -> dict[str, Any]:
-        """``evento``: o evento já criado (resumo_evento). Nada é enviado aqui."""
-        emails = validar_emails(emails)
-        resumo = f"Convidar {', '.join(emails)} para “{evento['titulo']}” ({evento['inicio']})"
+        """``evento``: o evento já criado (resumo_evento). ``convidados``: e-mails, ou "Nome <e-mail>".
+        ``choque``: outros eventos dele no mesmo horário. Nada é enviado aqui."""
+        pessoas = convidados_de(convidados)
+        quem = ", ".join(c["nome"] or c["email"] for c in pessoas)
+        resumo = f"Convidar {quem} para “{evento['titulo']}” ({evento['inicio']})"
         dados = {
             "evento_id": evento["id"],
             "titulo": evento["titulo"],
             "inicio": evento["inicio"],
-            "convidados": emails,
+            "fim": evento.get("fim"),
+            "dia_inteiro": bool(evento.get("dia_inteiro")),
+            "local": evento.get("local", ""),
+            "link": evento.get("link", ""),
+            "convidados": [c["email"] for c in pessoas],
+            "pessoas": pessoas,
+            "choque": choque or [],
         }
         agora = agora or _agora()
         pid = "conv_" + secrets.token_hex(6)
@@ -153,9 +166,8 @@ class Pendentes:
                 self._con.execute("UPDATE pedido SET motivo=? WHERE id=?", (str(e), pid))
                 raise
             self._fechar(pid, "aprovado", agora, resultado=feito)
-            self.anotar(
-                f"Enviou o convite de “{d['titulo']}” para {', '.join(d['convidados'])} com o seu sim.", agora=agora
-            )
+            para = feito.get("enviados") or d["convidados"]
+            self.anotar(f"Enviou o convite de “{d['titulo']}” para {', '.join(para)} com o seu sim.", agora=agora)
         return self.obter(pid)
 
     def recusar(self, pid: str, motivo: str = "", *, agora: datetime | None = None) -> dict[str, Any]:

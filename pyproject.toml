@@ -75,6 +75,10 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+# Só existe no pacote da versão oficial (gravado a partir de um segredo do GitHub); o repositório não traz.
+alice = ["conexoes/cliente_oficial.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests", "conectores/google-agenda/tests"]
 pythonpath = ["src", "conectores/google-agenda/src"]

@@ -321,6 +321,24 @@ export const DESENHOS = {
     ["rect", { x: "3", y: "4", width: "18", height: "12", rx: "2" }],
     ["path", { d: "M8 20h8M12 16v4" }],
   ],
+  users: [
+    ["circle", { cx: "9", cy: "9", r: "3.2" }],
+    ["path", { d: "M3.5 19c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5" }],
+    ["path", { d: "M15.5 6.2a3 3 0 0 1 0 5.6M17 14.8c1.8.5 3 1.9 3.5 4.2" }],
+  ],
+  pin: [
+    ["path", { d: "M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z" }],
+    ["circle", { cx: "12", cy: "10", r: "2.3" }],
+  ],
+  externo: [
+    ["path", { d: "M14 4h6v6M20 4l-9 9" }],
+    ["path", { d: "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" }],
+  ],
+  semrede: [
+    ["path", { d: "M3 3l18 18" }],
+    ["path", { d: "M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 4.2-2.4M14.8 10.6A10 10 0 0 1 19 13" }],
+    ["path", { d: "M2 9.5a15 15 0 0 1 4.6-2.9M12 5a15 15 0 0 1 10 4.5M12 20v.5" }],
+  ],
 } as const satisfies Record<string, readonly (readonly [string, Record<string, string>])[]>;
 
 export type NomeDesenho = keyof typeof DESENHOS;

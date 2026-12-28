@@ -32,11 +32,32 @@ def test_sem_cliente_registrado(tmp_path, google):
     n = Nucleo.abrir(tmp_path, ProvedorFalso("ok"))
     painel = Painel(de_manifesto(manifesto()), Conexoes(tmp_path, guarda=GuardaMemoria(), http=google.cliente()))
     c = TestClient(criar_app(n, conectores=[painel]), base_url="http://localhost:8766")
-    assert c.get("/api/conectores").json()[0]["situacao"] == "sem_cliente"
+    # Sem app de login (cópia montada do código), a Agenda some da lista; o detalhe ainda responde.
+    assert c.get("/api/conectores").json() == []
+    assert c.get("/api/conectores/google-agenda").json()["situacao"] == "sem_cliente"
     r = c.post("/api/conectores/google-agenda/conexao")
     assert r.status_code == 409 and r.json()["codigo"] == "nao_configurado"
     painel.fechar()
     n.fechar()
+
+
+def test_app_oficial_vem_com_a_versao(tmp_path, google, monkeypatch):
+    oficial = tmp_path / "oficial.json"
+    oficial.write_text('{"google": {"client_id": "oficial.apps", "client_secret": "s", "verificado": false}}')
+    monkeypatch.setenv("ALICE_CLIENTE_OFICIAL", str(oficial))
+    conexoes = Conexoes(tmp_path, guarda=GuardaMemoria(), http=google.cliente())
+    painel = Painel(de_manifesto(manifesto()), conexoes)
+    e = painel.estado()
+    assert e["situacao"] == "desconectado" and e["aviso_nao_verificado"] is True
+    assert conexoes.cliente("google").client_id == "oficial.apps"
+    oficial.write_text('{"google": {"client_id": "oficial.apps", "client_secret": "s", "verificado": true}}')
+    assert painel.estado()["aviso_nao_verificado"] is False
+    # o app próprio do modo avançado vale antes do oficial, e com ele não há o aviso
+    from alice.conexoes import ClienteOAuth
+
+    conexoes.registrar_cliente("google", ClienteOAuth("meu.apps", "x"))
+    assert conexoes.cliente("google").client_id == "meu.apps" and painel.estado()["aviso_nao_verificado"] is False
+    painel.fechar()
 
 
 def test_conectar_pela_tela(api, google):

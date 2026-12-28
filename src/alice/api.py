@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -29,6 +30,7 @@ from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 from .api_frentes import rotas_frentes
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente
 from .cofre import TIPOS, SegredoInexistente
+from .convites import ConvitesDosConectores
 from .frentes import FrenteInexistente, Proibido
 from .instancia import descrever, pasta_web, telas_geradas_em
 from .llm import ProvedorIndisponivel, criar_provedor
@@ -220,6 +222,17 @@ def criar_app(
 
     app = FastAPI(title="Alice", docs_url=None, redoc_url=None, openapi_url=None, lifespan=ciclo)
     por_nome = {c.nome: c for c in conectores or []}
+    # Convites dos conectores (Google Agenda) entram na fila de aprovação como pedidos do tipo "convite".
+    convites = ConvitesDosConectores(nucleo.aprovacoes, por_nome.values()) if nucleo.aprovacoes is not None else None
+
+    def _sincronizar() -> None:
+        if convites is not None and convites.paineis:
+            try:
+                convites.sincronizar()
+            except Exception as e:  # noqa: BLE001 (a fila segue sem os convites; o motivo vai para o log)
+                print(f"alice: convites dos conectores ({type(e).__name__}: {e})", file=sys.stderr)
+
+    nucleo.antes_de_associar = _sincronizar  # convite pedido numa resposta fica ligado à conversa
 
     def conector(nome: str) -> Any:
         c = por_nome.get(nome)
@@ -528,6 +541,8 @@ def criar_app(
     def _enriquecer(p: dict[str, Any]) -> dict[str, Any]:
         fr = nucleo.frentes
         ids = fr.do_trecho(p["trecho"]) if fr and p["trecho"] else list((p["dados"] or {}).get("frentes", []))
+        if fr and not ids and p["tipo"] == "convite" and p["conversa_origem"]:
+            ids = [f["id"] for f in fr.frentes_do_chat(p["conversa_origem"])]  # a frente da conversa em que pediu
         p["frentes"] = [{"id": i, "nome": n} for i, n in zip(ids, fr.nomes(ids), strict=False)] if fr else []
         conv = nucleo.conversas.obter(p["conversa_origem"]) if p["conversa_origem"] else None
         p["conversa_origem_titulo"] = conv["titulo"] if conv else None
@@ -548,6 +563,7 @@ def criar_app(
 
     @app.get("/api/aprovacoes/resumo")
     def aprovacoes_resumo():
+        _sincronizar()
         if nucleo.aprovacoes is None:
             return {"ativo": False, "pendentes": 0, "whatsapp": resumo_desligado()}
         f = nucleo.aprovacoes
@@ -563,6 +579,7 @@ def criar_app(
     @app.get("/api/aprovacoes")
     def aprovacoes_listar(aba: Literal["pendentes", "aprovadas", "recusadas"] = "pendentes"):
         f = _fila()
+        _sincronizar()
         return {
             "itens": [_enriquecer(p) for p in f.listar(aba)],
             "frentes": [{"id": f["id"], "nome": f["nome"], "estado": f["status"]} for f in nucleo.frentes.listar()]
@@ -574,6 +591,7 @@ def criar_app(
 
     @app.get("/api/aprovacoes/{pid}")
     def aprovacoes_obter(pid: str):
+        _sincronizar()
         p = _fila().obter(pid)
         if p is None:
             raise HTTPException(404, "pedido não existe")
@@ -591,6 +609,13 @@ def criar_app(
     @app.post("/api/aprovacoes/{pid}/recusar")
     def aprovacoes_recusar(pid: str, corpo: Recusar):
         return _acao(lambda: _fila().recusar(pid, corpo.motivo))
+
+    @app.post("/api/aprovacoes/{pid}/tirar")
+    def aprovacoes_tirar(pid: str):
+        # Convite cujo evento sumiu da agenda: sai da fila para Recusadas, sem nada enviado.
+        if convites is None:
+            raise HTTPException(404, "pedido não existe")
+        return _acao(lambda: convites.tirar_da_fila(pid))
 
     @app.post("/api/aprovacoes/{pid}/reabrir")
     def aprovacoes_reabrir(pid: str):
@@ -850,7 +875,9 @@ def criar_app(
 
     @app.get("/api/conectores")
     def conectores_lista():
-        return [c.estado() for c in por_nome.values()]
+        # Sem app de login (uma cópia montada do código), o conector não aparece: não há tela para isso, e quem
+        # monta a Alice acha o caminho em docs/conectores.md.
+        return [e for e in (c.estado() for c in por_nome.values()) if e["situacao"] != "sem_cliente"]
 
     @app.get("/api/conectores/{nome}")
     def conector_estado(nome: str):

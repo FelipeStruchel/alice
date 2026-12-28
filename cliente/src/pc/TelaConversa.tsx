@@ -61,6 +61,13 @@ type Props = {
 let proximaChave = 1;
 const chave = () => proximaChave++;
 
+/** Um texto para a caixa de mensagem da próxima conversa que abrir (ele revisa e envia; nada vai sozinho).
+ * Usado por "Pedir outro horário" no convite da agenda. */
+let rascunhoPendente: string | null = null;
+export function deixarRascunho(texto: string) {
+  rascunhoPendente = texto;
+}
+
 export function TelaConversa(props: Props) {
   const { api, id, mensagens, conversas, anunciar } = props;
   const confirmar = useConfirmar();
@@ -115,6 +122,16 @@ export function TelaConversa(props: Props) {
     t.style.height = "auto";
     t.style.height = `${Math.min(t.scrollHeight, 220)}px`;
   };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: só ao abrir a conversa
+  useEffect(() => {
+    const t = ta.current;
+    if (!rascunhoPendente || !t) return;
+    t.value = rascunhoPendente;
+    rascunhoPendente = null;
+    ajustar();
+    t.focus();
+  }, [id]);
 
   /** O que a conversa mostra das frentes. `sincronizar`: dá o id do núcleo às mensagens novas dele. */
   async function carregarFrentes(conversa: string, sincronizar = false) {

@@ -210,6 +210,9 @@ class Painel:
             "conta": e.conta if ligado else "",
             "conectado_em": e.conectado_em if ligado else "",
             "motivo": e.motivo if situacao == "reconectar" else "",
+            "aviso_nao_verificado": login.get("tipo") == "oauth"
+            and situacao != "sem_cliente"
+            and self.conexoes.aviso_nao_verificado(login["provedor"]),
             "escopos": [{"escopo": s["escopo"], "porque": s.get("porque", "")} for s in login.get("escopos", [])],
             "preferencias": cfg,
             "lembretes_possiveis": (campos.get("lembrete_minutos") or {}).get("opcoes", []),

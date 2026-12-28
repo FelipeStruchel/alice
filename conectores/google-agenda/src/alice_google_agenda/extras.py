@@ -77,6 +77,10 @@ class Extras:
     def atividade(self) -> list[dict[str, Any]]:
         return self.pendentes_db.atividade(5)
 
+    def pedidos(self) -> list[dict[str, Any]]:
+        """Todos os pedidos, com os dados: a fila de aprovação do núcleo copia os novos e acompanha os outros."""
+        return self.pendentes_db.listar(None)
+
     def pendentes(self) -> list[dict[str, Any]]:
         return [{"id": p["id"], "resumo": p["resumo"], "vence_em": p["vence_em"]} for p in self.pendentes_db.listar()]
 

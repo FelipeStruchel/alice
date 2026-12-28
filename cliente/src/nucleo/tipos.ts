@@ -97,7 +97,7 @@ export type PareamentoCelular = {
 
 // --- fila de aprovação e WhatsApp (etapa 5) --------------------------------------------------
 
-export type TipoPedido = "mensagem" | "ferramenta" | "segredo" | "frente" | "navegador";
+export type TipoPedido = "mensagem" | "ferramenta" | "segredo" | "frente" | "navegador" | "convite";
 export type EstadoPedido =
   "pendente" | "aprovada" | "falhou" | "enviada" | "feita" | "recusada" | "cancelada" | "descartada" | "vencida";
 export type AbaAprovacoes = "pendentes" | "aprovadas" | "recusadas";
@@ -447,16 +447,39 @@ export type ConexaoConector = {
 export type Conector = {
   nome: string;
   titulo: string;
-  /** sem_cliente: o app ainda não foi registrado no Google (passo do dono, uma vez) */
+  /** sem_cliente: esta instalação não tem o app de login do Google (cópia montada do código; não aparece na lista) */
   situacao: "sem_cliente" | "desconectado" | "conectado" | "reconectar";
   conta: string;
   conectado_em: string;
   motivo: string;
+  /** o Google ainda está conferindo o app oficial: ele avisa que não verificou o app antes de Continuar */
+  aviso_nao_verificado?: boolean;
   preferencias: { calendario: string; fuso: string; lembrete_minutos: number };
   lembretes_possiveis: number[];
   atividade: { em: string; texto: string }[];
   pendentes: { id: string; resumo: string; vence_em: string }[];
   conexao: ConexaoConector;
+};
+
+// --- convite da agenda na fila ---------------------------------------------------------------
+
+/** Os dados de um pedido do tipo "convite" (Google Agenda). Título, local e choques vêm da agenda: só texto. */
+export type DadosConvite = {
+  pedido_conector: string;
+  conector: string;
+  evento_id: string;
+  titulo: string;
+  inicio: string;
+  fim: string | null;
+  dia_inteiro: boolean;
+  local: string;
+  link: string;
+  pessoas: { nome: string; email: string }[];
+  choque: { titulo: string; inicio: string; fim: string }[];
+  /** por que o último envio não saiu */
+  erro?: "sem_conexao" | "precisa_conectar_de_novo" | "evento_sumiu" | "erro";
+  enviados?: string[];
+  ja_estavam?: string[];
 };
 
 // --- navegador da Alice (alice-navegador) ----------------------------------------------------

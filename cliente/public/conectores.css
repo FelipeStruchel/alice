@@ -55,6 +55,7 @@
 .pedido-google h2{margin:0;font-size:17px;font-weight:600}
 .pedido-google p{margin:6px 0 0;font-size:15px;line-height:1.55;color:var(--apoio)}
 .pedido-google strong{font-weight:600;color:var(--tinta)}
+.pedido-google .passo-nota{display:block;font-size:14px;line-height:1.5;color:var(--nevoa)}
 .pedido-google ol{margin:14px 0 0;padding-left:22px;font-size:16px;line-height:1.75}
 .pedido-google ol + p{font-size:14px;color:var(--nevoa);margin-top:12px}
 .onde-fica{margin-top:32px;background:#F9F9FC;border:1px solid var(--linha);border-radius:16px;padding:20px 24px}

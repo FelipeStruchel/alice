@@ -11,6 +11,7 @@ import { Cofre } from "./telas/Cofre";
 import { ConectorAgenda, Conectores } from "./telas/Conectores";
 import { Conversa } from "./telas/Conversa";
 import { Conversas } from "./telas/Conversas";
+import { PedidoConvite } from "./telas/Convite";
 import { EditarRascunho } from "./telas/EditarRascunho";
 import { Frente } from "./telas/Frente";
 import { Frentes } from "./telas/Frentes";
@@ -37,6 +38,7 @@ type Tela =
   | { nome: "aprovacoes" }
   | { nome: "editar"; pedido: Pedido }
   | { nome: "pedidoNav"; pedido: Pedido; chave: number }
+  | { nome: "pedidoConvite"; pedido: Pedido; chave: number }
   | { nome: "navegador" }
   | { nome: "whatsapp" }
   | { nome: "conversasZap" }
@@ -200,6 +202,8 @@ function Navegacao() {
         <Aprovacoes
           editar={(p) => ir({ nome: "editar", pedido: p })}
           abrirNav={(p) => ir({ nome: "pedidoNav", pedido: p, chave: chave++ })}
+          abrirConvite={(p) => ir({ nome: "pedidoConvite", pedido: p, chave: chave++ })}
+          abrirConector={(n) => ir({ nome: "conector", conector: n })}
           aoMudar={carregarResumo}
           recarregar={filaVersao}
         />
@@ -221,6 +225,20 @@ function Navegacao() {
     case "pedidoNav":
       tela = (
         <PedidoNavegador
+          key={atual.chave}
+          p={atual.pedido}
+          voltar={voltar}
+          pronto={() => {
+            setFilaVersao((v) => v + 1);
+            carregarResumo();
+            voltar();
+          }}
+        />
+      );
+      break;
+    case "pedidoConvite":
+      tela = (
+        <PedidoConvite
           key={atual.chave}
           p={atual.pedido}
           voltar={voltar}

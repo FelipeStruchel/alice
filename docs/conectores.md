@@ -15,49 +15,48 @@ O primeiro é o [Google Agenda](../conectores/google-agenda).
 | Convidar outra pessoa | Nunca sozinha (`age_fora`): vira um pedido que espera o seu sim e vence em 24 h. |
 | Agenda fora do ar | O pedido de evento fica guardado e é marcado sozinho quando você conectar de novo. |
 
-O modelo não tem como aprovar convite: não existe ferramenta para isso. Quem aprova é você, pela fila de
-aprovação do app quando ela estiver pronta (etapa 5; as rotas `POST /api/conectores/google-agenda/pedidos/<id>/aprovar`
-e `/recusar` já existem para ela) e, até lá, pelo terminal: `alice-agenda pendentes`, `alice-agenda aprovar <id>`,
-`alice-agenda recusar <id>`.
+O modelo não tem como aprovar convite: não existe ferramenta para isso. O pedido aparece em **Aprovações**,
+no PC e no celular, como "Convite em seu nome": o evento, quem recebe, um aviso se o horário choca com outro
+compromisso seu e até quando ele espera. No celular, aprovar pede a digital (ou o PIN), como as mensagens em seu
+nome. Se o Google não aceitar o envio (sem internet, acesso tirado, evento apagado), o convite volta para a fila
+com o motivo e nada é enviado. Recusar, vencer ou tirar da fila nunca manda nada a ninguém. Pelo terminal
+continuam `alice-agenda pendentes`, `alice-agenda aprovar <id>` e `alice-agenda recusar <id>`.
 
 Escopo pedido ao Google: só `calendar.events.owned` (ver, criar, alterar e apagar eventos nas agendas que você
 possui). Sem e-mail, contatos, Drive nem as agendas de outras pessoas que você só acompanha.
 
 ## Ligar no PC
 
-### 1. Registrar o app da Alice no Google (passo do dono, uma vez)
+### 1. O app da Alice no Google (já vem junto)
 
-Todo app que usa o login do Google precisa de um "cliente OAuth". Ele identifica o app, não você, e é o mesmo
-para todos os conectores do Google (Agenda agora; Contatos, Gmail e Drive depois). Quem só usa a Alice nunca faz
-este passo.
+Todo app que usa o login do Google precisa de um "cliente OAuth": ele identifica o app, não você. Quem usa a
+Alice nunca mexe no Google Cloud: a versão oficial já traz o cliente do projeto (o arquivo
+`src/alice/conexoes/cliente_oficial.json`, escrito só na hora de montar a versão, a partir de um segredo do
+GitHub; não fica no repositório). O formato é
+`{"google": {"client_id": "...", "client_secret": "...", "verificado": false}}`; com `"verificado": true`, a
+Alice para de mostrar o passo do aviso abaixo. Para apps instalados, o Google diz que esse segredo do cliente "não é tratado
+como segredo", então ele pode ir dentro do instalável.
 
-Para a Alice só com a sua conta, o caminho mais curto é o **modo Pessoal** do Google Cloud: cria o projeto e o
-cliente de uma vez, só a conta que criou pode autorizar, não aparece o aviso de "app não verificado" e o acesso
-não vence em 7 dias ([ajuda do Google](https://support.google.com/cloud/answer/15549945)).
+Enquanto o Google não verificar o app, a tela do Google avisa uma vez que ele ainda não foi verificado: a Alice
+mostra antes o passo **Avançado**, **Acessar Alice**. O aviso some depois da verificação (página inicial e
+política de privacidade no domínio verificado, justificativa do escopo e um vídeo mostrando o uso).
 
-1. Entre em <https://console.cloud.google.com/auth/overview/personal> com a conta Google da sua agenda e siga
-   os passos. Se pedir o tipo de aplicativo, escolha **App para computador**.
-2. No mesmo projeto, ative a **Google Calendar API** (APIs e serviços, Biblioteca).
-3. Baixe o JSON do cliente e registre:
+A ordem é: o cliente próprio registrado por você, se houver, e depois o oficial. Sem nenhum dos dois (rodando a
+Alice direto do código, sem o arquivo), o Google Agenda não aparece na lista de Conectores: não há tela para
+isso.
 
-   ```bash
-   .venv/bin/pip install -e conectores/google-agenda   # na pasta do repositório, com a Alice já instalada
-   .venv/bin/alice-conexao registrar-cliente google ~/Downloads/client_secret_XXXX.json
-   ```
+**Para desenvolvedores:** rodando do código, dá para usar um cliente seu (tipo **App para computador**, com a
+Google Calendar API ativada no mesmo projeto):
 
-   O segredo do cliente vai para o cofre (`oauth-cliente:google`); o `client_id` fica em
-   `~/.alice/conexoes/clientes.json`. Depois, apague o arquivo baixado.
+```bash
+.venv/bin/pip install -e conectores/google-agenda   # na pasta do repositório, com a Alice já instalada
+.venv/bin/alice-conexao registrar-cliente google ~/Downloads/client_secret_XXXX.json
+```
 
-O modo Pessoal não muda de tipo depois. Se outras contas forem usar a Alice, o caminho do doc de conectores é
-outro projeto do tipo **Externo, publicado em produção** sem verificação: aparece uma vez o aviso de app não
-verificado (Avançado, continuar), o acesso não vence em 7 dias e o projeto aceita até 100 pessoas. Em modo
-de **teste** o Google faz o acesso vencer em 7 dias, então ele não serve.
-
-Para publicar em produção, a tela de consentimento pede uma página inicial, uma política de privacidade e,
-de preferência, os termos de serviço. Use as páginas que o relay serve (pasta `site/` do repositório):
-https://alice.afrescodigital.com.br/, https://alice.afrescodigital.com.br/privacidade e
-https://alice.afrescodigital.com.br/termos. O texto é o mesmo de [PRIVACIDADE.md](../PRIVACIDADE.md) e
-[TERMOS.md](../TERMOS.md). Num relay próprio, com páginas próprias, use os endereços dele.
+O segredo do cliente vai para o cofre (`oauth-cliente:google`); o `client_id` fica em
+`~/.alice/conexoes/clientes.json`. Também vale a variável `ALICE_CLIENTE_OFICIAL` com o caminho de um JSON no
+formato do arquivo oficial. Use um projeto **Externo, publicado em produção** ou o **modo Pessoal**: em modo de
+**teste** o Google faz o acesso vencer em 7 dias.
 
 ### 2. Conectar a sua conta
 
@@ -68,8 +67,10 @@ Reinicie a Alice (`alice parar && alice iniciar`) para ela achar o conector. Dep
 .venv/bin/alice-conexao conectar google-agenda
 ```
 
-Se o navegador não abrir sozinho, copie o endereço que aparece e abra no navegador deste computador. Pelo celular, nesta versão, a tela manda terminar no PC (a volta do Google é em
-`127.0.0.1`, que só existe no PC).
+Se o navegador não abrir sozinho, copie o endereço que aparece e abra no navegador deste computador. Pelo
+celular, nesta versão, a tela manda terminar no PC: a volta do Google é em `127.0.0.1`, que só existe no PC.
+Conectar pelo celular (desenho aprovado em 28/12) precisa de uma volta pelo relay e de um cliente do tipo Web
+no projeto do Google; fica para um próximo passo.
 
 `alice-conexao estado google-agenda` mostra a situação, o que a Alice fez e os convites esperando.
 `alice-conexao desconectar google-agenda` revoga o acesso no Google e apaga o token do cofre.
