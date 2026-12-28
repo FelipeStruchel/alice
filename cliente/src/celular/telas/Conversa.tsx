@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RespostaAoVivo, ROTULO_INICIAL } from "../../nucleo/aoVivo";
+import type { CartaoEntendi } from "../../nucleo/entendi";
 import { classificarErro } from "../../nucleo/erros";
 import { dia, resumir } from "../../nucleo/formatos";
 import { temMarca } from "../../nucleo/marcado";
+import type { Passos } from "../../nucleo/primeirosPassos";
 import type { EventoResposta, Lembranca } from "../../nucleo/tipos";
 import { lerAjustes } from "../armazenamento";
 import { EtapaViva, Trilha, useMenosMovimento } from "../componentes/AoVivo";
@@ -12,13 +14,14 @@ import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { Botao, T, TextoMarcado } from "../componentes/base";
 import { Compositor } from "../componentes/Compositor";
 import { Voltar } from "../componentes/icones";
+import { OQueEuEntendiCelular } from "../componentes/OQueEuEntendi";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { confirmarComDigital } from "../digital";
 import { cor, fonte } from "../tema";
 
 type Bloco =
-  | { tipo: "felipe"; chave: number; texto: string }
+  | { tipo: "felipe"; chave: number; texto: string; mid?: number }
   | {
       tipo: "alice";
       chave: number;
@@ -40,9 +43,10 @@ type Props = {
   primeira?: string;
   voltar: () => void;
   aoCriar: (id: string) => void;
+  irPara?: (p: keyof Passos) => void;
 };
 
-export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar }: Props) {
+export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar, irPara }: Props) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, canal } = conexao;
@@ -55,6 +59,23 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar 
   const baixo = useSafeAreaInsets().bottom;
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
   const menosMovimento = useMenosMovimento();
+  // O que eu entendi (D2): os cartões desta conversa, depois da resposta à mensagem que começou a leitura.
+  const [cartoes, setCartoes] = useState<CartaoEntendi[]>([]);
+  const lerCartoes = useCallback(() => {
+    const conversa = cid.current;
+    if (!conversa) return;
+    api.cartoesEntendi(conversa).then(
+      (r) => cid.current === conversa && setCartoes(r),
+      () => {},
+    );
+  }, [api]);
+  useEffect(() => {
+    const lendo = cartoes.some((c) => c.fase === "lendo");
+    const nada = cartoes.some((c) => c.fase === "nada");
+    if (!lendo && !nada) return;
+    const t = setTimeout(lerCartoes, lendo ? 3000 : 15000);
+    return () => clearTimeout(t);
+  }, [cartoes, lerCartoes]);
 
   // Só carrega o histórico de uma conversa que já existia ao abrir a tela. Quando a conversa nova ganha id
   // no primeiro envio, o histórico já está na tela (recarregar aqui duplicaria a mensagem).
@@ -67,7 +88,7 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar 
         setBlocos(
           ms.map((m) =>
             m.papel === "felipe"
-              ? { tipo: "felipe", chave: n++, texto: m.texto }
+              ? { tipo: "felipe", chave: n++, texto: m.texto, mid: m.id }
               : {
                   tipo: "alice",
                   chave: n++,
@@ -79,9 +100,10 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar 
           ),
         );
         if (!tituloInicial && ms[0]) setTitulo(ms[0].texto.slice(0, 60));
+        lerCartoes();
       })
       .catch((e) => setBlocos([{ tipo: "erro", chave: n++, mensagem: (e as Error).message }]));
-  }, [api, idInicial, tituloInicial]);
+  }, [api, idInicial, tituloInicial, lerCartoes]);
 
   const enviar = useCallback(
     async (texto: string, reenviar = false) => {
@@ -149,13 +171,14 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar 
           return r;
         });
         AccessibilityInfo.announceForAccessibility(parou ? "Você parou a resposta." : "Resposta pronta.");
+        lerCartoes();
       } catch (e) {
         setBlocos((bs) => [...bs, { tipo: "erro", chave: n++, mensagem: (e as Error).message }]);
       } finally {
         setEnviando(false);
       }
     },
-    [api, aoCriar, enviando, menosMovimento],
+    [api, aoCriar, enviando, menosMovimento, lerCartoes],
   );
   const parar = useCallback(() => {
     if (cid.current) api.parar(cid.current).catch(() => {}); // já terminou: o fluxo fecha sozinho
@@ -195,6 +218,14 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar 
     [api],
   );
 
+  const mudarCartao = (c: CartaoEntendi) =>
+    setCartoes((cs) => cs.map((x) => (x.id === c.id ? c : x)).filter((x) => x.fase !== "cancelada"));
+  const cartao = (c: CartaoEntendi) => (
+    <OQueEuEntendiCelular key={c.id} api={api} cartao={c} aoMudar={mudarCartao} irPara={irPara ?? (() => {})} />
+  );
+  const comLugar = new Set(blocos.flatMap((b) => (b.tipo === "felipe" && b.mid !== undefined ? [b.mid] : [])));
+  let ultimaDele: number | undefined;
+
   return (
     <Tela>
       <View style={estilos.cabecalho}>
@@ -218,23 +249,33 @@ export function Conversa({ id, titulo: tituloInicial, primeira, voltar, aoCriar 
         onContentSizeChange={() => rolagem.current?.scrollToEnd({ animated: false })}
         keyboardShouldPersistTaps="handled"
       >
-        {blocos.map((b) =>
-          b.tipo === "felipe" ? (
-            <View key={b.chave} style={estilos.felipe}>
-              <T style={estilos.felipeTexto}>{b.texto}</T>
+        {blocos.map((b) => {
+          if (b.tipo === "felipe") {
+            ultimaDele = b.mid;
+            return (
+              <View key={b.chave} style={estilos.felipe}>
+                <T style={estilos.felipeTexto}>{b.texto}</T>
+              </View>
+            );
+          }
+          if (b.tipo !== "alice")
+            return (
+              <BlocoErro key={b.chave} mensagem={b.mensagem} tentar={pcLigado ? () => enviar("", true) : undefined} />
+            );
+          const aqui = b.cursor ? [] : cartoes.filter((c) => c.depois_de !== null && c.depois_de === ultimaDele);
+          return (
+            <View key={b.chave} style={{ gap: 14 }}>
+              <BlocoAlice
+                bloco={b}
+                esquecidos={esquecidos}
+                esquecer={esquecer}
+                tentar={b.parada && pcLigado ? () => enviar("", true) : undefined}
+              />
+              {aqui.map(cartao)}
             </View>
-          ) : b.tipo === "alice" ? (
-            <BlocoAlice
-              key={b.chave}
-              bloco={b}
-              esquecidos={esquecidos}
-              esquecer={esquecer}
-              tentar={b.parada && pcLigado ? () => enviar("", true) : undefined}
-            />
-          ) : (
-            <BlocoErro key={b.chave} mensagem={b.mensagem} tentar={pcLigado ? () => enviar("", true) : undefined} />
-          ),
-        )}
+          );
+        })}
+        {cartoes.filter((c) => c.depois_de === null || !comLugar.has(c.depois_de)).map(cartao)}
       </ScrollView>
       <View style={[estilos.rodape, { paddingBottom: Math.max(baixo, 12) + 8 }]}>
         <Compositor aoEnviar={enviar} ocupado={enviando} desligado={!pcLigado} aoParar={parar} />

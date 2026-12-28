@@ -1,3 +1,4 @@
+import type { CartaoEntendi } from "./entendi";
 import type {
   AbaAprovacoes,
   Conector,
@@ -211,6 +212,17 @@ export class ApiAlice {
   adiarSugestao = (id: string) => this.t.pedir<null>("POST", `/api/frentes/sugestoes/${e(id)}/adiar`);
   // conectores: o celular vê, muda o aviso e desconecta; conectar começa só no PC
   conectores = () => this.t.pedir<Conector[]>("GET", "/api/conectores");
+  // o que eu entendi (D2): o cartão do primeiro dia
+  cartoesEntendi = (conversa: string) =>
+    this.t.pedir<CartaoEntendi[]>("GET", `/api/entendi?conversa=${encodeURIComponent(conversa)}`);
+  trazerDeOutroAssistente = (conversa: string) =>
+    this.t.pedir<CartaoEntendi>("POST", "/api/entendi/arquivo", { conversa });
+  lerExportacao = (id: string, caminho: string) =>
+    this.t.pedir<CartaoEntendi>("POST", `/api/entendi/${encodeURIComponent(id)}/arquivo`, { caminho });
+  guardarEntendi = (id: string, itens: { id: string; texto?: string }[]) =>
+    this.t.pedir<CartaoEntendi>("POST", `/api/entendi/${encodeURIComponent(id)}/guardar`, { itens });
+  acaoEntendi = (id: string, acao: "adiar" | "reabrir" | "cancelar" | "tentar") =>
+    this.t.pedir<CartaoEntendi>("POST", `/api/entendi/${encodeURIComponent(id)}/${acao}`);
   primeirosPassos = () => this.t.pedir<DadosPrimeirosPassos>("GET", "/api/primeiros-passos");
   mudarPrimeirosPassos = (m: { fechada?: boolean; concluida?: boolean }) =>
     this.t.pedir<DadosPrimeirosPassos>("POST", "/api/primeiros-passos", m);

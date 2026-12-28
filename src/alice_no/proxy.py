@@ -26,6 +26,8 @@ _ROTAS = re.compile(
     rf"|navegador(/(parar|retomar|entrar))?"
     rf"|whatsapp(/(pausar|desvincular|religar|vincular|conversas(/{_SEG}(/mensagens|/memoria|/frentes/{_SEG}(/trechos/{_SEG})?)?)?))?"
     rf"|frentes(/{_SEG}){{0,3}}|primeiros-passos"
+    # o que eu entendi: o celular confere e guarda; trazer o arquivo de outro assistente fica no PC
+    rf"|entendi(/{_SEG}/(guardar|adiar|reabrir|tentar))?"
     # conectores: o celular vê, muda o aviso e desconecta; conectar e aprovar convite ficam no PC
     rf"|conectores(/{_SEG}(/preferencias)?)?)$"
 )

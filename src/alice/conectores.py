@@ -275,6 +275,16 @@ class Painel:
             raise KeyError(pid)
         return self._extras.recusar(pid, motivo)
 
+    def para_entender_info(self) -> dict[str, Any] | None:
+        """Como o conector se apresenta no cartão "O que eu entendi" (``PARA_ENTENDER`` nos extras), ou None se ele
+        não tem o que a Alice possa ler no primeiro dia."""
+        info = getattr(self._extras, "PARA_ENTENDER", None) if self._extras else None
+        return dict(info) if isinstance(info, dict) and info.get("nome") and info.get("origem") else None
+
+    def para_entender(self) -> dict[str, Any] | None:
+        """O que ler no primeiro dia: ``{"linhas": [...]}`` (por exemplo, os eventos dos próximos 60 dias)."""
+        return self._extra("para_entender")
+
     def fechar(self) -> None:
         self.cancelar()
         self._extra("fechar")

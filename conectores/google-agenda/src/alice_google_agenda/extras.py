@@ -7,7 +7,7 @@ declarada no manifesto em ``extras``.
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -24,6 +24,10 @@ def pasta(base: Path) -> Path:
 
 
 class Extras:
+    # Cartão "O que eu entendi" do primeiro dia: a Alice lê os próximos 60 dias e propõe lembranças.
+    PARA_ENTENDER = {"nome": "a Agenda", "origem": "Da sua Agenda"}
+    DIAS_PARA_ENTENDER = 60
+
     def __init__(self, base: Path, conexoes: Conexoes):
         self.base, self.conexoes = base, conexoes
         self.pendentes_db = Pendentes(pasta(base) / "pendentes.db")
@@ -85,6 +89,21 @@ class Extras:
 
     def recusar(self, pid: str, motivo: str = "") -> dict[str, Any]:
         return self.pendentes_db.recusar(pid, motivo)
+
+    def para_entender(self) -> dict[str, Any]:
+        """Os eventos dos próximos 60 dias, uma linha cada, para o modelo tirar compromissos e rotinas."""
+        ag = self.agenda()
+        hoje = datetime.now(ZoneInfo(ag.prefs.fuso)).date()
+        fim = hoje + timedelta(days=self.DIAS_PARA_ENTENDER)
+        eventos = ag.listar(hoje.isoformat(), fim.isoformat(), 100)["eventos"]
+        linhas = []
+        for e in eventos:
+            quando = e["inicio"] if e["dia_inteiro"] else f"{e['inicio']} até {e['fim']}"
+            linha = f"{quando}: {e['titulo']}"
+            if e.get("local"):
+                linha += f" ({e['local']})"
+            linhas.append(linha)
+        return {"linhas": linhas}
 
     def fechar(self) -> None:
         self.pendentes_db.fechar()

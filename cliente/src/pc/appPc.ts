@@ -314,6 +314,8 @@ export type PonteConta = {
   reconstruir(acao: "comecar" | "continuar" | "parar"): Promise<Reconstrucao>;
   clienteOauth(): Promise<ClienteOauth>;
   importarClienteOauth(): Promise<ClienteOauth | { erro: string } | null>;
+  /** O que eu entendi: o arquivo de exportação de outro assistente (o caminho neste PC, ou null se desistiu). */
+  escolherExportacao(): Promise<string | null>;
   voltarClienteOauth(): Promise<ClienteOauth>;
   voce(): Promise<{ nome: string }>;
   mudarVoce(nome: string): Promise<{ nome: string }>;

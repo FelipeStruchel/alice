@@ -3,6 +3,7 @@ export { ApiAlice, type CoberturaBusca, type GastoGrafo } from "./api";
 export * from "./aprovacoes";
 export { transporteDaConfiguracao } from "./configuracao";
 export * from "./desenhos";
+export * from "./entendi";
 export * from "./erros";
 export * from "./formatos";
 export * from "./marcado";
