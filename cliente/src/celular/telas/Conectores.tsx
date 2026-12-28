@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  type EstadoPecaNav,
+  estadoDaPeca,
+  MB,
+  type PecaNavegador,
+  versaoCurta,
+} from "../../nucleo/navegadorPeca";
 import type { Conector, Pedido, ResumoNavegador, ResumoWhatsApp } from "../../nucleo/tipos";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { estilos as base, T } from "../componentes/base";
@@ -20,9 +27,10 @@ function VoltarPara({ rotulo, voltar }: { rotulo: string; voltar: () => void }) 
   );
 }
 
-type Tom = "ok" | "warn" | "bad" | "neutro";
+type Tom = "ok" | "warn" | "bad" | "neutro" | "andando";
 const PONTO: Record<Tom, { fundo: string; borda?: string }> = {
   ok: { fundo: tom.pontoConcluida, borda: "#1E7B4B33" },
+  andando: { fundo: tom.tracejado, borda: "#2A2EB033" },
   warn: { fundo: tom.pontoProposta },
   bad: { fundo: "#FF8A80" },
   neutro: { fundo: cor.linhaForte, borda: "#3A3F6333" },
@@ -39,6 +47,8 @@ type LinhaCel = {
   botao?: { rotulo: string; onPress: () => void };
   seta?: boolean;
   onPress?: () => void;
+  /** andamento do download no PC (0 a 1) */
+  andamento?: number;
 };
 
 const MARCA_AGENDA: Marca = { letra: "A", cor: "azul" };
@@ -68,16 +78,62 @@ function linhaDoZap(z: ResumoWhatsApp, abrir: () => void): LinhaCel | null {
 }
 
 /**
- * A linha do Navegador (canvas "Alice: navegador no app", celular): pronto, ação esperando o seu sim e parado por
- * você. Os estados da peça instalável (religando, não religou, falta o Chrome, versão nova, baixando) vêm na 7b.
+ * A linha do Navegador (canvas "Alice: navegador no app", celular). Os estados da peça (baixando, religando, não
+ * religou, falta o Chrome, versão nova) passam na frente dos de sempre: pronto, ação esperando o seu sim, parado.
  */
 function linhaDoNavegador(
   r: ResumoNavegador,
   pedidos: Pedido[],
-  o: { abrir: () => void; abrirPedido: (p: Pedido) => void; abrirFila: () => void; retomar: () => void },
+  o: {
+    abrir: () => void;
+    abrirPedido: (p: Pedido) => void;
+    abrirFila: () => void;
+    retomar: () => void;
+    tentar: () => void;
+    resolverChrome: () => void;
+    verVersao: () => void;
+  },
+  peca: EstadoPecaNav | null = null,
 ): LinhaCel | null {
-  if (!r.instalado) return null;
   const base = { chave: "navegador", marca: { letra: "N", cor: "indigo" } as Marca, titulo: "Navegador" };
+  switch (peca?.qual) {
+    case "baixando":
+      return {
+        ...base,
+        sub: `Baixando no PC, ${MB(peca.baixado)} de ${MB(peca.total)} MB`,
+        subCor: "#2A2EB0",
+        ponto: { tom: "andando", rotulo: "Baixando" },
+        andamento: peca.total ? peca.baixado / peca.total : 0,
+        onPress: o.abrir,
+      };
+    case "ligando":
+      return { ...base, sub: "Ligando no PC", subCor: "#2A2EB0", ponto: { tom: "andando", rotulo: "Ligando" } };
+    case "religando":
+      return {
+        ...base,
+        sub: `Religando no PC, ${peca.tentativa} de ${peca.de}`,
+        subCor: "#2A2EB0",
+        ponto: { tom: "andando", rotulo: "Religando" },
+        onPress: o.abrir,
+      };
+    case "nao_religou":
+      return { ...base, sub: "Não religou no PC", subCor: cor.apagar, botao: { rotulo: "Tentar", onPress: o.tentar } };
+    case "falta_chrome":
+      return {
+        ...base,
+        sub: "Falta o Chrome no PC",
+        subCor: tom.ambar,
+        botao: { rotulo: "Resolver", onPress: o.resolverChrome },
+        onPress: o.resolverChrome,
+      };
+    case "versao":
+      return { ...base, sub: `A ${versaoCurta(peca.para)} espera você`, subCor: tom.ambar, seta: true, onPress: o.verVersao };
+    case "disponivel":
+      return null;
+    default:
+      break;
+  }
+  if (!r.instalado) return null;
   if (!r.online)
     return { ...base, sub: "Desligado no PC", ponto: { tom: "neutro", rotulo: "Desligado" }, onPress: o.abrir };
   if (r.parado)
@@ -112,6 +168,9 @@ export function Conectores({
   abrirNavegador,
   abrirPedido,
   abrirFila,
+  ligarNavegador,
+  resolverChrome,
+  verVersaoNavegador,
 }: {
   voltar: () => void;
   abrir: (nome: string) => void;
@@ -119,6 +178,9 @@ export function Conectores({
   abrirNavegador: () => void;
   abrirPedido: (p: Pedido) => void;
   abrirFila: () => void;
+  ligarNavegador: () => void;
+  resolverChrome: () => void;
+  verVersaoNavegador: () => void;
 }) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
@@ -127,8 +189,20 @@ export function Conectores({
   const [zap, setZap] = useState<ResumoWhatsApp | null>(null);
   const [nav, setNav] = useState<ResumoNavegador | null>(null);
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
+  const [peca, setPeca] = useState<PecaNavegador | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
+  const estPeca = estadoDaPeca(peca, nav);
+  const andando = estPeca?.qual === "baixando" || estPeca?.qual === "ligando" || estPeca?.qual === "religando";
+
+  // A peça do navegador, do supervisor do PC; relida enquanto algo anda lá (baixando, ligando, religando).
+  useEffect(() => {
+    if (!pcLigado) return;
+    const ler = () => api.pecaNavegador().then(setPeca, () => setPeca(null));
+    ler();
+    const t = setInterval(ler, andando ? 2000 : 15000);
+    return () => clearInterval(t);
+  }, [api, pcLigado, andando]);
 
   useEffect(() => {
     if (!pcLigado) return;
@@ -148,7 +222,24 @@ export function Conectores({
   const ligados: LinhaCel[] = [];
   const z = zap && linhaDoZap(zap, abrirWhatsApp);
   if (z) ligados.push(z);
-  const n = nav && linhaDoNavegador(nav, pedidos, { abrir: abrirNavegador, abrirPedido, abrirFila, retomar });
+  const tentar = () =>
+    api.agirNaPecaNavegador("tentar").then(setPeca, (e) => setErro(`Não consegui: ${(e as Error).message}`));
+  const n =
+    nav &&
+    linhaDoNavegador(
+      nav,
+      pedidos,
+      {
+        abrir: abrirNavegador,
+        abrirPedido,
+        abrirFila,
+        retomar,
+        tentar,
+        resolverChrome,
+        verVersao: verVersaoNavegador,
+      },
+      estPeca,
+    );
   if (n) ligados.push(n);
   for (const c of plugins) {
     if (c.situacao === "conectado")
@@ -180,6 +271,20 @@ export function Conectores({
       botao: { rotulo: "Conectar", onPress: () => abrir(c.nome) },
       onPress: () => abrir(c.nome),
     }));
+  if (estPeca?.qual === "disponivel") {
+    const ligar = () =>
+      estPeca.jaAqui
+        ? api.agirNaPecaNavegador("ligar").then(setPeca, (e) => setErro(`Não consegui ligar: ${(e as Error).message}`))
+        : ligarNavegador();
+    disponiveis.unshift({
+      chave: "navegador",
+      marca: { letra: "N", cor: "indigo" },
+      titulo: "Navegador",
+      sub: "Abre sites e pesquisa por você",
+      botao: { rotulo: "Ligar", onPress: ligar },
+      onPress: ligar,
+    });
+  }
 
   return (
     <Tela>
@@ -217,6 +322,15 @@ function Secao({ titulo, linhas }: { titulo: string; linhas: LinhaCel[] }) {
           <View style={{ flex: 1, minWidth: 0 }}>
             <T style={estilos.nomeCon}>{l.titulo}</T>
             <T style={[estilos.subCon, l.subCor ? { color: l.subCor } : null]}>{l.sub}</T>
+            {l.andamento !== undefined && (
+              <View
+                accessibilityRole="progressbar"
+                accessibilityValue={{ min: 0, max: 100, now: Math.round(l.andamento * 100) }}
+                style={estilos.trilho}
+              >
+                <View style={[estilos.barra, { width: `${Math.min(100, Math.round(l.andamento * 100))}%` }]} />
+              </View>
+            )}
           </View>
           {l.botao && (
             <Pressable accessibilityRole="button" onPress={l.botao.onPress} style={estilos.botaoCon}>
@@ -438,6 +552,8 @@ const estilos = StyleSheet.create({
   nomeCon: { fontSize: 16, fontFamily: fonte.sansForte },
   subCon: { fontSize: 13, lineHeight: 18, color: cor.nevoa },
   pontoCon: { width: 10, height: 10, borderRadius: 5 },
+  trilho: { marginTop: 8, height: 6, borderRadius: 3, backgroundColor: "#E6E7FB", overflow: "hidden" },
+  barra: { height: 6, backgroundColor: cor.ultramar },
   botaoCon: {
     minHeight: 36,
     paddingHorizontal: 12,

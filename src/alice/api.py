@@ -177,6 +177,10 @@ ACOES_PECA_NAVEGADOR = (
     "atualizar_sozinha",
     "usar_edge",
     "visto",
+    "instalar_chrome",
+    "cancelar_chrome",
+    "mostrar_senha",
+    "vigiar_chrome",
 )
 
 

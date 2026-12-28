@@ -12,6 +12,8 @@ não religou) e se há um Chrome neste computador (ou um Edge). ``POST /navegado
 * ``atualizar``, ``ficar``, ``voltar``, ``desinstalar``: os mesmos de Este computador.
 * ``atualizar_sozinha`` (``{"sim": true|false}``): as correções entram sozinhas, ou esperam o seu sim.
 * ``usar_edge``: a Alice passa a usar o Microsoft Edge deste computador, com um perfil só dela.
+* ``instalar_chrome``, ``cancelar_chrome``, ``mostrar_senha``: o Chrome normal, pelo instalador oficial do Google
+  (ver ``chrome.py``), e no fim o mesmo teste de ligar. ``vigiar_chrome``: você instala sozinho e a Alice percebe.
 
 Nada aqui mostra caminho, porta ou token: o app só recebe o que a tela escreve.
 """
@@ -33,6 +35,7 @@ import httpx
 
 from alice_pecas.estado import Estado
 
+from .chrome import InstaladorChrome
 from .pecas_controle import AcaoInvalida, Pecas
 
 ID = "navegador"
@@ -47,8 +50,13 @@ ACOES = (
     "desinstalar",
     "atualizar_sozinha",
     "usar_edge",
+    "instalar_chrome",
+    "cancelar_chrome",
+    "mostrar_senha",
+    "vigiar_chrome",
 )
 ESPERA_PARTE_S = 120
+VIGIA_CHROME_S = 2 * 3600  # "instale você mesmo": a Alice percebe sozinha por até 2 horas
 FASES = ("baixando", "abrindo", "testando", "pronto", "erro", "falta_chrome")
 
 
@@ -105,6 +113,8 @@ class NavegadorPeca:
         chrome: Callable[[], dict[str, Any]] = achar_chrome,
         registrar: Callable[[str, str, str], None] | None = None,
         espera_parte_s: float = ESPERA_PARTE_S,
+        instalador_chrome: InstaladorChrome | None = None,
+        vigia_intervalo_s: float = 5,
     ):
         self.base = Path(base)
         self.pecas = pecas
@@ -119,6 +129,9 @@ class NavegadorPeca:
         self._espera = espera_parte_s
         self._trava = threading.Lock()
         self.ligando: dict[str, Any] | None = None  # {"fase", "erro", "desde"} de "Ligar o navegador"
+        self.chrome_inst = instalador_chrome or InstaladorChrome(registrar=self._registrar)
+        self._vigia_intervalo = vigia_intervalo_s
+        self._vigiando = False
 
     # ------------------------------------------------------------------ o canal de controle do navegador
     def _chamar_navegador(self, metodo: str, rota: str) -> tuple[int, dict[str, Any]]:
@@ -177,6 +190,9 @@ class NavegadorPeca:
             atualizacao = dict(lista["atualizacao"])
             atualizacao["novidades"] = cat["novidades"] if cat and cat["versao"] == atualizacao["para"] else []
         config = info.get("config") or {}
+        chrome = self.chrome(online)
+        if not chrome["achado"] and info.get("ligada"):
+            self._vigiar()  # se você instalar o Chrome por fora, a Alice percebe e liga
         return {
             "no_catalogo": cat is not None,
             "catalogo": {k: cat[k] for k in ("versao", "download_bytes", "publicado_em")} if cat else None,
@@ -192,8 +208,9 @@ class NavegadorPeca:
             "erro": self.pecas.erros.get(ID, ""),
             "ligando": dict(self.ligando) if self.ligando else None,
             "parte": _parte_publica(parte),
-            "chrome": self.chrome(online),
+            "chrome": chrome,
             "usa": "edge" if config.get("navegador") == "edge" else "chrome",
+            "instalar_chrome": self.chrome_inst.dados() if not chrome["achado"] or self.chrome_inst.estado else None,
         }
 
     # ------------------------------------------------------------------ agir
@@ -206,6 +223,20 @@ class NavegadorPeca:
             return self.ligar()
         if acao == "cancelar":
             return self.pecas.cancelar_instalacao(ID)
+        if acao == "instalar_chrome":
+            try:
+                return self.chrome_inst.instalar(depois=self._depois_do_chrome)
+            except RuntimeError as e:
+                raise AcaoInvalida(str(e)) from None
+        if acao == "cancelar_chrome":
+            try:
+                return self.chrome_inst.cancelar()
+            except RuntimeError as e:
+                raise AcaoInvalida(str(e)) from None
+        if acao == "mostrar_senha":
+            return self.chrome_inst.mostrar_senha()
+        if acao == "vigiar_chrome":
+            return self._vigiar()
         if not info:
             raise AcaoInvalida("o navegador não está neste computador")
         if acao == "desligar":
@@ -294,6 +325,7 @@ class NavegadorPeca:
             codigo, r = self._chamar("POST", "/testar")
             if codigo == 200 and r.get("ok"):
                 self._fase("pronto")
+                self.chrome_inst.estado = None
                 self._registrar("info", ID, "ligado e testado: abriu e fechou uma página")
             elif "chrome_ausente" in str(r.get("erro", "")):
                 self._fase("falta_chrome")
@@ -306,6 +338,37 @@ class NavegadorPeca:
             threading.Thread(target=correr, name="navegador-ligar", daemon=True).start()
         else:
             correr()  # já no fio da instalação
+
+    def _depois_do_chrome(self) -> None:
+        """O Chrome entrou: liga o navegador (ou só testa, se ele já estava ligado esperando o Chrome)."""
+        info = self.estado.info(ID)
+        if info and info.get("ligada"):
+            self._ligar_e_testar(religar=False, ja_instalada=False)
+        else:
+            with contextlib.suppress(AcaoInvalida):
+                self.ligar()
+
+    def _vigiar(self) -> None:
+        with self._trava:
+            if self._vigiando:
+                return
+            self._vigiando = True
+
+        def vigiar() -> None:
+            try:
+                fim = time.monotonic() + VIGIA_CHROME_S
+                while time.monotonic() < fim:
+                    if self.chrome_inst.estado and self.chrome_inst.estado["fase"] not in ("erro",):
+                        return  # a Alice está instalando: o fim da instalação já liga
+                    if self._chrome()["achado"]:
+                        self._registrar("info", ID, "achei o Chrome neste computador")
+                        self._depois_do_chrome()
+                        return
+                    time.sleep(self._vigia_intervalo)
+            finally:
+                self._vigiando = False
+
+        threading.Thread(target=vigiar, name="vigiar-chrome", daemon=True).start()
 
     def _fase(self, fase: str, erro: str = "") -> None:
         self.ligando = {"fase": fase, "erro": erro, "desde": _agora()}

@@ -25,7 +25,7 @@ _ROTAS = re.compile(
     # navegador: o celular vê, para, retoma e entra num site; mudar modo e níveis por site fica no PC. Da peça,
     # o celular liga, tenta, atualiza ou fica na versão e escolhe o Edge; desligar, desinstalar e voltar de
     # versão ficam no PC (canvas "Alice: navegador no app", celular)
-    rf"|navegador(/(parar|retomar|entrar|peca(/(ligar|cancelar|tentar|atualizar|ficar|usar_edge|visto))?))?"
+    rf"|navegador(/(parar|retomar|entrar|peca(/(ligar|cancelar|tentar|atualizar|ficar|usar_edge|visto|instalar_chrome|cancelar_chrome))?))?"
     rf"|whatsapp(/(pausar|desvincular|religar|vincular|conversas(/{_SEG}(/mensagens|/memoria|/frentes/{_SEG}(/trechos/{_SEG})?)?)?))?"
     rf"|frentes(/{_SEG}){{0,3}}"
     # conectores: o celular vê, muda o aviso e desconecta; conectar e aprovar convite ficam no PC

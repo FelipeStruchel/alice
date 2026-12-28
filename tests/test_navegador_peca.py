@@ -53,6 +53,28 @@ class InstaladorFalso:
         return d["pecas"][pid]
 
 
+class ChromeFalso:
+    """O instalador do Chrome sem rede: instala na hora e chama o depois."""
+
+    def __init__(self):
+        self.estado = None
+        self.chamadas: list[str] = []
+
+    def dados(self):
+        return {"sistema": "windows", "pede_senha": False, "tamanho_bytes": 100_000_000, "instalando": self.estado}
+
+    def instalar(self, depois):
+        self.chamadas.append("instalar")
+        self.estado = {"fase": "abrindo"}
+        depois()
+
+    def cancelar(self):
+        self.chamadas.append("cancelar")
+
+    def mostrar_senha(self):
+        self.chamadas.append("mostrar_senha")
+
+
 class Mundo:
     """O supervisor de mentira: a parte do navegador e o canal de controle dele."""
 
@@ -94,6 +116,8 @@ def _montar(tmp_path, *, instalada=None, novas=None, falhar="", sem_chrome=False
         chamar=mundo.chamar,
         chrome=lambda: {"achado": not sem_chrome, "nome": None if sem_chrome else "Chrome", "edge": True},
         espera_parte_s=2,
+        instalador_chrome=ChromeFalso(),
+        vigia_intervalo_s=0.05,
     )
     return nav, pecas, mundo, est
 
@@ -326,3 +350,30 @@ class _Remove:
     def remover(self, pid):
         with self.est.mudar() as d:
             d["pecas"].pop(pid)
+
+
+def test_instalar_o_chrome_e_depois_testa(tmp_path):
+    nav, _, mundo, _ = _montar(tmp_path, instalada={"versao": "1.2.0", "ligada": True, "manifesto": MANI})
+    mundo.parte = {"situacao": "funcionando", "tentativa": 0, "tentativas": 3}
+    mundo.chrome_vivo = {"achado": False, "nome": None, "edge": True}
+    nav._chrome = lambda: {"achado": False, "nome": None, "edge": True}
+    d = nav.dados()
+    assert d["instalar_chrome"]["tamanho_bytes"] == 100_000_000 and not d["instalar_chrome"]["pede_senha"]
+    nav.agir("instalar_chrome")
+    assert nav.chrome_inst.chamadas == ["instalar"]
+    assert nav.ligando["fase"] == "pronto" and nav.chrome_inst.estado is None  # testou e limpou
+    nav.agir("mostrar_senha")
+    assert nav.chrome_inst.chamadas[-1] == "mostrar_senha"
+
+
+def test_instalou_o_chrome_por_fora_e_a_alice_percebe(tmp_path):
+    nav, _, mundo, _ = _montar(tmp_path, instalada={"versao": "1.2.0", "ligada": True, "manifesto": MANI})
+    mundo.parte = {"situacao": "funcionando", "tentativa": 0, "tentativas": 3}
+    mundo.chrome_vivo = {"achado": False, "nome": None, "edge": False}
+    tem = {"sim": False}
+    nav._chrome = lambda: {"achado": tem["sim"], "nome": "Chrome" if tem["sim"] else None, "edge": False}
+    nav.agir("vigiar_chrome")
+    time.sleep(0.1)
+    assert nav.ligando is None
+    tem["sim"] = True
+    _esperar(lambda: (nav.ligando or {}).get("fase") == "pronto")
