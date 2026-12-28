@@ -31,7 +31,7 @@ from typing import Any
 
 from .assinatura import Assinador, canonico, resumo_texto
 
-TIPOS = ("mensagem", "ferramenta", "segredo", "frente", "navegador")
+TIPOS = ("mensagem", "ferramenta", "segredo", "frente", "navegador", "convite")
 PENDENTE, APROVADA, FALHOU, ENVIADA, FEITA = "pendente", "aprovada", "falhou", "enviada", "feita"
 RECUSADA, CANCELADA, DESCARTADA, VENCIDA = "recusada", "cancelada", "descartada", "vencida"
 ABAS = {
@@ -44,7 +44,9 @@ VENCIMENTO = timedelta(hours=24)
 JANELA_HISTORICO = timedelta(days=30)
 # Tipos que, aprovados pelo celular, pedem a digital (ou o PIN do aparelho). Outros pedem quando os dados dizem
 # (``digital``: uma ação do navegador que envia, compra, posta ou exclui).
-PEDEM_DIGITAL = ("mensagem", "segredo")
+PEDEM_DIGITAL = ("mensagem", "segredo", "convite")
+# Tipos que, se o envio não sai, voltam a Pendentes com o motivo (o convite da agenda: nada sai pela metade).
+VOLTAM_A_PENDENTE = ("convite",)
 _SEM_VENCIMENTO = object()
 _JSON = ("responde", "lembrancas", "dados", "desatualizado", "aprovacao")
 _MARCA = re.compile(r"\[\[(.+?)\]\]", re.S)
@@ -151,7 +153,7 @@ class Aprovacoes:
         self.validade, self.vencimento = validade, vencimento
         # Quem envia uma mensagem aprovada (o WhatsApp) e quem executa os outros tipos (frente, ferramenta...).
         self.enviador: Callable[[dict[str, Any]], str] | None = None
-        self.executores: dict[str, Callable[[dict[str, Any]], None]] = {}
+        self.executores: dict[str, Callable[[dict[str, Any]], Any]] = {}
         # Chamado depois de cada mudança (por exemplo, para a tela atualizar o número na barra).
         self.ao_mudar: Callable[[], None] | None = None
         # Avisado quando ele recusa um pedido de um tipo (o navegador desiste da ação do lado de lá).
@@ -295,6 +297,8 @@ class Aprovacoes:
             self.avisar(f"{titulo}: {d.get('dominio') or 'site'}", resumo_pedido(p), f"aprovacoes/{p['id']}")
         elif p["tipo"] == "mensagem":
             self.avisar(f"Aprovar mensagem para {p['destino']}?", sem_marcas(p["texto"]), f"aprovacoes/{p['id']}")
+        elif p["tipo"] == "convite":
+            self.avisar(f"Convite para {p['destino']}?", resumo_pedido(p), f"aprovacoes/{p['id']}")
         else:
             self.avisar("Um pedido espera a sua aprovação", resumo_pedido(p), f"aprovacoes/{p['id']}")
 
@@ -381,10 +385,30 @@ class Aprovacoes:
     def _executar(self, p: dict[str, Any]) -> dict[str, Any]:
         if p["tipo"] != "mensagem":
             try:
-                self.executores[p["tipo"]](p)
+                extra = self.executores[p["tipo"]](p)
             except Exception as e:  # noqa: BLE001 (o motivo vai para a tela, sem detalhes internos)
+                if p["tipo"] in VOLTAM_A_PENDENTE:
+                    # Nada saiu: o pedido volta a Pendentes com o motivo e o que fazer, e o sim cai.
+                    dados = {**(p["dados"] or {}), "erro": getattr(e, "codigo", "erro")}
+                    return self._gravar(
+                        p["id"],
+                        estado=PENDENTE,
+                        falha=str(e) or "não deu certo",
+                        dados=dados,
+                        aprovacao=None,
+                        aprovado_em=None,
+                        aprovado_onde=None,
+                        aparelho=None,
+                        confirmado_com=None,
+                        expira_em=None,
+                    )
                 return self._gravar(p["id"], estado=FALHOU, falha=str(e) or "não deu certo")
-            return self._gravar(p["id"], estado=FEITA, resolvido_em=_iso(self.agora()))
+            campos: dict[str, Any] = {}
+            if isinstance(extra, dict) or p["tipo"] in VOLTAM_A_PENDENTE:
+                dados = {**(p["dados"] or {}), **(extra if isinstance(extra, dict) else {})}
+                dados.pop("erro", None)
+                campos = {"dados": dados, "falha": None}
+            return self._gravar(p["id"], estado=FEITA, resolvido_em=_iso(self.agora()), **campos)
         if self.enviador is None:
             return self._gravar(p["id"], estado=FALHOU, falha="o WhatsApp não está configurado neste PC")
         try:
@@ -586,7 +610,9 @@ class Aprovacoes:
                 self._gravar(
                     p["id"],
                     estado=VENCIDA,
-                    nota="Ficou 24 horas sem resposta e venceu. Nada foi enviado."
+                    nota="Ficou 24 horas sem resposta e venceu. Ninguém recebeu nada."
+                    if p["tipo"] == "convite"
+                    else "Ficou 24 horas sem resposta e venceu. Nada foi enviado."
                     if p["tipo"] != "navegador"
                     else "Ficou sem resposta até o prazo e venceu. Nada foi feito no navegador.",
                     resolvido_em=_iso(agora),

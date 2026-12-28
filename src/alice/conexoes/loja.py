@@ -25,6 +25,21 @@ from .guarda import Guarda, GuardaCofre
 from .oauth import ClienteOAuth, FluxoConexao, post_token
 from .provedores import PROVEDORES, Provedor
 
+# O app de login oficial (o do dono da Alice), gravado no pacote só na hora de montar a versão oficial, a partir de
+# um segredo do GitHub. O repositório é público e não traz este arquivo. Formato:
+# {"google": {"client_id": "...", "client_secret": "...", "verificado": false}}
+OFICIAL = Path(__file__).with_name("cliente_oficial.json")
+
+
+def cliente_oficial(provedor: str) -> dict | None:
+    """O cliente que veio com a versão oficial (ou o do arquivo em ALICE_CLIENTE_OFICIAL, para testar)."""
+    arq = Path(os.environ["ALICE_CLIENTE_OFICIAL"]) if os.environ.get("ALICE_CLIENTE_OFICIAL") else OFICIAL
+    try:
+        c = json.loads(arq.read_text(encoding="utf-8")).get(provedor) or {}
+    except (OSError, ValueError):
+        return None
+    return c if c.get("client_id") and c.get("client_secret") else None
+
 
 def pasta_alice() -> Path:
     return Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
@@ -80,15 +95,29 @@ class Conexoes:
         d[provedor] = {"client_id": cliente.client_id}
         _gravar(self.pasta / "clientes.json", d)
 
+    def _proprio(self, provedor: str) -> str:
+        return _ler(self.pasta / "clientes.json").get(provedor, {}).get("client_id", "")
+
     def tem_cliente(self, provedor: str) -> bool:
-        return bool(_ler(self.pasta / "clientes.json").get(provedor, {}).get("client_id"))
+        """Há um app de login para o provedor: o próprio (modo avançado, ``alice-conexao registrar-cliente``) ou o
+        que veio com a versão oficial. Sem nenhum, o conector some da tela Conectores."""
+        return bool(self._proprio(provedor)) or cliente_oficial(provedor) is not None
+
+    def aviso_nao_verificado(self, provedor: str) -> bool:
+        """O Google mostra "não verificou este app" enquanto confere o app oficial. Com o app próprio, não sei."""
+        oficial = cliente_oficial(provedor)
+        return not self._proprio(provedor) and oficial is not None and not oficial.get("verificado")
 
     def cliente(self, provedor: str) -> ClienteOAuth:
-        cid = _ler(self.pasta / "clientes.json").get(provedor, {}).get("client_id")
-        segredo = self.guarda.ler(f"oauth-cliente:{provedor}") if cid else None
-        if not cid or not segredo:
-            raise NaoConfigurado(f"o app da Alice ainda não foi registrado no {self._provedor(provedor).titulo}")
-        return ClienteOAuth(cid, segredo)
+        cid = self._proprio(provedor)
+        if cid:
+            segredo = self.guarda.ler(f"oauth-cliente:{provedor}")
+            if segredo:
+                return ClienteOAuth(cid, segredo)
+        oficial = cliente_oficial(provedor)
+        if oficial:
+            return ClienteOAuth(oficial["client_id"], oficial["client_secret"])
+        raise NaoConfigurado(f"esta instalação da Alice não tem a ligação com o {self._provedor(provedor).titulo}")
 
     @staticmethod
     def _provedor(nome: str) -> Provedor:
