@@ -119,7 +119,7 @@ def test_mac_confere_a_equipe_do_google_e_pede_a_senha(tmp_path):
     assert "with administrator privileges" in osa[-1] and "/Applications/Google Chrome.app" in osa[-1]
     # o certificado tem que ser da Apple (Developer ID) e da equipe do Google, sem o --deep que recusa o Chrome
     verifica = next(c for c in rodar.cmds if c[:2] == ["codesign", "--verify"])
-    assert "--deep" not in verifica
+    assert "--deep" not in verifica and "--strict" not in verifica
     assert f'-R=anchor apple generic and certificate leaf[subject.OU] = "{ch.GOOGLE_EQUIPE_MAC}"' in verifica
 
 
