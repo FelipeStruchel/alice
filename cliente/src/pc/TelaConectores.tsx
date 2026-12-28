@@ -7,6 +7,7 @@ import {
   type EstadoPecaNav,
   estadoDaPeca,
   horaDe,
+  MB,
   type PecaNavegador,
   type Pedido,
   type ResumoNavegador,
@@ -227,6 +228,24 @@ function linhaDaPeca(p: EstadoPecaNav, cancelar: () => void): Omit<LinhaLigada, 
       return {
         sub: "Não achei o Chrome neste computador.",
         estado: { tom: "warn", texto: "Falta o Chrome" },
+        acoes: <a href="#/conectores/navegador/chrome">Resolver</a>,
+      };
+    case "instalando_chrome":
+      return {
+        sub: `Instalando o Chrome, ${MB(p.baixado)} de ${MB(p.total)} MB`,
+        estado: { tom: "andando", texto: "Instalando o Chrome" },
+        acoes: <a href="#/conectores/navegador/chrome">Abrir</a>,
+      };
+    case "senha_chrome":
+      return {
+        sub: "O computador pede a sua senha para terminar de instalar o Chrome.",
+        estado: { tom: "warn", texto: "Falta a sua senha no PC" },
+        acoes: <a href="#/conectores/navegador/chrome">Abrir</a>,
+      };
+    case "nao_instalou_chrome":
+      return {
+        sub: "Nada ficou pela metade. Dá para tentar de novo ou usar outro jeito.",
+        estado: { tom: "bad", texto: "Não instalou o Chrome" },
         acoes: <a href="#/conectores/navegador/chrome">Resolver</a>,
       };
     case "versao":

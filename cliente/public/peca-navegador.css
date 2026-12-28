@@ -93,3 +93,24 @@
 .chave-peca[aria-checked="true"]{background:var(--ultramar)}
 .chave-peca i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
 .chave-peca[aria-checked="true"] i{left:21px}
+/* Falta o Chrome */
+.peca-nav .destaque{border:2px solid #A9ADFF;padding:22px 24px;display:flex;flex-direction:column;gap:14px}
+.peca-nav .destaque .topo{display:flex;gap:12px;align-items:center}
+.peca-nav .destaque .topo svg{flex:0 0 28px;color:#2A2EB0}
+.peca-nav .destaque h2{margin:0;font-size:19px;font-weight:600}
+.peca-nav .destaque .selo-simples{margin-left:auto;font-size:13px;font-weight:600;color:#2A2EB0;background:#E6E7FB;border-radius:8px;padding:2px 10px}
+.peca-nav .destaque p{margin:0;font-size:15px;line-height:1.6;color:#3A3F63;max-width:700px}
+.peca-nav .destaque p.senha-nao{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.5;color:#1E7B4B}
+.peca-nav .destaque p.senha-sim{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.5;color:#8A5200}
+.peca-nav .destaque p svg{flex:0 0 18px;margin-top:1px}
+.peca-nav .outras{padding:6px 24px 8px}
+.peca-nav .outras h2{margin:12px 0 2px;font-size:15px;font-weight:600;color:#3A3F63}
+.peca-nav .outras ul{list-style:none;margin:0;padding:0}
+.peca-nav .outras li{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;padding:16px 0;border-top:1px solid #ECEDF6}
+.peca-nav .outras .info{flex:1 1 380px}
+.peca-nav .outras .t{font-size:16px;font-weight:600}
+.peca-nav .outras .s{font-size:14px;color:var(--nevoa);line-height:1.5;margin-top:2px}
+.peca-nav .outras a.link{color:var(--ultramar);font-weight:500;text-decoration:underline;text-underline-offset:3px;font-size:15px;min-height:44px;display:inline-flex;align-items:center;gap:6px;padding:0 6px}
+.peca-nav .falhou{display:flex;gap:10px;align-items:flex-start;background:#FCE8E6;border:1px solid #F0A39C;border-radius:12px;padding:12px 14px;color:#7A1A14;font-size:15px;line-height:1.5}
+.peca-nav .falhou svg{flex:0 0 20px;margin-top:1px}
+.peca-nav .falhou strong{font-weight:600}

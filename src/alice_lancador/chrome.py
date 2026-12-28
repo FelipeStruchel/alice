@@ -146,6 +146,8 @@ class InstaladorChrome:
             "sistema": self.sistema,
             "pede_senha": self.sistema != "windows",
             "tamanho_bytes": self.tamanho(),
+            # a página oficial, para quem prefere instalar sozinho (o app não guarda endereço de fora)
+            "pagina": PAGINA_CHROME,
             "instalando": dict(self.estado) if self.estado else None,
         }
 

@@ -62,8 +62,10 @@ export function Mais({
   const [segredos, setSegredos] = useState<number | null>(null);
   const [zap, setZap] = useState<ResumoWhatsApp | null>(null);
   const [nav, setNav] = useState<ResumoNavegador | null>(null);
-  // Conectores aparece com um conector instalado no PC, o WhatsApp ligado ou o navegador da Alice (como no PC).
+  // Conectores aparece com um conector instalado no PC, o WhatsApp ligado, o navegador da Alice ou a peça do
+  // navegador no catálogo (para ligar pelo celular), como no PC.
   const [conectores, setConectores] = useState(0);
+  const [navNoCatalogo, setNavNoCatalogo] = useState(false);
   const [ajustes, setAjustes] = useState<Ajustes | null>(null);
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
 
@@ -81,6 +83,10 @@ export function Mais({
       .then(setZap)
       .catch(() => setZap(null));
     api.navegador().then(setNav, () => setNav(null));
+    api.pecaNavegador().then(
+      (p) => setNavNoCatalogo(p.no_catalogo || p.instalada),
+      () => setNavNoCatalogo(false),
+    );
     api.conectores().then(
       (l) => setConectores(l.length),
       () => setConectores(0),
@@ -113,7 +119,7 @@ export function Mais({
     );
 
   const comNav = !!abrirNavegador && !!nav?.instalado;
-  const comConectores = conectores > 0 || !!zap?.configurado || !!nav?.instalado;
+  const comConectores = conectores > 0 || !!zap?.configurado || !!nav?.instalado || navNoCatalogo;
 
   const host = (() => {
     try {

@@ -1171,6 +1171,9 @@ export function estadoDoNavegador(
   if (p?.qual === "religando") return { tom: "warn", linha: `Navegador: religando, ${p.tentativa} de ${p.de}` };
   if (p?.qual === "nao_religou") return { tom: "bad", linha: "Navegador: não religou" };
   if (p?.qual === "falta_chrome") return { tom: "warn", linha: "Navegador: falta o Chrome" };
+  if (p?.qual === "instalando_chrome") return { tom: "neutro", linha: "Navegador: instalando o Chrome" };
+  if (p?.qual === "senha_chrome") return { tom: "warn", linha: "Navegador: falta a sua senha" };
+  if (p?.qual === "nao_instalou_chrome") return { tom: "bad", linha: "Navegador: não instalou o Chrome" };
   if (p?.qual === "versao") return { tom: "warn", linha: `Navegador: a ${versaoCurta(p.para)} espera você` };
   if (!r?.instalado || p?.qual === "disponivel") return null;
   if (!r.online) return { tom: "neutro", linha: "Navegador desligado" };

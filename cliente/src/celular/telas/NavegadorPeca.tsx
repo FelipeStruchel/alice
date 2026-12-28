@@ -5,8 +5,8 @@
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { MB, novidadesOuMotivo, type PecaNavegador, versaoCurta } from "../../nucleo/navegadorPeca";
-import { Desenho } from "../componentes/aprov";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
+import { Desenho } from "../componentes/aprov";
 import { Botao, T } from "../componentes/base";
 import { Voltar } from "../componentes/icones";
 import { Tela } from "../componentes/Tela";
@@ -179,7 +179,14 @@ export function AtualizacaoNavegadorCel({ voltar }: { voltar: () => void }) {
 
 export const estilos = StyleSheet.create({
   rolagem: { paddingTop: 4, paddingHorizontal: 20, paddingBottom: 24, gap: 12, flexGrow: 1 },
-  voltar: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, marginLeft: -8, alignSelf: "flex-start" },
+  voltar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    minHeight: 44,
+    marginLeft: -8,
+    alignSelf: "flex-start",
+  },
   voltarTexto: { color: cor.ultramar, fontSize: 15, fontFamily: fonte.sansMedia },
   cabeca: { flexDirection: "row", alignItems: "center", gap: 12 },
   marca: {

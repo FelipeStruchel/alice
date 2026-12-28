@@ -32,7 +32,7 @@ export function useEstiloPecaNavegador() {
   }, []);
 }
 
-const ATIVOS = new Set(["baixando", "ligando", "religando"]);
+const ATIVOS = new Set(["baixando", "ligando", "religando", "instalando_chrome", "senha_chrome"]);
 
 /**
  * A peça do navegador, lida do supervisor e relida enquanto algo anda (baixando, ligando, religando). Sem o
@@ -293,7 +293,7 @@ function AntesDeLigar({
   );
 }
 
-type Passo = { t: string; s?: string; qual: "feito" | "agora" | "espera" | "seu"; barra?: [number, number] };
+export type Passo = { t: string; s?: string; qual: "feito" | "agora" | "espera" | "seu"; barra?: [number, number] };
 
 export function Passos({ passos }: { passos: Passo[] }) {
   return (

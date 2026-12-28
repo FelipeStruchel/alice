@@ -19,6 +19,7 @@ export function pecaFalsa(o: Partial<PecaNavegador> = {}): PecaNavegador {
     parte: { situacao: "funcionando", desde: null, caiu_em: null, tentativa: 0, tentativas: 3, motivo: "" },
     chrome: { achado: true, nome: "Chrome", edge: false },
     usa: "chrome",
+    instalar_chrome: null,
     ...o,
   };
 }

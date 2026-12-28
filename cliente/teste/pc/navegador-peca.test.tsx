@@ -4,7 +4,7 @@
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { PecaNavegador, ResumoNavegador } from "../../src/nucleo";
+import type { InstalarChrome, PecaNavegador, ResumoNavegador } from "../../src/nucleo";
 import { ApiAlice, transporteLocal } from "../../src/nucleo";
 import { AppPC } from "../../src/pc/App";
 import { HTML_CORPO } from "../ambiente";
@@ -267,5 +267,110 @@ describe("o painel do navegador com a peça", () => {
     expect(await screen.findByText("O navegador não religou")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     await waitFor(() => expect(s.acoes.map((a) => a.acao)).toEqual(["tentar"]));
+  });
+});
+
+describe("falta o Chrome", () => {
+  const falta = { achado: false, nome: null, edge: true };
+  const inst = (sistema: "windows" | "mac" | "linux", instalando: InstalarChrome["instalando"] = null) => ({
+    sistema,
+    pede_senha: sistema !== "windows",
+    tamanho_bytes: 100e6,
+    pagina: "https://www.google.com/chrome/",
+    instalando,
+  });
+
+  it("no Windows: instalar sem senha, o Edge e instalar você mesmo", async () => {
+    const s = servidor(pecaFalsa({ chrome: falta, instalar_chrome: inst("windows") }));
+    abrir("#/conectores/navegador/chrome", s.buscar);
+    expect(await screen.findByRole("heading", { name: "O navegador precisa de um Chrome" })).toBeInTheDocument();
+    expect(screen.getByText("Mais simples")).toBeInTheDocument();
+    expect(screen.getByText(/cerca de 100 MB/)).toBeInTheDocument();
+    expect(screen.getByText(/No Windows não pede senha nem administrador/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Abrir a página do Chrome" })).toHaveAttribute(
+      "href",
+      "https://www.google.com/chrome/",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Instalar o Chrome" }));
+    fireEvent.click(screen.getByRole("button", { name: "Usar o Edge" }));
+    await waitFor(() => expect(s.acoes.map((a) => a.acao)).toEqual(["instalar_chrome", "usar_edge"]));
+  });
+
+  it("no Mac avisa da senha; sem o Edge, a linha dele não aparece", async () => {
+    const s = servidor(pecaFalsa({ chrome: { ...falta, edge: false }, instalar_chrome: inst("mac") }));
+    abrir("#/conectores/navegador/chrome", s.buscar);
+    expect(
+      await screen.findByText("O Mac vai pedir a senha do computador, numa janela dele, para terminar."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Usar o Edge" })).not.toBeInTheDocument();
+  });
+
+  it("baixando: passos, andamento e Cancelar; a linha em Conectores mostra o mesmo", async () => {
+    const s = servidor(
+      pecaFalsa({
+        chrome: falta,
+        instalar_chrome: inst("windows", { fase: "baixando", baixado: 58e6, total: 100e6, erro: "", motivo: "" }),
+      }),
+    );
+    const r = abrir("#/conectores/navegador/chrome", s.buscar);
+    expect(await screen.findByRole("heading", { name: "Instalando o Chrome" })).toBeInTheDocument();
+    expect(screen.getByText("Baixando o instalador do Google")).toBeInTheDocument();
+    expect(screen.getByText("58 de 100 MB")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(s.acoes.map((a) => a.acao)).toEqual(["cancelar_chrome"]));
+    r.unmount();
+    abrir("#/conectores", s.buscar);
+    const li = await linhaNav();
+    expect(within(li).getByText("Instalando o Chrome, 58 de 100 MB")).toBeInTheDocument();
+  });
+
+  it("no Mac, a senha: mostrar a janela e a linha avisa", async () => {
+    const s = servidor(
+      pecaFalsa({
+        chrome: falta,
+        instalar_chrome: inst("mac", { fase: "senha", baixado: 100e6, total: 100e6, erro: "", motivo: "" }),
+      }),
+    );
+    const r = abrir("#/conectores/navegador/chrome", s.buscar);
+    expect(await screen.findByText("O Mac está pedindo a senha do computador")).toBeInTheDocument();
+    expect(screen.getByText("Falta um passo seu.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar a janela da senha" }));
+    await waitFor(() => expect(s.acoes.map((a) => a.acao)).toEqual(["mostrar_senha"]));
+    r.unmount();
+    abrir("#/conectores", s.buscar);
+    const li = await linhaNav();
+    expect(within(li).getByText("Falta a sua senha no PC")).toBeInTheDocument();
+  });
+
+  it("não deu: o motivo, Tentar de novo e as outras opções", async () => {
+    const s = servidor(
+      pecaFalsa({
+        chrome: falta,
+        instalar_chrome: inst("windows", {
+          fase: "erro",
+          baixado: 58e6,
+          total: 100e6,
+          erro: "A conexão caiu em 58 de 100 MB.",
+          motivo: "rede",
+        }),
+      }),
+    );
+    const r = abrir("#/conectores/navegador/chrome", s.buscar);
+    expect(await screen.findByRole("heading", { name: "Não consegui instalar o Chrome" })).toBeInTheDocument();
+    expect(screen.getByText("A conexão caiu em 58 de 100 MB.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(s.acoes.map((a) => a.acao)).toEqual(["instalar_chrome"]));
+    expect(screen.getByRole("button", { name: "Usar o Edge" })).toBeInTheDocument();
+    r.unmount();
+    abrir("#/conectores", s.buscar);
+    const li = await linhaNav();
+    expect(within(li).getByText("Não instalou o Chrome")).toBeInTheDocument();
+    expect(within(li).getByRole("link", { name: "Resolver" })).toHaveAttribute("href", "#/conectores/navegador/chrome");
+  });
+
+  it("com o Chrome achado e nada instalando, volta ao navegador", async () => {
+    const s = servidor(pecaFalsa({ instalar_chrome: null }));
+    abrir("#/conectores/navegador/chrome", s.buscar);
+    await waitFor(() => expect(location.hash).toBe("#/navegador"));
   });
 });

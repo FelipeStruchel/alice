@@ -12,6 +12,7 @@ import type {
 } from "../nucleo";
 import { FaixaAtualizacao, TelaAtualizacao } from "./Atualizacao";
 import { ProvedorDeDialogo } from "./dialogo";
+import { TelaFaltaChrome } from "./FaltaChrome";
 import { TelaFinalizar } from "./frentes/TelaFinalizar";
 import { TelaFrente } from "./frentes/TelaFrente";
 import { TelaFrentes } from "./frentes/TelaFrentes";
@@ -197,6 +198,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
           <TelaConectores key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setConectores} />
         )}
         {tela?.tela === "ligarNav" && <TelaLigarNavegador key={tela.visita} api={api} anunciar={anunciar} />}
+        {tela?.tela === "chromeNav" && <TelaFaltaChrome key={tela.visita} api={api} anunciar={anunciar} />}
         {tela?.tela === "atualizacaoNav" && (
           <TelaAtualizacaoNavegador key={tela.visita} api={api} anunciar={anunciar} />
         )}

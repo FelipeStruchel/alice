@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import {
-  type EstadoPecaNav,
-  estadoDaPeca,
-  MB,
-  type PecaNavegador,
-  versaoCurta,
-} from "../../nucleo/navegadorPeca";
+import { type EstadoPecaNav, estadoDaPeca, MB, type PecaNavegador, versaoCurta } from "../../nucleo/navegadorPeca";
 import type { Conector, Pedido, ResumoNavegador, ResumoWhatsApp } from "../../nucleo/tipos";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { estilos as base, T } from "../componentes/base";
@@ -127,7 +121,32 @@ function linhaDoNavegador(
         onPress: o.resolverChrome,
       };
     case "versao":
-      return { ...base, sub: `A ${versaoCurta(peca.para)} espera você`, subCor: tom.ambar, seta: true, onPress: o.verVersao };
+      return {
+        ...base,
+        sub: `A ${versaoCurta(peca.para)} espera você`,
+        subCor: tom.ambar,
+        seta: true,
+        onPress: o.verVersao,
+      };
+    case "instalando_chrome":
+      return {
+        ...base,
+        sub: `Instalando o Chrome no PC, ${MB(peca.baixado)} de ${MB(peca.total)} MB`,
+        subCor: "#2A2EB0",
+        ponto: { tom: "andando", rotulo: "Instalando o Chrome" },
+        andamento: peca.total ? peca.baixado / peca.total : 0,
+        onPress: o.resolverChrome,
+      };
+    case "senha_chrome":
+      return { ...base, sub: "Falta a sua senha no PC", subCor: tom.ambar, seta: true, onPress: o.resolverChrome };
+    case "nao_instalou_chrome":
+      return {
+        ...base,
+        sub: "Não instalou o Chrome no PC",
+        subCor: cor.apagar,
+        botao: { rotulo: "Resolver", onPress: o.resolverChrome },
+        onPress: o.resolverChrome,
+      };
     case "disponivel":
       return null;
     default:
@@ -193,7 +212,8 @@ export function Conectores({
   const [erro, setErro] = useState<string | null>(null);
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
   const estPeca = estadoDaPeca(peca, nav);
-  const andando = estPeca?.qual === "baixando" || estPeca?.qual === "ligando" || estPeca?.qual === "religando";
+  const andando =
+    !!estPeca && ["baixando", "ligando", "religando", "instalando_chrome", "senha_chrome"].includes(estPeca.qual);
 
   // A peça do navegador, do supervisor do PC; relida enquanto algo anda lá (baixando, ligando, religando).
   useEffect(() => {

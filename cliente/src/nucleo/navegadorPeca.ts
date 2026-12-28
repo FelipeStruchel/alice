@@ -31,6 +31,17 @@ export type PecaNavegador = {
   } | null;
   chrome: { achado: boolean; nome: string | null; edge: boolean };
   usa: "chrome" | "edge";
+  /** "Falta o Chrome": o instalador oficial do Google (só quando falta o Chrome ou ele está instalando). */
+  instalar_chrome: InstalarChrome | null;
+};
+export type FaseChrome = "baixando" | "conferindo" | "instalando" | "senha" | "abrindo" | "erro";
+export type InstalarChrome = {
+  sistema: "windows" | "mac" | "linux";
+  pede_senha: boolean;
+  tamanho_bytes: number;
+  /** A página oficial do Chrome, para instalar sozinho. */
+  pagina: string;
+  instalando: { fase: FaseChrome; baixado: number; total: number; erro: string; motivo: string } | null;
 };
 export type AcaoPecaNavegador =
   | "ligar"
@@ -43,7 +54,11 @@ export type AcaoPecaNavegador =
   | "desinstalar"
   | "atualizar_sozinha"
   | "usar_edge"
-  | "visto";
+  | "visto"
+  | "instalar_chrome"
+  | "cancelar_chrome"
+  | "mostrar_senha"
+  | "vigiar_chrome";
 
 /** Os estados da peça que a linha do Navegador mostra; os de sempre (pronto, parado, ação esperando) vêm do resumo. */
 export type EstadoPecaNav =
@@ -53,6 +68,9 @@ export type EstadoPecaNav =
   | { qual: "religando"; tentativa: number; de: number; caiu: string | null }
   | { qual: "nao_religou"; de: number; caiu: string | null }
   | { qual: "falta_chrome" }
+  | { qual: "instalando_chrome"; baixado: number; total: number }
+  | { qual: "senha_chrome" }
+  | { qual: "nao_instalou_chrome" }
   | { qual: "versao"; versao: string; para: string };
 
 export const MB = (b: number) => Math.max(1, Math.round(b / 1_000_000));
@@ -86,6 +104,10 @@ export function estadoDaPeca(p: PecaNavegador | null, r: ResumoNavegador | null)
     if (!p.instalada && !p.no_catalogo) return null;
     return { qual: "disponivel", jaAqui: p.instalada, mb: MB(p.catalogo?.download_bytes ?? 0) };
   }
+  const ic = p.instalar_chrome?.instalando;
+  if (ic?.fase === "senha") return { qual: "senha_chrome" };
+  if (ic?.fase === "erro") return { qual: "nao_instalou_chrome" };
+  if (ic && ic.fase !== "abrindo") return { qual: "instalando_chrome", baixado: ic.baixado, total: ic.total };
   const parte = p.parte;
   if (parte?.situacao === "tentando")
     return { qual: "religando", tentativa: parte.tentativa, de: parte.tentativas, caiu: parte.caiu_em };
