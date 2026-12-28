@@ -99,8 +99,6 @@ jobs:
       - name: Build do PC
         run: npm run build:pc
       - name: Comparar com o PC aprovado
-        env:
-          FOTOS_NO_LOG: "^sabe-(pc-(datas|vazio|trazer)|cel-vazio)" # temporário
         run: PYTHON=python medicao/medir.sh
       - name: Relatório no resumo
         if: always()
