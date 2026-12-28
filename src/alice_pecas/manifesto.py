@@ -216,6 +216,9 @@ class Manifesto:
     alice_minima: str = "0.0.0"
     descricao: str = ""
     sob_demanda: bool = False  # só instala quando ligada (WhatsApp, navegador, transcrição)
+    # O que esta versão muda, para a tela "versão nova que espera você": ({"tipo": "novo"|"correcao", "titulo",
+    # "texto"}, ...). Opcional: sem ele, a tela mostra só o motivo da espera.
+    novidades: tuple[Mapping[str, str], ...] = ()
 
     @property
     def tipo(self) -> str:
@@ -240,6 +243,19 @@ def _lista_str(v: Any, onde: str) -> tuple[str, ...]:
     return tuple(v)
 
 
+def _novidades(v: Any) -> tuple[Mapping[str, str], ...]:
+    _exigir(isinstance(v, list), "novidades: lista")
+    saida = []
+    for i, n in enumerate(v):
+        _exigir(isinstance(n, Mapping), f"novidades[{i}]: objeto")
+        _sobra(n, {"tipo", "titulo", "texto"}, f"novidades[{i}]")
+        _exigir(isinstance(n.get("titulo"), str) and n["titulo"].strip() != "", f"novidades[{i}].titulo")
+        _exigir(n.get("tipo", "novo") in ("novo", "correcao"), f"novidades[{i}].tipo: novo ou correcao")
+        _exigir(isinstance(n.get("texto", ""), str), f"novidades[{i}].texto")
+        saida.append({"tipo": n.get("tipo", "novo"), "titulo": n["titulo"], "texto": n.get("texto", "")})
+    return tuple(saida)
+
+
 def _versao(v: Any, onde: str) -> str:
     _exigir(isinstance(v, str) and bool(VERSAO.match(v)), f"{onde}: versão no formato 1.2.3")
     return v
@@ -251,7 +267,7 @@ def de_dict(d: Mapping[str, Any]) -> Manifesto:
     conhecidos = {
         "id", "titulo", "versao", "contrato", "fonte", "pacotes", "runtime", "requisitos_python", "baixar",
         "requisitos", "portas", "execucao", "preparar", "primeira_vez", "arquivos", "saude", "espera_segundos",
-        "config", "segredos", "depende", "alice_minima", "descricao", "sob_demanda",
+        "config", "segredos", "depende", "alice_minima", "descricao", "sob_demanda", "novidades",
     }  # fmt: skip
     _sobra(d, conhecidos, "manifesto")
     pid = d.get("id")
@@ -331,6 +347,7 @@ def de_dict(d: Mapping[str, Any]) -> Manifesto:
         alice_minima=_versao(d.get("alice_minima", "0.0.0"), "alice_minima"),
         descricao=str(d.get("descricao", "")),
         sob_demanda=bool(d.get("sob_demanda", False)),
+        novidades=_novidades(d.get("novidades", [])),
     )
     _exigir(m.saude.porta in m.portas, f"saude.porta: {m.saude.porta!r} não está em portas")
     _exigir(m.runtime == "python" or not m.requisitos_python, "requisitos_python só com runtime python")

@@ -165,6 +165,25 @@ class EntrarNoSite(BaseModel):
     url: str = Field(min_length=3, max_length=300)
 
 
+ACOES_PECA_NAVEGADOR = (
+    "ligar",
+    "cancelar",
+    "desligar",
+    "tentar",
+    "atualizar",
+    "ficar",
+    "voltar",
+    "desinstalar",
+    "atualizar_sozinha",
+    "usar_edge",
+    "visto",
+)
+
+
+class AcaoPecaNavegador(BaseModel):
+    sim: bool | None = None
+
+
 class ConfigNavegador(BaseModel):
     modo: Literal["cdp", "extensao"] | None = None
     sites: dict[str, Literal["livre", "confirmar", "leitura", "bloqueado"] | None] | None = None
@@ -202,6 +221,7 @@ def criar_app(
     *,
     whatsapp_em_fundo: bool = True,
     token: str | None = None,
+    supervisor_nav: Any = None,
 ) -> FastAPI:
     """`token`: a chave da API local. Com ela, cada pedido a /api precisa trazer `Authorization: Bearer <token>`
     (o app de PC, o nó e o lançador) ou o cookie de sessão que `/entrar` dá a um navegador deste PC. Sem ela
@@ -680,6 +700,35 @@ def criar_app(
             return {"instalado": False}
         return nucleo.navegador.resumo()
 
+    # A peça do navegador (Conectores, ligar, versão nova, "Esta peça"): quem sabe é o supervisor deste PC.
+    def _sup_nav():
+        if supervisor_nav is None:
+            raise HTTPException(409, "a Alice está rodando sem o supervisor; o navegador não é uma peça aqui")
+        return supervisor_nav
+
+    @app.get("/api/navegador/peca")
+    def navegador_peca():
+        from .peca_navegador import SemSupervisor
+
+        try:
+            return _sup_nav().dados()
+        except SemSupervisor as e:
+            raise HTTPException(503, str(e)) from None
+
+    @app.post("/api/navegador/peca/{acao}")
+    def navegador_peca_acao(acao: str, corpo: AcaoPecaNavegador | None = None):
+        from .peca_navegador import SemSupervisor
+
+        if acao not in ACOES_PECA_NAVEGADOR:
+            raise HTTPException(404, "ação desconhecida")
+        try:
+            codigo, d = _sup_nav().agir(acao, corpo.model_dump(exclude_none=True) if corpo else None)
+        except SemSupervisor as e:
+            raise HTTPException(503, str(e)) from None
+        if codigo >= 400:
+            raise HTTPException(409 if codigo == 409 else 502, d.get("erro") or "o supervisor recusou")
+        return d
+
     @app.post("/api/navegador/parar")
     def navegador_parar():
         nav = _nav()
@@ -963,6 +1012,9 @@ def main() -> None:
     worker = criar_worker(
         os.environ.get("ALICE_WHATSAPP"), os.environ.get("ALICE_WHATSAPP_TOKEN", str(pasta / "whatsapp.token"))
     )
+    from .peca_navegador import SupervisorNavegador
+
+    supervisor_nav = SupervisorNavegador(pasta)
     controle_nav = ControleNavegador.do_config()
     if controle_nav is not None and nucleo.aprovacoes is not None:
         nucleo.ligar_navegador(controle_nav)  # pedidos do navegador (ação, login) entram na fila
@@ -987,6 +1039,7 @@ def main() -> None:
             paineis(carregar(), Conexoes(pasta)),
             descrever(web),
             token=ler_token(os.environ.get("ALICE_API_TOKEN_ARQUIVO")),
+            supervisor_nav=supervisor_nav,
         ),
         host="127.0.0.1",
         port=int(os.environ.get("ALICE_PORTA", "8766")),

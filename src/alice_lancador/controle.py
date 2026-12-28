@@ -26,6 +26,9 @@ chave dele (``Authorization: Bearer``). A porta e o pid ficam em ``~/.alice/run/
     POST /docker/abrir                abre o Docker Desktop e tenta a Memória em grafo de novo
     POST /memoria/medir               {"testar"}: mede este PC (e a busca já ligada) num fio próprio
     POST /pecas/<id>/instalar         instala uma peça do catálogo; /memoria mostra o progresso
+    GET  /navegador                   o Navegador em Conectores: catálogo, versão, ligando, religando, Chrome
+    POST /navegador/<ação>            ligar, cancelar, desligar, tentar, atualizar, ficar, voltar, desinstalar,
+                                      atualizar_sozinha {"sim"}, usar_edge, visto (ver navegador_peca.py)
     GET  /voce | POST /voce {"nome"}  como a Alice chama a pessoa (vale na hora)
     GET  /grafo/reconstrucao          Modo avançado: a reconstrução do grafo (andando, parou e por quê, pronta)
     GET  /grafo/reconstrucao/estimativa?de_novo=1   lembranças, custo, tempo e o que sobra no mês
@@ -63,6 +66,7 @@ from .config import RELAY_PADRAO, Config, carregar
 from .conta import Conta, ContaErro
 from .grafo_controle import Reconstrucao
 from .memoria_controle import Memoria, testar_busca_ligada
+from .navegador_peca import NavegadorPeca
 from .pecas_controle import AcaoInvalida, Pecas
 from .processos import Gerente
 
@@ -646,6 +650,17 @@ def _parar_parte(sup: Supervisao, nome: str) -> None:
         sup.parte(nome, "desligar")
 
 
+def _parte(sup: Supervisao, nome: str) -> dict[str, Any] | None:
+    p = sup.partes.get(nome)
+    return p.como_dict() if p else None
+
+
+def _tentar_parte(sup: Supervisao, nome: str) -> None:
+    """Tentar de novo depois de "Não religou" (o mesmo de Este computador)."""
+    sup.conferir_parte(nome, "tentar")
+    threading.Thread(target=sup.parte, args=(nome, "tentar"), daemon=True).start()
+
+
 def sobre(base: Path) -> dict[str, Any]:
     """O que Este computador mostra além das partes: quem pensa e a ligação com o celular (o relay)."""
     try:
@@ -673,6 +688,7 @@ def servir(
     memoria: Memoria | None = None,
     conta: Conta | None = None,
     reconstrucao: Reconstrucao | None = None,
+    navegador: NavegadorPeca | None = None,
 ) -> Porta:
     token = secrets.token_urlsafe(32)
     base = Path(base)
@@ -743,6 +759,8 @@ def servir(
                 return self._responder(200, pecas.listar() if pecas else {"pecas": [], "catalogo_erro": ""})
             if u.path == "/memoria" and memoria:
                 return self._responder(200, memoria.dados())
+            if u.path == "/navegador" and navegador:
+                return self._responder(200, navegador.dados())
             if u.path == "/voce":
                 return self._responder(200, {"nome": pessoa.nome(base)})
             if u.path == "/grafo/reconstrucao" and reconstrucao:
@@ -806,6 +824,15 @@ def servir(
                 except AcaoInvalida as e:
                     return self._responder(409, {"erro": str(e)})
                 return self._responder(202, pecas.listar())
+            if navegador and (m := re.fullmatch(r"/navegador/([a-z_]+)", caminho)):
+                try:
+                    if m.group(1) == "visto":
+                        navegador.visto()
+                    else:
+                        navegador.agir(m.group(1), corpo)
+                except (AcaoInvalida, EstadoErrado, KeyError) as e:
+                    return self._responder(409, {"erro": str(e).strip("'")})
+                return self._responder(202, navegador.dados())
             if pecas and (m := re.fullmatch(r"/pecas/([a-z0-9_-]+)/instalar", caminho)):
                 try:
                     pecas.instalar(m.group(1), religar=lambda: _religar_se_ligada(sup))
@@ -991,7 +1018,16 @@ def supervisor(base: Path, *, ligar: bool = False, porta: int = 0) -> int:
     rec = Reconstrucao(base, sup.ambiente_grafo, registrar=sup.registrar, arquivo_log=log_do_grafo)
     sup.ao_ligar.append(rec.vigiar_continuacao)
     rec.comecar_vigia(sup.fim)
-    p = servir(sup, base, porta, pecas=pecas, memoria=memoria, conta=conta, reconstrucao=rec)
+    navegador = NavegadorPeca(
+        base,
+        pecas,
+        parte=lambda: _parte(sup, "navegador"),
+        religar=lambda: _religar_se_ligada(sup),
+        tentar=lambda: _tentar_parte(sup, "navegador"),
+        parar=lambda n: _parar_parte(sup, n),
+        registrar=sup.registrar,
+    )
+    p = servir(sup, base, porta, pecas=pecas, memoria=memoria, conta=conta, reconstrucao=rec, navegador=navegador)
     print(f"Supervisor da Alice em 127.0.0.1:{p.porta}", flush=True)
     fim = sup.fim
     for sinal in (signal.SIGTERM, signal.SIGINT):
