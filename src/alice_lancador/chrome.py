@@ -379,7 +379,11 @@ class InstaladorChrome:
             self._rodar(["hdiutil", "detach", str(montado), "-quiet"])
 
     def _conferir_app_mac(self, app: Path) -> None:
-        ok = self._rodar(["codesign", "--verify", "--deep", "--strict", str(app)])
+        # Sem --deep: o app_mode_loader do Chrome é um modelo que o próprio Chrome assina ao criar atalhos de app,
+        # e o --deep o recusa. O selo do app já cobre o código de dentro, e a regra exige um certificado da
+        # Apple (Developer ID) emitido para a equipe do Google.
+        regra = f'anchor apple generic and certificate leaf[subject.OU] = "{GOOGLE_EQUIPE_MAC}"'
+        ok = self._rodar(["codesign", "--verify", "--strict", f"-R={regra}", str(app)])
         info = self._rodar(["codesign", "-dv", str(app)])
         if ok.returncode != 0 or f"TeamIdentifier={GOOGLE_EQUIPE_MAC}" not in (info.stderr + info.stdout):
             conferido = f"verify {ok.returncode}: {(ok.stderr or ok.stdout).strip()[-200:]}"
