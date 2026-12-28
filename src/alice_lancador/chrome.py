@@ -250,14 +250,18 @@ class InstaladorChrome:
     def _conferir_windows(self, arq: Path) -> None:
         ps = (
             "$s = Get-AuthenticodeSignature -LiteralPath $env:ALICE_ARQUIVO; "
-            "if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'O=Google LLC') { 'ok' } else { 'nao' }"
+            "if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'O=Google LLC') { 'ok' } "
+            'else { "nao $($s.Status) $($s.SignerCertificate.Subject)" }'
         )
+        # Sem o PSModulePath de quem chamou: aberto de dentro do PowerShell 7, o Windows PowerShell herda os
+        # módulos do 7 e não acha o Get-AuthenticodeSignature.
+        env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
         r = self._rodar(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", ps],
-            env={**os.environ, "ALICE_ARQUIVO": str(arq)},
+            env={**env, "ALICE_ARQUIVO": str(arq)},
         )
         if r.stdout.strip() != "ok":
-            raise ErroChrome("assinatura")
+            raise ErroChrome("assinatura", conferido=(r.stdout.strip() or (r.stderr or "").strip())[:300])
 
     def _conferir_linux(self, arq: Path, pasta: Path) -> None:
         """O hash do pacote tem que estar na lista do repositório do Google, e a lista assinada pela chave dele."""
