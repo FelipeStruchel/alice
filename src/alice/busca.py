@@ -7,7 +7,7 @@ Fluxo de uma busca:
   4. RRF junta as duas listas; um peso opcional por item entra aqui (ver `peso_item`).
   5. Rerank dos N candidatos na GPU e top-K. Os `k_minimo` melhores sempre passam (quem decide se
      respondem é a síntese, que diz "Não consta"); o corte do rerank só apara o que vem depois deles.
-     Sem piso fixo de similaridade no vetor: no spike da Ariadne ele não generalizou, e na primeira
+     Sem piso fixo de similaridade no vetor: numa medição anterior ele não generalizou, e na primeira
      rodada real um corte de 0,02 derrubou positivas com a lembrança certa em 1º lugar.
      `corte_relativo` (desligado por padrão) tira do mínimo o que ficar muito abaixo do 1º colocado;
      `alice-avaliar` mostra até onde dá para subir sem perder lembrança certa.

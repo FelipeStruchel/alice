@@ -1,7 +1,7 @@
 """Síntese com o grafo: perguntas de tempo recebem, além das lembranças do log, os fatos do grafo com a
 validade em data e hora.
 
-No spike da Ariadne o grafo só ajudou em "estado atual" e "histórico" quando o modelo via a validade com
+Numa medição anterior o grafo só ajudou em "estado atual" e "histórico" quando o modelo via a validade com
 data E hora, e com a regra "se dois fatos vigentes conflitam, vale o que começou depois". É o que o prompt
 abaixo faz. As fontes continuam sendo episódios do log: cada fato aponta para as janelas que o sustentam, e
 um fato cuja fonte foi esquecida não aparece.

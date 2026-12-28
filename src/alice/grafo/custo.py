@@ -1,6 +1,6 @@
 """Preço, estimativa e trava de custo da extração do grafo.
 
-Lição da Ariadne: sem preço configurado a trava fica cega. Por isso um modelo sem preço conhecido não
+Lição de uma medição anterior: sem preço configurado a trava fica cega. Por isso um modelo sem preço conhecido não
 roda: ou ele está na tabela abaixo, ou o preço vem de ALICE_GRAFO_PRECO="entrada,saida" (US$ por milhão
 de tokens). A tabela é só um ponto de partida; confira antes de gastar.
 
@@ -53,7 +53,7 @@ PRECOS_A_PARTIR: dict[str, list[tuple[str, Preco]]] = {
     "gemini-3.6-flash": [("2027-01-01", Preco(1.50, 7.50))],
 }
 
-# Média medida no spike da Ariadne: o Graphiti gastou ~60 vezes os tokens do texto ingerido
+# Média de uma medição anterior: o Graphiti gastou ~60 vezes os tokens do texto ingerido
 # (extração, deduplicação, resumo e invalidação). A estimativa usa isso até o livro ter dado real.
 MULTIPLICADOR_ENTRADA = 55.0
 MULTIPLICADOR_SAIDA = 5.0
@@ -108,7 +108,7 @@ class Estimativa:
     tokens_entrada: int
     tokens_saida: int
     usd: float
-    fonte_multiplicador: str  # "spike da Ariadne" ou "livro de gastos (n janelas)"
+    fonte_multiplicador: str  # "medição anterior" ou "livro de gastos (n janelas)"
 
     def resumo(self) -> str:
         def n(x: int) -> str:
@@ -138,7 +138,7 @@ def estimar(
             chars * usd_por_caractere_medido,
             f"livro de gastos ({janelas_medidas} janelas)",
         )
-    return Estimativa(len(janelas), chars, entrada, saida, preco.custo(entrada, saida), "spike da Ariadne")
+    return Estimativa(len(janelas), chars, entrada, saida, preco.custo(entrada, saida), "medição anterior")
 
 
 class LivroGastos(Protocol):

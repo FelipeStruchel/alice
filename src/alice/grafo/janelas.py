@@ -1,7 +1,7 @@
 """Janelas de episódios: o que vira um episódio do Graphiti.
 
 O Graphiti gasta dezenas de chamadas de LLM por episódio, então mandar cada mensagem sozinha sairia caro
-(no spike da Ariadne foram ~60 vezes mais tokens do que o texto ingerido). Uma janela junta os episódios
+(numa medição anterior foram ~60 vezes mais tokens do que o texto ingerido). Uma janela junta os episódios
 de uma mesma conversa (mesma origem e escopo) até um silêncio maior que `lacuna` ou um tamanho máximo.
 
 Uma janela só é derivada depois de fechada: o último episódio dela ficou mais velho que `lacuna`

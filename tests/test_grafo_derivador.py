@@ -185,7 +185,7 @@ def test_estimar_aprende_com_o_livro(mem):
         reg(mem, "x" * 100, i * 100)
     trava = TravaCusto(Preco(1.0, 1.0), "m", livro=mem.repo)
     d = Derivador(mem.repo, MotorMemoria(trava), trava)
-    assert d.estimar(Preco(1.0, 1.0)).fonte_multiplicador == "spike da Ariadne"
+    assert d.estimar(Preco(1.0, 1.0)).fonte_multiplicador == "medição anterior"
     rodar(d.derivar(fechar_abertas=True, max_janelas=3))
     e = d.estimar(Preco(1.0, 1.0))
     assert e.janelas == 1 and "livro" in e.fonte_multiplicador
@@ -222,7 +222,7 @@ def test_estimativa_nao_mistura_modelos_e_reconstrucao_conta_tudo(mem):
     rodar(d.derivar(fechar_abertas=True))
     assert d.estimar(Preco(1.0, 1.0)).janelas == 0
     e = d.estimar(Preco(1.0, 1.0), todas=True, modelo="pago")
-    assert e.janelas == 4 and e.fonte_multiplicador == "spike da Ariadne" and e.usd > 0
+    assert e.janelas == 4 and e.fonte_multiplicador == "medição anterior" and e.usd > 0
 
 
 def test_fato_sem_data_herda_a_data_da_fonte_no_log(mem):
