@@ -1,26 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Ajustes, type ErroConfig, type InfoApp, ponte } from "./appPc";
+import type { ApiAlice } from "../nucleo";
+import { type Ajustes, type ClienteOauth, type ErroConfig, type InfoApp, ponte } from "./appPc";
+import { useConta } from "./conta";
+import { ReconstruirGrafo } from "./ReconstruirGrafo";
 import { useEstiloComputador } from "./TelaComputador";
+import { AbaPedidos, AbaSuaConta, usePedidos } from "./TelaConta";
+import { AbaMemoria } from "./TelaMemoria";
 
-type Aba = "app" | "memoria" | "avancado";
+type Aba = "conta" | "app" | "memoria" | "avancado" | "pedidos";
 
 /**
- * Ajustes (telas aprovadas em 19/12/2026): Este app e Modo avançado. A aba Memória (com as peças) entra no
- * próximo passo; até lá ela não aparece, para não mostrar uma tela pela metade.
+ * Ajustes (telas aprovadas em 19/12/2026): Sua conta e Pedidos de acesso (./TelaConta.tsx, 21/12/2026), Este app,
+ * Memória (com as peças, ./TelaMemoria.tsx) e Modo avançado. Pedidos de acesso só aparece para a conta que cuida
+ * do servidor.
  */
-export function TelaAjustes({ aba, anunciar }: { aba: Aba; anunciar: (t: string) => void }) {
+export function TelaAjustes({ aba, api, anunciar }: { aba: Aba; api: ApiAlice; anunciar: (t: string) => void }) {
   useEstiloComputador();
   const app = ponte();
   const titulo = useRef<HTMLHeadingElement>(null);
+  const { dados: conta } = useConta(app);
+  const cuida = !!conta?.conta?.admin && conta.conta.situacao === "aprovada";
+  const { pedidos } = usePedidos(cuida);
   useEffect(() => {
     titulo.current?.focus();
   }, []);
   if (!app) return null;
-  const atual: Aba = aba === "memoria" ? "app" : aba;
+  const atual: Aba = aba;
   const abas: [Aba, string, string][] = [
+    ["conta", "Sua conta", "#/computador/ajustes/conta"],
     ["app", "Este app", "#/computador/ajustes"],
+    ["memoria", "Memória", "#/computador/ajustes/memoria"],
     ["avancado", "Modo avançado", "#/computador/ajustes/avancado"],
+    ...(cuida ? [["pedidos", "Pedidos de acesso", "#/computador/ajustes/pedidos"] as [Aba, string, string]] : []),
   ];
+  const esperando = pedidos?.esperando.length ?? 0;
   return (
     <div className="pc-tela larga" id="ajustes">
       <nav aria-label="Caminho" className="pc-caminho">
@@ -35,10 +48,21 @@ export function TelaAjustes({ aba, anunciar }: { aba: Aba; anunciar: (t: string)
         {abas.map(([id, rotulo, href]) => (
           <a key={id} role="tab" href={href} aria-selected={atual === id} className={atual === id ? "ativa" : ""}>
             {rotulo}
+            {id === "pedidos" && esperando > 0 && <span className="ped-conta">{esperando}</span>}
           </a>
         ))}
       </div>
-      {atual === "app" ? <EsteApp anunciar={anunciar} /> : <Avancado anunciar={anunciar} />}
+      {atual === "conta" ? (
+        <AbaSuaConta anunciar={anunciar} />
+      ) : atual === "pedidos" ? (
+        <AbaPedidos anunciar={anunciar} />
+      ) : atual === "app" ? (
+        <EsteApp anunciar={anunciar} />
+      ) : atual === "memoria" ? (
+        <AbaMemoria api={api} anunciar={anunciar} />
+      ) : (
+        <Avancado anunciar={anunciar} />
+      )}
     </div>
   );
 }
@@ -439,8 +463,106 @@ function Avancado({ anunciar }: { anunciar: (t: string) => void }) {
               Abrir
             </button>
           </li>
+          <ClienteProprio />
+          <ReconstruirGrafo />
         </ul>
       </section>
     </div>
+  );
+}
+
+/** Cliente OAuth próprio (quadros PcAvancadoPecas e PcAvancadoFerramentas, aprovados em 21/12/2026). */
+function ClienteProprio() {
+  const app = ponte();
+  const [c, setC] = useState<ClienteOauth | null>(null);
+  const [erro, setErro] = useState(false);
+  useEffect(() => {
+    app?.clienteOauth?.().then(setC, () => {});
+  }, [app]);
+  if (!app?.clienteOauth || !c) return null;
+  const desde = c.desde ? new Date(c.desde).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "";
+  return (
+    <li className="aj-ferramenta-coluna">
+      <div className="aj-ferramenta-linha">
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M8 11V8a4 4 0 0 1 8 0v3M5 11h14v9H5zM12 15v2" />
+        </svg>
+        <div className="aj-texto">
+          <span className="aj-rotulo">Cliente OAuth próprio</span>
+          <span>
+            {c.proprio
+              ? `Usando o seu projeto do Google Cloud desde ${desde}. As contas do Google conectadas antes precisam ser conectadas de novo, em Conectores.`
+              : "Para usar o seu projeto do Google Cloud no lugar do da Alice. Pede o arquivo JSON baixado de lá."}
+          </span>
+        </div>
+        {c.proprio ? (
+          <button
+            type="button"
+            className="btn-pc"
+            onClick={() =>
+              app.voltarClienteOauth?.().then(
+                (x) => {
+                  setErro(false);
+                  setC(x);
+                },
+                () => {},
+              )
+            }
+          >
+            Voltar para o da Alice
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn-pc"
+            onClick={() =>
+              app.importarClienteOauth?.().then(
+                (x) => {
+                  if (!x) return;
+                  if ("erro" in x) return setErro(true);
+                  setErro(false);
+                  setC(x);
+                },
+                () => {},
+              )
+            }
+          >
+            Importar arquivo
+          </button>
+        )}
+      </div>
+      {erro && (
+        <div role="note" className="aj-erro-nota">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 4l9 16H3z" />
+            <path d="M12 10v4M12 17v.5" />
+          </svg>
+          <div>
+            Esse arquivo não é o de um cliente OAuth do Google. No Google Cloud, abra Credenciais, escolha o seu cliente
+            do tipo "App para computador" e use Baixar JSON.
+          </div>
+        </div>
+      )}
+    </li>
   );
 }

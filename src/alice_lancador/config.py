@@ -38,8 +38,9 @@ espera_segundos = 60            # a primeira vez depois de instalar é mais lent
 [api.ambiente]
 
 [no]
-# O nó só sobe se este PC já foi registrado num relay (alice-no registrar --relay URL --convite TOKEN).
+# O nó só sobe com este PC ligado a uma conta (Ajustes > Sua conta, no app de PC) ou registrado por convite.
 ativo = true
+relay = "https://alice.afrescodigital.com.br"   # o servidor das contas; um relay próprio entra aqui
 
 [whatsapp]
 # O worker do WhatsApp (pasta whatsapp/ do repositório; uma vez: alice runtimes instalar). Começa desligado.
@@ -101,9 +102,13 @@ class ConfigApi:
         return f"http://127.0.0.1:{self.porta}"
 
 
+RELAY_PADRAO = "https://alice.afrescodigital.com.br"
+
+
 @dataclass
 class ConfigNo:
     ativo: bool = True
+    relay: str = RELAY_PADRAO
 
 
 @dataclass

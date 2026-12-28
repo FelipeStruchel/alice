@@ -9,6 +9,7 @@ import type {
   ResumoCelulares,
   ResumoNavegador,
 } from "../nucleo";
+import { FaixaAtualizacao, TelaAtualizacao } from "./Atualizacao";
 import { ProvedorDeDialogo } from "./dialogo";
 import { TelaFinalizar } from "./frentes/TelaFinalizar";
 import { TelaFrente } from "./frentes/TelaFrente";
@@ -142,12 +143,14 @@ export function AppPC({ api }: { api: ApiAlice }) {
         navegador={navegador}
       />
       <main className="principal" id="principal" tabIndex={-1}>
+        {tela?.tela !== "atualizacao" && <FaixaAtualizacao />}
+        {tela?.tela === "atualizacao" && <TelaAtualizacao key={tela.visita} />}
         {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
         {tela?.tela === "computador" && (
           <TelaComputador key={tela.visita} api={api} anunciar={anunciar} celulares={celulares} />
         )}
         {tela?.tela === "registros" && <TelaRegistros key={tela.visita} parte={tela.parte} anunciar={anunciar} />}
-        {tela?.tela === "ajustes" && <TelaAjustes key={tela.visita} aba={tela.aba} anunciar={anunciar} />}
+        {tela?.tela === "ajustes" && <TelaAjustes key={tela.visita} aba={tela.aba} api={api} anunciar={anunciar} />}
         {tela?.tela === "celulares" && (
           <TelaCelulares key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
         )}

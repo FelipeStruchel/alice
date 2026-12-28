@@ -74,9 +74,9 @@ def criar_servidor(db: str | Path | None = None, servico: ServicoVetorial | None
 
     @srv.tool()
     def propor_mensagem_whatsapp(contato: str, texto: str, por_que: str = "") -> dict[str, Any]:
-        """Deixa um rascunho de mensagem de WhatsApp para o Felipe aprovar, quando ele pedir para mandar algo a
-        alguém. Nada é enviado: o rascunho vai para Aprovações e só sai com o sim dele. `contato` é o nome da
-        conversa no WhatsApp; `texto` é a mensagem, em primeira pessoa, como ele escreveria."""
+        """Deixa um rascunho de mensagem de WhatsApp para a pessoa aprovar, quando ela pedir para mandar algo a
+        alguém. Nada é enviado: o rascunho vai para Aprovações e só sai com o sim dela. `contato` é o nome da
+        conversa no WhatsApp; `texto` é a mensagem, em primeira pessoa, como ela escreveria."""
         return propor_rascunho(caminho.parent, contato, texto, por_que)
 
     return srv
@@ -111,7 +111,7 @@ def propor_rascunho(pasta: Path, contato: str, texto: str, por_que: str = "") ->
         )
     finally:
         fila.fechar()
-    return {"ok": True, "pedido": p["id"], "para": p["destino"], "situacao": "esperando a aprovação do Felipe"}
+    return {"ok": True, "pedido": p["id"], "para": p["destino"], "situacao": "esperando a aprovação em Aprovações"}
 
 
 def main() -> None:

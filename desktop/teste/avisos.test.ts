@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { PADRAO } from "../src/main/ajustes";
-import { deAviso, filtrar, pecasQuePararam, semBotoes } from "../src/main/avisos";
+import {
+  ACESSO_APROVADO,
+  ACESSO_RECUSADO,
+  deAviso,
+  filtrar,
+  pecasQuePararam,
+  pedidosNovos,
+  semBotoes,
+} from "../src/main/avisos";
 import { estado, parte } from "./estado";
 
 describe("notificações do sistema", () => {
@@ -82,5 +90,29 @@ describe("Linux: avisos sem botões (quadro de 20/12)", () => {
       botoes: [{ acao: "abrir", rotulo: "Abrir" }],
     });
     expect(pedido.texto).toBe("Ela perguntou se você vai no sábado. Abra a Alice para ver o rascunho e aprovar.");
+  });
+});
+
+describe("avisos da conta", () => {
+  it("um pedido novo diz quem e de qual PC; vários viram um aviso só", () => {
+    const um = pedidosNovos([{ nome: "Maria Souza", email: "maria@exemplo.com", maquina: "notebook-maria" }]);
+    expect(um?.titulo).toBe("Pedido de acesso: Maria Souza");
+    expect(um?.texto).toBe("maria@exemplo.com quer usar a Alice no PC notebook-maria.");
+    const tres = pedidosNovos([
+      { nome: "Maria Souza", email: "m@e.com", maquina: null },
+      { nome: "João Lima", email: "j@e.com", maquina: null },
+      { nome: "Pedro", email: "p@e.com", maquina: null },
+    ]);
+    expect(tres?.titulo).toBe("3 pedidos de acesso esperando você");
+    expect(tres?.texto).toBe("Maria Souza, João Lima e mais 1 pessoa.");
+    expect(tres?.botoes).toEqual([{ acao: "abrir", rotulo: "Ver pedidos" }]);
+    expect(pedidosNovos([])).toBeNull();
+  });
+
+  it("no Linux, sem botões, a última linha manda abrir a Alice", () => {
+    expect(semBotoes(ACESSO_APROVADO).texto).toBe(
+      "Já dá para parear o celular e falar com ela fora de casa. Abra a Alice para ver.",
+    );
+    expect(semBotoes(ACESSO_RECUSADO).botoes).toEqual([]);
   });
 });

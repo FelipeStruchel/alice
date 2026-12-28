@@ -69,6 +69,10 @@ def token(base: Path, pid: str) -> Path:
     return arq
 
 
+# A variável que alice.grafo.provedores lê para a chave de cada provedor (a chave vem do cofre, chave:<id>).
+VARIAVEL_CHAVE = {"gemini": "GEMINI_API_KEY", "deepseek": "DEEPSEEK_API_KEY", "openai": "OPENAI_API_KEY"}
+
+
 class Supervisor:
     """Monta as peças para o :class:`alice_lancador.processos.Gerente`."""
 
@@ -204,6 +208,15 @@ class Supervisor:
 
         return ok
 
+    def _chave_grafo(self, provedor: str) -> str | None:
+        return self._segredo(f"chave:{provedor}")
+
+    def _segredo(self, nome: str) -> str | None:
+        try:
+            return self.instalador().cofre().ler(nome)
+        except Exception:  # noqa: BLE001 (cofre fechado ou ausente: o grafo só fica desligado)
+            return None
+
     # ------------------------------------------------------------------ o que a alice-api recebe
     def ambiente_api(self, montadas: Mapping[str, dict[str, Any]]) -> dict[str, str]:
         """O endereço de cada peça para o núcleo, pelo contrato, e o jeito de busca escolhido."""
@@ -226,14 +239,30 @@ class Supervisor:
             amb["ALICE_VOYAGE_RERANK"] = str(busca.get("rerank") or "rerank-3")
         elif jeito == "palavras":
             amb["ALICE_BUSCA"] = "palavras"
-        if "grafo" in por_tipo:
+        banco = self.estado.banco_grafo()
+        neo4j: tuple[str, str, str | None] | None = None
+        if banco:  # um banco que já existia neste PC, no lugar da peça
+            neo4j = (banco["endereco"], banco["usuario"], self._segredo("banco-grafo:senha"))
+        elif "grafo" in por_tipo:
             _, g = por_tipo["grafo"]
-            amb["ALICE_NEO4J_URI"] = f"bolt://127.0.0.1:{g['portas'].get('bolt', g['portas']['porta'])}"
-            amb["ALICE_NEO4J_USUARIO"] = "neo4j"
-            if "senha" in g["segredos"]:
-                amb["ALICE_NEO4J_SENHA"] = g["segredos"]["senha"]
-            if amb.get("ALICE_BUSCA") in ("pc", "voyage"):
+            neo4j = (
+                f"bolt://127.0.0.1:{g['portas'].get('bolt', g['portas']['porta'])}",
+                "neo4j",
+                g["segredos"].get("senha"),
+            )
+        if neo4j:
+            amb["ALICE_NEO4J_URI"], amb["ALICE_NEO4J_USUARIO"] = neo4j[0], neo4j[1]
+            if neo4j[2]:
+                amb["ALICE_NEO4J_SENHA"] = neo4j[2]
+            g_cfg = self.estado.grafo()
+            chave = self._chave_grafo(g_cfg["provedor"])
+            # Sem chave do provedor o grafo não liga: a extração precisaria dela e a alice-api não subiria.
+            if amb.get("ALICE_BUSCA") in ("pc", "voyage") and g_cfg["ligado"] and chave:
                 amb["ALICE_GRAFO"] = "neo4j"
+                amb["ALICE_GRAFO_PROVEDOR"] = g_cfg["provedor"]
+                amb[VARIAVEL_CHAVE[g_cfg["provedor"]]] = chave
+            amb["ALICE_GRAFO_LIMITE_MES_USD"] = f"{g_cfg['limite_mes']:.2f}"
+            amb["ALICE_GRAFO_LIMITE_DIA_USD"] = f"{g_cfg['limite_dia']:.2f}"
         if "navegador" in por_tipo:
             _, n = por_tipo["navegador"]
             amb["ALICE_NAV_CONFIG"] = str(self.estado.pasta_dados(por_tipo["navegador"][0].id))

@@ -67,7 +67,8 @@ export function passoLigando(partes: Parte[]): string {
   const ligando = partes.find((p) => p.situacao === "ligando");
   if (!ligando) return "Ligando a Alice.";
   if (ligando.nome === "busca") return "Carregando a busca por sentido na placa de vídeo.";
-  if (ligando.nome === "grafo" && /docker/i.test(ligando.detalhe)) return "Abrindo o Docker Desktop para o grafo.";
+  if (ligando.nome === "grafo" && (ligando.motivo === "abrindo_docker" || /docker/i.test(ligando.detalhe)))
+    return "Abrindo o Docker Desktop para o grafo.";
   return `Ligando ${parteNaFrase(ligando)}.`;
 }
 

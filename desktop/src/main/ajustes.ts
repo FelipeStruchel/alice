@@ -15,6 +15,12 @@ export type Ajustes = {
   atualizarSozinha: boolean;
   naoPerguntarAoSair: boolean;
   jaAvisouBandeja: boolean;
+  atalhoLigado: boolean;
+  /** A primeira instalação terminou (passo Pronto). Sem isso, o app abre a instalação em vez da janela. */
+  instalada: boolean;
+  /** A última situação da conta e os pedidos de acesso já avisados: o aviso sai uma vez só, mesmo reabrindo. */
+  contaSituacao: string;
+  pedidosAvisados: string[];
 };
 
 export const PADRAO: Ajustes = {
@@ -29,6 +35,10 @@ export const PADRAO: Ajustes = {
   atualizarSozinha: true,
   naoPerguntarAoSair: false,
   jaAvisouBandeja: false,
+  atalhoLigado: true,
+  instalada: false,
+  contaSituacao: "",
+  pedidosAvisados: [],
 };
 
 const BOOLEANOS = Object.keys(PADRAO).filter((k) => typeof PADRAO[k as keyof Ajustes] === "boolean");
@@ -47,6 +57,9 @@ export function validar(a: Record<string, unknown>): Ajustes {
   const out = { ...PADRAO };
   for (const k of BOOLEANOS) if (typeof a[k] === "boolean") (out as Record<string, unknown>)[k] = a[k];
   if (typeof a.atalho === "string" && /^[A-Za-z0-9+]{1,60}$/.test(a.atalho)) out.atalho = a.atalho;
+  if (typeof a.contaSituacao === "string" && /^[a-z]{0,20}$/.test(a.contaSituacao)) out.contaSituacao = a.contaSituacao;
+  if (Array.isArray(a.pedidosAvisados))
+    out.pedidosAvisados = a.pedidosAvisados.filter((x): x is string => typeof x === "string").slice(-500);
   return out;
 }
 

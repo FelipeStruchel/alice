@@ -16,8 +16,23 @@ class Config:
     endereco: str = "127.0.0.1"
     porta: int = 8770
     banco: str = "relay.db"
-    # "convite": só entra quem recebeu um convite (alice-relay convite). "aberto": qualquer nó cria conta.
-    cadastro: str = "convite"
+    # "conta": o PC entra com uma conta (Google ou código por e-mail) aprovada por quem cuida do servidor; um
+    # convite antigo (alice-relay convite) ainda vale. "convite": só com convite. "aberto": qualquer nó cria conta.
+    cadastro: str = "conta"
+    # Quem cuida do servidor: as contas com estes e-mails entram aprovadas e veem os pedidos de acesso.
+    administradores: list[str] = field(default_factory=list)
+    # Entrar com o Google: o cliente OAuth "Aplicativo da Web" registrado no Google Cloud, com o endereço de
+    # retorno <url_publica>/v1/entrar/google/volta. O segredo fica num arquivo 0600. Vazio: sem o botão do Google.
+    google_client_id: str = ""
+    google_client_secret_arquivo: str = ""
+    # Código de entrar por e-mail (alice_relay/email.py): "smtp", "resend" ou vazio (desligado).
+    email_jeito: str = ""
+    email_remetente: str = ""  # "Alice <alice@exemplo.com>"; no SMTP, vazio usa o usuário
+    email_smtp_servidor: str = "smtp.gmail.com"
+    email_smtp_porta: int = 587
+    email_smtp_usuario: str = ""
+    email_smtp_senha_arquivo: str = ""  # no Gmail, uma senha de app (pede a verificação em duas etapas)
+    email_resend_chave_arquivo: str = ""
     fila_segundos: int = 600  # quanto tempo um envelope espera o destino voltar
     fila_max_por_destino: int = 200
     pareamento_segundos: int = 600
@@ -41,8 +56,11 @@ class Config:
 
     def __post_init__(self) -> None:
         self.url_publica = normalizar_relay(self.url_publica)
-        if self.cadastro not in ("convite", "aberto"):
-            raise ValueError('cadastro deve ser "convite" ou "aberto"')
+        if self.cadastro not in ("conta", "convite", "aberto"):
+            raise ValueError('cadastro deve ser "conta", "convite" ou "aberto"')
+        if self.email_jeito not in ("", "smtp", "resend"):
+            raise ValueError('email_jeito deve ser "smtp", "resend" ou vazio')
+        self.administradores = [e.strip().lower() for e in self.administradores if e.strip()]
         if self.registros_dias < 1:
             raise ValueError("registros_dias deve ser pelo menos 1")
 

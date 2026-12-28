@@ -118,14 +118,21 @@ class GrafoAlice:
         return self.derivador.estimar(self.preco, fechar_abertas=fechar_abertas, todas=todas, modelo=self.modelo)
 
     def derivar(
-        self, *, fechar_abertas: bool = False, max_janelas: int | None = None, agora: datetime | None = None
+        self,
+        *,
+        fechar_abertas: bool = False,
+        max_janelas: int | None = None,
+        agora: datetime | None = None,
+        ao_avancar: Any = None,
     ) -> Relatorio:
         return self.laco.rodar(
-            self.derivador.derivar(fechar_abertas=fechar_abertas, max_janelas=max_janelas, agora=agora)
+            self.derivador.derivar(
+                fechar_abertas=fechar_abertas, max_janelas=max_janelas, agora=agora, ao_avancar=ao_avancar
+            )
         )
 
-    def reconstruir(self, *, max_janelas: int | None = None) -> Relatorio:
-        return self.laco.rodar(self.derivador.reconstruir(max_janelas=max_janelas))
+    def reconstruir(self, *, max_janelas: int | None = None, ao_avancar: Any = None) -> Relatorio:
+        return self.laco.rodar(self.derivador.reconstruir(max_janelas=max_janelas, ao_avancar=ao_avancar))
 
     def buscar(self, consulta: str, limite: int = 8) -> list[FatoGrafo]:
         return self.laco.rodar(self.derivador.buscar(consulta, limite), timeout=TIMEOUT_BUSCA)

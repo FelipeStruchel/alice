@@ -1,5 +1,5 @@
 // Teste de fumaça do app empacotado: abre o executável (com ALICE_HOME e ALICE_TELAS_CHAVES no ambiente),
-// espera a janela mostrar as telas assinadas e confere que ela fala com a alice-api pela chave do app.
+// passa pela instalação guiada (primeira vez), espera a janela mostrar as telas assinadas e confere que ela fala com a alice-api pela chave do app.
 // Uso: xvfb-run -a node scripts/fumaca.mjs <executável>
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -33,6 +33,33 @@ try {
         .join(", ")}`,
     );
   await janela.waitForLoadState("load");
+  // Primeira vez: abre a instalação guiada. A pasta da Alice do CI já tem o núcleo, então ela aparece como
+  // "já tem uma Alice"; concluir pela ponte e seguir para a janela de sempre.
+  if (janela.url().includes("#/instalar")) {
+    const inst = await janela.evaluate(() => window.aliceApp.instEstado());
+    if (!inst?.existente) throw new Error(`a instalação não achou a Alice da pasta: ${JSON.stringify(inst)}`);
+    // Concluir fecha esta janela: a resposta pode não voltar.
+    await janela
+      .evaluate(() => window.aliceApp.instConcluir({ abrirComSistema: false, atalhoLigado: false }))
+      .catch(() => {});
+    // A janela de sempre abre na página "Alice desligada" (a do CI não foi ligada pela instalação): ligar por ela.
+    let desligada = null;
+    for (let i = 0; i < 60 && !desligada; i++) {
+      desligada = app.windows().find((w) => w.url().includes("desligada.html"));
+      if (!desligada) await espera(500);
+    }
+    if (!desligada)
+      throw new Error(`depois da instalação a janela de sempre não abriu: ${app.windows().map((w) => w.url())}`);
+    await desligada.click("#ligar");
+    console.log("ok: instalação guiada abriu e concluiu");
+    janela = null;
+    for (let i = 0; i < 120 && !janela; i++) {
+      janela = app.windows().find((w) => w.url().startsWith("alice://app/") && !w.url().includes("#/instalar"));
+      if (!janela) await espera(500);
+    }
+    if (!janela) throw new Error(`a janela não abriu as telas depois de ligar: ${app.windows().map((w) => w.url())}`);
+    await janela.waitForLoadState("load");
+  }
   let estado = null;
   for (let i = 0; i < 120 && estado?.alice?.estado !== "ligada"; i++) {
     estado = await janela.evaluate(() => window.aliceApp.estado());
