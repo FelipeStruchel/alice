@@ -268,7 +268,11 @@ export type Pedidos = {
   com_acesso: PedidoAcesso[];
   nao_aprovados: PedidoAcesso[];
 };
+export type ClienteOauth = { proprio: boolean; desde: string | null };
 export type PonteConta = {
+  clienteOauth(): Promise<ClienteOauth>;
+  importarClienteOauth(): Promise<ClienteOauth | { erro: string } | null>;
+  voltarClienteOauth(): Promise<ClienteOauth>;
   voce(): Promise<{ nome: string }>;
   mudarVoce(nome: string): Promise<{ nome: string }>;
   conta(atualizar?: boolean): Promise<DadosConta | ErroConta>;

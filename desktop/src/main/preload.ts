@@ -42,6 +42,9 @@ contextBridge.exposeInMainWorld("aliceApp", {
     ipcRenderer.on("alice:atualizacao", h);
     return () => ipcRenderer.removeListener("alice:atualizacao", h);
   },
+  clienteOauth: chamar("app:clienteOauth"),
+  importarClienteOauth: chamar("app:importarClienteOauth"),
+  voltarClienteOauth: chamar("app:voltarClienteOauth"),
   voce: chamar("app:voce"),
   mudarVoce: chamar("app:mudarVoce"),
   conta: chamar("conta:dados"),

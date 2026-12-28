@@ -230,4 +230,28 @@ describe("conta deste PC", () => {
     expect(await screen.findByText("Nenhum pedido esperando")).toBeTruthy();
     expect(chamadas).toContain("aprovar conta_m");
   });
+
+  it("modo avançado: importa o cliente OAuth próprio e avisa quando o arquivo não serve", async () => {
+    const { p } = ponte(dados());
+    let respostas: unknown[] = [{ erro: "arquivo" }, { proprio: true, desde: "2026-12-21T12:00:00Z" }];
+    Object.assign(p, {
+      config: async () => ({ texto: "", arquivo: "/home/ana/.alice/config.toml" }),
+      conferirConfig: async () => ({ erros: [] }),
+      clienteOauth: async () => ({ proprio: false, desde: null }),
+      importarClienteOauth: async () => {
+        const [r, ...resto] = respostas;
+        respostas = resto;
+        return r;
+      },
+      voltarClienteOauth: async () => ({ proprio: false, desde: null }),
+    });
+    abrir(p, "/computador/ajustes/avancado");
+    fireEvent.click(await screen.findByRole("button", { name: "Importar arquivo" }));
+    expect(await screen.findByText(/Esse arquivo não é o de um cliente OAuth do Google/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Importar arquivo" }));
+    expect(await screen.findByText(/Usando o seu projeto do Google Cloud desde 21\/12/)).toBeTruthy();
+    expect(screen.queryByText(/Esse arquivo não é/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para o da Alice" }));
+    expect(await screen.findByRole("button", { name: "Importar arquivo" })).toBeTruthy();
+  });
 });

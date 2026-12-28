@@ -150,3 +150,28 @@ def test_desconectar_revoga_e_apaga(cx, google):
     assert cx.revogar("google-agenda")
     assert google.revogados == ["refresh-1"] and not cx.conectada("google-agenda")
     assert cx.estado("google-agenda").provedor == ""
+
+
+def test_cliente_proprio_guarda_o_da_alice_e_pede_reconectar(cx, google):
+    f, q = _conectar(cx, titulo="Google Agenda")
+    _volta(f.redirect_uri, state=q["state"], code="codigo-bom")
+    assert f.esperar(5).ok
+    assert cx.cliente_proprio("google") == {"proprio": False, "desde": None}
+
+    cx.registrar_cliente("google", ClienteOAuth("meu.apps", "meu-segredo"), proprio=True)
+    info = cx.cliente_proprio("google")
+    assert info["proprio"] and info["desde"]
+    assert cx.cliente("google") == ClienteOAuth("meu.apps", "meu-segredo")
+    assert cx.estado("google-agenda").precisa_reconectar  # o refresh token era do cliente da Alice
+
+    cx.voltar_para_o_da_alice("google")
+    assert cx.cliente("google") == ClienteOAuth("cid.apps", "segredo-do-cliente")
+    assert cx.cliente_proprio("google") == {"proprio": False, "desde": None}
+    assert cx.guarda.ler("oauth-cliente-alice:google") is None
+
+
+def test_cliente_proprio_sem_o_da_alice_volta_para_sem_cliente(tmp_path):
+    c = Conexoes(tmp_path, guarda=GuardaMemoria(), http=httpx.Client())
+    c.registrar_cliente("google", ClienteOAuth("meu.apps", "s"), proprio=True)
+    c.voltar_para_o_da_alice("google")
+    assert not c.tem_cliente("google")

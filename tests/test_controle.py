@@ -321,3 +321,22 @@ def test_rotas_da_conta_pela_porta_de_controle(tmp_path):
         assert httpx.post(url + "/conta/pedidos/x/apagar", headers=cab).status_code == 404
     finally:
         p.servidor.shutdown()
+
+
+def test_cliente_oauth_proprio_pela_porta_de_controle(tmp_path, monkeypatch):
+    from alice.conexoes import GuardaMemoria, loja
+
+    guarda = GuardaMemoria()
+    monkeypatch.setattr(loja, "GuardaCofre", lambda _base: guarda)
+    sup, _ = _sup(tmp_path)
+    p = servir(sup, tmp_path)
+    try:
+        url, cab = f"http://127.0.0.1:{p.porta}", {"Authorization": f"Bearer {p.token}"}
+        assert httpx.get(url + "/conectores/cliente", headers=cab).json() == {"proprio": False, "desde": None}
+        r = httpx.post(url + "/conectores/cliente", json={"texto": '{"web": {}}'}, headers=cab)
+        assert r.status_code == 409 and r.json() == {"erro": "arquivo"}
+        texto = '{"installed": {"client_id": "a.apps", "client_secret": "b"}}'
+        assert httpx.post(url + "/conectores/cliente", json={"texto": texto}, headers=cab).json()["proprio"] is True
+        assert httpx.post(url + "/conectores/cliente/voltar", headers=cab).json()["proprio"] is False
+    finally:
+        p.servidor.shutdown()

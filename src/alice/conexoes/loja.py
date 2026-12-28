@@ -71,14 +71,61 @@ class Conexoes:
         self._lock = threading.Lock()
 
     # --- cliente OAuth (passo do dono, uma vez por provedor) -----------------------------------
-    def registrar_cliente(self, provedor: str, cliente: ClienteOAuth) -> None:
+    def registrar_cliente(self, provedor: str, cliente: ClienteOAuth, *, proprio: bool = False) -> None:
+        """``proprio``: o cliente do projeto do Google Cloud da pessoa (modo avançado), no lugar do da Alice. O da
+        Alice fica guardado ao lado para "Voltar para o da Alice", e as contas conectadas com ele precisam ser
+        conectadas de novo (o refresh token é de um cliente só)."""
         self._provedor(provedor)
-        self.guarda.gravar(
-            f"oauth-cliente:{provedor}", cliente.client_secret, f"Cliente OAuth da Alice ({provedor})", "outro"
-        )
         d = _ler(self.pasta / "clientes.json")
-        d[provedor] = {"client_id": cliente.client_id}
+        atual = d.get(provedor, {})
+        if proprio and atual.get("client_id") and not atual.get("proprio"):
+            segredo = self.guarda.ler(f"oauth-cliente:{provedor}")
+            if segredo:
+                desc = f"Cliente OAuth da Alice ({provedor}), guardado"
+                self.guarda.gravar(f"oauth-cliente-alice:{provedor}", segredo, desc, "outro")
+                d[f"{provedor}:alice"] = {"client_id": atual["client_id"]}
+        trocou = bool(atual.get("client_id")) and atual.get("client_id") != cliente.client_id
+        self.guarda.gravar(
+            f"oauth-cliente:{provedor}",
+            cliente.client_secret,
+            f"Cliente OAuth {'seu' if proprio else 'da Alice'} ({provedor})",
+            "outro",
+        )
+        d[provedor] = {"client_id": cliente.client_id, **({"proprio": True, "desde": _agora()} if proprio else {})}
         _gravar(self.pasta / "clientes.json", d)
+        if trocou:
+            self._pedir_reconectar(provedor, "o cliente OAuth mudou; conecte de novo em Conectores")
+
+    def cliente_proprio(self, provedor: str) -> dict:
+        """Para Ajustes > Modo avançado: se o cliente é o da pessoa, e desde quando."""
+        c = _ler(self.pasta / "clientes.json").get(provedor, {})
+        return {"proprio": bool(c.get("proprio")), "desde": c.get("desde") if c.get("proprio") else None}
+
+    def voltar_para_o_da_alice(self, provedor: str) -> None:
+        d = _ler(self.pasta / "clientes.json")
+        if not d.get(provedor, {}).get("proprio"):
+            return
+        guardado = d.pop(f"{provedor}:alice", None)
+        segredo = self.guarda.ler(f"oauth-cliente-alice:{provedor}") if guardado else None
+        if guardado and segredo:
+            self.guarda.gravar(f"oauth-cliente:{provedor}", segredo, f"Cliente OAuth da Alice ({provedor})", "outro")
+            d[provedor] = {"client_id": guardado["client_id"]}
+        else:  # sem o da Alice guardado: fica sem cliente, como antes de importar
+            d.pop(provedor, None)
+            self.guarda.apagar(f"oauth-cliente:{provedor}")
+        self.guarda.apagar(f"oauth-cliente-alice:{provedor}")
+        _gravar(self.pasta / "clientes.json", d)
+        self._pedir_reconectar(provedor, "o cliente OAuth mudou; conecte de novo em Conectores")
+
+    def _pedir_reconectar(self, provedor: str, motivo: str) -> None:
+        for arq in sorted(self.pasta.glob("*.json")):
+            if arq.name == "clientes.json":
+                continue
+            cid = arq.stem
+            e = self.estado(cid)
+            if e.provedor == provedor and self.conectada(cid):
+                e.precisa_reconectar, e.motivo = True, motivo
+                self._salvar_estado(cid, e)
 
     def tem_cliente(self, provedor: str) -> bool:
         return bool(_ler(self.pasta / "clientes.json").get(provedor, {}).get("client_id"))

@@ -15,6 +15,9 @@ chave dele (``Authorization: Bearer``). A porta e o pid ficam em ``~/.alice/run/
     PUT  /config                      {"texto"}: confere, grava e reinicia a Alice
     GET  /memoria                     Ajustes > Memória: grafo, busca, peças, chaves (só se existem) e medição
     POST /memoria/grafo               {"ligado", "provedor", "limite_mes", "limite_dia"} (só o que mudou)
+    GET  /conectores/cliente          Modo avançado: o cliente OAuth do Google é o seu? desde quando
+    POST /conectores/cliente          {"texto"}: o JSON do Google Cloud vira o seu cliente (o da Alice fica guardado)
+    POST /conectores/cliente/voltar   volta para o cliente da Alice
     POST /memoria/busca               {"jeito": pc|voyage|palavras, "modelos": lite|padrao, "aceito"}
     POST /memoria/chave               {"qual", "valor", "guardar"} → {"resultado": ok|recusou|rede}
     POST /memoria/medir               {"testar"}: mede este PC (e a busca já ligada) num fio próprio
@@ -715,6 +718,8 @@ def servir(
                 return self._responder(200, memoria.dados())
             if u.path == "/voce":
                 return self._responder(200, {"nome": pessoa.nome(base)})
+            if u.path == "/conectores/cliente":
+                return self._responder(200, _conexoes(base).cliente_proprio("google"))
             if conta and u.path == "/conta":
                 return self._responder(200, conta.dados(atualizar=q.get("atualizar") == "1"))
             if conta and u.path == "/conta/pedidos":
@@ -774,6 +779,20 @@ def servir(
                     return self._responder(200, {"nome": pessoa.gravar_nome(str(corpo.get("nome", "")), base)})
                 except ValueError as e:
                     return self._responder(409, {"erro": str(e)})
+            if caminho == "/conectores/cliente":  # Modo avançado: Cliente OAuth próprio
+                from alice.conexoes import NaoConfigurado, ler_json_do_google
+
+                try:
+                    cliente = ler_json_do_google(str(corpo.get("texto", "")))
+                except NaoConfigurado:
+                    return self._responder(409, {"erro": "arquivo"})
+                c = _conexoes(base)
+                c.registrar_cliente("google", cliente, proprio=True)
+                return self._responder(200, c.cliente_proprio("google"))
+            if caminho == "/conectores/cliente/voltar":
+                c = _conexoes(base)
+                c.voltar_para_o_da_alice("google")
+                return self._responder(200, c.cliente_proprio("google"))
             if conta and caminho.startswith("/conta/"):
                 return self._rota_conta(caminho, corpo)
             if caminho == "/sair":  # o app de PC fecha: desliga tudo e o supervisor sai (igual nos 3 sistemas)
@@ -869,6 +888,12 @@ def servir(
     )
     threading.Thread(target=srv.serve_forever, name="controle", daemon=True).start()
     return Porta(srv.server_address[1], token, srv)
+
+
+def _conexoes(base: Path) -> Any:
+    from alice.conexoes import Conexoes
+
+    return Conexoes(base)
 
 
 def _relay_da_config(base: Path) -> str:

@@ -2,7 +2,7 @@
 // do sistema: a bandeja, as notificações, o atalho, ligar e desligar pela porta de controle, a janela das telas
 // conferidas e a atualização. A parte web pede essas coisas por uma lista fechada de comandos (preload.ts).
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   app,
@@ -653,6 +653,22 @@ function comandos(): void {
   }));
   canal("app:estado", () => sup.estado());
   // A conta deste PC no servidor da Alice (instalação, passo 3, e Ajustes > Sua conta).
+  // Modo avançado: Cliente OAuth próprio. O arquivo é escolhido aqui e só o texto vai para o núcleo.
+  canal("app:clienteOauth", () => sup.clienteOauth());
+  canal("app:importarClienteOauth", async () => {
+    const dono = BrowserWindow.getFocusedWindow() ?? janela ?? undefined;
+    const opcoes: Electron.OpenDialogOptions = {
+      title: "O arquivo JSON do cliente OAuth",
+      properties: ["openFile"],
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    };
+    const r = dono ? await dialog.showOpenDialog(dono, opcoes) : await dialog.showOpenDialog(opcoes);
+    const arq = r.filePaths[0];
+    if (r.canceled || !arq) return null;
+    if (statSync(arq).size > 64 * 1024) return { erro: "arquivo" };
+    return sup.importarClienteOauth(readFileSync(arq, "utf8"));
+  });
+  canal("app:voltarClienteOauth", () => sup.voltarClienteOauth());
   canal("app:voce", () => sup.voce());
   canal("app:mudarVoce", (nome: string) => sup.mudarVoce(String(nome ?? "").slice(0, 60)));
   canal("conta:dados", (atualizar: boolean) => sup.conta(!!atualizar));

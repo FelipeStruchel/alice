@@ -169,6 +169,16 @@ export class Supervisor {
       throw e;
     }
   }
+  clienteOauth = () => this.pedir<ClienteOauth>("GET", "/conectores/cliente");
+  importarClienteOauth = async (texto: string): Promise<ClienteOauth | { erro: string }> => {
+    try {
+      return await this.pedir<ClienteOauth>("POST", "/conectores/cliente", { texto });
+    } catch (e) {
+      if (e instanceof ErroSupervisor && e.status === 409) return { erro: e.codigo ?? "arquivo" };
+      throw e;
+    }
+  };
+  voltarClienteOauth = () => this.pedir<ClienteOauth>("POST", "/conectores/cliente/voltar");
   voce = () => this.pedir<{ nome: string }>("GET", "/voce");
   mudarVoce = (nome: string) => this.pedir<{ nome: string }>("POST", "/voce", { nome });
   conta = (atualizar = false) => this.pedirConta<DadosConta>("GET", `/conta${atualizar ? "?atualizar=1" : ""}`);
@@ -238,6 +248,7 @@ export type Peca = {
   trabalhando: AcaoPeca | null;
   erro: string;
 };
+export type ClienteOauth = { proprio: boolean; desde: string | null };
 export type ContaInfo = {
   id: string;
   nome: string;
