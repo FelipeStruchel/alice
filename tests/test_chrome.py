@@ -8,7 +8,9 @@ import hashlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
+from pathlib import Path
 
 import httpx
 import pytest
@@ -139,14 +141,17 @@ def test_mac_outra_equipe_e_janela_fechada(tmp_path):
     assert inst.estado["erro"] == "Você fechou a janela da senha."
 
 
-def _gpg_teste(casa):
+@pytest.fixture
+def gpg_teste():
     gpg = shutil.which("gpg")
     if not gpg:
         pytest.skip("sem gpg neste computador")
     if sys.platform == "win32":
         # a conferência pelo gpg só roda no Linux; no Windows o gpg à mão é o do Git (MSYS), que é outro programa
         pytest.skip("a conferência do pacote do Linux só roda no Linux e no Mac")
-    casa.mkdir(mode=0o700)
+    # pasta curta: o gpg-agent põe o socket dentro dela, e no Mac a pasta temporária passa do limite de caminho
+    casa = Path(tempfile.mkdtemp(prefix="g", dir="/tmp"))  # noqa: S108
+    casa.chmod(0o700)
     base = [gpg, "--homedir", str(casa), "--batch"]
     subprocess.run(
         [*base, "--passphrase", "", "--quick-gen-key", "Repositorio de teste <teste@exemplo.com>", "ed25519", "sign"],
@@ -161,11 +166,13 @@ def _gpg_teste(casa):
         if ln.startswith("fpr:")
     )
     pub = subprocess.run([*base, "--export", "--armor"], check=True, capture_output=True).stdout
-    return base, fpr, pub
+    yield base, fpr, pub
+    subprocess.run([str(Path(gpg).with_name("gpgconf")), "--homedir", str(casa), "--kill", "gpg-agent"], check=False)
+    shutil.rmtree(casa, ignore_errors=True)
 
 
-def test_linux_deb_confere_o_hash_na_lista_assinada_do_repositorio(tmp_path, monkeypatch):
-    base, fpr, pub = _gpg_teste(tmp_path / "chave")
+def test_linux_deb_confere_o_hash_na_lista_assinada_do_repositorio(tmp_path, monkeypatch, gpg_teste):
+    base, fpr, pub = gpg_teste
     sha = hashlib.sha256(PACOTE).hexdigest()
     pacotes = gzip.compress(f"Package: google-chrome-stable\nSHA256: {sha}\n".encode())
     release = (
