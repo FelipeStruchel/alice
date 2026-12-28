@@ -714,6 +714,9 @@ def criar_app(
     def navegador_peca():
         from .peca_navegador import SemSupervisor
 
+        if supervisor_nav is None:
+            # rodando direto do código: o navegador não é uma peça aqui (as telas seguem como antes, sem erro)
+            return None
         try:
             return _sup_nav().dados()
         except SemSupervisor as e:

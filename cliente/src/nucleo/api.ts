@@ -112,7 +112,8 @@ export class ApiAlice {
   pararNavegador = () => this.t.pedir<ResumoNavegador>("POST", "/api/navegador/parar");
   retomarNavegador = () => this.t.pedir<ResumoNavegador>("POST", "/api/navegador/retomar");
   /** A peça do navegador (Conectores, ligar, versão nova, "Esta peça"): o supervisor deste PC responde. */
-  pecaNavegador = () => this.t.pedir<PecaNavegador>("GET", "/api/navegador/peca");
+  /** null quando a Alice roda sem o supervisor (direto do código): aí o navegador não é uma peça. */
+  pecaNavegador = () => this.t.pedir<PecaNavegador | null>("GET", "/api/navegador/peca");
   agirNaPecaNavegador = (acao: AcaoPecaNavegador, corpo?: { sim: boolean }) =>
     this.t.pedir<PecaNavegador>("POST", `/api/navegador/peca/${acao}`, corpo ?? {});
   entrarNoSite = (url: string) => this.t.pedir<Pedido>("POST", "/api/navegador/entrar", { url });

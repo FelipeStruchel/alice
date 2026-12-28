@@ -311,7 +311,9 @@ def test_do_app_ao_supervisor_pela_api_e_pelo_no(tmp_path):
         assert c.post("/api/navegador/peca/atualizar_sozinha", json={"sim": False}).json()["atualizar_sozinha"] is False
         # sem supervisor (a Alice rodando direto do código)
         sem = TestClient(criar_app(n, whatsapp_em_fundo=False), base_url="http://localhost:8766")
-        assert sem.get("/api/navegador/peca").status_code == 409
+        r = sem.get("/api/navegador/peca")
+        assert r.status_code == 200 and r.json() is None
+        assert sem.post("/api/navegador/peca/ligar").status_code == 409
     finally:
         p.servidor.shutdown()
         n.fechar()

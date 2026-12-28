@@ -84,7 +84,7 @@ export function Mais({
       .catch(() => setZap(null));
     api.navegador().then(setNav, () => setNav(null));
     api.pecaNavegador().then(
-      (p) => setNavNoCatalogo(p.no_catalogo || p.instalada),
+      (p) => setNavNoCatalogo(!!p && (p.no_catalogo || p.instalada)),
       () => setNavNoCatalogo(false),
     );
     api.conectores().then(

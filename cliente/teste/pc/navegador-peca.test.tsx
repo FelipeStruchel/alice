@@ -162,9 +162,7 @@ describe("a linha do Navegador em cada estado da peça", () => {
   it("sem o supervisor, a linha fica nos estados de sempre", async () => {
     const s = servidor(pecaFalsa());
     const semPeca: Buscar = (u, i) =>
-      new URL(u, "http://x").pathname === "/api/navegador/peca"
-        ? json({ detail: "sem supervisor" }, 409)
-        : s.buscar(u, i);
+      new URL(u, "http://x").pathname === "/api/navegador/peca" ? json(null) : s.buscar(u, i);
     abrir("#/conectores", semPeca);
     const li = await linhaNav();
     expect(within(li).getByText("Pronto")).toBeInTheDocument();
