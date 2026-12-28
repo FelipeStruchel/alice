@@ -833,7 +833,8 @@ def criar_app(
 
     @app.get("/api/entendi")
     def entendi_da_conversa(conversa: str):
-        return _entendi().da_conversa(conversa)
+        # sem o primeiro dia ligado (rodando só a API, nos testes e na medição), a conversa não tem cartões
+        return [] if entendimento is None else entendimento.da_conversa(conversa)
 
     @app.post("/api/entendi/arquivo")
     def entendi_novo_arquivo(corpo: NovoArquivoEntendi, request: Request):

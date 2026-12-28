@@ -238,3 +238,14 @@ def test_celular_confere_e_guarda_mas_nao_traz_arquivo():
     for caminho in ("/api/entendi/arquivo", "/api/entendi/abc/arquivo", "/api/entendi/abc/enviar"):
         with pytest.raises(PedidoInvalido):
             validar({"metodo": "POST", "caminho": caminho, "corpo": {}})
+
+
+def test_sem_o_primeiro_dia_ligado_a_conversa_nao_tem_cartoes(tmp_path, monkeypatch):
+    monkeypatch.delenv("ALICE_CHAVE_MESTRA", raising=False)
+    n = Nucleo.abrir(tmp_path, ProvedorFalso("Combinado."))
+    try:
+        c = TestClient(criar_app(n), base_url="http://localhost:8766")
+        assert c.get("/api/entendi", params={"conversa": "x"}).json() == []
+        assert c.post("/api/entendi/l1/adiar").status_code == 404
+    finally:
+        n.fechar()
