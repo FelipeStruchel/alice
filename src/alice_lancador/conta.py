@@ -149,7 +149,7 @@ class Conta:
             "entrar": (self.servidor or {}).get("entrar") or {"google": False, "email": False},
             "conta": salvo.get("conta"),
             "entrada": entrada,
-            "erro": self.ultimo_erro,
+            "aviso": self.ultimo_erro,
             "maquina": maquina(),
             "sistema": sistema(),
             "no": {
@@ -196,9 +196,17 @@ class Conta:
 
     # --- entrar com o Google -------------------------------------------------------------------------
     def _corpo(self) -> dict[str, str]:
-        return {"nome": pessoa.nome(self.base), "maquina": maquina(), "sistema": sistema()}
+        return {"nome": pessoa.nome(self.base), "maquina": self.nome_pc or maquina(), "sistema": sistema()}
 
-    def google(self) -> dict[str, Any]:
+    nome_pc = ""  # "Nome deste computador" (passo Sua conta): o nome do nó no celular e na lista de aparelhos
+
+    def mudar_nome_pc(self, nome: str | None) -> None:
+        limpo = " ".join(str(nome or "").split())[:80]
+        if limpo:
+            self.nome_pc = limpo
+
+    def google(self, nome_pc: str | None = None) -> dict[str, Any]:
+        self.mudar_nome_pc(nome_pc)
         r = self._pedir("POST", "/v1/entrar/google", json=self._corpo())
         if r.status_code != 200:
             raise ContaErro("google", self._json(r).get("erro", "o servidor não abriu o Google"))
@@ -244,7 +252,8 @@ class Conta:
                 return
 
     # --- entrar com código por e-mail -----------------------------------------------------------------
-    def email(self, endereco: str) -> dict[str, Any]:
+    def email(self, endereco: str, nome_pc: str | None = None) -> dict[str, Any]:
+        self.mudar_nome_pc(nome_pc)
         corpo: dict[str, Any] = {**self._corpo(), "email": endereco.strip()}
         e = self.entrada
         if e and e.get("metodo") == "email" and e.get("email") == endereco.strip().lower():
@@ -307,7 +316,7 @@ class Conta:
 
         salvo = self._ler()
         estado = Estado(self.base / "no")
-        nome = self._no().get("nome") or maquina()
+        nome = self.nome_pc or self._no().get("nome") or maquina()
         try:
             if estado.registrado and estado.relay != self.relay():
                 raise RegistroFalhou(f"este PC já está ligado a outro servidor ({estado.relay})")

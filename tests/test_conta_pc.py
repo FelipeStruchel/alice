@@ -102,7 +102,7 @@ def test_google_recusado_volta_para_os_botoes_com_o_aviso(mundo):
             break
         time.sleep(0.1)
     d = conta.dados()
-    assert d["entrada"] is None and d["erro"] == "recusou" and d["conta"] is None
+    assert d["entrada"] is None and d["aviso"] == "recusou" and d["conta"] is None
 
 
 def test_pc_que_ja_tinha_no_por_convite_leva_o_no_para_a_conta(mundo):

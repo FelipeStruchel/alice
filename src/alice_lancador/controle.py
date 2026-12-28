@@ -791,8 +791,8 @@ def servir(
             if conta is None:
                 return self._responder(404, {"erro": "não existe"})
             acoes = {
-                "/conta/google": conta.google,
-                "/conta/email": lambda: conta.email(str(corpo.get("email", ""))[:254]),
+                "/conta/google": lambda: conta.google(corpo.get("maquina")),
+                "/conta/email": lambda: conta.email(str(corpo.get("email", ""))[:254], corpo.get("maquina")),
                 "/conta/email/reenviar": conta.reenviar,
                 "/conta/codigo": lambda: conta.codigo(str(corpo.get("codigo", ""))[:12]),
                 "/conta/cancelar": conta.cancelar,
