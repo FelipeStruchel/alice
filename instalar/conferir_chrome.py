@@ -35,7 +35,11 @@ def main() -> int:
             return 1
         print(f"ok: baixado ({arq.stat().st_size / 1e6:.0f} MB) e conferido como do Google")
         if "--instalar" in sys.argv and inst.sistema == "windows":
-            inst._instalar_arquivo(arq, Path(tmp))
+            try:
+                inst._instalar_arquivo(arq, Path(tmp))
+            except ErroChrome as e:
+                print(f"ERRO: {inst._frase(e)} {e.extra or ''}")
+                return 1
             exe = Path(os.environ["LOCALAPPDATA"]) / "Google" / "Chrome" / "Application" / "chrome.exe"
             if not exe.is_file():
                 print(f"ERRO: o instalador terminou, mas o Chrome não está em {exe}")
