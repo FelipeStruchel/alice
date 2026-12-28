@@ -628,7 +628,7 @@ function Opcao({
 
 // ---------------------------------------------------------------- janelas (chave e Voyage)
 
-function Janela({
+export function Janela({
   titulo,
   children,
   rodape,

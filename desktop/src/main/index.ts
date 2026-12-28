@@ -669,6 +669,13 @@ function comandos(): void {
     return sup.importarClienteOauth(readFileSync(arq, "utf8"));
   });
   canal("app:voltarClienteOauth", () => sup.voltarClienteOauth());
+  // Modo avançado: Reconstruir o grafo. A estimativa demora alguns segundos (abre o banco e conta o log).
+  canal("app:reconstrucao", () => sup.reconstrucao());
+  canal("app:estimativaGrafo", (deNovo?: boolean) => sup.estimativaGrafo(deNovo === true));
+  canal("app:reconstruir", (acao: unknown) => {
+    if (acao !== "comecar" && acao !== "continuar" && acao !== "parar") throw new Error("ação desconhecida");
+    return sup.reconstruir(acao);
+  });
   canal("app:voce", () => sup.voce());
   canal("app:mudarVoce", (nome: string) => sup.mudarVoce(String(nome ?? "").slice(0, 60)));
   canal("conta:dados", (atualizar: boolean) => sup.conta(!!atualizar));

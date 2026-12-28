@@ -179,6 +179,11 @@ export class Supervisor {
     }
   };
   voltarClienteOauth = () => this.pedir<ClienteOauth>("POST", "/conectores/cliente/voltar");
+  reconstrucao = () => this.pedir<Reconstrucao>("GET", "/grafo/reconstrucao");
+  estimativaGrafo = (deNovo = false) =>
+    this.pedir<EstimativaGrafo>("GET", `/grafo/reconstrucao/estimativa${deNovo ? "?de_novo=1" : ""}`);
+  reconstruir = (acao: "comecar" | "continuar" | "parar") =>
+    this.pedir<Reconstrucao>("POST", acao === "comecar" ? "/grafo/reconstrucao" : `/grafo/reconstrucao/${acao}`);
   voce = () => this.pedir<{ nome: string }>("GET", "/voce");
   mudarVoce = (nome: string) => this.pedir<{ nome: string }>("POST", "/voce", { nome });
   conta = (atualizar = false) => this.pedirConta<DadosConta>("GET", `/conta${atualizar ? "?atualizar=1" : ""}`);
@@ -249,6 +254,31 @@ export type Peca = {
   erro: string;
 };
 export type ClienteOauth = { proprio: boolean; desde: string | null };
+export type Reconstrucao = {
+  pode: boolean;
+  fase: "andando" | "parou" | "pronta" | null;
+  motivo: "voce" | "limite_mes" | "limite_dia" | "erro" | null;
+  feitas: number | null;
+  total: number | null;
+  gasto_usd: number | null;
+  inicio: string | null;
+  fim: string | null;
+  mes: number | null;
+  limite_mes: number | null;
+  limite_dia: number | null;
+};
+export type EstimativaGrafo =
+  | {
+      lembrancas: number;
+      usd: number;
+      minutos: number;
+      provedor: string | null;
+      modelo: string | null;
+      gasto_mes_usd: number;
+      limite_mes_usd: number;
+      mes: number;
+    }
+  | { erro: string };
 export type ContaInfo = {
   id: string;
   nome: string;

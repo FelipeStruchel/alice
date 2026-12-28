@@ -254,4 +254,63 @@ describe("conta deste PC", () => {
     fireEvent.click(screen.getByRole("button", { name: "Voltar para o da Alice" }));
     expect(await screen.findByRole("button", { name: "Importar arquivo" })).toBeTruthy();
   });
+
+  it("modo avançado: reconstruir o grafo com a confirmação, o andamento e o limite do mês", async () => {
+    const { p } = ponte(dados());
+    const vazio = {
+      pode: true,
+      fase: null,
+      motivo: null,
+      feitas: null,
+      total: null,
+      gasto_usd: null,
+      inicio: null,
+      fim: null,
+      mes: null,
+      limite_mes: null,
+      limite_dia: null,
+    };
+    let rec: Record<string, unknown> = vazio;
+    const acoes: string[] = [];
+    Object.assign(p, {
+      config: async () => ({ texto: "", arquivo: "/home/ana/.alice/config.toml" }),
+      conferirConfig: async () => ({ erros: [] }),
+      reconstrucao: async () => rec,
+      estimativaGrafo: async () => ({
+        lembrancas: 3900,
+        usd: 0.21,
+        minutos: 20,
+        provedor: "gemini",
+        modelo: "x",
+        gasto_mes_usd: 4.85,
+        limite_mes_usd: 5,
+        mes: 12,
+      }),
+      reconstruir: async (a: string) => {
+        acoes.push(a);
+        rec = { ...vazio, fase: "andando", feitas: 1240, total: 3900, gasto_usd: 0.07 };
+        return rec;
+      },
+    });
+    abrir(p, "/computador/ajustes/avancado");
+    expect(await screen.findByText(/Custo estimado agora: US\$ 0,21/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Reconstruir" }));
+    expect(await screen.findByText("US$ 0,21, com o Gemini")).toBeTruthy();
+    expect(screen.getByText("uns 20 minutos")).toBeTruthy();
+    expect(screen.getByText(/Sobram US\$ 0,15 do limite de dezembro/)).toBeTruthy();
+    expect(screen.getByText(/continua em 1º de janeiro/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Apagar e reconstruir" }));
+    expect(
+      await screen.findByText(/Reconstruindo: 1\.240 de 3\.900 lembranças\. Gasto até agora: US\$ 0,07\./),
+    ).toBeTruthy();
+    expect(acoes).toEqual(["comecar"]);
+    cleanup();
+    rec = { ...vazio, fase: "parou", motivo: "limite_mes", feitas: 1240, total: 3900, mes: 12, limite_mes: 5 };
+    abrir(p, "/computador/ajustes/avancado");
+    expect(
+      await screen.findByText(
+        "Parou em 1.240 de 3.900, no limite de US$ 5,00 de dezembro. Continua sozinha em 1º de janeiro, ou antes, se você subir o limite por mês em Memória.",
+      ),
+    ).toBeTruthy();
+  });
 });

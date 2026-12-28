@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiAlice } from "../nucleo";
 import { type Ajustes, type ClienteOauth, type ErroConfig, type InfoApp, ponte } from "./appPc";
 import { useConta } from "./conta";
+import { ReconstruirGrafo } from "./ReconstruirGrafo";
 import { useEstiloComputador } from "./TelaComputador";
 import { AbaPedidos, AbaSuaConta, usePedidos } from "./TelaConta";
 import { AbaMemoria } from "./TelaMemoria";
@@ -463,6 +464,7 @@ function Avancado({ anunciar }: { anunciar: (t: string) => void }) {
             </button>
           </li>
           <ClienteProprio />
+          <ReconstruirGrafo />
         </ul>
       </section>
     </div>

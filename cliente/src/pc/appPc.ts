@@ -269,7 +269,35 @@ export type Pedidos = {
   nao_aprovados: PedidoAcesso[];
 };
 export type ClienteOauth = { proprio: boolean; desde: string | null };
+export type Reconstrucao = {
+  pode: boolean;
+  fase: "andando" | "parou" | "pronta" | null;
+  motivo: "voce" | "limite_mes" | "limite_dia" | "erro" | null;
+  feitas: number | null;
+  total: number | null;
+  gasto_usd: number | null;
+  inicio: string | null;
+  fim: string | null;
+  mes: number | null;
+  limite_mes: number | null;
+  limite_dia: number | null;
+};
+export type EstimativaGrafo =
+  | {
+      lembrancas: number;
+      usd: number;
+      minutos: number;
+      provedor: string | null;
+      modelo: string | null;
+      gasto_mes_usd: number;
+      limite_mes_usd: number;
+      mes: number;
+    }
+  | { erro: string };
 export type PonteConta = {
+  reconstrucao(): Promise<Reconstrucao>;
+  estimativaGrafo(deNovo?: boolean): Promise<EstimativaGrafo>;
+  reconstruir(acao: "comecar" | "continuar" | "parar"): Promise<Reconstrucao>;
   clienteOauth(): Promise<ClienteOauth>;
   importarClienteOauth(): Promise<ClienteOauth | { erro: string } | null>;
   voltarClienteOauth(): Promise<ClienteOauth>;
