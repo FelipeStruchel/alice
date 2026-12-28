@@ -801,6 +801,8 @@ function comandos(): void {
   canal("app:usarBanco", (p: Record<string, unknown>) => sup.usarBanco(pedidoBanco(p)));
   canal("app:voltarParaPecaDoGrafo", () => sup.voltarParaPecaDoGrafo());
   canal("app:abrirDocker", () => sup.abrirDocker());
+  // "Instalar de novo" (Docker Desktop desinstalado): o endereço fica aqui, fora das telas assinadas.
+  canal("app:baixarDocker", () => void shell.openExternal("https://www.docker.com/products/docker-desktop/"));
   canal("app:memoriaMedir", (testar: boolean) => sup.memoriaMedir(testar === true));
   canal("app:instalarPeca", (id: string) => {
     if (!/^[a-z0-9_-]+$/.test(String(id))) throw new Error("peça desconhecida");

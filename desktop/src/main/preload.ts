@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld("aliceApp", {
   usarBanco: chamar("app:usarBanco"),
   voltarParaPecaDoGrafo: chamar("app:voltarParaPecaDoGrafo"),
   abrirDocker: chamar("app:abrirDocker"),
+  baixarDocker: chamar("app:baixarDocker"),
   memoriaMedir: chamar("app:memoriaMedir"),
   instalarPeca: chamar("app:instalarPeca"),
   config: chamar("app:config"),

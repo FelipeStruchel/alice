@@ -353,14 +353,9 @@ export function TelaComputador({ api, anunciar, celulares }: Props) {
         texto: "O Docker Desktop foi desinstalado.",
         botoes: (
           <div className="pc-botoes">
-            <a
-              className="btn-pc"
-              href="https://www.docker.com/products/docker-desktop/"
-              target="_blank"
-              rel="noreferrer"
-            >
+            <button type="button" className="btn-pc" onClick={() => app.baixarDocker?.()}>
               Instalar de novo
-            </a>
+            </button>
           </div>
         ),
       };

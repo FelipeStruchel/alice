@@ -308,6 +308,7 @@ export type PonteConta = {
   usarBanco(p: PedidoBanco): Promise<Memoria | TesteBanco>;
   voltarParaPecaDoGrafo(): Promise<Memoria>;
   abrirDocker(): Promise<unknown>;
+  baixarDocker(): Promise<void>;
   reconstrucao(): Promise<Reconstrucao>;
   estimativaGrafo(deNovo?: boolean): Promise<EstimativaGrafo>;
   reconstruir(acao: "comecar" | "continuar" | "parar"): Promise<Reconstrucao>;
