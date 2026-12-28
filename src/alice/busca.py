@@ -189,7 +189,11 @@ class Busca:
         limite: int | None = None,
         escopo: str | None = None,
         excluir: set[str] | frozenset[str] = frozenset(),
+        permitidos: set[str] | None = None,
+        termos: list[str] | None = None,
     ) -> ResultadoBusca:
+        """`permitidos`: só estas lembranças (os filtros da tela). `termos`: as palavras a procurar, no lugar das que
+        a conversa usaria (quem digita na tela procura também nome curto, como "Ana")."""
         k = max(1, min(limite or self.k_final, 100))
         n_cand = max(self.n_candidatos, k)
         avisos: list[str] = []
@@ -198,7 +202,11 @@ class Busca:
         if configurado and not self._servico_disponivel():
             avisos.append("serviço de vetor fora do ar, busca só por palavras")
 
-        ordem_palavras = [r["episodio_id"] for r in self.repo.buscar_ou(palavras_chave(consulta), escopo, n_cand)]
+        palavras = palavras_chave(consulta) if termos is None else termos
+        n_palavras = n_cand if permitidos is None else 5000  # com filtro, corta só depois de filtrar
+        ordem_palavras = [r["episodio_id"] for r in self.repo.buscar_ou(palavras, escopo, n_palavras)]
+        if permitidos is not None:
+            ordem_palavras = [i for i in ordem_palavras if i in permitidos][:n_cand]
         ordem_vetor: list[str] = []
         usou_vetor = False
         servico = self.servico
@@ -208,8 +216,11 @@ class Busca:
                 ids, m = self._matriz(servico.modelo)
                 if ids and m.shape[1] == q.shape[0]:
                     notas = m @ q
-                    top = np.argsort(-notas)[: n_cand * 2 if escopo else n_cand]
-                    ordem_vetor = [ids[i] for i in top]
+                    if permitidos is not None:
+                        ordem_vetor = [ids[i] for i in np.argsort(-notas) if ids[i] in permitidos][:n_cand]
+                    else:
+                        top = np.argsort(-notas)[: n_cand * 2 if escopo else n_cand]
+                        ordem_vetor = [ids[i] for i in top]
                 usou_vetor = True
             except ErroServico:
                 self._falhou()
@@ -223,7 +234,7 @@ class Busca:
                 if eid not in excluir:
                     fundida[eid] = fundida.get(eid, 0.0) + 1.0 / (self.rrf_k + pos)
         eps = self.repo.obter_episodios(list(fundida))
-        eps = {i: e for i, e in eps.items() if not sem_fato(e["texto"])}
+        eps = {i: e for i, e in eps.items() if e.get("corrigido_em") or not sem_fato(e["texto"])}
         if escopo is not None:
             eps = {i: e for i, e in eps.items() if e["escopo"] == escopo}
         if self.peso_item:

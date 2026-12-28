@@ -29,6 +29,7 @@ from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 
 from .api_frentes import rotas_frentes
 from .api_lembretes import rotas_lembretes
+from .api_sabe import rotas_sabe
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente
 from .cofre import TIPOS, SegredoInexistente
 from .convites import ConvitesDosConectores
@@ -349,6 +350,15 @@ def criar_app(
     def nova_conversa():
         return nucleo.conversas.criar()
 
+    def _com_correcao(x: dict[str, Any]) -> dict[str, Any]:
+        """A nota ao lado da resposta mostra o que vale hoje: a que ele corrigiu aparece com a versão dele."""
+        repo = nucleo.memoria.repo
+        vale = repo.versao_que_vale(x["episodio_id"])
+        ep = repo.obter_episodios([vale]).get(vale)
+        if ep is None or not ep["corrigido_em"]:
+            return x
+        return {**x, "episodio_id": vale, "texto": ep["texto"], "corrigida_em": ep["corrigido_em"]}
+
     @app.get("/api/conversas/{cid}/mensagens")
     def mensagens(cid: str):
         if nucleo.conversas.obter(cid) is None:
@@ -365,7 +375,7 @@ def criar_app(
                 if ep:
                     ligadas.append({"episodio_id": eid, "texto": ep["texto"], "ocorreu_em": ep["ocorreu_em"]})
             # respostas antigas ficaram ligadas a tudo que a busca trouxe: mostra só o que o texto citou
-            m["lembrancas"] = citadas(m["texto"], ligadas)
+            m["lembrancas"] = [_com_correcao(x) for x in citadas(m["texto"], ligadas)]
             m["cartoes"] = cartoes.get(m["id"], [])
         return msgs
 
@@ -448,6 +458,7 @@ def criar_app(
     # --- frentes (ver api_frentes) ------------------------------------------------------------
     rotas_frentes(app, nucleo)
     rotas_lembretes(app, nucleo)
+    rotas_sabe(app, nucleo)
 
     # --- cofre: a API nunca devolve valor ------------------------------------------------
     @app.get("/api/cofre")

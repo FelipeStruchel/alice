@@ -284,6 +284,7 @@ class WhatsApp:
         self._segundo_plano = em_segundo_plano or (lambda f: f())
         self.vinculo: dict[str, Any] | None = None  # QR ou código em aberto
         aprovacoes.enviador = self.enviar
+        memoria.limpezas.append(self._esquecer_copias)
 
     # --- estado guardado --------------------------------------------------------------
     def _ler(self, chave: str, padrao: str = "") -> str:
@@ -454,6 +455,64 @@ class WhatsApp:
         if not self._mensagem_da_conversa(cid, trecho):
             raise KeyError(trecho)
         return self.frentes.religar_trecho_whatsapp(trecho, frente_id, cid)
+
+    def onde(self) -> dict[str, dict[str, Any]]:
+        """episodio_id -> a mensagem guardada: {id, conversa, nome, grupo, autor, de_mim}."""
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT m.episodio_id, m.id, m.conversa, c.nome, c.grupo, m.autor, m.de_mim FROM mensagem m"
+                " JOIN conversa c ON c.id=m.conversa WHERE m.episodio_id IS NOT NULL"
+            ).fetchall()
+        return {
+            r["episodio_id"]: {
+                "id": r["id"],
+                "conversa": r["conversa"],
+                "nome": r["nome"],
+                "grupo": bool(r["grupo"]),
+                "autor": r["autor"],
+                "de_mim": bool(r["de_mim"]),
+            }
+            for r in rows
+        }
+
+    def assinatura(self) -> tuple[int, int, str]:
+        """Muda quando entra ou sai mensagem guardada, ou quando uma conversa troca de nome."""
+        with self._lock:
+            r = self._con.execute("SELECT COUNT(*), COALESCE(MAX(rowid), 0) FROM mensagem").fetchone()
+            nomes = self._con.execute("SELECT GROUP_CONCAT(nome || grupo, '|') FROM conversa").fetchone()
+        return int(r[0]), int(r[1]), str(nomes[0] or "")
+
+    def em_volta(self, mid: str) -> list[dict[str, Any]]:
+        """A mensagem guardada com a de antes e a de depois, na ordem."""
+        with self._lock:
+            m = self._con.execute("SELECT conversa, em, rowid FROM mensagem WHERE id=?", (mid,)).fetchone()
+            if m is None:
+                return []
+            campos = "SELECT id, autor, de_mim, texto, em FROM mensagem WHERE conversa=?"
+            chave = (m["conversa"], m["em"], m["em"], m["rowid"])
+            antes = self._con.execute(
+                f"{campos} AND (em < ? OR (em = ? AND rowid <= ?)) ORDER BY em DESC, rowid DESC LIMIT 2", chave
+            ).fetchall()
+            depois = self._con.execute(
+                f"{campos} AND (em > ? OR (em = ? AND rowid > ?)) ORDER BY em, rowid LIMIT 1", chave
+            ).fetchall()
+        return [{**dict(x), "de_mim": bool(x["de_mim"])} for x in [*reversed(antes), *depois]]
+
+    def _esquecer_copias(self, episodio_ids: list[str]) -> None:
+        """O que ele esqueceu sai também da cópia das mensagens e das frentes. No WhatsApp dele nada muda."""
+        with self._lock:
+            mids = [
+                r[0]
+                for eid in episodio_ids
+                for r in self._con.execute("SELECT id FROM mensagem WHERE episodio_id=?", (eid,)).fetchall()
+            ]
+            self._con.executemany("DELETE FROM mensagem WHERE id=?", [(m,) for m in mids])
+        if mids:
+            self.frentes.esquecer_trechos(mids)
+
+    def pausado_desde(self) -> str | None:
+        """Quando ele pausou a leitura, se ela está pausada agora."""
+        return (self._ler("pausado_em") or None) if self.pausado else None
 
     def esquecer_conversa(self, cid: str) -> int:
         """Apaga da memória tudo o que foi guardado da conversa (com tombstone) e o espelho."""
@@ -719,6 +778,8 @@ class WhatsApp:
         return atual
 
     def pausar(self, pausar: bool = True) -> None:
+        if pausar and not self.pausado:
+            self._escrever("pausado_em", _iso(self.agora()))
         self._escrever("pausado", "1" if pausar else "0")
         self.registrar_evento("Você pausou a leitura." if pausar else "Você retomou a leitura.")
 

@@ -32,6 +32,14 @@ CREATE TABLE IF NOT EXISTS tombstone (
     motivo     TEXT NOT NULL DEFAULT ''
 );
 
+-- Correções dele: a versão nova vale e a antiga fica no log só para consulta. Fica aqui, e não no núcleo,
+-- porque o servidor MCP é outro processo sobre o mesmo banco e também não pode trazer a versão antiga.
+CREATE TABLE IF NOT EXISTS correcao (
+    antiga_id TEXT PRIMARY KEY REFERENCES episodio(id) ON DELETE CASCADE,
+    nova_id   TEXT NOT NULL UNIQUE REFERENCES episodio(id) ON DELETE CASCADE,
+    em        TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS fato (
     id        TEXT PRIMARY KEY,
     texto     TEXT NOT NULL,
@@ -120,6 +128,10 @@ CREATE INDEX IF NOT EXISTS ix_gasto_llm_uso ON gasto_llm(uso, quando);
 
 _PALAVRA = re.compile(r"\w+", re.UNICODE)
 
+# Só a versão que vale: um episódio que ele corrigiu não volta em busca, contagem, vetor nem grafo.
+_VALE = " NOT EXISTS (SELECT 1 FROM correcao k WHERE k.antiga_id = e.id)"
+_CORRIGIDO_EM = "(SELECT k.em FROM correcao k WHERE k.nova_id = e.id) AS corrigido_em"
+
 
 def _agora() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds")
@@ -205,9 +217,9 @@ class RepositorioSQLite:
         if not q:
             return []
         sql = (
-            "SELECT e.id AS episodio_id, e.texto, e.escopo, e.origem, e.autor, e.ocorreu_em,"
+            f"SELECT e.id AS episodio_id, e.texto, e.escopo, e.origem, e.autor, e.ocorreu_em, {_CORRIGIDO_EM},"  # noqa: S608
             " bm25(episodio_fts) AS pontuacao FROM episodio_fts"
-            " JOIN episodio e ON e.rowid = episodio_fts.rowid WHERE episodio_fts MATCH ?"
+            f" JOIN episodio e ON e.rowid = episodio_fts.rowid WHERE episodio_fts MATCH ? AND {_VALE}"
         )
         args: list[Any] = [q]
         if escopo is not None:
@@ -224,9 +236,9 @@ class RepositorioSQLite:
         if not q:
             return []
         sql = (
-            "SELECT e.id AS episodio_id, e.texto, e.escopo, e.origem, e.autor, e.ocorreu_em,"
+            f"SELECT e.id AS episodio_id, e.texto, e.escopo, e.origem, e.autor, e.ocorreu_em, {_CORRIGIDO_EM},"  # noqa: S608
             " bm25(episodio_fts) AS pontuacao FROM episodio_fts"
-            " JOIN episodio e ON e.rowid = episodio_fts.rowid WHERE episodio_fts MATCH ?"
+            f" JOIN episodio e ON e.rowid = episodio_fts.rowid WHERE episodio_fts MATCH ? AND {_VALE}"
         )
         args: list[Any] = [q]
         if escopo is not None:
@@ -241,11 +253,115 @@ class RepositorioSQLite:
         if not ids:
             return {}
         # Só marcadores "?" entram no texto; os valores vão como parâmetros.
-        sql = "SELECT id AS episodio_id, texto, escopo, origem, autor, ocorreu_em FROM episodio WHERE id IN ("
-        sql += ",".join("?" * len(ids)) + ")"
+        sql = f"SELECT e.id AS episodio_id, e.texto, e.escopo, e.origem, e.autor, e.ocorreu_em, {_CORRIGIDO_EM}"
+        sql += " FROM episodio e WHERE e.id IN ("
+        out: dict[str, dict[str, Any]] = {}
         with self._lock:
-            rows = self._con.execute(sql, ids).fetchall()
-        return {r["episodio_id"]: dict(r) for r in rows}
+            for i in range(0, len(ids), 500):
+                parte = ids[i : i + 500]
+                for r in self._con.execute(sql + ",".join("?" * len(parte)) + ")", parte).fetchall():
+                    out[r["episodio_id"]] = dict(r)
+        return out
+
+    # ---- a lista do que ela sabe, e as correções
+
+    def assinatura_log(self) -> tuple[int, int, int, str]:
+        """Muda a cada lembrança nova, corrigida, devolvida ou esquecida, inclusive por outro processo."""
+        with self._lock:
+            r = self._con.execute(
+                "SELECT (SELECT COUNT(*) FROM episodio), (SELECT COALESCE(MAX(rowid), 0) FROM episodio),"
+                " (SELECT COUNT(*) FROM tombstone), (SELECT COUNT(*) || COALESCE(MAX(em), '') FROM correcao)"
+            ).fetchone()
+        return int(r[0]), int(r[1]), int(r[2]), str(r[3])
+
+    def listar_validos(self) -> list[dict[str, Any]]:
+        """Todas as lembranças que valem hoje, da mais nova para a mais velha."""
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT e.id AS episodio_id, e.rowid AS seq, e.texto, e.origem, e.autor, e.ocorreu_em,"  # noqa: S608
+                f" {_CORRIGIDO_EM} FROM episodio e WHERE {_VALE} ORDER BY e.ocorreu_em DESC, e.rowid DESC"
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def corrigir(self, antiga_id: str, nova: EpisodioNovo, em: str) -> bool:
+        """Atômico: grava a versão nova e tira a antiga de circulação. False se a antiga não vale mais (foi
+        esquecida ou já corrigida)."""
+        with self._tx() as c:
+            if not c.execute(f"SELECT 1 FROM episodio e WHERE e.id = ? AND {_VALE}", (antiga_id,)).fetchone():  # noqa: S608
+                return False
+            c.execute(
+                "INSERT INTO episodio(id,origem,escopo,autor,ocorreu_em,ingerido_em,texto,ref_externa,redacoes)"
+                " VALUES (?,?,?,?,?,?,?,?,?)",
+                (
+                    nova.id,
+                    nova.origem,
+                    nova.escopo,
+                    nova.autor,
+                    nova.ocorreu_em,
+                    nova.ingerido_em,
+                    nova.texto,
+                    nova.ref_externa,
+                    nova.redacoes,
+                ),
+            )
+            c.execute("INSERT INTO correcao(antiga_id,nova_id,em) VALUES (?,?,?)", (antiga_id, nova.id, em))
+            c.execute("DELETE FROM vetor WHERE episodio_id = ?", (antiga_id,))  # volta a ser calculado se ela voltar
+        return True
+
+    def versao_antiga(self, episodio_id: str) -> str | None:
+        """O id da versão que esta corrigiu, se ela é uma correção."""
+        with self._lock:
+            r = self._con.execute("SELECT antiga_id FROM correcao WHERE nova_id = ?", (episodio_id,)).fetchone()
+        return r[0] if r else None
+
+    def correcoes(self) -> dict[str, str]:
+        """nova_id -> antiga_id, de todas as correções."""
+        with self._lock:
+            return {r[0]: r[1] for r in self._con.execute("SELECT nova_id, antiga_id FROM correcao").fetchall()}
+
+    def versoes(self, episodio_ids: list[str]) -> list[str]:
+        """Os ids pedidos com todas as versões deles, mais velhas e mais novas (esquecer leva todas juntas)."""
+        out = dict.fromkeys(episodio_ids)
+        with self._lock:
+            fila = list(out)
+            while fila:
+                i = fila.pop()
+                for r in self._con.execute(
+                    "SELECT antiga_id FROM correcao WHERE nova_id = ?1 UNION SELECT nova_id FROM correcao"
+                    " WHERE antiga_id = ?1",
+                    (i,),
+                ).fetchall():
+                    if r[0] not in out:
+                        out[r[0]] = None
+                        fila.append(r[0])
+        return list(out)
+
+    def versao_que_vale(self, episodio_id: str) -> str:
+        with self._lock:
+            while True:
+                r = self._con.execute("SELECT nova_id FROM correcao WHERE antiga_id = ?", (episodio_id,)).fetchone()
+                if r is None:
+                    return episodio_id
+                episodio_id = r[0]
+
+    def raiz(self, episodio_id: str) -> str:
+        """O que foi dito primeiro: conversas, frentes e a cópia do WhatsApp guardam este id, e não o da correção."""
+        while (antiga := self.versao_antiga(episodio_id)) is not None:
+            episodio_id = antiga
+        return episodio_id
+
+    def desfazer_correcao(self, nova_id: str, agora: str) -> str | None:
+        """Apaga a versão nova (com tombstone) e a antiga volta a valer. None se não é a versão que vale."""
+        with self._tx() as c:
+            r = c.execute("SELECT antiga_id FROM correcao WHERE nova_id = ?", (nova_id,)).fetchone()
+            if r is None or c.execute("SELECT 1 FROM correcao WHERE antiga_id = ?", (nova_id,)).fetchone():
+                return None
+            c.execute(
+                "INSERT OR IGNORE INTO tombstone(id,criado_em,motivo) VALUES (?,?,?)",
+                (nova_id, agora, "voltou à versão antiga"),
+            )
+            c.execute("DELETE FROM episodio WHERE id = ?", (nova_id,))  # leva a linha de correcao junto
+        return r[0]
 
     # ---- vetores (derivação regenerável do log)
 
@@ -253,8 +369,8 @@ class RepositorioSQLite:
         """Episódios sem vetor deste modelo, os mais novos primeiro."""
         with self._lock:
             rows = self._con.execute(
-                "SELECT e.id, e.texto FROM episodio e LEFT JOIN vetor v ON v.episodio_id = e.id AND v.modelo = ?"
-                " WHERE v.episodio_id IS NULL ORDER BY e.ocorreu_em DESC LIMIT ?",
+                "SELECT e.id, e.texto FROM episodio e LEFT JOIN vetor v ON v.episodio_id = e.id AND v.modelo = ?"  # noqa: S608
+                f" WHERE v.episodio_id IS NULL AND {_VALE} ORDER BY e.ocorreu_em DESC LIMIT ?",
                 (modelo, limite),
             ).fetchall()
         return [dict(r) for r in rows]
@@ -266,8 +382,8 @@ class RepositorioSQLite:
             for eid, dim, dados in itens:
                 c.execute("DELETE FROM vetor WHERE episodio_id = ?", (eid,))
                 salvos += c.execute(
-                    "INSERT INTO vetor(episodio_id, modelo, dim, dados)"
-                    " SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM episodio WHERE id = ?)",
+                    "INSERT INTO vetor(episodio_id, modelo, dim, dados)"  # noqa: S608
+                    f" SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM episodio e WHERE e.id = ? AND {_VALE})",
                     (eid, modelo, dim, dados, eid),
                 ).rowcount
         return salvos
@@ -292,7 +408,7 @@ class RepositorioSQLite:
         return int(r[0]), int(r[1])
 
     def esquecer(self, episodio_ids: list[str], motivo: str, agora: str) -> int:
-        ids = list(dict.fromkeys(episodio_ids))
+        ids = self.versoes(episodio_ids)  # corrigida: as versões vão juntas, senão a antiga voltaria a valer
         if not ids:
             return 0
         with self._tx() as c:
@@ -317,7 +433,7 @@ class RepositorioSQLite:
 
     def contar_episodios(self) -> int:
         with self._lock:
-            return self._con.execute("SELECT COUNT(*) FROM episodio").fetchone()[0]
+            return self._con.execute(f"SELECT COUNT(*) FROM episodio e WHERE {_VALE}").fetchone()[0]  # noqa: S608
 
     def inserir_fato(self, texto: str, episodio_ids: list[str]) -> str:
         fid = "fa_" + hashlib.sha256(" ".join(texto.split()).lower().encode()).hexdigest()[:32]
@@ -338,8 +454,9 @@ class RepositorioSQLite:
     def pendentes_derivacao(self, derivador: str, origens: list[str] | None = None) -> list[dict[str, Any]]:
         """Episódios que este derivador ainda não mandou ao motor, do mais velho ao mais novo."""
         sql = (
-            "SELECT e.id, e.origem, e.escopo, e.autor, e.ocorreu_em, e.texto FROM episodio e"
-            " WHERE NOT EXISTS (SELECT 1 FROM derivacao_episodio d WHERE d.derivador = ? AND d.episodio_id = e.id)"
+            "SELECT e.id, e.origem, e.escopo, e.autor, e.ocorreu_em, e.texto FROM episodio e"  # noqa: S608
+            f" WHERE {_VALE} AND NOT EXISTS (SELECT 1 FROM derivacao_episodio d WHERE d.derivador = ?"
+            " AND d.episodio_id = e.id)"
         )
         args: list[Any] = [derivador]
         if origens:
@@ -393,25 +510,32 @@ class RepositorioSQLite:
             ]
 
     def janelas_com_esquecidos(self, derivador: str) -> list[dict[str, Any]]:
-        """Janelas derivadas que contêm algum episódio que não está mais no log (esquecido)."""
+        """Janelas derivadas com algum episódio que não vale mais: esquecido ou corrigido por ele."""
         with self._lock:
             rows = self._con.execute(
-                "SELECT DISTINCT j.janela_id, j.ref_motor FROM derivacao_episodio d"
+                "SELECT DISTINCT j.janela_id, j.ref_motor FROM derivacao_episodio d"  # noqa: S608
                 " JOIN derivacao_janela j ON j.derivador = d.derivador AND j.janela_id = d.janela_id"
-                " WHERE d.derivador = ? AND NOT EXISTS (SELECT 1 FROM episodio e WHERE e.id = d.episodio_id)",
+                " WHERE d.derivador = ? AND NOT EXISTS"
+                f" (SELECT 1 FROM episodio e WHERE e.id = d.episodio_id AND {_VALE})",
                 (derivador,),
             ).fetchall()
         return [dict(r) for r in rows]
 
     def episodios_por_ref(self, derivador: str, refs: list[str]) -> dict[str, list[str]]:
-        """ref_motor -> episódios dessa janela que ainda estão no log (fonte das respostas do grafo)."""
+        """ref_motor -> episódios dessa janela (fonte das respostas do grafo). Uma janela com algo esquecido ou
+        corrigido não sustenta mais nada: o grafo não sabe de qual frase saiu cada fato, e só a próxima
+        sincronização refaz a janela sem o que saiu."""
         if not refs:
             return {}
         # Só marcadores "?" entram no texto; os valores vão como parâmetros.
         sql = (
             "SELECT j.ref_motor, d.episodio_id FROM derivacao_janela j JOIN derivacao_episodio d"
             " ON d.derivador = j.derivador AND d.janela_id = j.janela_id"
-            " JOIN episodio e ON e.id = d.episodio_id WHERE j.derivador = ? AND j.ref_motor IN ("
+            " JOIN episodio e ON e.id = d.episodio_id WHERE NOT EXISTS (SELECT 1 FROM derivacao_episodio d2"
+            " WHERE d2.derivador = j.derivador AND d2.janela_id = j.janela_id AND NOT EXISTS"
+            " (SELECT 1 FROM episodio v WHERE v.id = d2.episodio_id AND NOT EXISTS"
+            " (SELECT 1 FROM correcao k WHERE k.antiga_id = v.id)))"
+            " AND j.derivador = ? AND j.ref_motor IN ("
         )
         sql += ",".join("?" * len(refs)) + ") ORDER BY e.ocorreu_em"
         out: dict[str, list[str]] = {}
