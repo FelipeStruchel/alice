@@ -3,6 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, BackHandler, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import type { Passos } from "../nucleo/primeirosPassos";
 import type { CorFrente, FrenteCurta, Pedido, ResumoAprovacoes, Conversa as TipoConversa } from "../nucleo/tipos";
 import { aoTocarNoAviso, tirarDaTela } from "./avisosDoSistema";
 import { type Aba, Abas } from "./componentes/Abas";
@@ -196,6 +197,13 @@ function Navegacao() {
   };
   const irParaFrente = (id: string) => setPilhas((p) => ({ ...p, frentes: [RAIZ.frentes, { nome: "frente", id }] }));
 
+  // Primeiros passos e o cartão "O que eu entendi": o botão leva à tela do passo.
+  const irParaPasso = (p: keyof Passos) => {
+    if (p === "whatsapp") ir({ nome: "whatsapp" });
+    else if (p === "agenda") ir({ nome: "conectores" });
+    else if (p === "frente") setAba("frentes");
+  };
+
   let tela: React.ReactNode;
   switch (atual.nome) {
     case "nova":
@@ -204,6 +212,7 @@ function Navegacao() {
           abrirLista={() => ir({ nome: "lista" })}
           abrir={abrirConversa}
           comecar={(texto) => ir({ nome: "conversa", id: null, primeira: texto, chave: chave++ })}
+          irPara={irParaPasso}
         />
       );
       break;
@@ -222,6 +231,7 @@ function Navegacao() {
             setPilhas((p) => ({ ...p, conversas: [RAIZ.conversas, { nome: "lista" }] }));
           }}
           aoCriar={(id) => trocar({ ...atual, id, primeira: undefined })}
+          irPara={irParaPasso}
           verAvisos={abrirAvisos}
           verAprovacoes={() => setAba("aprovacoes")}
         />

@@ -158,6 +158,9 @@ export function servidorFalso(dados: Dados = dadosIniciais(), opcoes: { frentes?
       if (r) return r;
     }
 
+    // A lista de primeiros passos já fechada: as telas aprovadas antes dela ficam como eram.
+    if (caminho === "/api/primeiros-passos")
+      return json({ fechada_em: "2026-12-19T12:00:00Z", concluida_em: null, ja_fechou: true, nome: "Felipe" });
     if (caminho === "/api/conversas" && metodo === "GET")
       return json(dados.conversas.filter((c) => dados.mensagens[c.id]?.length));
     if (caminho === "/api/conversas" && metodo === "POST") {

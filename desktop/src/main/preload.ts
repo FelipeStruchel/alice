@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld("aliceApp", {
   },
   clienteOauth: chamar("app:clienteOauth"),
   importarClienteOauth: chamar("app:importarClienteOauth"),
+  escolherExportacao: chamar("app:escolherExportacao"),
   voltarClienteOauth: chamar("app:voltarClienteOauth"),
   reconstrucao: chamar("app:reconstrucao"),
   estimativaGrafo: chamar("app:estimativaGrafo"),

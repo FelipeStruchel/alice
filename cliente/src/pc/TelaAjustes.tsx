@@ -53,7 +53,7 @@ export function TelaAjustes({ aba, api, anunciar }: { aba: Aba; api: ApiAlice; a
         ))}
       </div>
       {atual === "conta" ? (
-        <AbaSuaConta anunciar={anunciar} />
+        <AbaSuaConta anunciar={anunciar} api={api} />
       ) : atual === "pedidos" ? (
         <AbaPedidos anunciar={anunciar} />
       ) : atual === "app" ? (

@@ -1,6 +1,9 @@
 // Ajustes > Sua conta e Ajustes > Pedidos de acesso (canvas "Alice: primeira instalação revisada", quadros
+
 // RevAjustesConta, RevPedidos, RevPedidosVazio e RevPedidosConfirmar, aprovados em 21/12/2026).
 import { useCallback, useEffect, useState } from "react";
+import type { ApiAlice } from "../nucleo";
+import type { DadosPrimeirosPassos } from "../nucleo/api";
 import { ehErroConta, type PedidoAcesso, type Pedidos, ponte } from "./appPc";
 import {
   Avatar,
@@ -64,7 +67,7 @@ function SeuNome({ anunciar }: { anunciar: (t: string) => void }) {
   );
 }
 
-export function AbaSuaConta({ anunciar }: { anunciar: (t: string) => void }) {
+export function AbaSuaConta({ anunciar, api }: { anunciar: (t: string) => void; api?: ApiAlice }) {
   const app = ponte();
   const { dados: d, setDados } = useConta(app);
   const confirmar = useConfirmar();
@@ -178,7 +181,55 @@ export function AbaSuaConta({ anunciar }: { anunciar: (t: string) => void }) {
         <p className="cta-cinza cta-antes">Ligar à conta é o que deixa o celular achar este PC fora de casa.</p>
         {conta}
       </section>
+      {api && <LinhaPrimeirosPassos api={api} anunciar={anunciar} />}
     </div>
+  );
+}
+
+/** "Primeiros passos" em Sua conta (quadro "Ajustes: sua conta"): mostrar de novo a lista fechada. */
+function LinhaPrimeirosPassos({ api, anunciar }: { api: ApiAlice; anunciar: (t: string) => void }) {
+  const [d, setD] = useState<DadosPrimeirosPassos | null>(null);
+  useEffect(() => {
+    api.primeirosPassos().then(setD, () => {});
+  }, [api]);
+  if (!d) return null;
+  const fechada = !!d.fechada_em;
+  const dia = d.fechada_em
+    ? new Date(d.fechada_em).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })
+    : "";
+  return (
+    <section>
+      <h2>Primeiros passos</h2>
+      <div className="aj-linha">
+        <div className="aj-texto">
+          <span className="aj-rotulo" id="pp-mostrar-t">
+            Mostrar a lista de primeiros passos
+          </span>
+          {fechada && (
+            <span>
+              Você fechou a lista em {dia}. Ligar de novo mostra o que ainda falta no topo das conversas novas.
+            </span>
+          )}
+        </div>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-checked={!fechada}
+          aria-labelledby="pp-mostrar-t"
+          className="aj-chave"
+          checked={!fechada}
+          onChange={(e) =>
+            api.mudarPrimeirosPassos({ fechada: !e.target.checked }).then(
+              (x) => {
+                setD(x);
+                anunciar(x.fechada_em ? "Lista de primeiros passos fechada." : "A lista volta nas conversas novas.");
+              },
+              () => {},
+            )
+          }
+        />
+      </div>
+    </section>
   );
 }
 

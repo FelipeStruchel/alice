@@ -7,6 +7,7 @@ sempre os mesmos, então as duas versões mostram exatamente o mesmo conteúdo.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import sys
 import tempfile
@@ -19,6 +20,7 @@ from pathlib import Path
 import uvicorn
 from fastapi import FastAPI
 
+from alice import pessoa, primeiros_passos
 from alice.api import criar_app
 from alice.llm import Evento
 from alice.nucleo import Nucleo
@@ -414,6 +416,11 @@ def semear_lembretes(n: Nucleo, natal: str) -> str:
 def main() -> None:
     telas, porta = Path(sys.argv[1]).resolve(), int(sys.argv[2])
     casa = Path(tempfile.mkdtemp(prefix="alice-medicao-"))
+    # O PC aprovado da etapa 2 chama a pessoa de Felipe e não tem os primeiros passos (D3): o nome vem da instalação
+    # e a lista começa fechada, para as duas versões mostrarem o mesmo.
+    os.environ["ALICE_HOME"] = str(casa)
+    pessoa.gravar_nome("Felipe", casa)
+    primeiros_passos.mudar(fechada=True, base=casa)
     n = Nucleo.abrir(casa, ProvedorRoteiro())
     semear(n)
     telas_novas = sys.argv[3:4] == ["celulares"]
