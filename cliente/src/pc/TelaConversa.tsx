@@ -46,6 +46,7 @@ import {
   type OrigemLembranca,
   oQueFaltou,
   pedacos,
+  plano,
   RespostaAoVivo,
   ROTULO_INICIAL,
   resumir,
@@ -121,6 +122,10 @@ type Props = {
   aoEnviar: (respondendo: string | null) => void;
   aoResponder: () => void;
 };
+
+const semEspacos = (t: string) => t.replace(/[\s[\]]+/g, "");
+const mesmoTexto = (bs: ReturnType<typeof ler>, texto: string) =>
+  semEspacos(bs.map((b) => (b.t === "p" ? plano(b.c) : "")).join("")) === semEspacos(texto);
 
 let proximaChave = 1;
 const chave = () => proximaChave++;
@@ -970,7 +975,8 @@ const BlocoAlice = memo(function BlocoAlice({
   const { formas, frase } = useMemo(() => {
     const lidos = ler(texto, cursor);
     const bs = achou ? marcarBlocos(lidos, achou) : lidos;
-    const so = ehSoFrase(lidos);
+    // o começo de uma tabela fica guardado enquanto não se sabe o que é: aí a frase não é tudo o que chegou
+    const so = ehSoFrase(lidos) && mesmoTexto(lidos, texto);
     return { formas: so ? null : bs, frase: so && achou && bs[0]?.t === "p" ? bs[0].c : null };
   }, [texto, cursor, achou]);
   const { chave: k, em } = bloco;
