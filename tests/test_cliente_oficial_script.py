@@ -40,3 +40,12 @@ def test_o_workflow_nunca_mostra_o_segredo():
     wf = (RAIZ / ".github" / "workflows" / "nucleo.yml").read_text(encoding="utf-8")
     assert "pull_request" not in wf  # só a tag empurrada por quem tem escrita
     assert "printf '%s' \"$CLIENTE\" >" in wf and 'echo "$CLIENTE"' not in wf and "cat src/alice/conexoes" not in wf
+
+
+def test_o_instalador_pergunta_pela_api_se_a_versao_oficial_existe():
+    # o arquivo do release redireciona para um link assinado que recusa HEAD: perguntar a ele cai sempre na main
+    api = "https://api.github.com/repos/felipestruchel/alice/releases/tags/nucleo-atual"
+    sh = (RAIZ / "instalar" / "instalar.sh").read_text(encoding="utf-8")
+    ps = (RAIZ / "instalar" / "instalar.ps1").read_text(encoding="utf-8-sig")
+    assert api in sh and 'existe "$RELEASE"' in sh and "-fsIL" not in sh and "--spider" not in sh
+    assert api in ps and "-Method Head" not in ps

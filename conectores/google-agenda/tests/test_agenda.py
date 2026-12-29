@@ -77,8 +77,7 @@ def test_para_entender_le_os_proximos_dias(x, google):
     from datetime import datetime, timedelta
     from zoneinfo import ZoneInfo
 
-    # o hoje da agenda, e não o da máquina: das 21h à meia-noite daqui, em UTC já é amanhã
-    hoje = datetime.now(ZoneInfo(P.fuso)).date()
+    hoje = datetime.now(ZoneInfo(x.agenda().prefs.fuso)).date()  # o "hoje" da agenda, não o do computador
     dia = (hoje + timedelta(days=3)).isoformat()
     x.agenda().criar(NovoEvento("Dentista", f"{dia}T15:00", local="Rua A"))
     assert x.PARA_ENTENDER == {"nome": "a Agenda", "origem": "Da sua Agenda"}
