@@ -1,4 +1,15 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  Fragment,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import {
   type AnexosDaMensagem,
@@ -1043,6 +1054,9 @@ function menosMovimento(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** Esta Alice tem a lista do que ela sabe? Sem ela, não há onde corrigir, e a nota fica como sempre foi. */
+export const ComSabe = createContext(true);
+
 function Nota({
   lembranca: l,
   esquecer,
@@ -1052,7 +1066,7 @@ function Nota({
 }) {
   const [aberta, setAberta] = useState(false);
   const [falhas, setFalhas] = useState<string[]>([]);
-  useEstiloSabe();
+  const comSabe = useContext(ComSabe);
   const frase = lembrancaLimpa(l.texto);
   const aoEsquecer = () => esquecer(l, (m) => setFalhas((f) => [...f, m]));
   if (l.origem) return <NotaDoArquivo l={l} o={l.origem} falhas={falhas} esquecer={aoEsquecer} />;
@@ -1062,20 +1076,18 @@ function Nota({
       <p className="resumo">{resumir(frase)}</p>
       {aberta ? (
         <NotaAberta l={l} aoFechar={() => setAberta(false)} aoEsquecer={aoEsquecer} />
-      ) : (
-        <div className="sb-nota-acoes">
-          {resumir(frase) !== frase && (
-            <button className="lb-link menor" type="button" aria-expanded="false" onClick={() => setAberta(true)}>
-              Ver o que você disse
-            </button>
-          )}
-          <a className="lb-link menor" href={hashDeCorrigir(l.episodio_id)}>
-            Corrigir
-          </a>
-          <button className="lb-link menor" type="button" onClick={aoEsquecer}>
-            Esquecer
+      ) : !comSabe ? (
+        <div>
+          <button className="link-btn" type="button" aria-expanded="false" onClick={() => setAberta(true)}>
+            Ver o que você disse
           </button>
         </div>
+      ) : (
+        <AcoesDaNota
+          l={l}
+          abrir={resumir(frase) === frase ? undefined : () => setAberta(true)}
+          aoEsquecer={aoEsquecer}
+        />
       )}
       {falhas.map((m, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: avisos só crescem
@@ -1084,6 +1096,25 @@ function Nota({
         </p>
       ))}
     </section>
+  );
+}
+
+function AcoesDaNota({ l, abrir, aoEsquecer }: { l: Lembranca; abrir?: () => void; aoEsquecer: () => void }) {
+  useEstiloSabe();
+  return (
+    <div className="sb-nota-acoes">
+      {abrir && (
+        <button className="lb-link menor" type="button" aria-expanded="false" onClick={abrir}>
+          Ver o que você disse
+        </button>
+      )}
+      <a className="lb-link menor" href={hashDeCorrigir(l.episodio_id)}>
+        Corrigir
+      </a>
+      <button className="lb-link menor" type="button" onClick={aoEsquecer}>
+        Esquecer
+      </button>
+    </div>
   );
 }
 

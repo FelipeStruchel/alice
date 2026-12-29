@@ -35,7 +35,7 @@ import { TelaCelulares, TelaParear } from "./TelaCelulares";
 import { TelaCofre } from "./TelaCofre";
 import { TelaComputador } from "./TelaComputador";
 import { TelaConectores, TelaGoogleAgenda } from "./TelaConectores";
-import { TelaConversa } from "./TelaConversa";
+import { ComSabe, TelaConversa } from "./TelaConversa";
 import { TelaEntrar, TelaNavegador, TelaPedidoNav } from "./TelaNavegador";
 import { TelaRegistros } from "./TelaRegistros";
 import { TelaTrechos } from "./TelaTrechos";
@@ -275,23 +275,25 @@ export function AppPC({ api }: { api: ApiAlice }) {
             />
           )}
           {tela?.tela === "conversa" && (
-            <TelaConversa
-              key={tela.visita}
-              api={api}
-              id={tela.id}
-              mensagem={tela.mensagem}
-              mensagens={tela.mensagens}
-              conversas={conversas ?? []}
-              anunciar={anunciar}
-              aoCriar={(id) => definirRota({ tela: "conversa", id })}
-              aoEnviar={(e) => {
-                envio.current = e;
-              }}
-              aoResponder={() => {
-                carregarConversas();
-                conferirFotos();
-              }}
-            />
+            <ComSabe.Provider value={comSabe}>
+              <TelaConversa
+                key={tela.visita}
+                api={api}
+                id={tela.id}
+                mensagem={tela.mensagem}
+                mensagens={tela.mensagens}
+                conversas={conversas ?? []}
+                anunciar={anunciar}
+                aoCriar={(id) => definirRota({ tela: "conversa", id })}
+                aoEnviar={(e) => {
+                  envio.current = e;
+                }}
+                aoResponder={() => {
+                  carregarConversas();
+                  conferirFotos();
+                }}
+              />
+            </ComSabe.Provider>
           )}
         </main>
         <div className="so-leitor" role="status" aria-live="polite" id="anuncio">
