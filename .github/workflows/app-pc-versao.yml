@@ -1,0 +1,159 @@
+name: App de PC (versão)
+
+# Os instaladores do app de PC: NSIS por usuário no Windows, dmg (e o zip das atualizações) no Mac com chip Apple
+# e AppImage no Linux, com as telas oficiais assinadas dentro. Roda com a tag pc-vX.Y.Z, que precisa ser a versão
+# do desktop/package.json, e publica tudo no release da tag, com os latest*.yml que o electron-updater e a página
+# de downloads leem. Copiar esses arquivos para /download/ no site é um passo à parte, da VPS.
+#
+# Num PR que mexe neste workflow ou no electron-builder.yml, monta os três instaladores com uma chave de telas
+# descartável e não publica nada: o segredo das telas só entra com a tag, empurrada por quem tem escrita.
+
+on:
+  push:
+    tags: ["pc-v*"]
+  pull_request:
+    branches: [main]
+    paths: [".github/workflows/app-pc-versao.yml", "desktop/electron-builder.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-pc-versao-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  telas:
+    name: telas assinadas
+    if: github.repository == 'FelipeStruchel/alice'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: cliente/package-lock.json
+      - name: A tag é a versão do app
+        if: github.event_name == 'push'
+        run: |
+          versao="$(node -p "require('./desktop/package.json').version")"
+          test "$GITHUB_REF_NAME" = "pc-v$versao" || { echo "a tag $GITHUB_REF_NAME não é pc-v$versao"; exit 1; }
+      - name: Build das telas
+        working-directory: cliente
+        env:
+          EXPO_NO_TELEMETRY: "1"
+        run: npm ci && npm run build:pc
+      - name: Manifesto e assinatura (oficial na tag, descartável no PR)
+        env:
+          CHAVE_OFICIAL: ${{ github.event_name == 'push' && secrets.ALICE_TELAS_CHAVE_PRIVADA || '' }}
+        shell: bash
+        run: |
+          python3 -m pip install --quiet "pynacl>=1.5"
+          export PYTHONPATH=src
+          if [ -n "$CHAVE_OFICIAL" ]; then
+            CHAVE="$CHAVE_OFICIAL"
+          else
+            read CHAVE _PUB < <(python3 -c "from alice.telas import chave_nova; print(*chave_nova())")
+          fi
+          VERSAO="$(node -p "require('./desktop/package.json').version")"
+          ALICE_TELAS_CHAVE_PRIVADA="$CHAVE" python3 -m alice.telas montar cliente/dist --versao "$VERSAO"
+          test -f cliente/dist/manifesto.json.sig
+          # Na tag, confere com a chave pública que está no código: o app só abre telas que batem com ela.
+          if [ -n "$CHAVE_OFICIAL" ]; then python3 -m alice.telas conferir cliente/dist; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: telas
+          path: cliente/dist
+          retention-days: 3
+
+  empacotar:
+    name: instalador (${{ matrix.os }})
+    needs: telas
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - name: Finais de linha como no repositório (LF), também no Windows
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: telas
+          path: desktop/recursos/telas
+      - name: Instalar
+        working-directory: desktop
+        run: npm ci
+      - name: Empacotar (sem certificado; no Mac, assinatura ad hoc)
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          CSC_FOR_PULL_REQUEST: "true"
+        run: npm run dist -- --publish never
+      - name: Assinatura ad hoc no Mac (sem ela o app aparece como danificado)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          app=$(ls -d desktop/release/mac*/Alice.app | head -1)
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -q "Signature=adhoc"
+      - name: Os arquivos da versão
+        shell: bash
+        run: |
+          cd desktop/release
+          ls -la
+          case "$RUNNER_OS" in
+            Windows) ls *.exe *.exe.blockmap latest.yml ;;
+            macOS) ls *.dmg *.zip latest-mac.yml ;;
+            Linux) ls *.AppImage latest-linux.yml ;;
+          esac
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: instalador-${{ runner.os }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.blockmap
+            desktop/release/*.dmg
+            desktop/release/*.zip
+            desktop/release/*.AppImage
+            desktop/release/latest*.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  publicar:
+    name: publicar o release
+    if: github.event_name == 'push'
+    needs: empacotar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: instalador-*
+          path: versao
+          merge-multiple: true
+      - name: Release da tag, com o sha256 de cada arquivo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd versao
+          ls -la
+          sha256sum -- * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "App de PC ${GITHUB_REF_NAME#pc-v}" \
+            --notes "Instaladores do app de PC da Alice (Windows, Mac com chip Apple e Linux), commit ${GITHUB_SHA::7}." \
+            --latest=false -- *

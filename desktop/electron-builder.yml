@@ -29,14 +29,19 @@ win:
   target: nsis
   icon: recursos/icones/app.png
 nsis:
+  # Sem espaços no nome: o GitHub troca espaço por ponto ao publicar, e o latest.yml deixaria de bater com o arquivo.
+  artifactName: "${productName}-Setup-${version}.${ext}"
   oneClick: true
   perMachine: false
   allowElevation: false
   deleteAppDataOnUninstall: false
 mac:
   # Só Mac com chip Apple (a página de downloads oferece Windows, Mac com chip Apple e AppImage no Linux).
+  # O zip é o que o electron-updater baixa para atualizar no Mac; o dmg é o que a pessoa baixa na primeira vez.
   target:
     - target: dmg
+      arch: [arm64]
+    - target: zip
       arch: [arm64]
   icon: recursos/icones/app.png
   category: public.app-category.productivity
