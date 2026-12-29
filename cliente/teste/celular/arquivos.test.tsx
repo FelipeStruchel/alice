@@ -204,7 +204,8 @@ describe("mandar", () => {
     await tocar("Enviar");
     await tocar("Parar a resposta");
     expect(await screen.findByRole("button", { name: "Tirar exame.pdf" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Mensagem para a Alice")).toHaveValue("o que diz?");
+    // o texto entra na caixa um instante depois do arquivo
+    await waitFor(() => expect(screen.getByLabelText("Mensagem para a Alice")).toHaveValue("o que diz?"));
     expect(mensagem(s)).toBeUndefined();
   });
 });
