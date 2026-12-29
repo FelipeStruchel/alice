@@ -1,6 +1,8 @@
 import type {
   AntesDeApagar,
   Arquivo,
+  FotoPedida,
+  OQueMudou,
   PastaLiberada,
   PedacoArquivo,
   PerguntaAlice,
@@ -100,10 +102,27 @@ export class ApiAlice {
     this.t.pedir<Arquivo>("POST", `/api/arquivos/${e(id)}/senha`, { senha });
   verArquivo = (id: string) => this.t.pedir<Arquivo & { fotos: string[] }>("GET", `/api/arquivos/${e(id)}`);
   /** `lado`: o maior lado da imagem, em pixels. `resumo`: só o começo, para o cartão. */
-  previaDoArquivo = (id: string, o: { pagina?: number; lado?: number; resumo?: boolean } = {}) =>
-    this.t.pedir<Previa>("GET", `/api/arquivos/${e(id)}/previa${busca(o)}`);
+  previaDoArquivo = (
+    id: string,
+    /** `original`: o texto de um CSV, em vez da tabela */
+    o: { pagina?: number; lado?: number; resumo?: boolean; original?: boolean } = {},
+  ) => this.t.pedir<Previa>("GET", `/api/arquivos/${e(id)}/previa${busca(o)}`);
   pedacoDoArquivo = (id: string, de: number) =>
     this.t.pedir<PedacoArquivo>("GET", `/api/arquivos/${e(id)}/pedaco?de=${de}`);
+  /** De um arquivo de texto que ela refez: o que entrou e o que saiu. */
+  oQueMudou = (id: string) => this.t.pedir<OQueMudou>("GET", `/api/arquivos/${e(id)}/mudou`);
+  /** A versão anterior volta a valer, como uma versão nova. */
+  voltarVersao = (id: string) => this.t.pedir<Arquivo>("POST", `/api/arquivos/${e(id)}/voltar`);
+  planilhaDaTabela = (titulo: string, linhas: string[][], total: boolean) =>
+    this.t.pedir<{ nome: string; dados: string }>("POST", "/api/planilha", { titulo, linhas, total });
+  // fotos de cartões que uma tela precisa fazer
+  fotosPedidas = () => this.t.pedir<{ fotos: FotoPedida[] }>("GET", "/api/fotos");
+  pedirFoto = (mensagem: number, titulo: string) =>
+    this.t.pedir<{ id: string }>("POST", "/api/fotos", { mensagem, titulo });
+  pegarFoto = (id: string) => this.t.pedir<{ pegou: boolean }>("POST", `/api/fotos/${e(id)}/pegar`);
+  fotoPronta = (id: string, arquivo: string) =>
+    this.t.pedir<unknown>("POST", `/api/fotos/${e(id)}/pronta`, { arquivo });
+  fotoFalhou = (id: string) => this.t.pedir<unknown>("POST", `/api/fotos/${e(id)}/falhou`);
   /** Um PDF, uma planilha ou um documento que ela não conseguiu montar. */
   montarDeNovo = (id: string) => this.t.pedir<Arquivo>("POST", `/api/arquivos/${e(id)}/tentar`);
   antesDeApagarArquivo = (id: string) => this.t.pedir<AntesDeApagar>("GET", `/api/arquivos/${e(id)}/apagar`);

@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import tempfile
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -18,7 +19,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .arquivos import ArquivoInexistente, Problema, leitura, tipos
+from .arquivos import ArquivoInexistente, Problema, leitura, montar, tipos
 from .arquivos.pastas import PastaInexistente
 from .nucleo import Nucleo
 
@@ -67,6 +68,12 @@ class Resolver(BaseModel):
 class PedirFoto(BaseModel):
     mensagem: int
     titulo: str = Field(min_length=1, max_length=200)
+
+
+class TabelaDaConversa(BaseModel):
+    titulo: str = Field(default="", max_length=200)
+    linhas: list[list[Annotated[str, Field(max_length=5000)]]] = Field(min_length=1, max_length=5001)
+    total: bool = False
 
 
 class FotoPronta(BaseModel):
@@ -163,6 +170,18 @@ def rotas_arquivos(app: FastAPI, nucleo: Nucleo) -> None:
     @rotas.post("/api/arquivos/{aid}/voltar")
     def voltar_versao(aid: str) -> dict[str, Any]:
         return a.publico(a.voltar(aid))
+
+    @rotas.post("/api/planilha")
+    def planilha(t: TabelaDaConversa) -> dict[str, Any]:
+        """ "Salvar como planilha" numa tabela da conversa. Só devolve o arquivo: quem guarda é a pessoa."""
+        titulo = tipos.nome_seguro(t.titulo or "Tabela").rsplit(".", 1)[0] or "Tabela"
+        with tempfile.TemporaryDirectory() as pasta:
+            destino = Path(pasta) / "tabela.xlsx"
+            try:
+                montar.montar_planilha(destino, montar.abas_da_tabela(titulo, t.linhas, t.total), titulo)
+            except montar.NaoMontou as e:
+                raise HTTPException(422, str(e)) from None
+            return {"nome": f"{titulo}.xlsx", "dados": base64.b64encode(destino.read_bytes()).decode()}
 
     # --- foto de um cartão, gráfico, tabela ou desenho -----------------------------------------------------
     @rotas.get("/api/fotos")

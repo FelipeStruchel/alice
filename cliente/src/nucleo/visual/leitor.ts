@@ -506,3 +506,27 @@ function emLinha(b: Bloco): string {
   if (b.t === "codigo") return b.codigo;
   return b.titulo;
 }
+
+export type ParteDele =
+  { t: "texto"; texto: string; c: { cod: boolean; v: string }[] } | Extract<Bloco, { t: "codigo" }>;
+/** A mensagem dele: os blocos de três crases saem do balão, uma crase vira código, e o resto fica como ele digitou. */
+export function partesDaMensagem(t: string): ParteDele[] {
+  const r: ParteDele[] = [];
+  const porTexto = (v: string) => {
+    const texto = v.replace(/^\n+|\n+$/g, "");
+    if (!texto.trim()) return;
+    const c = texto
+      .split(/(`[^`\n]+`)/)
+      .filter(Boolean)
+      .map((p) => (/^`[^`\n]+`$/.test(p) ? { cod: true, v: p.slice(1, -1) } : { cod: false, v: p }));
+    r.push({ t: "texto", texto, c });
+  };
+  let fim = 0;
+  for (const m of t.matchAll(/^[ \t]*```[ \t]*([^\s`]*)[ \t]*([^\n`]*)\n([\s\S]*?)\n?^[ \t]*```[ \t]*$/gm)) {
+    porTexto(t.slice(fim, m.index));
+    r.push({ t: "codigo", lang: m[1], nome: m[2].trim(), codigo: m[3], fechado: true });
+    fim = (m.index ?? 0) + m[0].length;
+  }
+  porTexto(t.slice(fim));
+  return r;
+}

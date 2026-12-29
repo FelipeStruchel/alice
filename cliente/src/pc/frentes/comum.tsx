@@ -4,7 +4,8 @@
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { type CorFrente, pedacos, type StatusFrente } from "../../nucleo";
+import type { CorFrente, StatusFrente } from "../../nucleo";
+import { EmLinha } from "../visual/Texto";
 
 /** Carrega frentes.css uma vez (o app.css aprovado não muda). */
 export function useEstiloFrentes(ativo = true) {
@@ -111,23 +112,8 @@ export function Inicial({
   );
 }
 
-/** Texto com o que veio da memória ([[ ]]) marcado. */
-export function Marcado({ texto }: { texto: string }) {
-  return (
-    <>
-      {pedacos(texto).map((p, i) =>
-        p.marcado ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: pedaços de um texto fixo, na ordem
-          <span key={i} className="mem">
-            {p.texto}
-          </span>
-        ) : (
-          p.texto
-        ),
-      )}
-    </>
-  );
-}
+/** Texto dela com o negrito, o código e o que veio da memória ([[ ]]) no lugar dos sinais. */
+export const Marcado = ({ texto }: { texto: string }) => <EmLinha texto={texto} />;
 
 export function SeloStatus({ status }: { status: StatusFrente }) {
   if (status === "pausada")

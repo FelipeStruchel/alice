@@ -177,3 +177,9 @@ export function porLinha(ps: PedacoDeCodigo[]): PedacoDeCodigo[][] {
     });
   return linhas;
 }
+
+/** "46 linhas" */
+export const linhasDe = (codigo: string) => {
+  const n = codigo.replace(/\n+$/, "").split("\n").length;
+  return `${n.toLocaleString("pt-BR")} ${n === 1 ? "linha" : "linhas"}`;
+};

@@ -6,6 +6,8 @@ import {
   avisoDaPasta,
   detalheDaPasta,
   detalheDoArquivo,
+  ehComando,
+  FRASE_COMANDO,
   fraseApagado,
   fraseMontando,
   fraseMudou,
@@ -20,6 +22,7 @@ import {
 } from "../../nucleo";
 import { Ic } from "../pecas";
 import { useAcoesDoArquivo, useArquivos } from "./contexto";
+import { ComecoDoTexto } from "./DeTexto";
 import { MenuDoArquivo, Recados, TresPontos } from "./Menu";
 import { Folhinha, ImagemDoArquivo, Papel, PastaDesenho, Tabela, useEstiloArquivos } from "./pecas";
 
@@ -278,6 +281,7 @@ export function CartaoDela({ a }: { a: Arquivo }) {
   }, [api, a.id, a.mudado_em, a.sumiu]);
 
   const naoSalvou = acoes.recado?.tipo === "nao_salvou";
+  const comando = a.tipo === "texto" && ehComando(a.nome);
   const verDentro = () => abrir({ arquivo: a.id });
   const quem = (
     <div>
@@ -287,7 +291,18 @@ export function CartaoDela({ a }: { a: Arquivo }) {
   );
   const recados = (
     <>
-      {a.anterior && (
+      {comando && <div className="aq-recados">{FRASE_COMANDO}</div>}
+      {a.anterior && a.tipo === "texto" && (
+        <div className="aq-recados">
+          <p>
+            {`Versão ${a.versao}.`}
+            <button type="button" className="aq-link" onClick={() => abrir({ arquivo: a.id, mudou: true })}>
+              Ver o que mudou
+            </button>
+          </p>
+        </div>
+      )}
+      {a.anterior && a.tipo !== "texto" && (
         <div className="aq-recados">
           <p>
             <button type="button" className="aq-link" onClick={() => abrir({ arquivo: a.anterior?.id ?? a.id })}>
@@ -314,7 +329,7 @@ export function CartaoDela({ a }: { a: Arquivo }) {
       ) : (
         <>
           <button className="lb-btn" type="button" onClick={verDentro}>
-            Abrir
+            {comando ? "Ver o texto" : "Abrir"}
           </button>
           <button className="lb-btn sec" type="button" disabled={acoes.ocupado} onClick={acoes.salvar}>
             Salvar uma cópia
@@ -343,10 +358,15 @@ export function CartaoDela({ a }: { a: Arquivo }) {
     );
   return (
     <section className="aq-dela" aria-label={rotulo}>
-      {p && p.tipo !== "planilha" && (
-        <div className="aq-lado" aria-hidden="true">
-          {"imagem" in p ? <img src={p.imagem} alt="" /> : <Papel p={{ ...p, cortado: false }} />}
-        </div>
+      {p?.tipo === "texto" ? (
+        <ComecoDoTexto nome={a.nome} texto={p.texto} />
+      ) : (
+        p &&
+        p.tipo !== "planilha" && (
+          <div className="aq-lado" aria-hidden="true">
+            {"imagem" in p ? <img src={p.imagem} alt="" /> : <Papel p={{ ...p, cortado: false }} />}
+          </div>
+        )
       )}
       <div className="aq-meio">
         <div className="aq-quem">

@@ -8,6 +8,7 @@ import {
   type AlvoPrevia,
   type ApiAlice,
   type Arquivo,
+  podeEditarFora,
   semPrograma,
   type TipoArquivo,
   trazerArquivo,
@@ -38,6 +39,9 @@ export function useArquivos(): Valor {
   if (!v) throw new Error("useArquivos fora do ProvedorDeArquivos");
   return v;
 }
+
+/** Para o que também aparece fora do app (a foto que se desenha à parte): sem arquivos, sem as ações deles. */
+export const useArquivosOuNada = () => useContext(Contexto);
 
 export function useAoMudarArquivos(f: () => void) {
   const { ouvirMudanca } = useArquivos();
@@ -178,7 +182,7 @@ export function useAcoesDoArquivo(alvo: AlvoArquivo, tipo: TipoArquivo, nome: st
     salvar,
     copiarImagem,
     /** só no app de PC */
-    abrirFora: app?.arquivoAbrir ? abrirFora : null,
+    abrirFora: app?.arquivoAbrir && podeEditarFora(tipo, nome) ? abrirFora : null,
     mostrar: app?.arquivoMostrar ? mostrar : null,
     /** um arquivo que está numa pasta dele não precisa de cópia no navegador */
     podeSalvar: !!app?.arquivoSalvar || "id" in alvo,
@@ -193,7 +197,7 @@ function emBytes(b64: string): Uint8Array<ArrayBuffer> {
   return u;
 }
 
-async function trazerTudo(api: ApiAlice, id: string): Promise<Blob> {
+export async function trazerTudo(api: ApiAlice, id: string): Promise<Blob> {
   let partes: Uint8Array<ArrayBuffer>[] = [];
   let mime = "";
   for await (const p of trazerArquivo(api, id)) {

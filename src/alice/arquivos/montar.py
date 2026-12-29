@@ -424,6 +424,26 @@ def montar_planilha(destino: Path, abas: list[dict[str, Any]], titulo: str = "")
     return {"abas": len(abas[:20]), "linhas": total_linhas}
 
 
+def abas_da_tabela(nome: str, linhas: list[list[str]], com_total: bool) -> list[dict[str, Any]]:
+    """Uma tabela da conversa ("Salvar como planilha"): o que está escrito vira número, dinheiro ou data de verdade.
+    Com ``com_total``, a última linha é o total que a tela fez, e na planilha ele vira a soma das colunas."""
+    cab, corpo = linhas[0], linhas[1:]
+    fim = corpo.pop() if com_total and len(corpo) > 1 else None
+    colunas = []
+    for k, titulo in enumerate(cab):
+        valores = [ln[k].strip() for ln in corpo if k < len(ln) and ln[k].strip() not in ("", "não sei")]
+        tipo = "texto"
+        if valores:
+            for t in ("dinheiro", "porcento", "numero", "data"):
+                marca = {"dinheiro": "R$", "porcento": "%"}.get(t, "")
+                if all(marca in v and not isinstance(_valor(v, t), str) for v in valores):
+                    tipo = t
+                    break
+        somar = bool(fim and k < len(fim) and tipo in ("numero", "dinheiro") and re.search(r"\d", fim[k]))
+        colunas.append({"nome": titulo, "tipo": tipo, "somar": somar})
+    return [{"nome": nome, "colunas": colunas, "linhas": corpo}]
+
+
 # --- arquivo de texto e de código -------------------------------------------------------------------
 
 

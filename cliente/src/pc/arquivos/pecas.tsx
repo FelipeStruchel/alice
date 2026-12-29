@@ -1,6 +1,6 @@
 /** As peças de arquivo do PC que mais de uma tela usa: a folhinha do tipo, a pasta, a foto e a tabela. */
 import { useEffect, useLayoutEffect, useState } from "react";
-import { type Arquivo, CORES_DA_FOLHA, colunasDeNumero, type Previa, type TipoArquivo } from "../../nucleo";
+import { type Arquivo, colunasDeNumero, coresDaFolha, type Previa, type TipoArquivo } from "../../nucleo";
 import { useEstiloLembretes } from "../lembretes/comum";
 import { Ic } from "../pecas";
 import { useArquivos } from "./contexto";
@@ -20,7 +20,7 @@ export function useEstiloArquivos(ativo = true) {
 
 /** A folhinha com as letras do tipo. A cor diz o que é. */
 export function Folhinha({ tipo, selo, t = 34 }: { tipo: TipoArquivo; selo: string; t?: number }) {
-  const { fundo, letra } = CORES_DA_FOLHA[tipo];
+  const { fundo, letra } = coresDaFolha(tipo, selo);
   return (
     <svg className="aq-folhinha" width={t} height={Math.round((t * 44) / 36)} viewBox="0 0 36 44" aria-hidden="true">
       <path d="M4 0h20l12 12v28a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z" fill={fundo} />

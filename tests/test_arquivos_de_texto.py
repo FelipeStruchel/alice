@@ -1,7 +1,11 @@
 """Arquivos de texto e de código que a Alice faz, as versões deles, "só em texto" e as fotos que a tela faz."""
 
+import base64
+import io
 import json
+from datetime import datetime
 
+import openpyxl
 import pytest
 
 from alice.arquivos import Problema, deposito
@@ -139,6 +143,19 @@ def test_o_que_mudou_pela_api(ctx):  # noqa: F811
     assert ctx.c.post(f"/api/arquivos/{v2}/voltar").json()["versao"] == 3
     assert [a["versao"] for a in ctx.mensagens()[-1]["arquivos"]] == [2, 3]
     assert ctx.mensagens()[-1]["trilha"] == ["Montou um arquivo"]
+
+
+def test_tabela_da_conversa_vira_planilha_de_verdade(ctx):  # noqa: F811
+    linhas = [["Gasto", "Novembro", "Quando", "Parte"], ["Mercado", "R$ 1.520,50", "12/12/2026", "63%"],
+              ["Água", "não sei", "14/12/2026", "4%"], ["=1+1", "R$ 80", "15/12/2026", "33%"],
+              ["Total", "R$ 1.600,50", "", ""]]  # fmt: skip
+    r = ctx.c.post("/api/planilha", json={"titulo": "Contas: dezembro", "linhas": linhas, "total": True}, headers=CEL)
+    d = r.json()
+    assert d["nome"].endswith(".xlsx") and ":" not in d["nome"]
+    ws = openpyxl.load_workbook(io.BytesIO(base64.b64decode(d["dados"]))).active
+    assert [c.value for c in ws[2]] == ["Mercado", 1520.5, datetime(2026, 12, 12), 0.63]
+    assert ws["B3"].value == "não sei" and ws["B5"].value == "=SUM(B2:B4)"
+    assert ws["A4"].value == "=1+1" and ws["A4"].data_type == "s"  # texto nunca vira fórmula
 
 
 resultados: list = []

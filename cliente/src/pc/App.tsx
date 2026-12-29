@@ -40,6 +40,7 @@ import { TelaEntrar, TelaNavegador, TelaPedidoNav } from "./TelaNavegador";
 import { TelaRegistros } from "./TelaRegistros";
 import { TelaTrechos } from "./TelaTrechos";
 import { TelaConversasZap, TelaWhatsApp } from "./TelaWhatsApp";
+import { conferirFotos, FotosPedidas } from "./visual/FotosPedidas";
 
 type Tela =
   | { tela: "conversa"; id: string | null; mensagem?: number; mensagens: Mensagem[]; visita: number }
@@ -167,6 +168,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
   return (
     <ProvedorDeDialogo>
       <ProvedorDeArquivos api={api} anunciar={anunciar}>
+        <FotosPedidas api={api} />
         <Lateral
           conversas={conversas}
           rota={rota}
@@ -285,7 +287,10 @@ export function AppPC({ api }: { api: ApiAlice }) {
               aoEnviar={(e) => {
                 envio.current = e;
               }}
-              aoResponder={carregarConversas}
+              aoResponder={() => {
+                carregarConversas();
+                conferirFotos();
+              }}
             />
           )}
         </main>

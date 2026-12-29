@@ -190,3 +190,5 @@
 .detalhe-conv .guardadas{border-top:1px solid var(--linha);margin-top:14px;padding-top:14px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .detalhe-conv .guardadas strong{font-size:16px;font-weight:600}
 .detalhe-conv .guardadas>div{display:flex;gap:16px}
+/* o que a Alice sabe: a lembrança fechada tem no máximo três linhas */
+.sb-texto:not(.aberta){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}

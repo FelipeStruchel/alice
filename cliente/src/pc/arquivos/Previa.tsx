@@ -6,6 +6,9 @@ import {
   abrirNoPrograma,
   comArtigo,
   detalheDoArquivo,
+  ehCsv,
+  ehPagina,
+  jeitoDoTexto,
   megas,
   PESADO_DEMAIS,
   type Previa,
@@ -13,8 +16,10 @@ import {
 } from "../../nucleo";
 import { Onda } from "../icones";
 import { Ic } from "../pecas";
+import { Duas } from "../visual/Maior";
 import { useDialogo } from "./Apagar";
 import { type AlvoArquivo, type FotosDaMensagem, useAcoesDoArquivo, useArquivos } from "./contexto";
+import { CopiarTudo, LinhasQueMudaram, MioloDoTexto, PaginaDela, useOQueMudou } from "./DeTexto";
 import { Recados } from "./Menu";
 import { Aviso, Papel, Tabela, useEstiloArquivos } from "./pecas";
 
@@ -65,13 +70,19 @@ function Conteudo({
   lugar?: { n: number; de: number; ir: (n: number) => void };
   fechar: () => void;
 }) {
-  const { api } = useArquivos();
+  const { api, mudou: mudouAlgo } = useArquivos();
   const [d, setD] = useState<Dados | null>(null);
   const [p, setP] = useState<Previa | null>(null);
   const [pagina, setPagina] = useState(("pagina" in alvo && alvo.pagina) || 1);
   const [aba, setAba] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
   const [demora, setDemora] = useState(false);
+  /** 0: formatado, página ou tabela. 1: o texto como está no arquivo. */
+  const [jeito, setJeito] = useState<0 | 1>(0);
+  const [original, setOriginal] = useState<Previa | null>(null);
+  const [mudou, setMudou] = useState("arquivo" in alvo && !!alvo.mudou);
+  const doId = "arquivo" in alvo ? alvo.arquivo : null;
+  const { m, voltar } = useOQueMudou(mudou ? doId : null);
   const pesado = !!d && d.tamanho > PESADO_DEMAIS;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `alvo` é fixo nesta montagem (tem key)
@@ -104,6 +115,21 @@ function Conteudo({
     };
   }, [api, d, pesado, pagina]);
 
+  const csv = p?.tipo === "planilha" && !!d && ehCsv(d.nome) && doId !== null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `alvo` é fixo nesta montagem (tem key)
+  useEffect(() => {
+    if (csv && jeito && !original && doId)
+      api.previaDoArquivo(doId, { original: true }).then(setOriginal, (e: Error) => setErro(e.message));
+  }, [api, csv, jeito, original]);
+  /** As próximas linhas entram embaixo das que já estão. */
+  const maisLinhas = (de: Previa, por: (p: Previa) => void) => async () => {
+    if (de.tipo !== "texto" || !doId) return;
+    const r = await api
+      .previaDoArquivo(doId, { pagina: Math.round((de.ate ?? 0) / 2000) + 1, original: csv || undefined })
+      .catch(() => null);
+    if (r?.tipo === "texto") por({ ...r, de: de.de, texto: `${de.texto.replace(/\n$/, "")}\n${r.texto}` });
+  };
+
   const nome = d?.nome ?? ("nome" in alvo ? alvo.nome : "");
   const tipo = d?.tipo ?? "pdf";
   const acoes = useAcoesDoArquivo(paraAcoes(alvo), tipo, nome);
@@ -112,6 +138,17 @@ function Conteudo({
     if (lugar) lugar.ir(Math.max(0, Math.min(lugar.de - 1, lugar.n + n)));
     else if (paginas > 1) setPagina((x) => Math.max(1, Math.min(paginas, x + n)));
   };
+  const dela = p?.tipo === "texto" && !!p.texto && ehPagina(nome) && d?.autor === "alice" && !p.cortado;
+  const duas: [string, string] | null = mudou
+    ? null
+    : csv
+      ? ["Tabela", "Texto original"]
+      : dela
+        ? ["Página", "Código"]
+        : p?.tipo === "texto" && p.texto && jeitoDoTexto(nome) === "md"
+          ? ["Formatado", "Texto original"]
+          : null;
+  const texto = p?.tipo === "texto" ? p : jeito && original?.tipo === "texto" ? original : null;
   const semApp = acoes.recado?.tipo === "sem_programa";
   const abrir = acoes.abrirFora && tipo !== "foto" && !semApp && (
     <button className={pesado ? "lb-btn" : "lb-btn sec"} type="button" onClick={acoes.abrirFora}>
@@ -131,10 +168,38 @@ function Conteudo({
       <header>
         <div>
           <h2>{lugar ? `Foto ${lugar.n + 1} de ${lugar.de}` : nome}</h2>
-          {d && <span>{linhaDoAlto(d, !p)}</span>}
+          {d && (
+            <span>
+              {mudou && m ? `Versão ${m.versao} comparada com a versão ${m.anterior.versao}` : linhaDoAlto(d, !p)}
+            </span>
+          )}
         </div>
-        {p && abrir}
-        {p && acoes.podeSalvar && (
+        {duas && <Duas nomes={duas} on={jeito} mudar={setJeito} />}
+        {mudou && m && (
+          <button
+            className="lb-btn sec"
+            type="button"
+            onClick={() =>
+              voltar().then(
+                () => {
+                  mudouAlgo();
+                  fechar();
+                },
+                (e: Error) => setErro(e.message),
+              )
+            }
+          >
+            {`Voltar para a versão ${m.anterior.versao}`}
+          </button>
+        )}
+        {mudou && m && (
+          <button className="lb-btn sec" type="button" onClick={() => setMudou(false)}>
+            Ver o arquivo
+          </button>
+        )}
+        {!mudou && texto?.texto && !(dela && !jeito) && <CopiarTudo alvo={doId ? { id: doId } : null} p={texto} />}
+        {p && !mudou && (p.tipo !== "texto" || !!p.texto) && abrir}
+        {p && !mudou && (p.tipo !== "texto" || !!p.texto) && acoes.podeSalvar && (
           <button className="lb-btn sec" type="button" disabled={acoes.ocupado} onClick={acoes.salvar}>
             Salvar uma cópia
           </button>
@@ -171,6 +236,12 @@ function Conteudo({
             </div>
           )}
         </NoMeio>
+      ) : mudou && m ? (
+        <LinhasQueMudaram m={m} />
+      ) : csv && jeito ? (
+        original?.tipo === "texto" && (
+          <MioloDoTexto nome={nome} p={original} original mais={maisLinhas(original, setOriginal)} />
+        )
       ) : p.tipo === "planilha" ? (
         <>
           <div className="aq-corpo liso">
@@ -191,7 +262,13 @@ function Conteudo({
             </div>
           )}
         </>
-      ) : p.tipo === "word" || p.tipo === "texto" ? (
+      ) : p.tipo === "texto" ? (
+        dela && !jeito ? (
+          <PaginaDela nome={nome} texto={p.texto} />
+        ) : (
+          <MioloDoTexto nome={nome} p={p} original={!!jeito} mais={doId ? maisLinhas(p, setP) : undefined} />
+        )
+      ) : p.tipo === "word" ? (
         <div className="aq-corpo">
           <Papel p={p} />
         </div>
