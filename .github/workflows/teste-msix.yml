@@ -64,7 +64,7 @@ jobs:
           $c = New-SelfSignedCertificate -Type Custom -Subject "CN=Teste descartavel da Alice" -KeyUsage DigitalSignature `
             -FriendlyName "teste msix" -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1) `
             -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
-          Export-Certificate $c -FilePath "$env:RUNNER_TEMP\teste.cer" | Out-Null
+          Export-Certificate -Cert $c -FilePath "$env:RUNNER_TEMP\teste.cer" | Out-Null
           Import-Certificate "$env:RUNNER_TEMP\teste.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           $s = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
           foreach ($v in "1.0.0", "1.0.1") { & $s sign /fd SHA256 /sha1 $c.Thumbprint "$env:RUNNER_TEMP\Alice-teste-$v.msix"; if ($LASTEXITCODE) { throw "assinar" } }
