@@ -300,6 +300,7 @@ describe("na conversa (quadros 3 e 4)", () => {
   it("Ctrl F procura só nela; sem trecho, os botões não andam, e Esc fecha", async () => {
     abrir();
     await screen.findByText(/Compro a de frango/);
+    await waitFor(() => expect(screen.getByLabelText("Mensagem para a Alice")).toHaveFocus()); // a conversa abriu
     const e = createEvent.keyDown(window, { key: "f", ctrlKey: true });
     fireEvent(window, e);
     expect(e.defaultPrevented).toBe(true);
