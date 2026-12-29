@@ -65,7 +65,6 @@ export function dataDaConversa(iso: string, agora = new Date()): string {
   return d.getFullYear() === agora.getFullYear() ? DIA.format(d) : `${DIA.format(d)} de ${d.getFullYear()}`;
 }
 
-const CURTO = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "numeric" });
 const DIA_CURTO = new Intl.DateTimeFormat("pt-BR", { weekday: "short" });
 /** No celular, onde cabe pouco: "hoje", "ontem", "qua", "20/12" ou "12/12/2025". */
 export function dataCurta(iso: string, agora = new Date()): string {
@@ -74,7 +73,8 @@ export function dataCurta(iso: string, agora = new Date()): string {
   if (n < 2) return n <= 0 ? "hoje" : "ontem";
   const d = new Date(iso);
   if (n < 7) return DIA_CURTO.format(d).replace(".", "");
-  return d.getFullYear() === agora.getFullYear() ? CURTO.format(d) : `${CURTO.format(d)}/${d.getFullYear()}`;
+  const diaEMes = `${d.getDate()}/${d.getMonth() + 1}`;
+  return d.getFullYear() === agora.getFullYear() ? diaEMes : `${diaEMes}/${d.getFullYear()}`;
 }
 
 export const nomeDaConversa = (c: Pick<Conversa, "titulo">) => c.titulo || "Conversa";

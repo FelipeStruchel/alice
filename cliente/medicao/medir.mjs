@@ -92,6 +92,22 @@ const CENARIOS = {
   },
 };
 
+// A barra das conversas e o alto da conversa também saíram: o design "Alice: buscar, renomear e fixar conversas"
+// (aprovado em 28/12) mudou os dois de propósito, com a busca na janela estreita. Somem das duas versões, e o resto
+// tem que continuar igual. As fotos deles estão em sem-design/ (conversas-pc-*).
+const SEM_O_QUE_MUDOU = `
+  .cab-conversa { display: none !important; }
+  .lista, .cv-barra { visibility: hidden !important; }
+  .cv-estreito { display: none !important; }
+  .btn-nova { margin-left: auto !important; }
+`;
+const tirarOQueMudou = (page) =>
+  page.evaluate((css) => {
+    const folha = new CSSStyleSheet(); // a CSP da alice-api não deixa pôr <style>
+    folha.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, folha];
+  }, SEM_O_QUE_MUDOU);
+
 async function novaPagina(browser, tamanho, { relogio = true } = {}) {
   const ctx = await browser.newContext({
     viewport: tamanho,
@@ -142,6 +158,7 @@ async function capturarUma(browser, tamanho, passos, versao, base, nome) {
     await page.goto(`${base}/#/`);
     await page.waitForSelector(".vazio h1");
     await pronto(page);
+    await tirarOQueMudou(page);
     const depois = await passos(page, base);
     await page.waitForTimeout(150);
     const dir = join(SAIDA, versao, tamanho.nome);
