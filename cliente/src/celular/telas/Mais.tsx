@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { estadoDoZap } from "../../nucleo/aprovacoes";
+import { NOME_SABE, SEM_FILTROS } from "../../nucleo/sabe";
 import type { ResumoNavegador, ResumoWhatsApp } from "../../nucleo/tipos";
 import { type Ajustes, guardarAjustes, lerAjustes } from "../armazenamento";
 import { Desenho } from "../componentes/aprov";
@@ -55,12 +56,14 @@ function Item({
 
 export function Mais({
   abrirAvisos,
+  abrirSabe,
   abrirCofre,
   abrirConectores,
   abrirWhatsApp,
   abrirNavegador,
 }: {
   abrirAvisos: () => void;
+  abrirSabe: () => void;
   abrirCofre: () => void;
   abrirConectores: () => void;
   abrirWhatsApp?: () => void;
@@ -71,6 +74,8 @@ export function Mais({
   const { api, estado, aparelho, desparear } = conexao;
   const lembretes = useLembretes();
   const [segredos, setSegredos] = useState<number | null>(null);
+  /** quantas lembranças ela tem; "não" quando o PC tem uma Alice de antes desta tela */
+  const [sabe, setSabe] = useState<number | null | "não">(null);
   const [zap, setZap] = useState<ResumoWhatsApp | null>(null);
   const [nav, setNav] = useState<ResumoNavegador | null>(null);
   // Conectores aparece com um conector instalado no PC, o WhatsApp ligado, o navegador da Alice ou a peça do
@@ -89,6 +94,10 @@ export function Mais({
       .segredos()
       .then((s) => setSegredos(s.length))
       .catch(() => setSegredos(null));
+    api
+      .sabe(SEM_FILTROS, { limite: 1 })
+      .then((l) => setSabe(l.tudo))
+      .catch((e) => setSabe((e as { status?: number }).status === 404 ? "não" : null));
     api
       .whatsapp()
       .then(setZap)
@@ -159,6 +168,14 @@ export function Mais({
               }
               alerta
               onPress={abrirAvisos}
+            />
+          )}
+          {sabe !== "não" && (
+            <Item
+              icone={<Desenho n="livro" t={22} c={cor.ultramar} />}
+              rotulo={NOME_SABE}
+              valor={sabe ? sabe.toLocaleString("pt-BR") : undefined}
+              onPress={abrirSabe}
             />
           )}
           <Item

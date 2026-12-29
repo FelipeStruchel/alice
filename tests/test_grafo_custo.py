@@ -134,7 +134,7 @@ def test_estimativa_usa_o_spike_ou_o_medido():
     ]
     js = montar_janelas(eps, fechar_abertas=True)
     e = estimar(js, Preco(1.0, 1.0))
-    assert e.janelas == 3 and e.fonte_multiplicador == "spike da Ariadne"
+    assert e.janelas == 3 and e.fonte_multiplicador == "medição anterior"
     assert e.tokens_entrada > 50 * estimar_tokens(e.caracteres)
     medida = estimar(js, Preco(1.0, 1.0), usd_por_caractere_medido=1e-5, janelas_medidas=5)
     assert medida.usd == pytest.approx(e.caracteres * 1e-5)

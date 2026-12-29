@@ -340,5 +340,21 @@ class ClaudeCLI:
         if not falhou:
             yield Evento("fim", sessao_id=sessao, dados=uso)
 
+    def apagar_sessoes(self, sessoes: list[str]) -> int:
+        """Apaga as cópias destas conversas que o Claude Code guarda (`projects/<pasta>/<sessão>.jsonl`). Só as que a
+        Alice abriu: o nome do arquivo é o id da sessão, que ela mesma recebeu."""
+        raiz = Path(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude").expanduser() / "projects"
+        apagadas = 0
+        for sid in sessoes:
+            try:
+                nome = f"{uuid.UUID(sid)}.jsonl"
+            except ValueError:
+                continue
+            for arq in raiz.glob(f"*/{nome}"):
+                with contextlib.suppress(OSError):
+                    arq.unlink()
+                    apagadas += 1
+        return apagadas
+
     def completar_json(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError("extração em massa não é papel do claude-cli (ver doc, Camada de LLM)")

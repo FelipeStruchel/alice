@@ -4,6 +4,7 @@ import {
   type Conversa,
   estadoDoZap,
   grupo,
+  NOME_SABE,
   type PecaNavegador,
   type ResumoAprovacoes,
   type ResumoCelulares,
@@ -30,6 +31,8 @@ type Props = {
   pecaNav?: PecaNavegador | null;
   /** Lembretes atrasados; null ou ausente: a alice-api não tem lembretes e o link Avisos não aparece. */
   avisos?: number | null;
+  /** true quando a alice-api respondeu à lista do que ela sabe. */
+  sabe?: boolean;
 };
 
 /** `conversas` null = ainda não carregou (a lista fica vazia, como no frontend antigo). */
@@ -64,6 +67,7 @@ export function Lateral({
   navegador,
   pecaNav,
   avisos = null,
+  sabe = false,
 }: Props) {
   const comConectores = (conectores?.length ?? 0) > 0;
   const comCelulares = celulares?.registrado === true;
@@ -92,12 +96,13 @@ export function Lateral({
       <a className="btn-nova" href="#/">
         Nova conversa
       </a>
-      {(frentes || comFila || avisos !== null) && (
+      {(frentes || comFila || avisos !== null || sabe) && (
         <Areas
           rota={rota}
           frentes={frentes}
           aprovacoes={comFila ? aprovacoes : null}
           avisos={avisos}
+          sabe={sabe}
           hrefConectores={hrefConectores}
           emConectores={emConectores}
         />
@@ -166,13 +171,14 @@ export function Lateral({
 
 /**
  * Bloco "Áreas" do design: Frentes e Tarefas agendadas (com as frentes), Aprovações e Conectores (com a fila ativa),
- * e Avisos, os lembretes, com a conta dos atrasados.
+ * Avisos, os lembretes, com a conta dos atrasados, e O que a Alice sabe.
  */
 function Areas({
   rota,
   frentes,
   aprovacoes,
   avisos,
+  sabe,
   hrefConectores,
   emConectores,
 }: {
@@ -180,6 +186,7 @@ function Areas({
   frentes: boolean;
   aprovacoes: ResumoAprovacoes | null;
   avisos: number | null;
+  sabe: boolean;
   hrefConectores: string;
   emConectores: boolean;
 }) {
@@ -217,6 +224,12 @@ function Areas({
         <a href="#/tarefas" id="link-tarefas" aria-current={rota?.tela === "tarefas" ? "page" : undefined}>
           <Ic n="clock" t={18} />
           Tarefas agendadas
+        </a>
+      )}
+      {sabe && (
+        <a href="#/sabe" id="link-sabe" aria-current={rota?.tela === "sabe" ? "page" : undefined}>
+          <Ic n="livro" t={18} />
+          {NOME_SABE}
         </a>
       )}
       {aprovacoes && (

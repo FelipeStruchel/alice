@@ -7,7 +7,7 @@ calcula os vetores pelo serviço, e para cada pergunta mede
     certas = "Não consta"; fonte certa = citou uma das lembranças do gabarito;
   - ruído (sem LLM): lembranças marcadas `ruido` (saudações e perguntas antigas à Alice, que ficam no log)
     nunca podem chegar ao top-K. Uma pergunta antiga é a vizinha mais parecida da pergunta nova.
-Metas herdadas da Ariadne: positivas >= 85%, negativas "Não consta" >= 90%; e ruído no top-K = 0.
+Metas herdadas de um projeto anterior: positivas >= 85%, negativas "Não consta" >= 90%; e ruído no top-K = 0.
 O resumo também diz até onde dá para subir o corte relativo do rerank (ALICE_CORTE_RELATIVO) sem perder
 nenhuma lembrança certa, e quantos itens fracos das negativas esse corte tiraria.
 

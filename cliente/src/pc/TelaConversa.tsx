@@ -6,12 +6,14 @@ import {
   type CartaoEntendi,
   type Conversa,
   classificarErro,
+  comApagadas,
   dia,
   diaDaSemana,
   type EventoResposta,
   type Frente,
   type FrentesDaConversa,
   type Lembranca,
+  type LembrancaSabe,
   type Mensagem,
   pedacos,
   RespostaAoVivo,
@@ -21,22 +23,25 @@ import {
   type SugestaoMover,
   saudacao,
   temMarca,
+  textoSabe,
 } from "../nucleo";
-import { useConfirmar } from "./dialogo";
 import { EtiquetasAlimenta, ExtrasDaResposta, type FrentesDoBloco, SugestaoDeMover } from "./frentes/conversa-frentes";
 import { useEstiloRevisar } from "./frentes/revisar-comum";
 import { Calendario } from "./icones";
 import { CartoesDaResposta } from "./lembretes/CartaoDaAlice";
 import { OQueEuEntendi } from "./OQueEuEntendi";
 import { PrimeirosPassos, useEstiloPrimeirosPassos } from "./PrimeirosPassos";
-import { hashDaConversa } from "./rotas";
+import { hashDaConversa, hashDeCorrigir } from "./rotas";
+import { useEstiloSabe } from "./sabe/comum";
+import { EsquecerUma } from "./sabe/Esquecer";
 
 type Bloco =
   /** mid: id da mensagem no núcleo (as marcas de frentes usam); as novas ganham depois da resposta */
-  | { tipo: "felipe"; chave: number; texto: string; mid?: number }
+  | { tipo: "felipe"; chave: number; texto: string; mid?: number; apagada?: boolean }
   | {
       tipo: "alice";
       chave: number;
+      mid?: number;
       texto: string;
       lembrancas: Lembranca[] | null;
       cursor: boolean;
@@ -55,6 +60,8 @@ type Bloco =
 type Props = {
   api: ApiAlice;
   id: string | null;
+  /** quem veio de "Abrir a conversa": ela abre nesta mensagem, e não no fim */
+  mensagem?: number;
   mensagens: Mensagem[];
   conversas: Conversa[];
   anunciar: (t: string) => void;
@@ -77,7 +84,6 @@ export function deixarRascunho(texto: string) {
 
 export function TelaConversa(props: Props) {
   const { api, id, mensagens, conversas, anunciar } = props;
-  const confirmar = useConfirmar();
   useEstiloResposta();
 
   // Tudo que o frontend antigo calculava uma vez ao montar a tela.
@@ -91,10 +97,11 @@ export function TelaConversa(props: Props) {
   const [blocos, setBlocos] = useState<Bloco[]>(() =>
     mensagens.map((m) =>
       m.papel === "felipe"
-        ? { tipo: "felipe", chave: chave(), texto: m.texto, mid: m.id }
+        ? { tipo: "felipe", chave: chave(), texto: m.texto, mid: m.id, apagada: m.apagada }
         : {
             tipo: "alice",
             chave: chave(),
+            mid: m.id,
             texto: m.texto,
             lembrancas: m.lembrancas ?? null,
             cursor: false,
@@ -116,6 +123,8 @@ export function TelaConversa(props: Props) {
   }, [api]);
   const [enviando, setEnviando] = useState(false);
   const [esquecidos, setEsquecidos] = useState<ReadonlySet<string>>(new Set());
+  /** a lembrança de uma nota que ele pediu para esquecer: abre a pergunta */
+  const [paraEsquecer, setParaEsquecer] = useState<LembrancaSabe | null>(null);
   // Frentes: null enquanto não carregou ou quando a alice-api não tem frentes (aí nada muda na tela).
   const [frentes, setFrentes] = useState<Frente[] | null>(null);
   const [fc, setFc] = useState<FrentesDaConversa | null>(null);
@@ -243,7 +252,11 @@ export function TelaConversa(props: Props) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: só ao montar, como o antigo
   useLayoutEffect(() => {
     const raf = requestAnimationFrame(() => {
-      noFim();
+      // ao montar, cada bloco é um filho do fio, na mesma ordem
+      const i = props.mensagem === undefined ? -1 : blocos.findIndex((b) => "mid" in b && b.mid === props.mensagem);
+      const alvo = i < 0 ? null : fio.current?.firstElementChild?.children[i];
+      if (alvo) alvo.scrollIntoView?.({ block: "center" });
+      else noFim();
       ta.current?.focus();
     });
     return () => cancelAnimationFrame(raf);
@@ -357,26 +370,33 @@ export function TelaConversa(props: Props) {
     if (cid.current) api.parar(cid.current).catch(() => {}); // já terminou: o fluxo fecha sozinho
   }, [api]);
 
-  const esquecer = useCallback(
+  const perguntarEsquecer = useCallback(
     async (l: Lembranca, aoFalhar: (msg: string) => void) => {
-      const sim = await confirmar({
-        titulo: "Esquecer esta lembrança?",
-        trecho: `“${l.texto}”`,
-        texto: "Apago o trecho da memória e não guardo de novo, mesmo que você repita. Não dá para desfazer.",
-        rotuloSim: "Esquecer",
-        rotuloNao: "Manter",
-      });
-      if (!sim) return;
       try {
-        await api.esquecer(l.episodio_id);
-        setEsquecidos((s) => new Set(s).add(l.episodio_id));
-        anunciar("Lembrança esquecida.");
+        setParaEsquecer(await api.lembrancaSabe(l.episodio_id));
       } catch (e) {
         aoFalhar((e as Error).message);
       }
     },
-    [api, anunciar, confirmar],
+    [api],
   );
+
+  /** Levanta o erro da API: a pergunta continua aberta. */
+  async function esquecer(ids: string[], naConversa: boolean) {
+    const r = await api.esquecerSabe({ ids, na_conversa: naConversa });
+    if (r.faltaram.length) throw new Error("não consegui esquecer");
+    setEsquecidos((s) => new Set([...s, ...ids]));
+    anunciar(ids.length === 1 ? "Lembrança esquecida." : "Lembranças esquecidas.");
+    if (!naConversa) return;
+    // A mensagem apagada pode ser desta conversa, e o título podia ser o texto dela.
+    props.aoResponder();
+    if (!cid.current) return;
+    // já esqueceu: se esta leitura falhar, a conversa se acerta quando ele abrir de novo
+    const ms = await api.mensagens(cid.current).catch(() => []);
+    setBlocos((bs) => comApagadas(bs, ms));
+    const c = (await api.conversas().catch(() => [])).find((x) => x.id === cid.current);
+    if (c) setTitulo(c.titulo || "Conversa");
+  }
 
   // ---- frentes (nada disto aparece quando a alice-api não tem frentes)
   const ativas = useMemo(() => frentes?.filter((f) => f.status === "ativa") ?? [], [frentes]);
@@ -492,7 +512,7 @@ export function TelaConversa(props: Props) {
           {blocos.map((b) => {
             if (b.tipo === "felipe") {
               ultimaDele = b.mid;
-              return <BlocoFelipe key={b.chave} texto={b.texto} />;
+              return <BlocoFelipe key={b.chave} texto={b.texto} apagada={b.apagada} />;
             }
             if (b.tipo !== "alice")
               return <BlocoErro key={b.chave} mensagem={b.mensagem} tentar={b.tentar ? tentarDeNovo : undefined} />;
@@ -503,7 +523,7 @@ export function TelaConversa(props: Props) {
                 key={b.chave}
                 bloco={b}
                 esquecidos={esquecidos}
-                esquecer={esquecer}
+                esquecer={perguntarEsquecer}
                 abaixo={b.cursor ? undefined : abaixoDa(ultimaDele, b.cartoes)}
                 tentar={b.parada ? tentarDeNovo : undefined}
               />
@@ -577,16 +597,15 @@ export function TelaConversa(props: Props) {
             : "Enter envia, Shift+Enter quebra a linha. Tudo que você escreve fica guardado; senhas e chaves vão no cofre."}
         </p>
       </div>
+      {paraEsquecer && (
+        <EsquecerUma api={api} l={paraEsquecer} esquecer={esquecer} aoFechar={() => setParaEsquecer(null)} />
+      )}
     </>
   );
 }
 
-const BlocoFelipe = memo(function BlocoFelipe({ texto }: { texto: string }) {
-  return (
-    <div className="msg-felipe">
-      <p>{texto}</p>
-    </div>
-  );
+const BlocoFelipe = memo(function BlocoFelipe({ texto, apagada }: { texto: string; apagada?: boolean }) {
+  return <div className="msg-felipe">{apagada ? <Apagada /> : <p>{texto}</p>}</div>;
 });
 
 const BlocoAlice = memo(function BlocoAlice({
@@ -751,32 +770,59 @@ function Nota({
   return (
     <section className="nota" data-ep={l.episodio_id}>
       <div className="quando">{`Você contou em ${dia(l.ocorreu_em)}`}</div>
-      <p className="resumo">{resumir(l.texto)}</p>
+      <p className="resumo">{resumir(textoSabe(l.texto))}</p>
       <div>
-        <button className="link-btn" type="button" aria-expanded={aberta} onClick={() => setAberta(!aberta)}>
-          {aberta ? "Fechar" : "Ver o que você disse"}
-        </button>
-        {aberta && (
-          <div className="fonte">
-            <p>{`“${l.texto}”`}</p>
-            <button
-              className="link-btn perigo"
-              type="button"
-              onClick={() => esquecer(l, (m) => setFalhas((f) => [...f, m]))}
-            >
-              Esquecer isto
-            </button>
-          </div>
+        {aberta ? (
+          <NotaAberta
+            l={l}
+            aoFechar={() => setAberta(false)}
+            aoEsquecer={() => esquecer(l, (m) => setFalhas((f) => [...f, m]))}
+          />
+        ) : (
+          <button className="link-btn" type="button" aria-expanded="false" onClick={() => setAberta(true)}>
+            Ver o que você disse
+          </button>
         )}
       </div>
       {falhas.map((m, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: avisos só crescem
         <p key={i} className="msg-form ruim" role="alert">
-          {`Não consegui esquecer: ${m}`}
+          {`Não consegui abrir: ${m}`}
         </p>
       ))}
     </section>
   );
+}
+
+/** À parte para o CSS de "O que a Alice sabe" só carregar quando uma nota abre. */
+function NotaAberta({ l, aoFechar, aoEsquecer }: { l: Lembranca; aoFechar: () => void; aoEsquecer: () => void }) {
+  useEstiloSabe();
+  return (
+    <>
+      <div className="sb-nota-acoes">
+        <button className="lb-link menor" type="button" aria-expanded="true" onClick={aoFechar}>
+          Fechar
+        </button>
+        <a className="lb-link menor" href={hashDeCorrigir(l.episodio_id)}>
+          Corrigir
+        </a>
+        <button className="lb-link menor perigo" type="button" onClick={aoEsquecer}>
+          Esquecer
+        </button>
+      </div>
+      <p className="sb-nota-frase">{`"${textoSabe(l.texto)}"`}</p>
+      <p className="sb-nota-tudo">
+        <a className="lb-link menor" href="#/sabe">
+          Ver tudo o que a Alice sabe
+        </a>
+      </p>
+    </>
+  );
+}
+
+function Apagada() {
+  useEstiloSabe();
+  return <p className="sb-apagada">Você apagou esta mensagem</p>;
 }
 
 const BlocoErro = memo(function BlocoErro({ mensagem, tentar }: { mensagem: string; tentar?: () => void }) {

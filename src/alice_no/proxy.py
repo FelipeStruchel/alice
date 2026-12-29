@@ -32,6 +32,8 @@ _ROTAS = re.compile(
     rf"|entendi(/{_SEG}/(guardar|adiar|reabrir|tentar))?"
     # lembretes: a visão Avisos e os cartões da conversa, com as mesmas ações do PC
     rf"|lembretes(/entender|/{_SEG}(/(feito|adiar))?|/acoes/{_SEG}/desfazer|/cartoes/{_SEG}/(aceitar|recusar|desfazer))?"
+    # o que a Alice sabe: a mesma lista do PC, com procurar, corrigir e esquecer
+    rf"|sabe(/(filtros|procurar|vazias|dia|previa|esquecer(/{_SEG})?|lembrancas/{_SEG}(/(parecidas|corrigir|voltar))?))?"
     # conectores: o celular vê, muda o aviso e desconecta; conectar e aprovar convite ficam no PC
     rf"|conectores(/{_SEG}(/preferencias)?)?)$"
 )
