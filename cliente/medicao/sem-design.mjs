@@ -439,7 +439,7 @@ const pcProcurar = (texto) => async (g) => {
 };
 const noNome = async (g) => {
   await g.locator(".cab-conversa h1").dblclick();
-  await g.getByLabel("Nome da conversa").waitFor();
+  await g.getByRole("textbox", { name: "Nome da conversa" }).waitFor();
 };
 const menuDa = async (g, nome) => {
   await g.getByRole("link", { name: nome }).hover();
@@ -511,7 +511,7 @@ const CONVERSAS_PC = {
     "#/c/pia",
     async (g) => {
       await noNome(g);
-      await g.getByLabel("Nome da conversa").fill("Encanador da mãe");
+      await g.getByRole("textbox", { name: "Nome da conversa" }).fill("Encanador da mãe");
       await botao(g, "Salvar");
       await g.getByText("Agora ela se chama").first().waitFor();
     },
@@ -521,7 +521,7 @@ const CONVERSAS_PC = {
     "#/c/thor",
     async (g) => {
       await noNome(g);
-      await g.getByLabel("Nome da conversa").fill("");
+      await g.getByRole("textbox", { name: "Nome da conversa" }).fill("");
     },
   ],
   "6-nao-salvou": [
@@ -529,7 +529,7 @@ const CONVERSAS_PC = {
     "#/c/pia",
     async (g) => {
       await noNome(g);
-      await g.getByLabel("Nome da conversa").fill("Pia");
+      await g.getByRole("textbox", { name: "Nome da conversa" }).fill("Pia");
       await botao(g, "Salvar");
       await g.getByText("Não consegui salvar o nome").waitFor();
     },
@@ -575,8 +575,8 @@ const CONVERSAS_PC = {
     "#/frentes/f-natal",
     async (g) => {
       await botao(g, "Ligar outro chat");
-      await g.getByRole("combobox").fill("pint");
-      await g.getByText("Pintura da sala").last().waitFor();
+      await g.locator("dialog input[role=combobox]").fill("pint");
+      await g.getByRole("option").first().waitFor();
     },
   ],
   "10-menu-do-alto": ["lista", "#/c/thor", (g) => botao(g, "Mais ações desta conversa")],
@@ -718,7 +718,7 @@ const CONVERSAS_CEL = {
     "naosalva",
     async (g) => {
       await celRenomear(g);
-      await g.getByLabel("Nome da conversa").fill("Pia");
+      await g.getByRole("textbox", { name: "Nome da conversa" }).fill("Pia");
       await semPc(g);
       await tocar(g, "Salvar");
       await g.getByText("o PC de casa desligou").waitFor();
@@ -728,7 +728,7 @@ const CONVERSAS_CEL = {
     "lista",
     async (g) => {
       await celRenomear(g);
-      await g.getByLabel("Nome da conversa").fill("Encanador da mãe");
+      await g.getByRole("textbox", { name: "Nome da conversa" }).fill("Encanador da mãe");
       await tocar(g, "Salvar");
       await g.getByText("Nome trocado.").waitFor();
       await g.waitForTimeout(400);
