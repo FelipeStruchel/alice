@@ -59,9 +59,9 @@ HTTP em `127.0.0.1`, com `Authorization: Bearer <token>`. Corpos em JSON. Erros 
 
 | Rota | O que faz |
 | --- | --- |
-| `GET /estado` | `{conexao, desde, numero_final, aparelho, motivo, tentativas, pecas}`. `conexao`: `conectado`, `vincular` (o WhatsApp desconectou o aparelho), `parado` (o processo ou a fila caiu) ou `desvinculado`. `pecas`: `[{nome, estado, tom: ok/warn/bad, detalhe}]`, mostradas em "Peças no PC". |
+| `GET /estado` | `{conexao, desde, numero_final, aparelho, motivo, tentativas, recursos, pecas}`. `recursos`: o que o worker sabe além de texto (`arquivo`). `conexao`: `conectado`, `vincular` (o WhatsApp desconectou o aparelho), `parado` (o processo ou a fila caiu) ou `desvinculado`. `pecas`: `[{nome, estado, tom: ok/warn/bad, detalhe}]`, mostradas em "Peças no PC". |
 | `GET /eventos?desde=N&espera=S` | Espera longa (até `S` segundos). Devolve `{seq, eventos}` com os eventos depois do número de sequência `N`. A Alice guarda o `seq` e não perde nada entre reinícios. |
-| `POST /enviar` | `{conversa, texto, aprovacao}` → `{id}` (id da mensagem no WhatsApp). `aprovacao` é `{dados, assinatura}`; o worker pode conferir com a chave pública da Alice (`alice.assinatura.verificar`) e recusar com 4xx. |
+| `POST /enviar` | `{conversa, texto, aprovacao, arquivo?}` → `{id}` (id da mensagem no WhatsApp). `arquivo` é `{caminho, nome, mime}`: o worker roda no mesmo PC, lê o arquivo, confere o hash com `arquivo_sha256` da aprovação e manda o que conferiu (foto como foto, o resto como documento, com o texto de legenda). `aprovacao` é `{dados, assinatura}`; o worker pode conferir com a chave pública da Alice (`alice.assinatura.verificar`) e recusar com 4xx. |
 | `POST /vincular` | `{modo: "qr" \| "codigo"}` → `{qr, codigo, expira_em}`. O código é o de 8 letras do "Conectar com número de telefone". |
 | `POST /desvincular` | Sai do aparelho (logout). |
 | `POST /religar` | Tenta subir a conexão de novo. |

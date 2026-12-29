@@ -76,9 +76,16 @@ class AprovacaoInvalida(ValueError):
 
 
 def conferir_aprovacao(
-    publica: str, aprovacao: dict[str, Any], *, para: str, texto: str, agora: datetime | None = None
+    publica: str,
+    aprovacao: dict[str, Any],
+    *,
+    para: str,
+    texto: str,
+    agora: datetime | None = None,
+    arquivo_sha256: str | None = None,
 ) -> None:
-    """Levanta AprovacaoInvalida se a aprovação não vale para enviar exatamente este texto para este destino."""
+    """Levanta AprovacaoInvalida se a aprovação não vale para enviar exatamente este texto, com este arquivo (ou sem
+    nenhum), para este destino."""
     dados = aprovacao.get("dados")
     assinatura = aprovacao.get("assinatura")
     if not isinstance(dados, dict) or not isinstance(assinatura, str):
@@ -89,6 +96,8 @@ def conferir_aprovacao(
         raise AprovacaoInvalida("a aprovação é para outra conversa")
     if dados.get("texto_sha256") != resumo_texto(texto):
         raise AprovacaoInvalida("o texto mudou depois da aprovação")
+    if dados.get("arquivo_sha256") != arquivo_sha256:
+        raise AprovacaoInvalida("o arquivo mudou depois da aprovação")
     try:
         expira = datetime.fromisoformat(dados["expira_em"])
     except (KeyError, TypeError, ValueError):

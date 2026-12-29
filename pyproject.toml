@@ -18,6 +18,14 @@ dependencies = [
     # nativo em Linux, Windows e Mac (etapa 7a): processos sem depender do Linux, e o cofre do sistema
     "psutil>=5.9",
     "keyring>=25",
+    # arquivos na conversa: ler e montar PDF, planilha, Word e foto (todas trazem pacote pronto para os três sistemas)
+    "pypdfium2>=5,<6",
+    "pillow>=12",
+    "openpyxl>=3.1",
+    "defusedxml>=0.7",  # o openpyxl usa para recusar XML feito para travar
+    "python-docx>=1.2",
+    "xlsxwriter>=3.2",
+    "reportlab>=4.4",
     # o Windows não traz a base de fusos horários (America/Sao_Paulo); Linux e Mac já têm
     "tzdata; sys_platform == 'win32'",
 ]

@@ -159,6 +159,7 @@ export class Conexao {
       aparelho: this.aparelho,
       motivo: ok ? null : this.motivo,
       tentativas: this.tentativas,
+      recursos: ["arquivo"], // o que este worker sabe além de texto: a Alice confere antes de mandar
       pecas: [
         conexaoPeca,
         {
@@ -196,9 +197,9 @@ export class Conexao {
     throw new ErroDoWorker(503, "o WhatsApp ainda não mandou o QR");
   }
 
-  async enviar(conversa, texto) {
+  async enviar(conversa, texto, arquivo = null) {
     if (this.conexao !== "conectado" || !this.cliente) throw new ErroDoWorker(503, "o WhatsApp não está conectado");
-    const m = await this.cliente.sendMessage(conversa, texto);
+    const m = await this.cliente.sendMessage(conversa, texto, arquivo);
     const id = m?.id?._serialized;
     if (!id) throw new ErroDoWorker(502, "o WhatsApp não devolveu o id da mensagem");
     this.enviadas.add(id);

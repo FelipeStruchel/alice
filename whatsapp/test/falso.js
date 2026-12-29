@@ -16,9 +16,9 @@ export class ClienteFalso extends EventEmitter {
   async requestPairingCode() {
     return "K7QM2XRP";
   }
-  async sendMessage(conversa, texto) {
+  async sendMessage(conversa, texto, arquivo = null) {
     const id = { _serialized: `true_${conversa}_ID${this.enviadas.length + 1}` };
-    this.enviadas.push({ conversa, texto, id });
+    this.enviadas.push(arquivo ? { conversa, texto, id, arquivo } : { conversa, texto, id });
     return { id };
   }
   conectar(numero = "5514999990047") {

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { canonico, resumoTexto } from "../aprovacao.js";
 import { Conexao } from "../conexao.js";
@@ -24,7 +27,7 @@ const pedir = async (metodo, caminho, corpo, token = TOKEN) => {
   return { status: r.status, dados: await r.json() };
 };
 
-const aprovar = (pedido, para, texto, minutos = 30) => {
+const aprovar = (pedido, para, texto, minutos = 30, arquivo = {}) => {
   const dados = {
     pedido,
     tipo: "mensagem",
@@ -33,6 +36,7 @@ const aprovar = (pedido, para, texto, minutos = 30) => {
     aprovado_em: new Date().toISOString(),
     expira_em: new Date(Date.now() + minutos * 60_000).toISOString(),
     onde: "pc",
+    ...arquivo,
   };
   return { dados, assinatura: sign(null, Buffer.from(canonico(dados)), privateKey).toString("base64url") };
 };
@@ -144,6 +148,40 @@ test("sem a chave pública da Alice, nada sai", async () => {
   });
   assert.equal(r.status, 503);
   s.close();
+});
+
+test("um arquivo só sai se for exatamente o que foi aprovado, com o nome aprovado", async () => {
+  const pasta = mkdtempSync(join(tmpdir(), "alice-envio-"));
+  try {
+    const caminho = join(pasta, "lista.pdf");
+    writeFileSync(caminho, "versão aprovada");
+    const sha = createHash("sha256").update("versão aprovada").digest("hex");
+    const para = "5514999990000@c.us";
+    const corpo = (pedido, assinado, extra = {}) => ({
+      conversa: para,
+      texto: "Segue a lista",
+      aprovacao: aprovar(pedido, para, "Segue a lista", 30, assinado),
+      arquivo: { caminho, nome: "lista.pdf", mime: "application/pdf", ...extra },
+    });
+    const certo = { arquivo_sha256: sha, arquivo_nome: "lista.pdf" };
+    const ok = await pedir("POST", "/enviar", corpo("arq-1", certo));
+    assert.equal(ok.status, 200);
+    const saiu = cliente.enviadas.at(-1);
+    assert.equal(saiu.arquivo.dados.toString(), "versão aprovada");
+    assert.equal(saiu.arquivo.nome, "lista.pdf");
+
+    const antes = cliente.enviadas.length;
+    assert.equal((await pedir("POST", "/enviar", corpo("arq-2", certo, { nome: "outro.pdf" }))).status, 403);
+    assert.equal((await pedir("POST", "/enviar", corpo("arq-3", {}))).status, 403); // aprovou só o texto
+    const { arquivo: _, ...semArquivo } = corpo("arq-4", certo); // aprovou com arquivo e ele não veio
+    assert.equal((await pedir("POST", "/enviar", semArquivo)).status, 403);
+    writeFileSync(caminho, "outra coisa");
+    assert.equal((await pedir("POST", "/enviar", corpo("arq-5", certo))).status, 403);
+    assert.equal((await pedir("POST", "/enviar", corpo("arq-6", certo, { caminho: join(pasta, "nada") }))).status, 409);
+    assert.equal(cliente.enviadas.length, antes);
+  } finally {
+    rmSync(pasta, { recursive: true, force: true });
+  }
 });
 
 test("caiu: fica parado com o motivo; desvincular sai do aparelho e volta esperando QR", async () => {

@@ -1,5 +1,6 @@
-"""Servidor MCP local da memória (stdio). Ferramentas: registrar, recall, ver_fonte, esquecer, e as que só propõem
-(rascunho de WhatsApp, lembrete, tarefa agendada): nada acontece sem o clique dele."""
+"""Servidor MCP local da memória (stdio). Ferramentas: registrar, recall, ver_fonte, esquecer, as que só propõem
+(rascunho de WhatsApp, lembrete, tarefa agendada: nada acontece sem o clique dele) e as dos arquivos (ver
+``alice.arquivos.ferramentas``)."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 
 from . import propostas
+from .arquivos import ferramentas
 from .busca import Busca
 from .memoria import Memoria
 from .sqlite_repo import RepositorioSQLite
@@ -113,11 +115,15 @@ def criar_servidor(db: str | Path | None = None, servico: ServicoVetorial | None
         `frente`: o nome de uma frente que ela já tem; se não souber qual, pergunte antes."""
         return propostas.tarefa(caminho.parent, o_que, quando, frente)
 
+    ferramentas.registrar(srv, caminho.parent, mem)
     return srv
 
 
-def propor_rascunho(pasta: Path, contato: str, texto: str, por_que: str = "") -> dict[str, Any]:
-    """Cria só o pedido pendente. Este processo nunca tem a chave que assina aprovações."""
+def propor_rascunho(
+    pasta: Path, contato: str, texto: str, por_que: str = "", arquivo: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Cria só o pedido pendente. Este processo nunca tem a chave que assina aprovações. `arquivo`: o da conversa que
+    vai junto; o pedido guarda o hash dele, e uma mudança depois disso pede o sim de novo."""
     from .aprovacoes import Aprovacoes
     from .redacao import redigir
     from .whatsapp import conversas_por_nome
@@ -142,6 +148,7 @@ def propor_rascunho(pasta: Path, contato: str, texto: str, por_que: str = "") ->
             origem="pedido",
             por_que=por_que.strip()[:300],
             conversa_ext=achadas[0]["id"],
+            dados={"arquivo": {k: arquivo[k] for k in ("id", "nome", "tipo", "sha256")}} if arquivo else None,
         )
     finally:
         fila.fechar()

@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
-TipoEvento = Literal["texto", "fim", "erro", "lembrancas", "etapa", "parada", "cartoes"]
+TipoEvento = Literal["texto", "fim", "erro", "lembrancas", "etapa", "parada", "cartoes", "montando", "arquivos"]
 
 
 @dataclass(frozen=True)
@@ -21,7 +21,8 @@ class Evento:
     texto: str = ""  # pedaço de texto ("texto"), mensagem de erro ("erro") ou o que ela está fazendo ("etapa")
     sessao_id: str | None = None  # só no "fim": id para retomar a sessão, se o provedor tiver
     # carga estruturada ("lembrancas": o que a memória trouxe; "etapa": {"depois": frase no passado}; "cartoes": o que
-    # espera um clique dele, ver alice.cartoes)
+    # espera um clique dele, ver alice.cartoes; "montando": {"tipo"}, com o nome do arquivo no texto; "arquivos": o que
+    # ela fez, leu e perguntou nesta resposta, ver Nucleo.anexos_da_resposta)
     dados: Any = None
 
 
@@ -33,8 +34,13 @@ class ProvedorLLM(Protocol):
         sistema: str,
         sessao_id: str | None = None,
         cancelar: threading.Event | None = None,
+        imagens: list[bytes] | None = None,
+        contexto: dict[str, str] | None = None,
     ) -> Iterator[Evento]:
         """Responde em streaming. `sessao_id` retoma uma sessão do provedor, se ele suportar.
+
+        `imagens`: fotos (JPEG) que vão junto da mensagem, só quando há alguma. `contexto`: o que as ferramentas
+        precisam saber desta resposta (a conversa, de onde veio), só na conversa.
 
         Além de "texto", pode mandar "etapa" (o que está fazendo, por exemplo usando uma ferramenta).
         Quando `cancelar` é ligado, para o quanto antes e termina com "parada" no lugar de "fim"."""

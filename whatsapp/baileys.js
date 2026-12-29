@@ -263,8 +263,14 @@ export class ClienteBaileys extends EventEmitter {
     return this.sock.requestPairingCode(numero);
   }
 
-  async sendMessage(conversa, texto) {
-    const m = await this.sock.sendMessage(paraWhatsApp(conversa), { text: texto });
+  // `arquivo`: {dados, nome, mime}. Foto vai como foto; o resto, como documento, com o nome dele. O texto vira a legenda.
+  async sendMessage(conversa, texto, arquivo = null) {
+    const conteudo = !arquivo
+      ? { text: texto }
+      : ["image/jpeg", "image/png"].includes(arquivo.mime)
+        ? { image: arquivo.dados, mimetype: arquivo.mime, caption: texto }
+        : { document: arquivo.dados, mimetype: arquivo.mime, fileName: arquivo.nome, caption: texto };
+    const m = await this.sock.sendMessage(paraWhatsApp(conversa), conteudo);
     if (!m?.key) return null;
     this.enviadas.set(m.key.id, m.message);
     if (this.enviadas.size > 500) this.enviadas.delete(this.enviadas.keys().next().value);
