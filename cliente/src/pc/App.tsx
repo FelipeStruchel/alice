@@ -7,6 +7,7 @@ import {
   contarAtrasados,
   ErroDaApi,
   type Mensagem,
+  type PecaNavegador,
   type ResumoAprovacoes,
   type ResumoCelulares,
   type ResumoNavegador,
@@ -15,6 +16,7 @@ import {
 import { FaixaAtualizacao, TelaAtualizacao } from "./Atualizacao";
 import { ProvedorDeArquivos } from "./arquivos/contexto";
 import { ProvedorDeDialogo } from "./dialogo";
+import { TelaFaltaChrome } from "./FaltaChrome";
 import { TelaFinalizar } from "./frentes/TelaFinalizar";
 import { TelaFrente } from "./frentes/TelaFrente";
 import { TelaFrentes } from "./frentes/TelaFrentes";
@@ -24,6 +26,7 @@ import { TelaTarefas } from "./frentes/TelaTarefas";
 import { Lateral } from "./Lateral";
 import { useQuandoMudar } from "./lembretes/comum";
 import { TelaAvisos } from "./lembretes/TelaAvisos";
+import { TelaAtualizacaoNavegador, TelaLigarNavegador } from "./NavegadorPeca";
 import { hashDaConversa, lerRota, type Rota } from "./rotas";
 import { TelaSabe } from "./sabe/TelaSabe";
 import { TelaAjustes } from "./TelaAjustes";
@@ -53,6 +56,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
   const [comFrentes, setComFrentes] = useState(false);
   const [conectores, setConectores] = useState<Conector[] | null>(null);
   const [navegador, setNavegador] = useState<ResumoNavegador | null>(null);
+  const [pecaNav, setPecaNav] = useState<PecaNavegador | null>(null);
   /** quantos lembretes atrasados; null: a alice-api não tem lembretes e o link Avisos não aparece */
   const [avisos, setAvisos] = useState<number | null>(null);
   const [comSabe, setComSabe] = useState(false);
@@ -105,6 +109,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
     api.resumoAprovacoes().then(setAprovacoes, () => {});
     // O estado do navegador no rodapé da barra (só aparece com o navegador instalado neste PC).
     api.navegador().then(setNavegador, () => {});
+    api.pecaNavegador().then(setPecaNav, () => setPecaNav(null)); // o ponto do rodapé segue a linha de Conectores
   }, [api]);
 
   const carregarAvisos = useCallback(() => {
@@ -170,6 +175,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
           frentes={comFrentes}
           conectores={conectores}
           navegador={navegador}
+          pecaNav={pecaNav}
           avisos={avisos}
           sabe={comSabe}
         />
@@ -251,6 +257,11 @@ export function AppPC({ api }: { api: ApiAlice }) {
           )}
           {tela?.tela === "conectores" && (
             <TelaConectores key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setConectores} />
+          )}
+          {tela?.tela === "ligarNav" && <TelaLigarNavegador key={tela.visita} api={api} anunciar={anunciar} />}
+          {tela?.tela === "chromeNav" && <TelaFaltaChrome key={tela.visita} api={api} anunciar={anunciar} />}
+          {tela?.tela === "atualizacaoNav" && (
+            <TelaAtualizacaoNavegador key={tela.visita} api={api} anunciar={anunciar} />
           )}
           {tela?.tela === "conector" && (
             <TelaGoogleAgenda

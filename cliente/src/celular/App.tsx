@@ -17,10 +17,12 @@ import { Conversa } from "./telas/Conversa";
 import { Conversas } from "./telas/Conversas";
 import { PedidoConvite } from "./telas/Convite";
 import { EditarRascunho } from "./telas/EditarRascunho";
+import { FaltaChromeCel } from "./telas/FaltaChrome";
 import { Frente } from "./telas/Frente";
 import { Frentes } from "./telas/Frentes";
 import { Mais } from "./telas/Mais";
 import { NavegadorCel, PedidoNavegador } from "./telas/Navegador";
+import { AtualizacaoNavegadorCel, LigarNavegadorCel } from "./telas/NavegadorPeca";
 import { NovaConversa } from "./telas/NovaConversa";
 import { NovaDemanda } from "./telas/NovaDemanda";
 import { NovaFrente } from "./telas/NovaFrente";
@@ -57,7 +59,10 @@ type Tela =
   | { nome: "sugestao"; id: string; cor: CorFrente }
   | { nome: "novaFrente"; cor: CorFrente }
   | { nome: "conectores" }
-  | { nome: "conector"; conector: string };
+  | { nome: "conector"; conector: string }
+  | { nome: "ligarNav" }
+  | { nome: "atualizacaoNav" }
+  | { nome: "chromeNav" };
 
 const RAIZ: Record<Aba, Tela> = {
   conversas: { nome: "nova" },
@@ -362,8 +367,20 @@ function Navegacao() {
           abrirNavegador={() => ir({ nome: "navegador" })}
           abrirPedido={(p) => ir({ nome: "pedidoNav", pedido: p, chave: chave++ })}
           abrirFila={() => setAba("aprovacoes")}
+          ligarNavegador={() => ir({ nome: "ligarNav" })}
+          resolverChrome={() => ir({ nome: "chromeNav" })}
+          verVersaoNavegador={() => ir({ nome: "atualizacaoNav" })}
         />
       );
+      break;
+    case "ligarNav":
+      tela = <LigarNavegadorCel voltar={voltar} />;
+      break;
+    case "atualizacaoNav":
+      tela = <AtualizacaoNavegadorCel voltar={voltar} />;
+      break;
+    case "chromeNav":
+      tela = <FaltaChromeCel voltar={voltar} />;
       break;
     case "conector":
       tela = <ConectorAgenda nome={atual.conector} voltar={voltar} />;

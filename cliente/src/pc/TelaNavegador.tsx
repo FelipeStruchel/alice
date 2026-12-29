@@ -14,18 +14,22 @@ import {
   dadosNav,
   diaMes,
   ehLogin,
+  estadoDaPeca,
   grupo,
   hora,
   metaDoPedido,
   type NivelSite,
+  type PecaNavegador,
   type Pedido,
   porQuePede,
   type ResumoNavegador,
   rotuloNav,
   siteCurto,
   tituloDaAcao,
+  versaoCurta,
 } from "../nucleo";
 import { useConfirmar } from "./dialogo";
+import { EstaPeca, TopoDaPeca, useEstiloPecaNavegador, usePecaNavegador } from "./NavegadorPeca";
 import { Caixa, Etiqueta, Ic, Origem, Selo, useEstiloAprovacoes } from "./pecas";
 
 export function useEstiloNavegador(carregar = true) {
@@ -717,6 +721,9 @@ export function TelaNavegador({
   const [r, setR] = useState<ResumoNavegador | { erro: string } | null>(null);
   const [site, setSite] = useState("");
   const [erro, setErro] = useState<string | null>(null);
+  // A peça (canvas "Alice: navegador no app", Navegador em Conectores): religando, não religou e "Esta peça".
+  const { peca, lida: pecaLida, agir: agirPeca } = usePecaNavegador(api, r && !("erro" in r) ? r : null);
+  useEstiloPecaNavegador();
 
   const usar = useCallback(
     (x: ResumoNavegador) => {
@@ -781,6 +788,11 @@ export function TelaNavegador({
         </div>
       </div>
     );
+  // Com o supervisor, quem não tem o navegador vai para "Ligar o navegador" (o estado "ainda não instalado" sai).
+  if (!r.instalado && pecaLida && peca) {
+    location.hash = "#/conectores/navegador";
+    return <div className="pagina" />;
+  }
   if (!r.instalado)
     return (
       <div className="pagina">
@@ -806,7 +818,7 @@ export function TelaNavegador({
     <div className="pagina">
       <div className="nav-painel">
         {cabeca}
-        <Estado r={r} fazer={fazer} api={api} />
+        {TopoDaPeca({ peca, agir: agirPeca, anunciar }) ?? <Estado r={r} fazer={fazer} api={api} />}
         {erro && (
           <Caixa tom="bad">
             <strong>Não deu certo.</strong> {erro}
@@ -891,6 +903,7 @@ export function TelaNavegador({
             <Niveis cfg={cfg} api={api} fazer={fazer} confirmar={confirmar} />
           </>
         )}
+        <EstaPeca peca={peca} agir={agirPeca} anunciar={anunciar} />
       </div>
     </div>
   );
@@ -1149,8 +1162,20 @@ export function TelaEntrar({ id, api, anunciar, aoMudar }: PropsTela & { id: str
 /** A linha do rodapé da barra lateral ("Navegador: perfil da Alice"). */
 export function estadoDoNavegador(
   r: ResumoNavegador | null,
+  peca: PecaNavegador | null = null,
 ): { tom: "ok" | "warn" | "bad" | "neutro"; linha: string } | null {
-  if (!r || !r.instalado) return null;
+  // o ponto do rodapé segue a linha de Conectores (canvas "Alice: navegador no app", Navegador em Conectores)
+  const p = estadoDaPeca(peca, r);
+  if (p?.qual === "baixando") return { tom: "neutro", linha: "Navegador: baixando" };
+  if (p?.qual === "ligando") return { tom: "neutro", linha: "Navegador: ligando" };
+  if (p?.qual === "religando") return { tom: "warn", linha: `Navegador: religando, ${p.tentativa} de ${p.de}` };
+  if (p?.qual === "nao_religou") return { tom: "bad", linha: "Navegador: não religou" };
+  if (p?.qual === "falta_chrome") return { tom: "warn", linha: "Navegador: falta o Chrome" };
+  if (p?.qual === "instalando_chrome") return { tom: "neutro", linha: "Navegador: instalando o Chrome" };
+  if (p?.qual === "senha_chrome") return { tom: "warn", linha: "Navegador: falta a sua senha" };
+  if (p?.qual === "nao_instalou_chrome") return { tom: "bad", linha: "Navegador: não instalou o Chrome" };
+  if (p?.qual === "versao") return { tom: "warn", linha: `Navegador: a ${versaoCurta(p.para)} espera você` };
+  if (!r?.instalado || p?.qual === "disponivel") return null;
   if (!r.online) return { tom: "neutro", linha: "Navegador desligado" };
   if (r.parado) return { tom: "bad", linha: "Navegador parado" };
   if (r.modo === "extensao")

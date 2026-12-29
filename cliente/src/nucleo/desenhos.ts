@@ -334,6 +334,18 @@ export const DESENHOS = {
     ["path", { d: "M14 4h6v6M20 4l-9 9" }],
     ["path", { d: "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" }],
   ],
+  nunca: [
+    ["circle", { cx: "12", cy: "12", r: "8.5" }],
+    ["path", { d: "M6 6l12 12" }],
+  ],
+  ligar: [
+    ["path", { d: "M12 3v8" }],
+    ["path", { d: "M6.5 6.5a8 8 0 1 0 11 0" }],
+  ],
+  baixar: [
+    ["path", { d: "M12 4v11M7 10.5l5 5 5-5" }],
+    ["path", { d: "M5 20h14" }],
+  ],
   semrede: [
     ["path", { d: "M3 3l18 18" }],
     ["path", { d: "M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 4.2-2.4M14.8 10.6A10 10 0 0 1 19 13" }],
@@ -385,7 +397,6 @@ export const DESENHOS = {
     ["path", { d: "M14 3v4h4M10 12h5M10 16h5" }],
   ],
   pasta: [["path", { d: "M3.5 6.5h6l2 2.5h9v10h-17z" }]],
-  baixar: [["path", { d: "M12 4v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14" }]],
   copiar: [
     ["rect", { x: "8", y: "8", width: "12", height: "12", rx: "2" }],
     ["path", { d: "M16 8V4H4v12h4" }],

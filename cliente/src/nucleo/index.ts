@@ -10,6 +10,7 @@ export * from "./formatos";
 export * from "./lembretes";
 export * from "./lembretesSemPc";
 export * from "./marcado";
+export * from "./navegadorPeca";
 export * from "./sabe";
 export { LeitorSse } from "./sse";
 export * from "./textos";
