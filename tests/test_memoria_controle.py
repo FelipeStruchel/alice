@@ -89,10 +89,96 @@ def test_busca_voyage_pede_aceite_e_chave(tmp_path):
     m.escolher_busca("voyage", "padrao", True, lambda: None)
     b = Estado(tmp_path).busca()
     assert (b["jeito"], b["modelo"], b["rerank"]) == ("voyage", "voyage-4", "rerank-3")
-    with pytest.raises(AcaoInvalida, match="instalada"):
-        m.escolher_busca("pc", None, False, lambda: None)
     m.escolher_busca("palavras", None, False, lambda: None)
     assert Estado(tmp_path).busca()["jeito"] == "palavras"
+
+
+PACOTE = {"plataforma": "todas", "url": "https://exemplo.test/p.tar.gz", "sha256": "0" * 64, "tamanho": 5}
+
+
+def _manifesto(pid):
+    return {
+        "id": pid,
+        "titulo": pid,
+        "versao": "1.0.0",
+        "contrato": f"alice.{pid}/1",
+        "fonte": "teste",
+        "pacotes": [PACOTE],
+        "runtime": {"tipo": "python", "versao": "3.13"},
+        "portas": {"porta": 8765},
+        "execucao": {"comando": ["{python}", "-m", "x"]},
+        "saude": {"http": "/saude"},
+    }
+
+
+class InstaladorFalso:
+    plataforma = "linux-x64"
+
+    def __init__(self, base):
+        self.estado = Estado(base)
+
+    def variante(self, _m, _cfg):
+        return None
+
+    def config_de(self, _m, _cfg):
+        return {}
+
+    def instalar(self, pid, config=None, ligar=True):
+        with self.estado.mudar() as d:
+            d["pecas"][pid] = {"versao": "1.0.0", "ligada": ligar, "manifesto": _manifesto(pid)}
+        return d["pecas"][pid]
+
+
+def _primeira_instalacao(tmp_path, catalogo):
+    pecas = Pecas(tmp_path, catalogo=catalogo, instalador=lambda _c: InstaladorFalso(tmp_path))
+    return Memoria(tmp_path, pecas, cofre=CofreFalso())
+
+
+def test_primeira_instalacao_escolhe_a_busca_neste_pc_antes_de_a_peca_chegar(tmp_path):
+    """O app grava a escolha e depois baixa. Recusar a escolha aqui deixava a pessoa sem busca e sem aviso."""
+    cat = cat_mod.de_dict({"formato": 1, "pecas": [_manifesto("busca"), _manifesto("grafo")]})
+    m = _primeira_instalacao(tmp_path, lambda: cat)
+    porta = servir(Supervisao(tmp_path, espera_s=0), tmp_path, pecas=m.pecas, memoria=m)
+    try:
+        url = f"http://127.0.0.1:{porta.porta}"
+        with httpx.Client(base_url=url, headers={"Authorization": f"Bearer {porta.token}"}) as c:
+            r = c.post("/memoria/busca", json={"jeito": "pc", "aceito": False})
+            assert r.status_code == 200, r.text
+            b = r.json()["busca"]
+            assert b["jeito"] == "pc" and b["peca"]["id"] == "busca" and not b["peca"]["instalada"]
+            assert c.post("/memoria/grafo", json={"ligado": True}).status_code == 200
+            # enquanto baixa, a Alice acha por palavras: nenhum endereço de peça vai para a alice-api
+            assert "ALICE_BUSCA" not in Supervisor(tmp_path, cofre=CofreFalso()).ambiente_api({})
+            for pid in ("busca", "grafo"):
+                assert c.post(f"/pecas/{pid}/instalar", json={}).status_code == 202
+            for _ in range(100):
+                if not m.pecas.trabalhando:
+                    break
+                time.sleep(0.02)
+            d = c.get("/memoria").json()
+        assert d["busca"]["jeito"] == "pc" and d["busca"]["peca"]["instalada"] and d["grafo"]["peca"]["instalada"]
+        montada = {"busca": {"portas": {"porta": 9}, "token": "t"}}
+        assert Supervisor(tmp_path, cofre=CofreFalso()).ambiente_api(montada)["ALICE_BUSCA"] == "pc"
+    finally:
+        porta.servidor.shutdown()
+
+
+def test_catalogo_que_falhou_baixa_de_novo_ao_escolher_outra_vez(tmp_path):
+    """Sem rede no primeiro pedido, "Tentar de novo" não pode responder com a falha guardada."""
+    tentativas = []
+
+    def catalogo():
+        tentativas.append(1)
+        if len(tentativas) == 1:
+            raise cat_mod.CatalogoInvalido("não consegui baixar o catálogo (ConnectError)")
+        return cat_mod.de_dict({"formato": 1, "pecas": [_manifesto("busca"), _manifesto("grafo")]})
+
+    m = _primeira_instalacao(tmp_path, catalogo)
+    assert m.dados()["busca"]["peca"] is None and m.dados()["grafo"]["peca"] is None and len(tentativas) == 1
+    m.escolher_busca("pc", None, False, lambda: None)
+    m.mudar_grafo({"ligado": True}, lambda: None)
+    d = m.dados()
+    assert d["busca"]["peca"]["id"] == "busca" and d["grafo"]["peca"]["id"] == "grafo" and len(tentativas) == 2
 
 
 def test_medir_grava_a_medicao(tmp_path):
