@@ -16,10 +16,10 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import unquote, urlsplit
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -35,12 +35,14 @@ from .api_sabe import rotas_sabe
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente, arquivo_do_pedido
 from .arquivos import tipos as tipos_de_arquivo
 from .cofre import TIPOS, SegredoInexistente
+from .conversas import LETRAS_DO_NOME
 from .convites import ConvitesDosConectores
 from .entendi import Entendimento, LeituraInexistente, fontes_do_whatsapp, fontes_dos_conectores
 from .frentes import FrenteInexistente, Proibido
 from .instancia import descrever, pasta_web, telas_geradas_em
 from .llm import ProvedorIndisponivel, criar_provedor
 from .navegador import ControleNavegador, NavegadorFora
+from .nomes import SemNome
 from .nucleo import Nucleo
 from .relevancia import citadas
 from .whatsapp import RETENCOES, ConversaInexistente, WorkerIndisponivel, criar_worker, resumo_desligado
@@ -120,6 +122,17 @@ class Decisao(BaseModel):
 
 class Conferencia(BaseModel):
     igual: bool
+
+
+class MudancaDeConversa(BaseModel):
+    titulo: str | None = Field(default=None, max_length=LETRAS_DO_NOME)
+    nome_de: Literal["comeco", "alice", "dele"] = "dele"
+    fixada: bool | None = None
+    posicao: int | None = Field(default=None, ge=0, le=10_000)
+
+
+class PedidoDeNome(BaseModel):
+    menos: list[Annotated[str, Field(max_length=LETRAS_DO_NOME)]] = Field(default_factory=list, max_length=10)
 
 
 class Mensagem(BaseModel):
@@ -399,9 +412,54 @@ def criar_app(
         return {**instancia, "telas_geradas_em": geradas.isoformat(timespec="seconds") if geradas else None}
 
     # --- conversas ---------------------------------------------------------------------
+    def _nomeando(c: dict[str, Any]) -> dict[str, Any]:
+        """A Alice está pensando num nome para ela: a tela volta daqui a pouco para ver."""
+        return {**c, "nomeando": nucleo.nomes.pensando(c["id"])}
+
     @app.get("/api/conversas")
-    def conversas():
-        return nucleo.conversas.listar()
+    def conversas(limite: int | None = Query(default=None, ge=1, le=5000)):
+        """As fixadas primeiro, na ordem dele, e as outras da mais recente para a mais antiga (`limite`: quantas)."""
+        ligadas = nucleo.frentes.frentes_dos_chats() if nucleo.frentes is not None else {}
+        return [{**_nomeando(c), "frentes": ligadas.get(c["id"], [])} for c in nucleo.conversas.listar(limite)]
+
+    @app.get("/api/conversas/buscar")
+    def buscar_conversas(q: str = Query(default="", max_length=200)):
+        return nucleo.procurar_conversas(q)
+
+    @app.get("/api/conversas/{cid}")
+    def uma_conversa(cid: str):
+        c = nucleo.conversas.obter(cid)
+        if c is None:
+            raise HTTPException(404, "conversa não existe")
+        campos = ("id", "titulo", "nome_de", "criada_em", "atualizada_em")
+        return _nomeando({**{k: c[k] for k in campos}, "fixada": c["fixada"] is not None})
+
+    @app.patch("/api/conversas/{cid}")
+    def mudar_conversa(cid: str, m: MudancaDeConversa):
+        """O nome e o lugar entre as fixadas. `nome_de` só acompanha o Desfazer, que devolve o nome de antes."""
+        if nucleo.conversas.obter(cid) is None:
+            raise HTTPException(404, "conversa não existe")
+        if m.titulo is not None:
+            try:
+                nucleo.renomear_conversa(cid, m.titulo, m.nome_de)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from None
+        if m.fixada is not None:
+            nucleo.conversas.fixar(cid, m.fixada, m.posicao)
+        return uma_conversa(cid)
+
+    @app.post("/api/conversas/{cid}/nome")
+    def pedir_nome(cid: str, p: PedidoDeNome):
+        """Um nome para ele ver e, se quiser, salvar. Nada é gravado aqui."""
+        if nucleo.conversas.obter(cid) is None:
+            raise HTTPException(404, "conversa não existe")
+        try:
+            nome = nucleo.nomes.pedir(cid, p.menos)
+        except (ProvedorIndisponivel, SemNome):
+            nome = None
+        if nome is None:
+            raise HTTPException(503, "não consegui pensar em um nome agora")
+        return {"nome": nome}
 
     @app.post("/api/conversas", status_code=201)
     def nova_conversa():
@@ -1213,6 +1271,7 @@ def main() -> None:
     pasta = Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
     os.environ.setdefault("ALICE_DB", str(pasta / "memoria.db"))  # o CLI usa o mesmo banco
     nucleo = Nucleo.abrir(pasta, criar_provedor())
+    nucleo.nomes.sozinha = True  # a Alice dá o nome às conversas, uma vez, depois da segunda resposta
     worker = criar_worker(
         os.environ.get("ALICE_WHATSAPP"), os.environ.get("ALICE_WHATSAPP_TOKEN", str(pasta / "whatsapp.token"))
     )

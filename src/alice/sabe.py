@@ -588,6 +588,5 @@ class Sabe:
             a.terminou = True
 
     def _apagar_nas_conversas(self, raizes: list[str]) -> None:
-        for cid, (de, para) in self.n.conversas.apagar_mensagens(raizes).items():
-            if self.n.frentes is not None:
-                self.n.frentes.renomear_chat(cid, de, para)
+        for cid in self.n.conversas.apagar_mensagens(raizes):
+            self.n.levar_nome(cid)
