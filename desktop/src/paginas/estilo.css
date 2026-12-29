@@ -568,7 +568,7 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 45vh;
+  max-height: var(--cabe, 420px);
   overflow-y: auto;
 }
 .caixa .trilha {
@@ -586,6 +586,183 @@ kbd {
   font-size: 18px;
   line-height: 1.6;
   white-space: pre-wrap;
+}
+.caixa .resposta > * {
+  flex: none;
+  margin: 0;
+}
+.caixa .resposta strong {
+  font-weight: 600;
+}
+.caixa .resposta a {
+  color: #3438d1;
+  text-underline-offset: 3px;
+}
+.caixa .resposta h3 {
+  font-family: Newsreader, Georgia, serif;
+  font-weight: 500;
+  font-size: 20px;
+  line-height: 1.3;
+}
+.caixa .resposta h4 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.caixa .resposta ul,
+.caixa .resposta ol {
+  padding-left: 22px;
+  font-family: Newsreader, Georgia, serif;
+  font-size: 18px;
+  line-height: 1.5;
+}
+.caixa .resposta li + li {
+  margin-top: 4px;
+}
+.caixa .resposta li::marker {
+  color: #565b7d;
+}
+.caixa .resposta li > ul,
+.caixa .resposta li > ol,
+.caixa .resposta li > p {
+  margin: 4px 0 0;
+}
+.caixa .resposta li.feito {
+  list-style: "✓  ";
+  color: #565b7d;
+}
+.caixa .resposta li.fazer {
+  list-style: "○  ";
+}
+.caixa .resposta blockquote {
+  padding-left: 14px;
+  border-left: 3px solid #dcddea;
+  color: #3a3f63;
+}
+.caixa .resposta blockquote > * {
+  margin: 0;
+}
+.caixa .resposta code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  font-size: 0.82em;
+  background: #ecedf7;
+  border-radius: 5px;
+  padding: 1px 5px;
+  overflow-wrap: anywhere;
+}
+.caixa .resposta pre {
+  background: #1b1f3b;
+  color: #f4f4fb;
+  border-radius: 10px;
+  padding: 12px 14px;
+  overflow-x: auto;
+}
+.caixa .resposta pre code {
+  font-size: 14px;
+  line-height: 1.55;
+  background: none;
+  padding: 0;
+  overflow-wrap: normal;
+}
+.caixa .resposta .tabela {
+  overflow-x: auto;
+}
+.caixa .resposta table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.caixa .resposta th {
+  background: #ecedf7;
+  font-weight: 600;
+  text-align: left;
+}
+.caixa .resposta th,
+.caixa .resposta td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #e6e7f0;
+}
+.caixa .resposta .n {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.caixa .resposta .total td {
+  font-weight: 600;
+  border-top: 1px solid #bfc1d8;
+  border-bottom: 0;
+}
+.caixa .resposta .numeros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+}
+.caixa .numeros dt {
+  font-size: 13px;
+  color: #565b7d;
+}
+.caixa .numeros dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.caixa .numeros dd.nota {
+  font-size: 13px;
+  font-weight: 400;
+  color: #3a3f63;
+}
+.caixa .resposta .dados {
+  padding: 0;
+  list-style: none;
+  font-family: inherit;
+  font-size: 15px;
+}
+.caixa .dados li {
+  display: flex;
+  gap: 10px;
+}
+.caixa .dados svg {
+  flex: none;
+  margin-top: 2px;
+  color: #565b7d;
+}
+.caixa .graf {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.caixa .legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+  color: #3a3f63;
+}
+.caixa .legenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.caixa .montando {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  color: #3a3f63;
+  font-weight: 500;
+}
+.caixa .resposta p.nota {
+  font-size: 14px;
+  color: #565b7d;
+}
+.caixa .so-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .caixa .acoes {
   display: flex;

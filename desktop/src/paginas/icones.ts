@@ -25,6 +25,12 @@ const P: Record<string, string> = {
   folha: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/>',
   foto: '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M5 17.5l4.5-4 3 2.5 3-3.5 4 4.5"/>',
   pasta: '<path d="M3.5 6.5h6l2 2.5h9v10h-17z"/>',
+  lugar: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
+  pessoa: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c1-4 3.8-6 7-6s6 2 7 6"/>',
+  mochila: '<path d="M6 10a6 6 0 0 1 12 0v10H6z"/><path d="M9.5 4.5V3h5v1.5M9 14h6v6"/>',
+  telefone: '<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/>',
+  dinheiro:
+    '<rect x="3.5" y="6.5" width="17" height="11" rx="2"/><circle cx="12" cy="12" r="2.4"/><path d="M6.5 9.5v.1M17.5 14.4v.1"/>',
   agenda: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
 };
 

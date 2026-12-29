@@ -265,3 +265,6 @@ dialog.vs-maior::backdrop{background:rgba(27,31,59,.55)}
 .alice{position:relative}
 .alice>.vs-copiar{left:-10px;top:calc(100% - 2px)}
 @media (prefers-reduced-motion:reduce){.alice .cursor,.vs-vem .onda{display:none}}
+
+/* com muitas conversas, a lista da barra lateral rola em vez de espremer as linhas */
+.lista>a,.lista>h2{flex:none}

@@ -91,7 +91,7 @@ export function rotulosDoEixo(rot: string[], banda: number, cel: boolean): strin
 
 export function desenharColunas(g: Grafico, { w, h, cel = false }: Opcoes, ativo: number | null = null): Desenhado {
   const vs = g.series.flatMap((s) => s.valores.filter((v) => v !== null));
-  const { base, topo, passo } = escala(vs, 3);
+  const { base, topo, passo } = escala(vs, h < 150 ? 2 : 3);
   const eixo = (v: number) => br(v, casasDoPasso(passo));
   const L = Math.max(cel ? 40 : 52, 14 + 7 * Math.max(eixo(topo).length, eixo(base).length));
   const [B, T] = [26, 22];
@@ -171,7 +171,7 @@ export function desenharColunas(g: Grafico, { w, h, cel = false }: Opcoes, ativo
 
 export function desenharLinha(g: Grafico, { w, h, cel = false }: Opcoes, ativo: number | null = null): Desenhado {
   const vs = g.series.flatMap((s) => s.valores.filter((v) => v !== null));
-  const { base, topo, passo } = escala(vs, cel ? 3 : 4);
+  const { base, topo, passo } = escala(vs, h < 150 ? 2 : cel ? 3 : 4);
   const eixo = (v: number) => br(v, casasDoPasso(passo));
   const n = g.rotulos.length;
   const umaSo = g.series.length === 1;

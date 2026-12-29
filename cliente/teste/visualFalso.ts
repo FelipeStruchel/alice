@@ -1,6 +1,7 @@
 /** Os exemplos do design aprovado das respostas visuais, para os testes e a vitrine: uma conversa por quadro. */
 import type { Lembranca, Mensagem } from "../src/nucleo";
 import { arquivo, ha } from "./arquivosFalso";
+import { dadosDeFrentes, rotasDeFrentes } from "./frentesFalso";
 
 export const PLANTA = `<svg role="img" aria-label="Planta da sala para a festa: salgados à esquerda da janela, bebidas à direita, espaço livre no meio, mesa do bolo na parede em frente à janela e som perto da tomada" viewBox="0 0 640 430" width="640" style="display:block;height:auto" font-family="Instrument Sans,system-ui,sans-serif">
 <rect width="640" height="430" fill="#fff"/>
@@ -377,6 +378,7 @@ export const QUADROS: Record<string, { titulo: string; mensagens: Mensagem[] }> 
       ),
     ],
   },
+  "7": { titulo: "Enquanto a resposta chega", mensagens: [] },
   "8": {
     titulo: "O que você escreve",
     mensagens: [
@@ -714,18 +716,62 @@ export const MUDOU = {
   ],
 };
 
+/** Respostas paradas no meio (quadro 7): escrever um destes nomes na conversa mostra a resposta chegando até ali. */
+export const PELA_METADE: Record<string, string> = {
+  negrito: "Dezembro fechou em **R$ 1.2",
+  lista: "1. Desligue o roteador da tomada.\n2. Espere **30 seg",
+  memória: "O almoço é [[na casa da Mar",
+  tabela: "Os gastos:\n\n| Gasto | Dezembro |\n|---|---:|\n| Mercado | R$ 780 |\n| Luz | R$ 2",
+  gráfico:
+    'Dezembro fechou em **R$ 1.240**, o mês mais caro do ano.\n\n```grafico\n{"titulo":"Gastos da casa em 2026, por mês","tipo":"colunas","rot',
+};
+let parar = () => {};
+const pelaMetade = (texto: string) =>
+  new Response(
+    new ReadableStream({
+      start(c) {
+        parar = () => {
+          c.enqueue(new TextEncoder().encode("event: parada\ndata: {}\n\n"));
+          c.close();
+        };
+        c.enqueue(new TextEncoder().encode(`event: texto\ndata: ${JSON.stringify({ texto })}\n\n`));
+      },
+    }),
+    { headers: { "Content-Type": "text/event-stream" } },
+  );
+
 type Buscar = (url: string, init?: RequestInit) => Promise<Response>;
 const json = (d: unknown) => new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json" } });
 
 /** As conversas dos quadros (`q-1`, `q-2`) e o que as peças pedem, na frente de outra alice-api de mentira. */
 export function visualFalso(base: Buscar): Buscar {
   const arquivos = new Map(Object.values(A).map((a) => [a.id, a]));
+  // quadro 20: o relatório de uma frente com as mesmas formas da conversa, e o negrito do WhatsApp em Aprovações
+  const dados = dadosDeFrentes();
+  const [feito] = dados.relatorios;
+  Object.assign(feito, {
+    titulo: "Pesquisa de preço da coleira",
+    conteudo: {
+      o_que_fiz: "pesquisei a coleira do Thor em três lojas.",
+      detalhes:
+        "**Achei três**, e a mais barata chega antes da festa.\n\n| Loja | Preço | Chega em |\n|---|---|---|\n| Loja do Bicho | R$ 64,90 | 3 dias |\n| Pet da Vila | R$ 71,00 | 1 dia |\n| Casa do Cão | R$ 79,90 | 5 dias |",
+    },
+  });
+  const frentes = rotasDeFrentes(dados, ha(0));
   return async (url, init = {}) => {
     const u = new URL(url, "http://127.0.0.1:8766");
     const metodo = init.method ?? "GET";
     const p = u.pathname.split("/").slice(2).map(decodeURIComponent);
     const q = p[0] === "conversas" && p[1]?.startsWith("q-") ? QUADROS[p[1].slice(2)] : undefined;
     if (q && metodo === "GET" && p[2] === "mensagens") return json(q.mensagens);
+    if (q && metodo === "POST" && p[2] === "parar") {
+      parar();
+      return new Response(null, { status: 204 });
+    }
+    if (q && metodo === "POST" && p[2] === "mensagens") {
+      const { texto } = JSON.parse(String(init.body)) as { texto?: string };
+      if (texto && PELA_METADE[texto]) return pelaMetade(PELA_METADE[texto]);
+    }
     if (metodo === "GET" && u.pathname === "/api/conversas") {
       const outras = (await (await base(url, init)).json()) as object[];
       const minhas = Object.entries(QUADROS).map(([n, x]) => ({
@@ -736,6 +782,13 @@ export function visualFalso(base: Buscar): Buscar {
         ultima: x.titulo,
       }));
       return json([...minhas, ...outras]);
+    }
+    if (p[0] === "frentes") return frentes(metodo, u.pathname, u.searchParams, undefined) ?? base(url, init);
+    if (metodo === "GET" && u.pathname === "/api/aprovacoes") {
+      const d = (await (await base(url, init)).json()) as { itens?: { texto?: string }[] };
+      const m = d.itens?.find((x) => x.texto?.startsWith("Oi, Marina"));
+      if (m) m.texto = "Oi, Marina! Para sábado falta:\n• *Bolo*, até quarta\n• *Balões* rosa e amarelos";
+      return json(d);
     }
     if (p[0] === "fotos") return json({ fotos: [] });
     if (p[0] === "planilha") return json({ nome: "Tabela.xlsx", dados: btoa("xlsx") });
