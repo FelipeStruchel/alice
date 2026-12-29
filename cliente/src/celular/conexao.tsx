@@ -9,6 +9,7 @@ import {
   transporteRelay,
 } from "../nucleo/relay/canal";
 import { esquecerAparelho, guardarAparelhoNoSistema, lerAparelhoGuardado } from "./armazenamento";
+import { esquecerCopia } from "./arquivos/aparelho";
 
 type Conexao =
   | { fase: "carregando" }
@@ -63,6 +64,7 @@ export function ProvedorDeConexao({ children }: { children: React.ReactNode }) {
   const desparear = useCallback(async () => {
     canal?.desligar();
     await esquecerAparelho();
+    esquecerCopia();
     setAparelho(null);
   }, [canal]);
 

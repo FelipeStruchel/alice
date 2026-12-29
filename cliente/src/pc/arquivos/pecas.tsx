@@ -1,6 +1,6 @@
 /** As peças de arquivo do PC que mais de uma tela usa: a folhinha do tipo, a pasta, a foto e a tabela. */
 import { useEffect, useLayoutEffect, useState } from "react";
-import { type Arquivo, CORES_DA_FOLHA, type Previa, type TipoArquivo } from "../../nucleo";
+import { type Arquivo, CORES_DA_FOLHA, colunasDeNumero, type Previa, type TipoArquivo } from "../../nucleo";
 import { useEstiloLembretes } from "../lembretes/comum";
 import { Ic } from "../pecas";
 import { useArquivos } from "./contexto";
@@ -57,16 +57,6 @@ export function ImagemDoArquivo({ a, lado, alt }: { a: Pick<Arquivo, "id" | "mud
     };
   }, [api, a.id, a.mudado_em, lado]);
   return src ? <img src={src} alt={alt} /> : <span className="aq-vaga" role="img" aria-label={alt} />;
-}
-
-const NUMERO = /^-?(R\$|US\$|€)?\s*-?[\d.]+(,\d+)?\s*%?$/;
-/** A coluna é de números quando tudo que há nela, fora o título, parece um. */
-function colunasDeNumero(linhas: string[][]): boolean[] {
-  const n = Math.max(0, ...linhas.map((l) => l.length));
-  return Array.from({ length: n }, (_, c) => {
-    const vals = linhas.slice(1).flatMap((l) => (l[c]?.trim() ? [l[c].trim()] : []));
-    return c > 0 && vals.length > 0 && vals.every((v) => NUMERO.test(v));
-  });
 }
 
 export function Tabela({ linhas, rotulo }: { linhas: string[][]; rotulo: string }) {

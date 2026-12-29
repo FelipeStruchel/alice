@@ -125,7 +125,7 @@ export function metaDoPedido(p: Pedido, agora: Date = new Date(), curta = false)
   const emFeita = (iso: string | null) => (iso && !curta && grupo(iso, agora) === "Hoje" ? hora(iso) : em(iso));
   switch (p.estado) {
     case "pendente":
-      if (p.arquivo && !curta) partes.splice(0, 1, `WhatsApp para ${p.destino}`);
+      if (p.arquivo) partes.splice(0, 1, `WhatsApp para ${p.destino}`);
       else if (p.tipo === "mensagem" && !curta) partes.push("WhatsApp");
       partes.push(em(p.criado_em));
       break;

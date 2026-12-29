@@ -1,27 +1,42 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { type FilaDeAnexos, FRASE_PRIMEIRA_VEZ_CELULAR } from "../../nucleo/arquivos";
+import { AnexosNaCaixa, BotaoClipe, type CaixaDeArquivos } from "../arquivos/Caixa";
 import { cor, fonte } from "../tema";
 import { T } from "./base";
 
 type Props = {
-  aoEnviar: (texto: string) => void;
+  /** `fila`: os arquivos que vão junto; alguns ainda podem estar subindo */
+  aoEnviar: (texto: string, fila?: FilaDeAnexos) => void;
   ocupado?: boolean;
   desligado?: boolean;
   /** com isto, enquanto ela responde o Enviar vira Parar */
   aoParar?: () => void;
+  /** o clipe e o que ele pôs; sem isto (ou com uma Alice sem arquivos), a caixa é só de texto */
+  arquivos?: CaixaDeArquivos;
+  /** um texto que volta para a caixa: o envio não foi */
+  voltou?: { texto: string };
 };
 
 /** Caixa de escrever. O teclado só sobe quando a pessoa toca nela (nada de foco automático). */
-export function Compositor({ aoEnviar, ocupado, desligado, aoParar }: Props) {
+export function Compositor({ aoEnviar, ocupado, desligado, aoParar, arquivos, voltou }: Props) {
   const [texto, setTexto] = useState("");
+  const com = arquivos?.tem ? arquivos : undefined;
+  useEffect(() => {
+    if (voltou) setTexto((t) => t || voltou.texto);
+  }, [voltou]);
   const enviar = () => {
     const t = texto.trim();
-    if (!t || ocupado || desligado) return;
+    if ((!t && !com?.quadro.itens.length) || com?.presa || ocupado || desligado) return;
     setTexto("");
-    aoEnviar(t);
+    if (com?.quadro.itens.length) aoEnviar(t, com.levar());
+    else {
+      com?.fila.limparAvisos();
+      aoEnviar(t);
+    }
   };
-  return (
-    <View style={estilos.caixa}>
+  const escrever = (
+    <>
       <TextInput
         value={texto}
         onChangeText={setTexto}
@@ -47,17 +62,30 @@ export function Compositor({ aoEnviar, ocupado, desligado, aoParar }: Props) {
           accessibilityRole="button"
           accessibilityLabel="Enviar"
           onPress={enviar}
-          disabled={ocupado || desligado || !texto.trim()}
+          disabled={ocupado || desligado || com?.presa || (!texto.trim() && !com?.quadro.itens.length)}
           style={({ pressed }) => [
             estilos.enviar,
-            (ocupado || desligado) && { opacity: 0.55 },
+            (ocupado || desligado || com?.presa) && { opacity: 0.55 },
             pressed && { opacity: 0.85 },
           ]}
         >
           <T style={estilos.enviarTexto}>Enviar</T>
         </Pressable>
       )}
-    </View>
+    </>
+  );
+  if (!com) return <View style={estilos.caixa}>{escrever}</View>;
+  return (
+    <>
+      <View style={estilos.comArquivos}>
+        <AnexosNaCaixa caixa={com} />
+        <View style={{ flexDirection: "row", gap: 4, alignItems: "flex-end" }}>
+          <BotaoClipe caixa={com} desligado={ocupado || desligado} />
+          {escrever}
+        </View>
+      </View>
+      {com.primeiro && com.quadro.itens.length > 0 && <T style={estilos.explica}>{FRASE_PRIMEIRA_VEZ_CELULAR}</T>}
+    </>
   );
 }
 
@@ -74,6 +102,14 @@ const estilos = StyleSheet.create({
     gap: 8,
     alignItems: "center",
   },
+  comArquivos: {
+    backgroundColor: cor.branco,
+    borderWidth: 1,
+    borderColor: cor.linhaForte,
+    borderRadius: 16,
+    padding: 6,
+  },
+  explica: { marginTop: 10, marginHorizontal: 4, fontSize: 13, lineHeight: 19.5, color: cor.nevoa },
   entrada: {
     flex: 1,
     fontFamily: fonte.sans,

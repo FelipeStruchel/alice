@@ -5,6 +5,7 @@ import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 import { useLeitura } from "../../comum/useLeitura";
 import {
   type ApiAlice,
+  arquivoEnviado,
   CARTAO_NAO_DEU,
   type CartaoAlice,
   cartaoDesfaz,
@@ -57,6 +58,25 @@ export function CartaoDaAlice({ api, cartao, desligado, verAvisos, verAprovacoes
   }
   const aceitar = (m: MudancaCartao = {}) => agir(() => api.aceitarCartao(c.id, m));
   const recusar = () => agir(() => api.recusarCartao(c.id));
+
+  const envio = arquivoEnviado(c.pedido, new Date());
+  if (envio)
+    return (
+      <View style={s.resolvido}>
+        <Desenho n={envio.ok ? "check" : "alert"} t={20} c={envio.ok ? cor.verde : cor.apagar} e={2.1} />
+        <View style={{ flex: 1, gap: 6 }}>
+          <T style={s.resolvidoTexto}>
+            <T style={[s.resolvidoTexto, el.forte]}>{envio.forte}</T>
+            {envio.resto}
+          </T>
+          <View style={s.links}>
+            <Pressable accessibilityRole="button" onPress={verAprovacoes}>
+              <T style={s.link}>Ver em Aprovações</T>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    );
 
   if (cartaoResolvido(c)) {
     const ok = cartaoDeuCerto(c);
@@ -173,6 +193,11 @@ function Corpo({
       <>
         <T style={s.titulo}>{c.pedido?.titulo}</T>
         <T style={s.rascunho}>{c.pedido?.texto}</T>
+        {c.pedido?.arquivo && (
+          <LinhaComDesenho n="arquivo">
+            <T>{c.pedido.arquivo}</T>
+          </LinhaComDesenho>
+        )}
         <T style={s.pe}>Vai sair em seu nome, então espera o seu sim. Sem ele, nada é enviado.</T>
         <View style={s.botoes}>
           <Btn rotulo="Abrir em Aprovações" onPress={verAprovacoes} />

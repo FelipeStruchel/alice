@@ -240,6 +240,7 @@ const ondeFoi = (l: LembrancaSabe) =>
   l.whatsapp?.nome ??
   l.conversa?.titulo ??
   l.relatorio?.titulo ??
+  l.fonte ??
   (l.de === "whatsapp" ? "WhatsApp" : "Você me contou");
 
 /** Esquecer várias de uma vez: a mesma pergunta, com o número no título e no botão. */

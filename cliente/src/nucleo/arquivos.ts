@@ -253,6 +253,14 @@ export function fraseAprendi(p: { lembrancas: number; assuntos: string[] }): str
   if (p.assuntos.length > 3 || p.assuntos.length < p.lembrancas) return `${n}, como ${p.assuntos[0]}.`;
   return `${n}: ${emLista(p.assuntos)}.`;
 }
+/** No aviso do celular, que não tem caixa de marcar: "Também aprendi com ele o valor da internet e o vencimento." */
+export function fraseTambemAprendi(p: { lembrancas: number; assuntos: string[] }): string {
+  if (!p.lembrancas) return "";
+  const tudo = p.assuntos.length > 0 && p.assuntos.length <= 3 && p.assuntos.length >= p.lembrancas;
+  if (tudo) return `Também aprendi com ele ${emLista(p.assuntos)}.`;
+  const como = p.assuntos[0] ? `, como ${p.assuntos[0]}` : "";
+  return `Também aprendi com ele ${plural(p.lembrancas, "coisa", "coisas")}${como}.`;
+}
 export const emLista = (xs: string[]) =>
   xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`;
 
@@ -779,6 +787,16 @@ export const CORES_DA_FOLHA: Record<TipoArquivo, { fundo: string; letra: string 
   texto: { fundo: "#ECEDF6", letra: "#3A3F63" },
   foto: { fundo: "#ECEDF6", letra: "#3A3F63" },
 };
+
+const NUMERO = /^-?(R\$|US\$|€)?\s*-?[\d.]+(,\d+)?\s*%?$/;
+/** A coluna é de números quando tudo que há nela, fora o título, parece um. */
+export function colunasDeNumero(linhas: string[][]): boolean[] {
+  const n = Math.max(0, ...linhas.map((l) => l.length));
+  return Array.from({ length: n }, (_, c) => {
+    const vals = linhas.slice(1).flatMap((l) => (l[c]?.trim() ? [l[c].trim()] : []));
+    return c > 0 && vals.length > 0 && vals.every((v) => NUMERO.test(v));
+  });
+}
 
 const TIPO_DA_TERMINACAO: Record<string, TipoArquivo> = Object.fromEntries(
   (

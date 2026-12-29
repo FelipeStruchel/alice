@@ -406,6 +406,14 @@ export const DESENHOS = {
     ["circle", { cx: "9", cy: "10", r: "1.6" }],
     ["path", { d: "M5 17.5l4.5-4 3 2.5 3-3.5 4 4.5" }],
   ],
+  camera: [
+    ["path", { d: "M4 8h3.5L9 5.5h6L16.5 8H20v11H4z" }],
+    ["circle", { cx: "12", cy: "13", r: "3.4" }],
+  ],
+  compartilhar: [
+    ["path", { d: "M12 15V4M8 7.5L12 3.5l4 4" }],
+    ["path", { d: "M7 11H5v9.5h14V11h-2" }],
+  ],
   esquerda: [["path", { d: "M15 5l-7 7 7 7" }]],
   direita: [["path", { d: "M9 5l7 7-7 7" }]],
 } as const satisfies Record<string, readonly (readonly [string, Record<string, string>])[]>;

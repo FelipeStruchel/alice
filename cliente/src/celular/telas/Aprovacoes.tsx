@@ -5,6 +5,7 @@ import {
   type AbaAprovacoes,
   agrupar,
   comparar,
+  FRASE_ARQUIVO_SUMIU,
   filtrar,
   filtroDeFrentes,
   hora,
@@ -13,9 +14,10 @@ import {
   negritos,
   ondeAprovou,
   type Pedido,
-  ROTULO_TIPO,
+  rotuloDoPedido,
   semMarcas,
 } from "../../nucleo";
+import { ArquivoNoPedido } from "../arquivos/NoPedido";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { Btn, Citacao, Desenho, Etiqueta, e, Ficha, Pilula, Rascunho } from "../componentes/aprov";
 import { T } from "../componentes/base";
@@ -209,7 +211,12 @@ export function Aprovacoes({ editar, abrirNav, abrirConvite, abrirConector, aoMu
             const { pedido, texto } = confirmando;
             setConfirmando(null);
             return fazer(() =>
-              api.aprovar(pedido.id, { texto, mesmo_assim: !!pedido.desatualizado, confirmado_com: com }),
+              api.aprovar(pedido.id, {
+                texto,
+                mesmo_assim: !!pedido.desatualizado,
+                confirmado_com: com,
+                ...(pedido.arquivo ? { arquivo_visto: pedido.arquivo.sha256 } : {}),
+              }),
             );
           }}
         />
@@ -233,9 +240,10 @@ function Cartao({
 }) {
   const { api } = useConexao() as Extract<ReturnType<typeof useConexao>, { fase: "pareado" }>;
   const falhou = p.estado === "falhou";
+  const arq = p.arquivo;
   return (
     <View style={[e.cartao, falhou && { borderColor: "#F0A39C" }]}>
-      <Etiqueta icone={ICONE_TIPO[p.tipo]} rotulo={ROTULO_TIPO[p.tipo]} meta={metaDoPedido(p, new Date(), true)} />
+      <Etiqueta icone={ICONE_TIPO[p.tipo]} rotulo={rotuloDoPedido(p)} meta={metaDoPedido(p, new Date(), true)} />
       {p.aba === "pendentes" && p.tipo === "mensagem" && (
         <>
           {/* Como no design do celular: a linha só aparece quando há uma pergunta esperando resposta. */}
@@ -252,14 +260,24 @@ function Cartao({
           )}
           {p.responde && <Citacao nome={p.responde.nome} hora={hora(p.responde.em)} texto={p.responde.texto} />}
           <Rascunho texto={p.texto} apagado={!!p.desatualizado} />
-          {p.desatualizado ? (
+          {arq && <ArquivoNoPedido a={arq} />}
+          {arq && !arq.existe ? (
+            <>
+              <T style={e.pequeno}>{FRASE_ARQUIVO_SUMIU}</T>
+              <Btn rotulo="Recusar" onPress={() => fazer(() => api.recusar(p.id))} />
+            </>
+          ) : p.desatualizado ? (
             <View style={s.linhaBotoes}>
               <Btn rotulo="Recusar" style={{ flex: 1 }} onPress={() => fazer(() => api.recusar(p.id))} />
               <Btn rotulo="Enviar mesmo assim" tipo="texto" style={{ flex: 1 }} onPress={aoMesmoAssim} />
             </View>
           ) : (
             <>
-              <Btn rotulo="Aprovar e enviar" icone="finger" onPress={aprovar} />
+              <Btn
+                rotulo={arq?.mudou ? "Aprovar com a versão nova" : "Aprovar e enviar"}
+                icone="finger"
+                onPress={aprovar}
+              />
               <View style={s.linhaBotoes}>
                 <Btn rotulo="Editar" tipo="secundario" style={{ flex: 1 }} onPress={editar} />
                 <Btn
@@ -290,6 +308,7 @@ function Cartao({
       {p.aba === "aprovadas" && (
         <>
           {p.tipo === "mensagem" ? <Comparado p={p} /> : <Resumo p={p} />}
+          {arq && <ArquivoNoPedido a={{ ...arq, mudou: false }} />}
           {falhou ? (
             <>
               <Linha
