@@ -74,12 +74,14 @@ def test_listar(x, google):
 
 def test_para_entender_le_os_proximos_dias(x, google):
     """O cartão "O que eu entendi" do primeiro dia: os eventos viram linhas para o modelo."""
-    from datetime import date, timedelta
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
 
-    dia = (date.today() + timedelta(days=3)).isoformat()
+    hoje = datetime.now(ZoneInfo(x.agenda().prefs.fuso)).date()  # o "hoje" da agenda, não o do computador
+    dia = (hoje + timedelta(days=3)).isoformat()
     x.agenda().criar(NovoEvento("Dentista", f"{dia}T15:00", local="Rua A"))
     assert x.PARA_ENTENDER == {"nome": "a Agenda", "origem": "Da sua Agenda"}
     [linha] = x.para_entender()["linhas"]
     assert linha.startswith(f"{dia}T15:00") and linha.endswith(": Dentista (Rua A)")
-    fim = (date.today() + timedelta(days=61)).isoformat()  # o dia 60 inteiro: o fim do Google é exclusivo
+    fim = (hoje + timedelta(days=61)).isoformat()  # o dia 60 inteiro: o fim do Google é exclusivo
     assert google.pedidos[-1].url.params["timeMax"].startswith(fim)
