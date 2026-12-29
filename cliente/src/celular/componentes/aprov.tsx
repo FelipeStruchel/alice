@@ -1,9 +1,10 @@
 /** Peças das telas de Aprovações e WhatsApp do celular (etapa 5), no estilo do design aprovado. */
-import { Pressable, type PressableProps, StyleSheet, View } from "react-native";
+import { Pressable, type PressableProps, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { DESENHOS, type NomeDesenho } from "../../nucleo/desenhos";
+import { pedacosDoWhatsapp } from "../../nucleo/marcado";
 import { cor, fonte } from "../tema";
-import { T, TextoMarcado } from "./base";
+import { estilos as base, T } from "./base";
 
 export function Desenho({ n, t = 22, c = cor.tinta, e = 1.8 }: { n: NomeDesenho; t?: number; c?: string; e?: number }) {
   return (
@@ -87,10 +88,31 @@ export function Citacao({ nome, hora, texto }: { nome: string; hora: string; tex
   );
 }
 
+/** O negrito e o itálico do WhatsApp aparecem como vão chegar. */
+function DoWhatsapp({ texto }: { texto: string }) {
+  return (
+    <T style={base.alice}>
+      {pedacosDoWhatsapp(texto).map((p, i) => (
+        <Text
+          // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
+          key={i}
+          style={[
+            p.marcado && base.mem,
+            p.forte && { fontFamily: fonte.serifForte },
+            p.italico && { fontFamily: fonte.serifItalica },
+          ]}
+        >
+          {p.texto}
+        </Text>
+      ))}
+    </T>
+  );
+}
+
 export function Rascunho({ texto, apagado }: { texto: string; apagado?: boolean }) {
   return (
     <View style={e.rascunho}>
-      {apagado ? <T style={[e.rascunhoTexto, { color: cor.nevoa }]}>{texto}</T> : <TextoMarcado texto={texto} />}
+      {apagado ? <T style={[e.rascunhoTexto, { color: cor.nevoa }]}>{texto}</T> : <DoWhatsapp texto={texto} />}
     </View>
   );
 }

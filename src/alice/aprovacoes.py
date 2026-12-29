@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from .assinatura import Assinador, canonico, resumo_texto
+from .formas import limpar
 
 TIPOS = ("mensagem", "ferramenta", "segredo", "frente", "navegador", "convite")
 PENDENTE, APROVADA, FALHOU, ENVIADA, FEITA = "pendente", "aprovada", "falhou", "enviada", "feita"
@@ -667,7 +668,7 @@ class Aprovacoes:
         with self._lock:
             self._con.execute(
                 "INSERT INTO aviso(em,titulo,texto,caminho,tipo,ref) VALUES (?,?,?,?,?,?)",
-                (_iso(self.agora()), titulo[:120], texto[:300], caminho, tipo, ref),
+                (_iso(self.agora()), limpar(titulo)[:120], limpar(texto)[:300], caminho, tipo, ref),
             )
             # Guarda só os últimos 200: o nó lê em poucos segundos.
             self._con.execute("DELETE FROM aviso WHERE seq <= (SELECT max(seq) - 200 FROM aviso)")

@@ -54,7 +54,34 @@ export type Previa =
   | { tipo: "foto"; imagem: string; largura: number; altura: number }
   | { tipo: "planilha"; abas: AbaPrevia[] }
   | { tipo: "word"; blocos: BlocoWord[]; cortado: boolean }
-  | { tipo: "texto"; texto: string; cortado: boolean };
+  /** `de` e `ate`: as linhas que vieram, de `linhas` no arquivo todo */
+  | { tipo: "texto"; texto: string; cortado: boolean; de?: number; ate?: number; linhas?: number };
+
+/** O que mudou de uma versão para a outra. "…" é um trecho igual que ficou de fora. */
+export type OQueMudou = {
+  id: string;
+  nome: string;
+  versao: number;
+  anterior: { id: string; versao: number };
+  linhas: ["" | "+" | "-" | "…", string][];
+};
+
+/** A foto de um cartão que ela deixou para Aprovações: a tela faz, porque o núcleo não desenha. */
+export type FotoDaMensagem = {
+  id: string;
+  titulo: string;
+  estado: "esperando" | "pronta" | "falhou";
+  para: string;
+  pedido: string | null;
+};
+export type FotoPedida = {
+  id: string;
+  conversa_id: string;
+  mensagem_id: number;
+  titulo: string;
+  onde: "whatsapp" | "pc";
+  mensagens: { id: number; texto: string; em: string }[];
+};
 
 export type PastaNaMensagem = { id: string; nome: string; arquivos: number; alcance: "conversa" | "sempre" };
 export type ProblemaPasta = "tirada" | "sumiu" | "desligado" | "mac" | "outro_usuario";
@@ -81,6 +108,7 @@ export type AnexosDaMensagem = {
   pastas?: PastaNaMensagem[];
   leituras?: LeituraPasta[];
   perguntas?: PerguntaAlice[];
+  fotos?: FotoDaMensagem[];
 };
 /** De onde ela tirou uma lembrança. */
 export type OrigemLembranca =
@@ -120,7 +148,7 @@ export type ArquivoDoPedido = Pick<Arquivo, "id" | "nome" | "tipo" | "selo"> & {
 };
 
 /** O que a prévia abre: um arquivo da conversa ou um de uma pasta liberada. */
-export type AlvoPrevia = { arquivo: string; pagina?: number | null } | { pasta: string; nome: string };
+export type AlvoPrevia = { arquivo: string; pagina?: number | null; mudou?: boolean } | { pasta: string; nome: string };
 
 // ------------------------------------------------------------------ frases
 
@@ -148,7 +176,11 @@ const plural = (n: number, um: string, varios: string) => `${n.toLocaleString("p
 
 /** "PDF, 1 página · versão 2" */
 export const detalheDoArquivo = (a: Arquivo) =>
-  a.sumiu ? "Não está mais na pasta da Alice" : a.versao > 1 ? `${a.detalhe} · versão ${a.versao}` : a.detalhe;
+  a.sumiu
+    ? "Não está mais na pasta da Alice"
+    : a.versao > 1 && a.tipo !== "texto"
+      ? `${a.detalhe} · versão ${a.versao}`
+      : a.detalhe;
 
 /** "feito hoje às 15:06", "Você mandou em 3 de dezembro" */
 export function quandoDoArquivo(a: { autor: string; criado_em: string }, agora: Date): string {
@@ -788,6 +820,49 @@ export const CORES_DA_FOLHA: Record<TipoArquivo, { fundo: string; letra: string 
   foto: { fundo: "#ECEDF6", letra: "#3A3F63" },
 };
 
+const CODIGO = { fundo: "#2C3163", letra: "#E3E5FF" };
+/** Texto formatado e código têm a própria cor, para achar de longe. */
+export function coresDaFolha(tipo: TipoArquivo, selo: string): { fundo: string; letra: string } {
+  if (tipo !== "texto") return CORES_DA_FOLHA[tipo];
+  const jeito = jeitoDoTexto(`x.${selo}`);
+  return jeito === "md" ? { fundo: "#E6E7FB", letra: "#2A2EB0" } : jeito === "codigo" ? CODIGO : CORES_DA_FOLHA.texto;
+}
+
+/** Como mostrar um arquivo de texto: formatado, com cor e número de linha, corrido (registro) ou como um bilhete. */
+export function jeitoDoTexto(nome: string): "md" | "codigo" | "corrido" | "bilhete" {
+  const ext = extensaoDoNome(nome);
+  return /^(md|markdown|mark)$/.test(ext)
+    ? "md"
+    : ext === "log"
+      ? "corrido"
+      : ext === "txt" || !ext
+        ? "bilhete"
+        : "codigo";
+}
+export const extensaoDoNome = (nome: string) => (/\.([a-z0-9]+)$/i.exec(nome)?.[1] ?? "").toLowerCase();
+/** Roda com dois cliques em algum sistema: a Alice mostra o texto e nunca abre. */
+export const ehComando = (nome: string) => /\.(bat|cmd|ps1|sh|bash|command)$/i.test(nome);
+/** O que abre num editor com dois cliques, sem rodar nada em sistema nenhum. O app de PC tem a mesma lista. */
+export const podeEditarFora = (tipo: TipoArquivo, nome: string) =>
+  tipo !== "texto" || /\.(txt|md|markdown|log|json)$/i.test(nome);
+/** Uma página que ela escreveu pode ser vista como página; a que veio de fora, só como código. */
+export const ehPagina = (nome: string) => /\.(html?|svg)$/i.test(nome);
+export const ehCsv = (nome: string) => /\.(csv|tsv)$/i.test(nome);
+
+export const FRASE_COMANDO = "Se você salvar e der dois cliques, ele roda. Leia antes.";
+export const FRASE_COMANDO_CELULAR = "Serve para o computador. Leia antes de rodar.";
+export const FRASE_EM_BRANCO = "Este arquivo está em branco.";
+export const fraseLinhas = (ate: number, linhas: number) =>
+  `Mostrando as primeiras ${ate.toLocaleString("pt-BR")} linhas de ${linhas.toLocaleString("pt-BR")}.`;
+
+/** Embaixo da resposta: a foto que ela deixou pronta para mandar. */
+export function fraseDaFoto(f: FotoDaMensagem): string {
+  if (f.estado === "esperando") return `Preparando a foto para ${f.para}: ${f.titulo}.`;
+  if (f.estado === "falhou")
+    return `Não consegui fazer a foto de ${f.titulo} para ${f.para}. Peça de novo que eu tento outra vez.`;
+  return `Deixei em Aprovações: ${f.titulo} para ${f.para}, pelo WhatsApp.`;
+}
+
 const NUMERO = /^-?(R\$|US\$|€)?\s*-?[\d.]+(,\d+)?\s*%?$/;
 /** A coluna é de números quando tudo que há nela, fora o título, parece um. */
 export function colunasDeNumero(linhas: string[][]): boolean[] {
@@ -805,7 +880,10 @@ const TIPO_DA_TERMINACAO: Record<string, TipoArquivo> = Object.fromEntries(
       ["pdf", "pdf"],
       ["planilha", "xlsx xlsm xls csv tsv ods"],
       ["word", "docx doc odt"],
-      ["texto", "txt md markdown json xml log ini yaml yml html htm rtf"],
+      [
+        "texto",
+        "txt md markdown json xml log ini toml yaml yml html htm css svg rtf py js jsx ts tsx sql java kt c h cpp cs go rs php rb lua r sh bash bat cmd ps1 command",
+      ],
     ] as const
   ).flatMap(([t, ts]) => ts.split(" ").map((x) => [x, t])),
 );
@@ -823,11 +901,30 @@ export function anexosNovos<T extends AnexosDaMensagem>(bloco: T, mensagens: Ane
     const novos = new Map(mensagens.flatMap((m) => (de(m) ?? []).map((x) => [x.id, x] as const)));
     return xs.map((x) => novos.get(x.id) ?? x);
   };
-  if (!bloco.arquivos && !bloco.pastas && !bloco.leituras) return bloco;
+  if (!bloco.arquivos && !bloco.pastas && !bloco.leituras && !bloco.fotos) return bloco;
   return {
     ...bloco,
     arquivos: troca(bloco.arquivos, (m) => m.arquivos),
     pastas: troca(bloco.pastas, (m) => m.pastas),
     leituras: troca(bloco.leituras, (m) => m.leituras),
+    fotos: troca(bloco.fotos, (m) => m.fotos),
   };
+}
+
+/** Um arquivo que a própria tela fez (a foto de um cartão), sem passar pela caixa de escrever. */
+export async function mandarArquivo(
+  api: Pick<ApiDoEnvio, "resumoArquivos" | "comecarEnvio" | "mandarPedaco">,
+  conversa: string,
+  nome: string,
+  tamanho: number,
+  ler: (de: number, quanto: number) => Promise<string>,
+): Promise<Arquivo> {
+  const { pedaco } = await api.resumoArquivos();
+  let a = await api.comecarEnvio(conversa, nome, tamanho);
+  while (a.estado === "recebendo") {
+    const de = a.recebido;
+    a = await api.mandarPedaco(a.id, de, await ler(de, Math.min(pedaco, tamanho - de)));
+    if (a.estado === "recebendo" && a.recebido <= de) throw new ErroDaApi("o envio não andou", 409);
+  }
+  return a;
 }

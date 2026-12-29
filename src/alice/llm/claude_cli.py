@@ -27,7 +27,7 @@ from alice_sistema import arquivos, processos
 from alice_sistema import claude as claude_do_pc
 
 from ..arquivos import ferramentas as dos_arquivos
-from ..arquivos.tipos import PDF, PLANILHA, WORD
+from ..arquivos.tipos import PDF, PLANILHA, TEXTO, WORD
 from ..conectores import Conector, instrucoes
 from . import Evento, ProvedorIndisponivel
 
@@ -80,6 +80,9 @@ FRASES_MEMORIA: dict[str, tuple[str, str | None]] = {
     "mcp__alice-memoria__montar_pdf": ("Montando o PDF", None),
     "mcp__alice-memoria__montar_documento": ("Montando o documento", None),
     "mcp__alice-memoria__montar_planilha": ("Montando a planilha", None),
+    "mcp__alice-memoria__montar_arquivo_de_texto": ("Montando o arquivo", None),
+    "mcp__alice-memoria__propor_visual_no_whatsapp": ("Preparando a foto para Aprovações", None),
+    "mcp__alice-memoria__responder_so_em_texto": ("Preparando a resposta", None),
     "mcp__alice-memoria__propor_arquivo_no_whatsapp": (
         "Deixando a mensagem com o arquivo em Aprovações",
         "Deixou uma mensagem com arquivo em Aprovações",
@@ -94,6 +97,7 @@ _QUE_MONTAM = {
     "mcp__alice-memoria__montar_pdf": PDF,
     "mcp__alice-memoria__montar_documento": WORD,
     "mcp__alice-memoria__montar_planilha": PLANILHA,
+    "mcp__alice-memoria__montar_arquivo_de_texto": TEXTO,
 }
 FRASE_GENERICA = ("Usando uma ferramenta", None)
 

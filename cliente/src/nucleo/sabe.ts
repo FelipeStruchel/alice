@@ -2,6 +2,7 @@
 import type { NomeDesenho } from "./desenhos";
 import { diasAte, horaCurta } from "./lembretes";
 import type { CorFrente, StatusFrente } from "./tipos";
+import { soTexto } from "./visual/leitor";
 
 export type FiltrosSabe = {
   /** conversas, whatsapp, whatsapp:<conversa>, relatorios, entendi ou arquivos */
@@ -135,6 +136,12 @@ export const contagem = (n: number, um: string, varios: string) =>
 
 /** Um segredo tirado antes de guardar aparece como "[removida]". */
 export const textoSabe = (t: string) => t.replace(/\[REDIGIDO:[^\]]*\]/g, "[removida]");
+
+/** Uma lembrança que tinha código, lista ou negrito aparece só com as palavras. Quem corrige vê como foi escrita. */
+export const lembrancaLimpa = (t: string) => {
+  const s = textoSabe(t);
+  return /[`*_]|\[\[|^\s*([-•#>|]|\d+[.)])\s/m.test(s) ? soTexto(s) : s;
+};
 
 export const quemDisse = (quem: string) => (quem === "felipe" ? "Você" : quem === "alice" ? "Alice" : quem);
 

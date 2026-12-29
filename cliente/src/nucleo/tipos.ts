@@ -317,6 +317,8 @@ export type Relatorio = {
     itens?: ItemRelatorio[];
     itens_nota?: string;
     como_chegou?: string[];
+    /** o resultado inteiro, com as mesmas formas da conversa */
+    detalhes?: string;
     /** relatório final */
     aconteceu?: string;
     lembrar?: string;

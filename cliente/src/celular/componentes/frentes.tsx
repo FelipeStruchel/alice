@@ -1,7 +1,7 @@
 import { Pressable, type StyleProp, StyleSheet, type TextStyle, View, type ViewStyle } from "react-native";
-import { pedacos } from "../../nucleo/marcado";
 import type { CorFrente, StatusDemanda, StatusFrente } from "../../nucleo/tipos";
 import { cor, corDeFrente, fonte, tom } from "../tema";
+import { EmLinha } from "../visual/Texto";
 import { T } from "./base";
 import { Certo, Voltar } from "./icones";
 
@@ -92,20 +92,11 @@ export function EstadoDemanda({ status }: { status: StatusDemanda }) {
   );
 }
 
-/** Texto com o que veio da memória marcado em amarelo, no estilo que a tela pedir. */
-export function Marcado({ texto, style }: { texto: string; style?: StyleProp<TextStyle> }) {
+/** Uma frase dela com negrito, código, link e o amarelo da memória, no estilo que a tela pedir. */
+export function Marcado({ texto, style, sans }: { texto: string; style?: StyleProp<TextStyle>; sans?: boolean }) {
   return (
     <T style={style}>
-      {pedacos(texto).map((p, i) =>
-        p.marcado ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
-          <T key={i} style={[style, estilos.mem]}>
-            {p.texto}
-          </T>
-        ) : (
-          p.texto
-        ),
-      )}
+      <EmLinha texto={texto} sans={sans} />
     </T>
   );
 }

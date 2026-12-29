@@ -5,6 +5,7 @@ import { ActivityIndicator, BackHandler, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { Passos } from "../nucleo/primeirosPassos";
 import type { CorFrente, FrenteCurta, Pedido, ResumoAprovacoes, Conversa as TipoConversa } from "../nucleo/tipos";
+import { ficarEmPe } from "./arquivos/aparelho";
 import { ProvedorDeArquivos } from "./arquivos/contexto";
 import { aoTocarNoAviso, tirarDaTela } from "./avisosDoSistema";
 import { type Aba, Abas } from "./componentes/Abas";
@@ -94,6 +95,8 @@ const SEM_ABAS: Tela["nome"][] = [
 
 export function AppCelular() {
   const [fontes] = useFonts(ARQUIVOS_DE_FONTE);
+  // só a tela toda de um desenho ou de uma tabela vira de lado
+  useEffect(ficarEmPe, []);
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />

@@ -16,7 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from .tipos import FOTO, MB, PDF, PLANILHA, TEXTO, WORD, extensao
+from .tipos import CSV, FOTO, MB, PDF, PLANILHA, TEXTO, WORD, extensao
 
 LADO_DO_MODELO = 1568  # acima disso o modelo reduz sozinho
 POUCO_TEXTO = 20  # página com menos letras que isso é foto de papel: vai como imagem
@@ -24,6 +24,9 @@ MAX_PIXELS = 120_000_000
 MAX_ZIP_ABERTO = 600 * MB
 MAX_LETRAS_TEXTO = 5_000_000
 LINHAS_DA_PREVIA, COLUNAS_DA_PREVIA = 200, 30
+LINHAS_DE_TEXTO = 2000  # por vez, na prévia de um arquivo de texto
+LETRAS_DA_PREVIA = 400_000  # o que cabe num pedido do celular
+LETRAS_POR_PAGINA = 2600
 _PDFIUM = threading.RLock()  # o PDFium não aceita dois fios ao mesmo tempo
 
 
@@ -286,8 +289,6 @@ def blocos_do_word(caminho: Path) -> list[dict[str, Any]]:
 def _texto(caminho: Path) -> str:
     with caminho.open("rb") as f:
         b = f.read(MAX_LETRAS_TEXTO)
-    if not b.strip():
-        raise NaoAbriu("o arquivo está vazio")
     if b.startswith((b"\xff\xfe", b"\xfe\xff")):
         with contextlib.suppress(UnicodeDecodeError):
             return b.decode("utf-16")
@@ -306,7 +307,7 @@ def _texto(caminho: Path) -> str:
 
 def examinar(caminho: Path, tipo: str) -> dict[str, Any]:
     """Confere que o arquivo abre e devolve o que o cartão mostra: páginas, abas, linhas, largura e altura."""
-    if caminho.stat().st_size == 0:
+    if caminho.stat().st_size == 0 and tipo != TEXTO:
         raise NaoAbriu("o arquivo está vazio")
     if tipo == PDF:
         with _pdf(caminho) as doc:
@@ -316,12 +317,25 @@ def examinar(caminho: Path, tipo: str) -> dict[str, Any]:
         return {"largura": img.width, "altura": img.height}
     if tipo == PLANILHA:
         abas = _abas(caminho)
-        return {"abas": len(abas), "linhas": sum(_de_dados(a) for a in abas)}
+        csv_ = {"csv": True} if extensao(caminho.name) in CSV else {}
+        return {"abas": len(abas), "linhas": sum(_de_dados(a) for a in abas), **csv_}
     if tipo == WORD:
         blocos_do_word(caminho)
         return {}
-    _texto(caminho)
-    return {}
+    return {**_medir_texto(caminho), "ext": extensao(caminho.name)}
+
+
+def texto_de(caminho: Path) -> str:
+    return _texto(caminho)
+
+
+def _medir_texto(caminho: Path) -> dict[str, int]:
+    t = _texto(caminho)
+    linhas = len(t.rstrip("\n").split("\n")) if t.strip() else 0
+    if caminho.stat().st_size > MAX_LETRAS_TEXTO:  # um registro enorme: conta sem abrir tudo de uma vez
+        with caminho.open("rb") as f:
+            linhas = sum(p.count(b"\n") for p in iter(lambda: f.read(MB), b""))
+    return {"linhas": linhas, "paginas_de_texto": max(1, -(-len(t) // LETRAS_POR_PAGINA))}
 
 
 def partes(caminho: Path, tipo: str, inicio: int = 1, fim: int | None = None) -> Iterator[Parte]:
@@ -367,8 +381,33 @@ def _url(img: Any, lado: int, teto: int) -> dict[str, Any]:
 TETO_DA_IMAGEM = 220 * 1024
 
 
-def previa(caminho: Path, tipo: str, *, pagina: int = 1, lado: int = 1400, resumo: bool = False) -> dict[str, Any]:
-    """O que a tela mostra dentro da Alice. `resumo`: só o começo, para o cartão."""
+def _previa_texto(caminho: Path, pagina: int, resumo: bool) -> dict[str, Any]:
+    """Aos pedaços de 2.000 linhas (`pagina`), como a tela pede."""
+    todas = _texto(caminho).rstrip("\n").split("\n")
+    if todas == [""] or not any(ln.strip() for ln in todas):
+        return {"tipo": TEXTO, "texto": "", "cortado": False, "de": 0, "ate": 0, "linhas": 0}
+    n = max(1, pagina)
+    de = (n - 1) * LINHAS_DE_TEXTO
+    quantas, letras = (30, 1200) if resumo else (LINHAS_DE_TEXTO, LETRAS_DA_PREVIA)
+    pedaco = "\n".join(todas[de : de + quantas])
+    total = _medir_texto(caminho)["linhas"]
+    ate = min(de + quantas, len(todas))
+    return {
+        "tipo": TEXTO,
+        "texto": pedaco[:letras],
+        "cortado": ate < total or len(pedaco) > letras,
+        "de": de + 1,
+        "ate": ate,
+        "linhas": total,
+    }
+
+
+def previa(
+    caminho: Path, tipo: str, *, pagina: int = 1, lado: int = 1400, resumo: bool = False, original: bool = False
+) -> dict[str, Any]:
+    """O que a tela mostra dentro da Alice. `resumo`: só o começo, para o cartão. `original`: o texto cru de um CSV."""
+    if original and extensao(caminho.name) in CSV:
+        tipo = TEXTO
     if tipo == PDF:
         with _pdf(caminho) as doc:
             total = len(doc)
@@ -385,9 +424,7 @@ def previa(caminho: Path, tipo: str, *, pagina: int = 1, lado: int = 1400, resum
     if tipo == WORD:
         b = blocos_do_word(caminho)
         return {"tipo": tipo, "blocos": b[:8] if resumo else b[:600], "cortado": len(b) > 600}
-    t = _texto(caminho)
-    corte = 600 if resumo else 60_000
-    return {"tipo": tipo, "texto": t[:corte], "cortado": len(t) > corte}
+    return _previa_texto(caminho, pagina, resumo)
 
 
 __all__ = [
@@ -401,4 +438,5 @@ __all__ = [
     "examinar",
     "partes",
     "previa",
+    "texto_de",
 ]

@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import tempfile
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -18,7 +19,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from .arquivos import ArquivoInexistente, Problema, leitura, tipos
+from .arquivos import ArquivoInexistente, Problema, leitura, montar, tipos
 from .arquivos.pastas import PastaInexistente
 from .nucleo import Nucleo
 
@@ -62,6 +63,21 @@ class DaPasta(BaseModel):
 
 class Resolver(BaseModel):
     como: str = Field(min_length=1, max_length=80)
+
+
+class PedirFoto(BaseModel):
+    mensagem: int
+    titulo: str = Field(min_length=1, max_length=200)
+
+
+class TabelaDaConversa(BaseModel):
+    titulo: str = Field(default="", max_length=200)
+    linhas: list[list[Annotated[str, Field(max_length=5000)]]] = Field(min_length=1, max_length=5001)
+    total: bool = False
+
+
+class FotoPronta(BaseModel):
+    arquivo: str = Field(min_length=1, max_length=64)
 
 
 def e_celular(request: Request) -> bool:
@@ -141,8 +157,57 @@ def rotas_arquivos(app: FastAPI, nucleo: Nucleo) -> None:
         return {**v, "fotos": fotos if v["tipo"] == tipos.FOTO else []}
 
     @rotas.get("/api/arquivos/{aid}/previa")
-    def previa(aid: str, pagina: int = 1, lado: Lado = 1400, resumo: bool = False) -> dict[str, Any]:
-        return a.previa(aid, pagina=pagina, lado=lado, resumo=resumo)
+    def previa(
+        aid: str, pagina: int = 1, lado: Lado = 1400, resumo: bool = False, original: bool = False
+    ) -> dict[str, Any]:
+        return a.previa(aid, pagina=pagina, lado=lado, resumo=resumo, original=original)
+
+    @rotas.get("/api/arquivos/{aid}/mudou")
+    def mudou(aid: str) -> dict[str, Any]:
+        """O que mudou num arquivo de texto em relação à versão de antes, linha por linha."""
+        return a.o_que_mudou(aid)
+
+    @rotas.post("/api/arquivos/{aid}/voltar")
+    def voltar_versao(aid: str) -> dict[str, Any]:
+        return a.publico(a.voltar(aid))
+
+    @rotas.post("/api/planilha")
+    def planilha(t: TabelaDaConversa) -> dict[str, Any]:
+        """ "Salvar como planilha" numa tabela da conversa. Só devolve o arquivo: quem guarda é a pessoa."""
+        titulo = tipos.nome_seguro(t.titulo or "Tabela").rsplit(".", 1)[0] or "Tabela"
+        with tempfile.TemporaryDirectory() as pasta:
+            destino = Path(pasta) / "tabela.xlsx"
+            try:
+                montar.montar_planilha(destino, montar.abas_da_tabela(titulo, t.linhas, t.total), titulo)
+            except montar.NaoMontou as e:
+                raise HTTPException(422, str(e)) from None
+            return {"nome": f"{titulo}.xlsx", "dados": base64.b64encode(destino.read_bytes()).decode()}
+
+    # --- foto de um cartão, gráfico, tabela ou desenho -----------------------------------------------------
+    @rotas.get("/api/fotos")
+    def fotos() -> dict[str, Any]:
+        """As que esperam uma tela para fazer: o núcleo não desenha."""
+        return {"fotos": nucleo.fotos_esperando()}
+
+    @rotas.post("/api/fotos", status_code=201)
+    def pedir_foto(p: PedirFoto) -> dict[str, Any]:
+        """ "Deixar pronta no PC": o celular não deu conta, e o PC faz quando estiver aberto."""
+        m = nucleo.conversas.mensagem(p.mensagem)
+        if m is None:
+            raise HTTPException(404, "essa mensagem não existe mais")
+        return a.pedir_foto(m["conversa_id"], p.titulo, "pc", mensagem_id=p.mensagem)
+
+    @rotas.post("/api/fotos/{fid}/pegar")
+    def pegar_foto(fid: str) -> dict[str, Any]:
+        return {"pegou": a.pegar_foto(a.foto(fid)["id"])}
+
+    @rotas.post("/api/fotos/{fid}/pronta")
+    def foto_pronta(fid: str, f: FotoPronta) -> dict[str, Any]:
+        return nucleo.foto_pronta(fid, f.arquivo)
+
+    @rotas.post("/api/fotos/{fid}/falhou")
+    def foto_falhou(fid: str) -> dict[str, Any]:
+        return a.fechar_foto(a.foto(fid)["id"], "falhou")
 
     @rotas.get("/api/arquivos/{aid}/pedaco")
     def pedaco(aid: str, request: Request, de: Annotated[int, Query(ge=0)] = 0) -> dict[str, Any]:
@@ -197,10 +262,13 @@ def rotas_arquivos(app: FastAPI, nucleo: Nucleo) -> None:
                 "tamanho": c.stat().st_size, "paginas": info.get("paginas")}  # fmt: skip
 
     @rotas.get("/api/pastas/{pid}/previa")
-    def previa_da_pasta(pid: str, nome: str, pagina: int = 1, lado: Lado = 1400) -> dict[str, Any]:
+    def previa_da_pasta(
+        pid: str, nome: str, pagina: int = 1, lado: Lado = 1400, original: bool = False
+    ) -> dict[str, Any]:
         c = _da_pasta(pid, nome)
         try:
-            return leitura.previa(c, tipos.tipo_de(c.name) or tipos.TEXTO, pagina=pagina, lado=lado)
+            tipo = tipos.tipo_de(c.name) or tipos.TEXTO
+            return leitura.previa(c, tipo, pagina=pagina, lado=lado, original=original)
         except (leitura.NaoAbriu, leitura.PedeSenha, OSError):
             raise Problema("previa", "Não consegui mostrar este arquivo aqui.") from None
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import difflib
 import hashlib
 import json
 import os
@@ -64,6 +65,13 @@ CREATE TABLE IF NOT EXISTS pergunta(
   id TEXT PRIMARY KEY, resposta TEXT NOT NULL, conversa_id TEXT NOT NULL, mensagem_id INTEGER, tipo TEXT NOT NULL,
   dados TEXT NOT NULL, resolvida TEXT, em TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS pergunta_mensagem ON pergunta(mensagem_id);
+CREATE TABLE IF NOT EXISTS so_texto(conversa_id TEXT PRIMARY KEY, em TEXT NOT NULL);  -- '' vale para todas
+CREATE TABLE IF NOT EXISTS foto_pedida(
+  id TEXT PRIMARY KEY, resposta TEXT NOT NULL DEFAULT '', conversa_id TEXT NOT NULL, mensagem_id INTEGER,
+  titulo TEXT NOT NULL, onde TEXT NOT NULL,   -- onde: whatsapp (vai para Aprovações) ou pc (fica na conversa)
+  dados TEXT NOT NULL DEFAULT '{}', estado TEXT NOT NULL DEFAULT 'esperando', pega_em TEXT,
+  arquivo_id TEXT, em TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS foto_pedida_mensagem ON foto_pedida(mensagem_id);
 """
 
 
@@ -113,6 +121,10 @@ class Arquivos:
         self._con.execute("PRAGMA journal_mode=WAL")
         self._con.execute("PRAGMA secure_delete=ON")
         self._con.executescript(_ESQUEMA)
+        if "oculto" not in {r["name"] for r in self._con.execute("PRAGMA table_info(arquivo)")}:
+            # a foto de um gráfico que foi para Aprovações: existe, mas não vira cartão na conversa
+            with contextlib.suppress(sqlite3.OperationalError):  # o outro processo pôs primeiro
+                self._con.execute("ALTER TABLE arquivo ADD COLUMN oculto INTEGER NOT NULL DEFAULT 0")
         self.espaco: Callable[[], int] = lambda: shutil.disk_usage(self.raiz).free
 
     # --- banco ----------------------------------------------------------------------------------
@@ -189,6 +201,8 @@ class Arquivos:
             (aid, aid, conversa_id, nome, tipos.tipo_de(nome), RECEBENDO, self._relativo(destino), tamanho,
              int(celular), agora()),
         )  # fmt: skip
+        if tamanho == 0 and tipos.tipo_de(nome) == tipos.TEXTO:
+            return self._conferir(self.obter(aid))  # um texto em branco é só um texto em branco
         if tamanho == 0:
             return self._mudar(aid, estado=RUIM, motivo=ESTRAGADO)
         return self.obter(aid)
@@ -299,6 +313,10 @@ class Arquivos:
                 out.append(self._mudar(aid, mensagem_id=mensagem_id))
         return out
 
+    def por_na_mensagem(self, aid: str, mensagem_id: int, *, oculto: bool = False) -> dict[str, Any]:
+        """Uma foto que a tela fez de um cartão ou desenho: é da Alice, e aparece (ou não) embaixo da resposta."""
+        return self._mudar(aid, mensagem_id=mensagem_id, autor="alice", oculto=int(oculto))
+
     def prontos(self, conversa_id: str, ids: list[str]) -> list[dict[str, Any]]:
         """Os escolhidos, na ordem. Levanta Problema se algum não pode ir."""
         out = []
@@ -316,17 +334,20 @@ class Arquivos:
 
     def prender(self, resposta: str, mensagem_id: int) -> None:
         """A resposta terminou e virou mensagem: o que nasceu nela passa a ser dela."""
-        for tabela in ("arquivo", "leitura", "pergunta"):
+        for tabela in ("arquivo", "leitura", "pergunta", "foto_pedida"):
             self.x(f"UPDATE {tabela} SET mensagem_id=? WHERE resposta=? AND mensagem_id IS NULL",  # noqa: S608
                    (mensagem_id, resposta))  # fmt: skip
 
     def da_mensagem(self, mensagem_id: int) -> list[dict[str, Any]]:
-        rows = self.q("SELECT * FROM arquivo WHERE mensagem_id=? ORDER BY criado_em, rowid", (mensagem_id,))
+        rows = self.q(
+            "SELECT * FROM arquivo WHERE mensagem_id=? AND NOT oculto ORDER BY criado_em, rowid", (mensagem_id,)
+        )
         return [self.conferir_no_disco(self._linha(r)) for r in rows]
 
     def da_conversa(self, conversa_id: str) -> list[dict[str, Any]]:
         rows = self.q(
-            "SELECT * FROM arquivo WHERE conversa_id=? AND mensagem_id IS NOT NULL ORDER BY criado_em, rowid",
+            "SELECT * FROM arquivo WHERE conversa_id=? AND mensagem_id IS NOT NULL AND NOT oculto"
+            " ORDER BY criado_em, rowid",
             (conversa_id,),
         )
         return [self.conferir_no_disco(self._linha(r)) for r in rows]
@@ -382,11 +403,16 @@ class Arquivos:
             anterior = self.obter(versao_de)
             if anterior["conversa_id"] != conversa_id or anterior["estado"] == APAGADO:
                 raise ArquivoInexistente(versao_de)
+            if (tipo == tipos.TEXTO) != montar.e_de_texto(anterior["nome"]):
+                raise montar.NaoMontou("esse arquivo é de outro tipo; use a ferramenta que o fez")
             nome, familia = anterior["nome"], anterior["familia"]
             tipo = anterior["tipo"] if anterior["tipo"] in montar.EXTENSAO else tipo
-        ext = montar.EXTENSAO[tipo]
         nome = tipos.nome_seguro(nome)
-        if tipos.extensao(nome) != ext:
+        if tipo == tipos.TEXTO or montar.e_de_texto(nome) and versao_de:
+            if not montar.e_de_texto(nome):
+                nome = f"{nome}.txt"
+            tipo = tipos.tipo_de(nome) or tipos.TEXTO
+        elif tipos.extensao(nome) != (ext := montar.EXTENSAO[tipo]):
             base = nome.rsplit(".", 1)[0] if tipos.tipo_de(nome) else nome
             nome = f"{base}.{ext}"
         aid = novo_id()
@@ -416,7 +442,7 @@ class Arquivos:
             nome = f"{base} (versão {a['versao']}){ext}"
         p = self._livre(nome)
         try:
-            info = montar.montar(a["tipo"], p, pedido.get("conteudo"), pedido.get("titulo") or "")
+            info = montar.montar(a["tipo"], p, pedido.get("conteudo"), pedido.get("titulo") or "", a["nome"])
         except montar.NaoMontou:
             p.unlink(missing_ok=True)
             raise
@@ -434,6 +460,105 @@ class Arquivos:
             return self._montar(a)
         except montar.NaoMontou:
             return a
+
+    # --- o que mudou entre as versões de um texto ----------------------------------------------------------
+    def _duas(self, aid: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        a = self.conferir_no_disco(self.obter(aid))
+        antes = [v for v in self.versoes(a["familia"]) if v["versao"] < a["versao"] and v["estado"] == PRONTO]
+        if not antes or not montar.e_de_texto(a["nome"]) or a["estado"] != PRONTO or a["sumiu"]:
+            raise Problema("versao", "Não tenho a versão de antes deste arquivo.")
+        b = self.conferir_no_disco(antes[-1])
+        if b["sumiu"]:
+            raise Problema("versao", "Não tenho a versão de antes deste arquivo.")
+        return b, a
+
+    def o_que_mudou(self, aid: str) -> dict[str, Any]:
+        """As linhas que saíram ("-") e entraram ("+"), com três de cada lado para dar o lugar ("…": um pulo)."""
+        antes, a = self._duas(aid)
+        x, y = (leitura.texto_de(self.caminho(v)).rstrip("\n").split("\n") for v in (antes, a))
+        linhas: list[tuple[str, str]] = []
+        for ln in list(difflib.unified_diff(x, y, lineterm="", n=3))[2:]:
+            if ln.startswith("@@"):
+                if linhas:
+                    linhas.append(("…", ""))
+            else:
+                linhas.append((ln[0].strip(), ln[1:]))
+        return {
+            "id": a["id"], "nome": a["nome"], "versao": a["versao"], "anterior": antes["versao"],
+            "linhas": linhas[:4000],
+        }  # fmt: skip
+
+    def voltar(self, aid: str) -> dict[str, Any]:
+        """Voltar para a versão de antes: nasce uma versão nova igual a ela, e nenhuma se perde."""
+        antes, a = self._duas(aid)
+        novo, ultima = novo_id(), self.versoes(a["familia"])[-1]["versao"] + 1
+        base, ext = os.path.splitext(a["nome"])
+        destino = self._livre(f"{base} (versão {ultima}){ext}")
+        shutil.copyfile(self.caminho(antes), destino)
+        self.x(
+            "INSERT INTO arquivo(id,familia,versao,conversa_id,mensagem_id,resposta,autor,nome,tipo,estado,criado_em)"
+            " VALUES (?,?,?,?,?,?,'alice',?,?,?,?)",
+            (novo, a["familia"], ultima, a["conversa_id"], a["mensagem_id"], a["resposta"], a["nome"], a["tipo"],
+             MONTANDO, agora()),
+        )  # fmt: skip
+        return self._fechar(novo, destino, leitura.examinar(destino, a["tipo"]), caminho=self._relativo(destino))
+
+    # --- só em texto ------------------------------------------------------------------------------------------
+    def por_so_texto(self, conversa_id: str, ligado: bool) -> None:
+        if ligado:
+            self.x("INSERT OR REPLACE INTO so_texto VALUES (?,?)", (conversa_id, agora()))
+        else:  # "pode voltar com os gráficos" vale para esta conversa e para o pedido de sempre
+            self.x("DELETE FROM so_texto WHERE conversa_id IN (?, '')", (conversa_id,))
+
+    def so_texto(self, conversa_id: str) -> str | None:
+        r = {x[0] for x in self.q("SELECT conversa_id FROM so_texto WHERE conversa_id IN (?, '')", (conversa_id,))}
+        return "sempre" if "" in r else "conversa" if r else None
+
+    # --- foto de um cartão, gráfico, tabela ou desenho: quem faz é a tela, que sabe desenhar ----------------------
+    def pedir_foto(
+        self, conversa_id: str, titulo: str, onde: str, *, resposta: str = "", mensagem_id: int | None = None,
+        **dados: Any,
+    ) -> dict[str, Any]:  # fmt: skip
+        fid = novo_id()
+        self.x(
+            "INSERT INTO foto_pedida(id,resposta,conversa_id,mensagem_id,titulo,onde,dados,em)"
+            " VALUES (?,?,?,?,?,?,?,?)",
+            (fid, resposta, conversa_id, mensagem_id, titulo[:200], onde, json.dumps(dados, ensure_ascii=False),
+             agora()),
+        )  # fmt: skip
+        return self.foto(fid)
+
+    @staticmethod
+    def _foto(r: sqlite3.Row) -> dict[str, Any]:
+        d = dict(r)
+        campos = ("id", "conversa_id", "mensagem_id", "titulo", "onde", "estado", "arquivo_id", "em")
+        return {**{k: d[k] for k in campos}, **json.loads(d["dados"] or "{}")}
+
+    def foto(self, fid: str) -> dict[str, Any]:
+        r = self.q("SELECT * FROM foto_pedida WHERE id=?", (fid,))
+        if not r:
+            raise ArquivoInexistente(fid)
+        return self._foto(r[0])
+
+    def fotos(self, onde: str = "1", args: Iterable[Any] = ()) -> list[dict[str, Any]]:
+        rows = self.q(f"SELECT * FROM foto_pedida WHERE {onde} ORDER BY em, rowid", args)  # noqa: S608 (textos daqui)
+        return [self._foto(r) for r in rows]
+
+    def pegar_foto(self, fid: str) -> bool:
+        """Uma tela por vez faz a foto. Quem pegou e sumiu solta em um minuto."""
+        limite = (datetime.now(UTC) - timedelta(minutes=1)).isoformat(timespec="seconds")
+        n = self.x(
+            "UPDATE foto_pedida SET pega_em=? WHERE id=? AND estado='esperando' AND mensagem_id IS NOT NULL"
+            " AND (pega_em IS NULL OR pega_em<?)",
+            (agora(), fid, limite),
+        )
+        return n > 0
+
+    def fechar_foto(self, fid: str, estado: str, arquivo_id: str | None = None, **dados: Any) -> dict[str, Any]:
+        atual = json.loads(self.q("SELECT dados FROM foto_pedida WHERE id=?", (fid,))[0][0] or "{}")
+        self.x("UPDATE foto_pedida SET estado=?, arquivo_id=?, dados=? WHERE id=?",
+               (estado, arquivo_id, json.dumps({**atual, **dados}, ensure_ascii=False), fid))  # fmt: skip
+        return self.foto(fid)
 
     # --- andamento da resposta (do processo das ferramentas para a tela) -------------------------------
     def andar(self, resposta: str, tipo: str, **dados: Any) -> None:
@@ -454,6 +579,7 @@ class Arquivos:
                 self.descartar(r[0])
         self.x("DELETE FROM leitura WHERE resposta=? AND mensagem_id IS NULL", (resposta,))
         self.x("DELETE FROM pergunta WHERE resposta=? AND mensagem_id IS NULL", (resposta,))
+        self.x("DELETE FROM foto_pedida WHERE resposta=? AND mensagem_id IS NULL", (resposta,))
 
     # --- o que ela aprendeu ----------------------------------------------------------------------------
     def aprendeu(
@@ -555,6 +681,8 @@ class Arquivos:
             with contextlib.suppress(Problema):
                 self.apagar(self.versoes(r[0])[0]["id"])
         self.x("DELETE FROM pasta WHERE conversa_id=? AND alcance='conversa'", (conversa_id,))
+        self.x("DELETE FROM so_texto WHERE conversa_id=?", (conversa_id,))
+        self.x("DELETE FROM foto_pedida WHERE conversa_id=?", (conversa_id,))
 
     # --- ler um pedaço, para trazer ao celular ou salvar uma cópia ----------------------------------------
     def ler_pedaco(self, aid: str, de: int, quanto: int) -> dict[str, Any]:
@@ -609,12 +737,16 @@ class Arquivos:
             "apagado_em": a["apagado_em"],
         }
 
-    def previa(self, aid: str, *, pagina: int = 1, lado: int = 1400, resumo: bool = False) -> dict[str, Any]:
+    def previa(
+        self, aid: str, *, pagina: int = 1, lado: int = 1400, resumo: bool = False, original: bool = False
+    ) -> dict[str, Any]:
         a = self.conferir_no_disco(self.obter(aid))
         if a["estado"] != PRONTO or a["sumiu"]:
             raise Problema("sumiu", "Não está mais na pasta da Alice")
         try:
-            return leitura.previa(self.caminho(a), a["tipo"], pagina=pagina, lado=lado, resumo=resumo)
+            return leitura.previa(
+                self.caminho(a), a["tipo"], pagina=pagina, lado=lado, resumo=resumo, original=original
+            )
         except (leitura.NaoAbriu, leitura.PedeSenha, OSError):
             raise Problema("previa", "Não consegui mostrar este arquivo aqui.") from None
 

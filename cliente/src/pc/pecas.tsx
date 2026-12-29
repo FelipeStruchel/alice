@@ -1,6 +1,6 @@
 /** Peças das telas de Aprovações e WhatsApp do PC (etapa 5), no HTML do design aprovado. */
-import { createElement, useLayoutEffect } from "react";
-import { DESENHOS, type NomeDesenho, pedacos } from "../nucleo";
+import { createElement, Fragment, useLayoutEffect } from "react";
+import { DESENHOS, type NomeDesenho, type PedacoDoWhatsapp, pedacosDoWhatsapp } from "../nucleo";
 
 /** O CSS destas telas fica à parte e só carrega quando uma delas abre (o app.css aprovado não muda). */
 export function useEstiloAprovacoes(carregar = true) {
@@ -96,23 +96,27 @@ export function Selo({
   );
 }
 
-/** Texto com os trechos que vieram da memória marcados em amarelo (as marcas [[ ]] não aparecem). */
+/** Uma mensagem de WhatsApp como vai chegar: o negrito aparece, e o que veio da memória fica em amarelo. */
 export function Marcado({ texto }: { texto: string }) {
   return (
     <>
-      {pedacos(texto).map((p, i) =>
+      {pedacosDoWhatsapp(texto).map((p, i) =>
         p.marcado ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
           <span key={i} className="mem">
-            {p.texto}
+            {miolo(p)}
           </span>
         ) : (
-          p.texto
+          // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
+          <Fragment key={i}>{miolo(p)}</Fragment>
         ),
       )}
     </>
   );
 }
+
+const miolo = (p: PedacoDoWhatsapp) =>
+  p.forte ? <strong>{p.texto}</strong> : p.italico ? <em>{p.texto}</em> : p.texto;
 
 /** Desenha o QR já em módulos, como a tela de parear celular. */
 export function QrDeModulos({ modulos, tamanho, rotulo }: { modulos: string[]; tamanho: number; rotulo: string }) {

@@ -1079,6 +1079,7 @@ class Frentes:
                 if isinstance(i, dict) and i.get("titulo")
             ][:8],
             "itens_nota": str(r.get("itens_nota", "")).strip(),
+            "detalhes": str(r.get("detalhes") or "").strip()[:20_000],
             "como_chegou": [str(p).strip() for p in (r.get("como_chegou") or []) if str(p).strip()][:8],
         }
         titulo = str(r.get("titulo") or "").strip()

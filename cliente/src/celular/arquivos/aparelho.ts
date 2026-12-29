@@ -2,11 +2,17 @@
  * O que é do aparelho: câmera, fotos, arquivos, a cópia guardada neste celular, compartilhar e salvar. As telas só
  * falam com isto; aparelho.web.ts faz o mesmo no navegador, para os testes e a vitrine.
  */
+
+import { Asset } from "expo-asset";
+import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
+import * as Galeria from "expo-media-library/legacy";
+import * as Tela from "expo-screen-orientation";
 import * as Sharing from "expo-sharing";
-import { Platform } from "react-native";
+import { Linking, Platform, Share, type View } from "react-native";
+import { captureRef } from "react-native-view-shot";
 import type { Escolhido, Previa } from "../../nucleo";
 
 function base64(u: Uint8Array): string {
@@ -152,6 +158,8 @@ export const cabe = (tamanho: number) => Paths.availableDiskSpace > tamanho + 20
 export const compartilhar = (uri: string, mime: string, nome: string) =>
   Sharing.shareAsync(uri, { mimeType: mime, dialogTitle: nome });
 
+export const compartilharTexto = (message: string) => Share.share({ message });
+
 // No Android, a pasta que ele escolheu na primeira vez fica valendo. No iPhone ele escolhe em cada uma.
 const NOTA = () => new File(Paths.document, "pasta-para-salvar.txt");
 const NOMES: Record<string, string> = { Download: "Downloads", Documents: "Documentos", Pictures: "Imagens" };
@@ -202,4 +210,84 @@ function gravar(pasta: Directory, nome: string, mime: string, dados: Uint8Array)
   if (Platform.OS !== "android") return "Arquivos";
   const ultimo = decodeURIComponent(pasta.uri).split(/[/:]/).filter(Boolean).pop() ?? "";
   return NOMES[ultimo] ?? ultimo;
+}
+
+// ---- fotos de cartões, tabelas, gráficos e desenhos
+
+const SAIDA = () => {
+  const d = new Directory(Paths.cache, "para-fora-da-alice");
+  d.create({ intermediates: true, idempotent: true });
+  return d;
+};
+
+/** A foto do que está nesta vista, em PNG. */
+export const fotografar = (vista: React.RefObject<React.ComponentRef<typeof View> | null>): Promise<string> =>
+  captureRef(vista, { format: "png", quality: 1, result: "tmpfile" });
+
+/** A mesma foto com um nome que diz o que é: "convite-da-bia.png". */
+export async function comNome(uri: string, nome: string): Promise<string> {
+  const f = new File(SAIDA(), seguro(nome));
+  if (f.exists) f.delete();
+  await new File(uri).copy(f);
+  return f.uri;
+}
+
+export const lerTexto = (uri: string) => new File(uri).text();
+
+/** Um código ou texto como arquivo, para compartilhar. */
+export async function arquivoDeTexto(nome: string, texto: string): Promise<string> {
+  const f = new File(SAIDA(), nome.replace(/[/\\:*?"<>|]+/g, "_"));
+  f.create({ overwrite: true });
+  f.writeSync(texto);
+  return f.uri;
+}
+
+/** Pede só para pôr fotos: a Alice não vê as que já estão lá. */
+export async function naGaleria(uri: string): Promise<"salva" | "negado" | "sem_espaco"> {
+  if (!(await Galeria.requestPermissionsAsync(true)).granted) return "negado";
+  if (!cabe(new File(uri).size)) return "sem_espaco";
+  await Galeria.saveToLibraryAsync(uri);
+  return "salva";
+}
+
+export const copiarFoto = async (uri: string) => Clipboard.setImageAsync(base64(await new File(uri).bytes()));
+export async function copiarTexto(texto: string) {
+  await Clipboard.setStringAsync(texto);
+}
+/** Com a formatação (negrito, lista, tabela); quem só aceita texto recebe o texto. */
+export async function copiarRico(html: string, texto: string) {
+  try {
+    await Clipboard.setStringAsync(html, { inputFormat: Clipboard.StringFormat.HTML });
+  } catch {
+    await Clipboard.setStringAsync(texto);
+  }
+}
+export const abrirAjustes = () => void Linking.openSettings();
+
+/** Na tela toda o celular pode virar de lado; ao fechar, a Alice volta a ficar em pé. */
+export function deixarVirar(): () => void {
+  Tela.unlockAsync().catch(() => {});
+  return () => void Tela.lockAsync(Tela.OrientationLock.PORTRAIT_UP).catch(() => {});
+}
+export const ficarEmPe = () => void Tela.lockAsync(Tela.OrientationLock.PORTRAIT_UP).catch(() => {});
+
+let letras: Promise<string> | null = null;
+/** As letras do app dentro da página do desenho, que não busca nada fora. Sem elas, vale a letra do celular. */
+export function letrasDoDesenho(): Promise<string> {
+  letras ??= Promise.all(
+    [
+      ["Instrument Sans", 400, require("../../../assets/fontes/InstrumentSans-Regular.ttf")],
+      ["Instrument Sans", 600, require("../../../assets/fontes/InstrumentSans-SemiBold.ttf")],
+      ["Newsreader", 400, require("../../../assets/fontes/Newsreader-Regular.ttf")],
+      ["Newsreader", 500, require("../../../assets/fontes/Newsreader-Medium.ttf")],
+    ].map(async ([nome, peso, modulo]) => {
+      const a = await Asset.fromModule(modulo as number).downloadAsync();
+      const dados = base64(await new File(a.localUri ?? a.uri).bytes());
+      return `@font-face{font-family:"${nome}";font-weight:${peso};src:url(data:font/ttf;base64,${dados})}`;
+    }),
+  ).then(
+    (l) => l.join(""),
+    () => "",
+  );
+  return letras;
 }

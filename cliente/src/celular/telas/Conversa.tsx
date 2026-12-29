@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -28,8 +28,9 @@ import { dia, resumir } from "../../nucleo/formatos";
 import { type CartaoAlice, DESFAZER_MS } from "../../nucleo/lembretes";
 import { temMarca } from "../../nucleo/marcado";
 import type { Passos } from "../../nucleo/primeirosPassos";
-import { comApagadas, ESQUECI_MS, fraseDeEsquecidas, type LembrancaSabe, textoSabe } from "../../nucleo/sabe";
+import { comApagadas, ESQUECI_MS, fraseDeEsquecidas, type LembrancaSabe, lembrancaLimpa } from "../../nucleo/sabe";
 import type { EventoResposta, Lembranca } from "../../nucleo/tipos";
+import { ler, oQueFaltou, versoesDoDesenho } from "../../nucleo/visual";
 import { useCaixaDeArquivos } from "../arquivos/Caixa";
 import {
   type AcoesDasPerguntas,
@@ -43,7 +44,7 @@ import { useAcoesDoArquivo, useAoMudarArquivos, useArquivos } from "../arquivos/
 import { EtapaViva, Trilha, useMenosMovimento } from "../componentes/AoVivo";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { Btn } from "../componentes/aprov";
-import { Botao, T, TextoMarcado } from "../componentes/base";
+import { Botao, T } from "../componentes/base";
 import { CartaoDaAlice, QuerAvisoAqui } from "../componentes/CartaoDaAlice";
 import { Compositor } from "../componentes/Compositor";
 import { Voltar } from "../componentes/icones";
@@ -53,6 +54,10 @@ import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { useLembretes } from "../lembretes";
 import { cor, fonte } from "../tema";
+import { type BlocoDesenho, type DaMensagem, MensagemVisual } from "../visual/contexto";
+import { SegurarResposta } from "../visual/SegurarResposta";
+import { Resposta } from "../visual/Texto";
+import { LinhaDaFotoFeita, TextoDele, temForma } from "../visual/TextoDele";
 
 type Bloco =
   | ({
@@ -68,6 +73,8 @@ type Bloco =
       tipo: "alice";
       chave: number;
       mid?: number;
+      /** quando ela respondeu */
+      em?: string;
       texto: string;
       lembrancas: Lembranca[];
       cursor: boolean;
@@ -82,7 +89,8 @@ type Bloco =
   /** arquivo: o que ela não conseguiu ler */
   | { tipo: "erro"; chave: number; mensagem: string; arquivo?: string };
 
-const temAnexos = (b: Bloco) => b.tipo !== "erro" && !!(b.arquivos?.length || b.pastas?.length || b.leituras?.length);
+const temAnexos = (b: Bloco) =>
+  b.tipo !== "erro" && !!(b.arquivos?.length || b.pastas?.length || b.leituras?.length || b.fotos?.length);
 /** Os arquivos que vieram da conversa nova, e a conversa em que já estão subindo. */
 export type ArquivosDaPrimeira = { fila: FilaDeAnexos; conversa: () => Promise<string> };
 
@@ -202,6 +210,7 @@ export function Conversa({
                   tipo: "alice",
                   chave: n++,
                   mid: m.id,
+                  em: m.em,
                   texto: m.texto,
                   lembrancas: m.lembrancas ?? [],
                   cursor: false,
@@ -210,6 +219,7 @@ export function Conversa({
                   arquivos: m.arquivos,
                   leituras: m.leituras,
                   perguntas: m.perguntas,
+                  fotos: m.fotos,
                 },
           ),
         );
@@ -220,6 +230,15 @@ export function Conversa({
   }, [api, idInicial, tituloInicial, lerCartoes]);
 
   // Um arquivo mudou ou foi apagado, aqui ou no PC: a conversa busca como ele está agora.
+  // A lista desce sozinha quando chega mensagem e enquanto a resposta cresce, se ele estiver no fim. Abrir um código
+  // longo ou salvar um gráfico lá em cima também muda a altura, e aí ela fica onde está.
+  const noFim = useRef(true);
+  const descerAte = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: cada mensagem nova desce a lista
+  useLayoutEffect(() => {
+    noFim.current = true;
+    descerAte.current = Date.now() + 1500;
+  }, [blocos.length]);
   const blocosRef = useRef(blocos);
   blocosRef.current = blocos;
   const enviandoRef = useRef(enviando);
@@ -327,7 +346,9 @@ export function Conversa({
                   trilha,
                   parada: parou,
                   // parou ou deu erro: o que ela estava fazendo não ficou guardado
-                  ...(parou || erro !== null ? { arquivos: undefined, leituras: undefined, perguntas: undefined } : {}),
+                  ...(parou || erro !== null
+                    ? { arquivos: undefined, leituras: undefined, perguntas: undefined, fotos: undefined }
+                    : {}),
                   montando: parou ? b.montando : undefined,
                 }
               : b,
@@ -441,6 +462,27 @@ export function Conversa({
   const cartao = (c: CartaoEntendi) => (
     <OQueEuEntendiCelular key={c.id} api={api} cartao={c} aoMudar={mudarCartao} irPara={irPara ?? (() => {})} />
   );
+  /** o que as peças da resposta perguntam à conversa */
+  const daConversa: DaConversa = {
+    versoes: (b, chave) => {
+      const ate = blocos.findIndex((x) => x.chave === chave);
+      return versoesDoDesenho(
+        blocos.slice(0, ate + 1).flatMap((x) => (x.tipo === "alice" ? [x.texto] : [])),
+        b,
+      );
+    },
+    dizer: pcLigado && !enviando ? (t) => enviar(t) : undefined,
+    semPc: !pcLigado,
+    pedirFoto: pcLigado
+      ? async (b, t) => {
+          // a resposta que acabou de chegar ainda não sabe o próprio número
+          const ms = b.mid === undefined && cid.current ? await api.mensagens(cid.current) : [];
+          const mid = b.mid ?? ms.findLast((m) => m.papel === "alice" && m.texto === b.texto)?.id;
+          if (mid === undefined) throw new Error("não achei a resposta");
+          return api.pedirFoto(mid, t);
+        }
+      : undefined,
+  };
   const comLugar = new Set(blocos.flatMap((b) => (b.tipo === "felipe" && b.mid !== undefined ? [b.mid] : [])));
   let ultimaDele: number | undefined;
 
@@ -465,20 +507,31 @@ export function Conversa({
         style={{ flex: 1 }}
         contentContainerStyle={estilos.fio}
         onContentSizeChange={() => {
-          if (alvo.current === undefined) rolagem.current?.scrollToEnd({ animated: false });
+          if (alvo.current !== undefined) return;
+          if (Date.now() < descerAte.current || (enviandoRef.current && noFim.current))
+            rolagem.current?.scrollToEnd({ animated: false });
+        }}
+        scrollEventThrottle={64}
+        onScroll={({ nativeEvent: e }) => {
+          noFim.current = e.contentOffset.y + e.layoutMeasurement.height > e.contentSize.height - 60;
         }}
         keyboardShouldPersistTaps="handled"
       >
         {blocos.map((b) => {
           if (b.tipo === "felipe") {
             ultimaDele = b.mid;
-            const balao = (
-              <View key={b.chave} style={[estilos.felipe, b.apagada && estilos.apagada]} onLayout={naMensagem(b.mid)}>
-                <T style={[estilos.felipeTexto, b.apagada && { color: cor.nevoa }]}>
-                  {b.apagada ? "Você apagou esta mensagem" : b.texto}
-                </T>
-              </View>
-            );
+            const balao =
+              temForma(b.texto) && !b.apagada ? (
+                <View key={b.chave} style={{ alignSelf: "stretch" }} onLayout={naMensagem(b.mid)}>
+                  <TextoDele texto={b.texto} balao={estilos.felipe} />
+                </View>
+              ) : (
+                <View key={b.chave} style={[estilos.felipe, b.apagada && estilos.apagada]} onLayout={naMensagem(b.mid)}>
+                  <T style={[estilos.felipeTexto, b.apagada && { color: cor.nevoa }]}>
+                    {b.apagada ? "Você apagou esta mensagem" : b.texto}
+                  </T>
+                </View>
+              );
             if (!b.fila && !b.arquivos?.length && !b.pastas?.length) return balao;
             return (
               <View key={b.chave} style={estilos.comAnexos}>
@@ -508,6 +561,8 @@ export function Conversa({
                 abrirCofre={abrirCofre}
                 trocarArquivo={trocarArquivo}
                 perguntas={perguntas}
+                conversa={daConversa}
+                verAprovacoes={verAprovacoes}
                 // as perguntas dela só valem na última resposta
                 ultima={b === blocos[blocos.length - 1]}
                 tentar={b.parada && pcLigado ? () => enviar("", true) : undefined}
@@ -599,6 +654,8 @@ function BlocoAlice({
   tentar,
   trocarArquivo,
   perguntas,
+  conversa,
+  verAprovacoes,
   ultima,
   children,
 }: {
@@ -613,11 +670,26 @@ function BlocoAlice({
   tentar?: () => void;
   trocarArquivo: (a: Arquivo) => void;
   perguntas: AcoesDasPerguntas;
+  conversa: DaConversa;
+  verAprovacoes: () => void;
   ultima: boolean;
   /** os cartões de lembrete e tarefa */
   children?: React.ReactNode;
 }) {
   const [aberta, setAberta] = useState(false);
+  const { texto, cursor, parada, em, chave } = bloco;
+  const { pedirFoto } = conversa;
+  const mensagem: DaMensagem = {
+    em,
+    chegando: cursor,
+    parada,
+    semPc: conversa.semPc,
+    temLink: /https?:\/\//.test(texto),
+    versoes: (b) => conversa.versoes(b, chave),
+    dizer: conversa.dizer,
+    deixarNoPc: pedirFoto && ((t) => pedirFoto(bloco, t)),
+  };
+  const faltou = parada && !bloco.montando?.length ? oQueFaltou(ler(texto)) : null;
   const notas = bloco.lembrancas.slice(0, 4).filter((l) => !esquecidos.has(l.episodio_id));
   const comNotas = notas.length > 0 && temMarca(bloco.texto) && !bloco.cursor;
   const rotulo = aberta
@@ -632,7 +704,11 @@ function BlocoAlice({
       {bloco.etapa && !bloco.texto ? (
         <EtapaViva rotulo={bloco.etapa} demorando={bloco.demorando} />
       ) : (
-        <TextoMarcado texto={bloco.texto} cursor={bloco.cursor} />
+        <MensagemVisual.Provider value={mensagem}>
+          <SegurarResposta texto={texto} parado={cursor}>
+            <Resposta texto={texto} cursor={cursor} />
+          </SegurarResposta>
+        </MensagemVisual.Provider>
       )}
       {(!!bloco.arquivos?.length || (bloco.cursor && !!bloco.montando?.length)) && (
         <ArquivosDela
@@ -642,11 +718,16 @@ function BlocoAlice({
           dizer={perguntas.dizer}
         />
       )}
+      {!cursor && bloco.fotos?.map((f) => <LinhaDaFotoFeita key={f.id} f={f} verAprovacoes={verAprovacoes} />)}
       {ultima && !bloco.cursor && bloco.perguntas?.map((p) => <PerguntaDela key={p.id} p={p} acoes={perguntas} />)}
       {bloco.parada && (
         <View style={estilos.parada}>
           <T style={estilos.paradaTexto}>
-            {bloco.montando?.length ? fraseParouMontando(bloco.montando[0].tipo) : "Você parou a resposta aqui."}
+            {bloco.montando?.length
+              ? fraseParouMontando(bloco.montando[0].tipo)
+              : faltou
+                ? `Você parou antes de ${faltou}.`
+                : "Você parou a resposta aqui."}
           </T>
           {tentar && <Botao rotulo="Tentar de novo" tipo="secundario" onPress={tentar} />}
         </View>
@@ -677,6 +758,14 @@ function BlocoAlice({
   );
 }
 
+type DaConversa = {
+  semPc: boolean;
+  versoes: (b: BlocoDesenho, chave: number) => BlocoDesenho[];
+  dizer?: (t: string) => void;
+  /** o PC faz a foto que não sai aqui */
+  pedirFoto?: (b: { mid?: number; texto: string }, titulo: string) => Promise<unknown>;
+};
+
 type AbrirNota = (nota: string, episodio: string, modo: ModoFolha) => void;
 
 function Nota({ nota, lembranca: l, abrir }: { nota: string; lembranca: Lembranca; abrir: AbrirNota }) {
@@ -692,7 +781,7 @@ function Nota({ nota, lembranca: l, abrir }: { nota: string; lembranca: Lembranc
   return (
     <View style={estilos.nota}>
       <T style={estilos.quando}>{`Você contou em ${dia(l.ocorreu_em)}`}</T>
-      <T style={estilos.resumo}>{resumir(textoSabe(l.texto))}</T>
+      <T style={estilos.resumo}>{resumir(lembrancaLimpa(l.texto))}</T>
       <View style={{ flexDirection: "row", marginLeft: -8 }}>
         {acao("Ver", "ver")}
         {acao("Corrigir", "corrigir")}
@@ -716,7 +805,7 @@ function NotaDoArquivo({ l, o, esquecer }: { l: Lembranca; o: OrigemLembranca; e
   return (
     <View style={estilos.nota}>
       <T style={estilos.quando}>{notaDaOrigem(o, new Date()).quando}</T>
-      <T style={estilos.resumo}>{resumir(textoSabe(l.texto))}</T>
+      <T style={estilos.resumo}>{resumir(lembrancaLimpa(l.texto))}</T>
       {a && !existe && <T style={estilos.quando}>Este arquivo não está mais na conversa.</T>}
       {acoes.situacao?.tipo === "sem_pc" && <T style={estilos.quando}>Abre quando o PC ligar</T>}
       {o.tipo === "pasta" && o.lidos.map((f) => link(soNome(f), () => abrir({ pasta: o.pasta.id, nome: f })))}
@@ -767,10 +856,10 @@ const estilos = StyleSheet.create({
   },
   voltar: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   titulo: { flex: 1, fontSize: 16, fontFamily: fonte.sansForte },
-  fio: { paddingHorizontal: 18, paddingVertical: 20, gap: 20 },
+  fio: { paddingHorizontal: 16, paddingVertical: 18, gap: 18 },
   felipe: {
     alignSelf: "flex-end",
-    maxWidth: 290,
+    maxWidth: 320,
     backgroundColor: cor.branco,
     borderWidth: 1,
     borderColor: cor.linha,

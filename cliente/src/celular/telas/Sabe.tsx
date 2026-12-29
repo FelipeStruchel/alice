@@ -19,6 +19,7 @@ import {
   ICONE_DA_ORIGEM,
   type LembrancaSabe,
   type LinhaSabe,
+  lembrancaLimpa,
   lerDia,
   NOME_SABE,
   type NomeDesenho,
@@ -36,7 +37,6 @@ import {
   SEM_FILTROS,
   SO_PALAVRAS_NO_CELULAR,
   soDeUmaConversa,
-  textoSabe,
   valorDoQuando,
 } from "../../nucleo";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
@@ -523,7 +523,7 @@ function Uma({
   agora: Date;
   abrir: (l: LembrancaSabe) => void;
 }) {
-  const texto = textoSabe(l.texto);
+  const texto = lembrancaLimpa(l.texto);
   const quando = solta ? quandoSabe(l.em, agora) : horaNoGrupo(l.em, agora);
   return (
     <Linha
@@ -534,7 +534,7 @@ function Uma({
       marcada={s.selecionando ? s.selecao.tudo || s.selecao.ids.has(l.id) : undefined}
       aoTocar={() => (s.selecionando ? s.marcarUma(l.id) : abrir(l))}
     >
-      <T style={[e.texto, vazia && { color: cor.nevoa }]}>
+      <T numberOfLines={3} style={[e.texto, vazia && { color: cor.nevoa }]}>
         {termo
           ? realcar(texto, termo).map((p, i) =>
               p.marcado ? (
@@ -902,7 +902,7 @@ function Grupo({
               {aVista.map((m, i) => (
                 <Linha
                   key={m.id}
-                  rotulo={textoSabe(m.texto).slice(0, 50)}
+                  rotulo={lembrancaLimpa(m.texto).slice(0, 50)}
                   primeira={!i}
                   acesa={s.acesa === m.id}
                   aoTocar={() => abrir(m)}
@@ -912,7 +912,7 @@ function Grupo({
                       <T style={{ fontSize: 13, color: cor.nevoa, fontFamily: fonte.sansForte }}>{quemDisse(m.quem)}</T>
                       {`, ${horaCurta(m.em)}`}
                     </T>
-                    <T style={e.texto}>{textoSabe(m.texto)}</T>
+                    <T style={e.texto}>{lembrancaLimpa(m.texto)}</T>
                   </View>
                   {m.corrigida_em && <Corrigida em={m.corrigida_em} agora={agora} />}
                 </Linha>
