@@ -1,0 +1,15 @@
+extends: ./electron-builder.yml
+win:
+  target: appx
+  icon: recursos/icones/app.png
+appx:
+  applicationId: Alice
+  identityName: TesteDescartavel.Alice
+  publisher: "CN=Teste descartavel da Alice"
+  publisherDisplayName: Teste descartavel da Alice
+  displayName: Alice (teste MSIX)
+  languages: [pt-BR]
+  minVersion: 10.0.17763.0
+  maxVersionTested: 10.0.26100.0
+  customExtensionsPath: teste-msix/extensoes.xml
+  artifactName: "Alice-teste-${version}.${ext}"

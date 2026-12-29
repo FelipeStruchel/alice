@@ -1,0 +1,9 @@
+
+        <desktop:Extension Category="windows.startupTask" Executable="app\Alice.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="AliceAoEntrar" Enabled="true" DisplayName="Alice" />
+        </desktop:Extension>
+        <uap3:Extension xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3" Category="windows.appExecutionAlias" Executable="app\Alice.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="alice-teste-msix.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
