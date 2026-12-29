@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; font-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:">
 <title>Perguntar à Alice</title>
 <link rel="stylesheet" href="estilo.css">
 </head>
@@ -11,8 +11,10 @@
   <form class="topo" id="form">
     <span id="logo"></span>
     <input id="pergunta" autocomplete="off" placeholder="Pergunte ou peça algo à Alice" aria-label="Pergunte ou peça algo à Alice">
+    <button type="button" class="aq-clipe" id="clipe" aria-label="Mandar um arquivo" title="Mandar um arquivo" hidden></button>
     <button type="submit" class="btn" id="enviar" aria-label="Enviar" disabled></button>
   </form>
+  <div id="anexos"></div>
   <div id="corpo"></div>
 </div>
 <script src="perguntar.js"></script>

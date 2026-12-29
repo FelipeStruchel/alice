@@ -1,6 +1,6 @@
 // A janela da Alice: as telas conferidas (alice://app) ganham window.aliceApp, uma lista fechada de comandos do
 // app de PC. Sem ela (no navegador ou no celular), as telas mostram Este computador só para leitura.
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { paginaAlice } from "./ponte-paginas";
 
 const chamar =
@@ -37,6 +37,21 @@ contextBridge.exposeInMainWorld("aliceApp", {
   mudarAjustes: chamar("app:mudarAjustes"),
   copiar: chamar("app:copiar"),
   abrirPasta: chamar("app:abrirPasta"),
+  arquivoAbrir: chamar("app:arquivoAbrir"),
+  arquivoSalvar: chamar("app:arquivoSalvar"),
+  arquivoMostrar: chamar("app:arquivoMostrar"),
+  arquivoCopiar: chamar("app:arquivoCopiar"),
+  mostrarSalvo: chamar("app:mostrarSalvo"),
+  escolherPasta: chamar("app:escolherPasta"),
+  abrirPastaLiberada: chamar("app:abrirPastaLiberada"),
+  abrirPrivacidade: chamar("app:abrirPrivacidade"),
+  caminhoSolto: (f: File) => webUtils.getPathForFile(f),
+  aoAbrirArquivo: (f: (id: string) => void) => {
+    const h = (_e: unknown, id: string) => f(id);
+    ipcRenderer.on("alice:abrirArquivo", h);
+    void ipcRenderer.invoke("app:arquivoPendente").then((id: string | null) => id && f(id));
+    return () => ipcRenderer.removeListener("alice:abrirArquivo", h);
+  },
   abrirTerminal: chamar("app:abrirTerminal"),
   procurarAtualizacao: chamar("app:procurarAtualizacao"),
   reiniciarParaAtualizar: chamar("app:reiniciarParaAtualizar"),

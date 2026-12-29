@@ -347,7 +347,7 @@ export function linhaDaPasta(p: PastaLiberada, agora: Date): { texto: string; to
   const vale =
     p.alcance === "sempre"
       ? "Vale em qualquer conversa."
-      : `Vale só na conversa ${p.conversa ?? "em que você liberou"}.`;
+      : `Vale só na conversa ${(p.conversa ?? "em que você liberou").replace(/[.?!…]+$/, "")}.`;
   const lida = p.lida_em ? ` Última leitura ${diaDoArquivo(p.lida_em, agora)}.` : "";
   return { texto: `${p.onde}. ${vale}${lida}`, tom: "" };
 }

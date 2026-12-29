@@ -200,6 +200,25 @@ export function TelaConversa(props: Props) {
     const f = fio.current;
     if (f) f.scrollTop = f.scrollHeight;
   };
+  /** Continua no fim enquanto as prévias carregam e a conversa cresce, até ele mexer em algo. */
+  const soltarDoFim = useRef(() => {});
+  const grudarNoFim = () => {
+    soltarDoFim.current();
+    const miolo = fio.current?.firstElementChild;
+    if (!miolo || typeof ResizeObserver !== "function") return;
+    const o = new ResizeObserver(noFim);
+    const eventos = ["wheel", "pointerdown", "keydown", "touchstart"] as const;
+    const parar = () => {
+      o.disconnect();
+      clearTimeout(t);
+      for (const e of eventos) window.removeEventListener(e, parar, true);
+    };
+    const t = setTimeout(parar, 8000);
+    for (const e of eventos) window.addEventListener(e, parar, { capture: true, passive: true });
+    o.observe(miolo);
+    soltarDoFim.current = parar;
+  };
+  useEffect(() => () => soltarDoFim.current(), []);
   const perto = () => {
     const f = fio.current;
     return !!f && f.scrollHeight - f.scrollTop - f.clientHeight < 120;
@@ -315,7 +334,10 @@ export function TelaConversa(props: Props) {
       const i = props.mensagem === undefined ? -1 : blocos.findIndex((b) => "mid" in b && b.mid === props.mensagem);
       const alvo = i < 0 ? null : fio.current?.firstElementChild?.children[i];
       if (alvo) alvo.scrollIntoView?.({ block: "center" });
-      else noFim();
+      else {
+        noFim();
+        grudarNoFim();
+      }
       ta.current?.focus();
     });
     return () => cancelAnimationFrame(raf);
@@ -450,6 +472,7 @@ export function TelaConversa(props: Props) {
       parou ? "Você parou a resposta." : erro !== null ? "A Alice não conseguiu responder." : "Resposta pronta.",
     );
     noFim();
+    grudarNoFim();
     ta.current?.focus();
     props.aoResponder();
     await carregarFrentes(conversa, true);

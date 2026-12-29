@@ -5,7 +5,12 @@ export type PaginaAlice = {
   acao(acao: string): Promise<void>;
   sair(desligar: boolean, naoPerguntar: boolean): Promise<void>;
   tamanho(altura: number): Promise<void>;
-  perguntar(texto: string): Promise<string>;
+  perguntar(texto: string, anexos?: { conversa: string; arquivos: string[]; pastas: string[] }): Promise<string>;
+  arquivos(metodo: string, caminho: string, corpo?: unknown): Promise<{ status: number; corpo: unknown }>;
+  prender(sim: boolean): Promise<void>;
+  salvarArquivo(id: string): Promise<{ salvo?: string; onde?: string } | null>;
+  abrirArquivo(conversa: string, id: string): Promise<void>;
+  caminhoSolto(f: File): string;
   cartao(id: string, acao: string, corpo?: unknown): Promise<Cartao>;
   entender(quando: string): Promise<{ texto: string | null; erro: string | null }>;
   frentes(): Promise<{ id: string; nome: string; status: string }[]>;
