@@ -43,9 +43,14 @@ ser preenchido só pelo app ou por uma UI conferida.
 
 ## Páginas públicas da Alice no domínio dela
 
-A página inicial, a política de privacidade e os termos de serviço ficam em
-https://alice.afrescodigital.com.br/, `/privacidade` e `/termos`, servidos pelo relay a partir da pasta `site/`
-(opção `site` do `relay.toml`; desenho aprovado no canvas "Alice: páginas do site"). A tela de consentimento
+A página inicial, a de baixar o app de PC, a política de privacidade e os termos de serviço ficam em
+https://alice.afrescodigital.com.br/, `/baixar`, `/privacidade` e `/termos`, servidos pelo relay a partir da pasta
+`site/` (opção `site` do `relay.toml`; desenho aprovado no canvas "Alice: páginas do site").
+
+O relay preenche a versão, a data e o tamanho dos instaladores com os `latest*.yml` da pasta de `/download/`
+(`alice_relay/downloads.py` explica as marcas `{{...}}` e `<!--[...]-->` do HTML). A página chega pronta para qualquer
+sistema; `site/arquivos/baixar.js` troca o quadro pelo do sistema de quem visita, que o próprio navegador diz, sem
+mandar nem guardar nada. Ao mudar o `estilo.css` ou o `baixar.js`, aumente o `?v=` nas páginas. A tela de consentimento
 do Google deve apontar para elas. [PRIVACIDADE.md](../PRIVACIDADE.md) e [TERMOS.md](../TERMOS.md) repetem o texto, e um
 teste confere que as seções batem.
 

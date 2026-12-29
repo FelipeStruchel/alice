@@ -45,9 +45,13 @@ class Config:
     ips_do_proxy: list[str] = field(default_factory=lambda: ["127.0.0.1"])
     # Por quantos dias o relay guarda os registros de acesso (IP, horário e endereço pedido). Depois são apagados.
     registros_dias: int = 90
-    # Pasta com as páginas públicas (index.html, privacidade.html, termos.html e arquivos/). Vazio: sem páginas,
-    # e "/" responde 404. Na imagem Docker as do repositório ficam em /app/site.
+    # Pasta com as páginas públicas (index.html, privacidade.html, termos.html, arquivos/ e, opcional, baixar.html).
+    # Vazio: sem páginas, e "/" responde 404. Na imagem Docker as do repositório ficam em /app/site.
     site: str = ""
+    # Pasta com os instaladores do app de PC e os latest*.yml de um release pc-vX.Y.Z (atualizar-downloads.sh), servida
+    # em /download/. As páginas leem dali a versão, a data e o tamanho. Vazio: /download/ responde 404 e o site diz que
+    # o instalador ainda não saiu.
+    downloads: str = ""
     # Pasta com o build das telas e o manifesto assinado (alice-telas montar). O relay confere a assinatura e os
     # hashes antes de servir, em /telas/; o app de PC confere de novo. Vazio: /telas/ responde 404.
     telas: str = ""

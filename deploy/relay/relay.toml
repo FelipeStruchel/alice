@@ -52,10 +52,15 @@ ips_do_proxy = ["127.0.0.1"]
 # Por quantos dias ficam os registros de acesso (IP, horário e endereço pedido). Depois são apagados.
 registros_dias = 90
 
-# Páginas públicas (início, privacidade e termos). Elas falam do relay de alice.afrescodigital.com.br, com o
+# Páginas públicas (início, baixar, privacidade e termos). Elas falam do relay de alice.afrescodigital.com.br, com o
 # responsável e o contato de lá: num relay próprio, deixe vazio ou aponte para uma pasta com as suas páginas.
 # Na imagem Docker as do repositório ficam em /app/site.
 site = ""
+
+# Instaladores do app de PC, servidos em /download/ para a página /baixar e para o app se atualizar sozinho: a pasta
+# que o atualizar-downloads.sh enche a partir de um release pc-vX.Y.Z. No Docker, a pasta do host entra em
+# /srv/alice-downloads (ALICE_DOWNLOADS no .env). Vazio: o site diz que o instalador ainda não saiu.
+downloads = ""
 
 # Telas do app de PC (etapa 7c): a pasta do build com o manifesto assinado (alice-telas montar). O relay confere
 # a assinatura e cada arquivo antes de servir em /telas/, e o app de PC confere de novo. Vazio: sem /telas/.
