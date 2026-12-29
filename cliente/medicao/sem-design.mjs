@@ -576,7 +576,7 @@ const CONVERSAS_PC = {
     async (g) => {
       await botao(g, "Ligar outro chat");
       await g.locator("dialog input[role=combobox]").fill("pint");
-      await g.getByRole("option").first().waitFor();
+      await g.locator("dialog [role=option]").first().waitFor();
     },
   ],
   "10-menu-do-alto": ["lista", "#/c/thor", (g) => botao(g, "Mais ações desta conversa")],

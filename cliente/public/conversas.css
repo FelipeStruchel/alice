@@ -52,6 +52,10 @@
 
 /* --- alto da conversa --- */
 .cab-conversa:has(.cv-alto,.cv-nome){padding:14px 40px;align-items:center;gap:8px 16px;min-height:73px}
+/* com uma linha embaixo do nome, a data fica na altura do nome */
+.cab-conversa:has(.cv-alto p,.cv-nome){align-items:flex-start}
+.cab-conversa:has(.cv-alto p)>span{line-height:36px}
+.cab-conversa:has(.cv-nome)>span{line-height:42px}
 .cv-alto{min-width:0;max-width:100%}
 .cv-alto>div{display:flex;align-items:center;gap:6px;min-width:0}
 .cv-alto h1{line-height:24px;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -60,7 +64,7 @@
 .cv-alto .cv-pontos[aria-expanded="true"]{background:#E1E3F1}
 .cab-conversa .cv-menu{position:relative;color:inherit;font-size:inherit}
 .cab-conversa .cv-fixada{display:inline-flex}
-.cv-alto .av-menu{left:0;right:auto;width:270px;font-weight:400}
+.cv-alto .av-menu{left:0;right:auto;width:290px;font-weight:400;white-space:nowrap}
 .cv-alto p{margin:0;font-size:14px;line-height:1.5;color:var(--nevoa)}
 .cv-alto p button,.alto .cv-acoes-nome button{background:none;border:0;padding:0;min-height:24px;color:var(--ultramar);font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
 .cv-nome.alto{flex:0 1 640px;gap:8px;padding:0}
@@ -137,6 +141,9 @@ dialog.cv-busca[open]{display:flex}
 .cv-escolher .cv-dica-nome{margin:0;padding:8px 14px}
 
 @media (max-width:820px){
+  /* logo, busca e Nova conversa numa linha só; as áreas vêm embaixo */
+  .lateral .areas{flex:1 1 100%;order:1;flex-flow:row wrap}
+  .lateral .rodape-lateral{order:2}
   .cv-barra{display:none}
   .cv-estreito{display:inline-flex;align-items:center;justify-content:center;margin-left:auto;width:44px;height:44px;border:1px solid #4A5088;border-radius:10px;background:none;color:#fff;padding:0}
   .cv-estreito+.btn-nova{margin-left:0}
