@@ -284,7 +284,7 @@ class Supervisor:
         dados[pid] = {"situacao": situacao, "desde": agora(), **extra}
         tmp = arq.with_suffix(".tmp")
         tmp.write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(arq)
+        arquivos.trocar(tmp, arq)
 
     def situacao(self) -> dict[str, Any]:
         with contextlib.suppress(OSError, ValueError):

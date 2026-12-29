@@ -15,10 +15,13 @@ import functools
 import os
 import re
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import TypeVar
 
 WINDOWS = sys.platform == "win32"
+T = TypeVar("T")
 
 
 class ArquivoAberto(PermissionError):
@@ -303,6 +306,32 @@ def gravar_privado(caminho: str | os.PathLike[str], dados: bytes | str, *, exclu
         os.close(fd)
     if not exclusivo:
         os.replace(alvo, p)
+
+
+_ESPERA_WINDOWS_S = 5.0
+
+
+def _insistir(fazer: Callable[[], T]) -> T:
+    """No Windows, um arquivo aberto por outra parte da Alice não pode ser trocado, e um que está sendo trocado não
+    abre: os dois dão "acesso negado" por milissegundos. Tenta de novo antes de desistir."""
+    fim = time.monotonic() + _ESPERA_WINDOWS_S
+    while True:
+        try:
+            return fazer()
+        except PermissionError:
+            if not WINDOWS or time.monotonic() > fim:
+                raise
+            time.sleep(0.02)
+
+
+def trocar(novo: str | os.PathLike[str], alvo: str | os.PathLike[str]) -> None:
+    """``os.replace`` para um arquivo que outras partes da Alice leem o tempo todo."""
+    _insistir(lambda: os.replace(novo, alvo))
+
+
+def ler_texto(caminho: str | os.PathLike[str]) -> str:
+    """Lê um arquivo que outra parte da Alice pode estar trocando agora (ver ``trocar``)."""
+    return _insistir(lambda: Path(caminho).read_text(encoding="utf-8"))
 
 
 def ler_privado(caminho: str | os.PathLike[str], *, nome: str = "o arquivo") -> str:

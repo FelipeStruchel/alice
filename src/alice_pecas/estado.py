@@ -50,7 +50,7 @@ class Estado:
     # ----------------------------------------------------------------- ler e gravar
     def ler(self) -> dict[str, Any]:
         try:
-            dados = json.loads(self.arquivo.read_text(encoding="utf-8"))
+            dados = json.loads(arquivos.ler_texto(self.arquivo))
         except FileNotFoundError:
             return {"formato": FORMATO, "pecas": {}}
         except ValueError:
@@ -67,7 +67,7 @@ class Estado:
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(texto)
-            os.replace(tmp, self.arquivo)
+            arquivos.trocar(tmp, self.arquivo)
         except BaseException:
             with contextlib.suppress(OSError):
                 os.unlink(tmp)

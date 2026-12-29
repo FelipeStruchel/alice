@@ -156,6 +156,7 @@ def test_primeira_instalacao_escolhe_a_busca_neste_pc_antes_de_a_peca_chegar(tmp
                     break
                 time.sleep(0.02)
             d = c.get("/memoria").json()
+        assert not m.pecas.erros
         assert d["busca"]["jeito"] == "pc" and d["busca"]["peca"]["instalada"] and d["grafo"]["peca"]["instalada"]
         montada = {"busca": {"portas": {"porta": 9}, "token": "t"}}
         assert Supervisor(tmp_path, cofre=CofreFalso()).ambiente_api(montada)["ALICE_BUSCA"] == "pc"
