@@ -1080,7 +1080,7 @@ function Nota({
           <a className="lb-link menor" href={hashDeCorrigir(l.episodio_id)}>
             Corrigir
           </a>
-          <button className="lb-link menor perigo" type="button" onClick={aoEsquecer}>
+          <button className="lb-link menor" type="button" onClick={aoEsquecer}>
             Esquecer
           </button>
         </div>

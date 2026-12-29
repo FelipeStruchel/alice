@@ -20,7 +20,7 @@ import { Duas } from "../visual/Maior";
 import { useDialogo } from "./Apagar";
 import { type AlvoArquivo, type FotosDaMensagem, useAcoesDoArquivo, useArquivos } from "./contexto";
 import { CopiarTudo, LinhasQueMudaram, MioloDoTexto, PaginaDela, useOQueMudou } from "./DeTexto";
-import { Recados } from "./Menu";
+import { Recados, TresPontos } from "./Menu";
 import { Aviso, Papel, Tabela, useEstiloArquivos } from "./pecas";
 
 type Dados = Pick<Arquivo, "nome" | "tipo" | "selo" | "detalhe" | "tamanho"> & Partial<Arquivo>;
@@ -70,7 +70,7 @@ function Conteudo({
   lugar?: { n: number; de: number; ir: (n: number) => void };
   fechar: () => void;
 }) {
-  const { api, mudou: mudouAlgo } = useArquivos();
+  const { api, mudou: mudouAlgo, apagar } = useArquivos();
   const [d, setD] = useState<Dados | null>(null);
   const [p, setP] = useState<Previa | null>(null);
   const [pagina, setPagina] = useState(("pagina" in alvo && alvo.pagina) || 1);
@@ -198,11 +198,14 @@ function Conteudo({
           </button>
         )}
         {!mudou && texto?.texto && !(dela && !jeito) && <CopiarTudo alvo={doId ? { id: doId } : null} p={texto} />}
-        {p && !mudou && (p.tipo !== "texto" || !!p.texto) && abrir}
+        {p && !mudou && p.tipo !== "texto" && abrir}
         {p && !mudou && (p.tipo !== "texto" || !!p.texto) && acoes.podeSalvar && (
           <button className="lb-btn sec" type="button" disabled={acoes.ocupado} onClick={acoes.salvar}>
             Salvar uma cópia
           </button>
+        )}
+        {d && doId && d.tipo === "texto" && !mudou && (
+          <TresPontos nome={nome} tipo="texto" acoes={acoes} apagar={() => apagar({ id: doId, nome })} />
         )}
         <button className="aq-fecha" type="button" aria-label="Fechar" onClick={fechar}>
           <Ic n="x" t={22} e="2" />

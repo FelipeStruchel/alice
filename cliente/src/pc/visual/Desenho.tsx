@@ -82,7 +82,7 @@ function Pronto({
       <figure className="vs-desenho" aria-label={titulo}>
         <div
           className={cortado ? "cortado" : undefined}
-          style={{ background: cortado ? d.img?.fundo : undefined, ["--fundo-do-desenho" as string]: d.img?.fundo }}
+          style={{ background: d.img?.lados, ["--fundo-do-desenho" as string]: d.img?.fundo }}
         >
           {d.img ? (
             <img src={d.img.src} width={d.img.largura} height={d.img.altura} alt={b.palavras || titulo} />

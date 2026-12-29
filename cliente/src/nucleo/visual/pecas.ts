@@ -338,6 +338,7 @@ const MESES: Record<string, string> = {
   nov: "novembro",
   dez: "dezembro",
 };
+const emMeses = (rs: string[]) => rs.every((r) => MESES[r.toLowerCase()]);
 /** "jun" vira "Junho" quando o gráfico fala de um valor só. */
 export const rotuloInteiro = (r: string) => capitalizar(MESES[r.toLowerCase().replace(/\.$/, "")] ?? r);
 
@@ -473,9 +474,9 @@ export function pecaEmTabela(p: Peca): Tabela {
     );
   }
   const nomes = p.series.map((s) => s.nome || "Valor");
-  const mes = p.rotulos.every((r) => MESES[r.toLowerCase()]);
+
   return montarTabela(
-    [t1(mes ? "Mês" : ""), ...nomes.map(t1)],
+    [t1(emMeses(p.rotulos) ? "Mês" : ""), ...nomes.map(t1)],
     p.rotulos.map((r, i) => [
       t1(rotuloInteiro(r)),
       ...p.series.map((s) => t1(s.valores[i] === null ? "não sei" : valorDe(p, s.valores[i]))),
@@ -499,7 +500,7 @@ function tabelaCrua(j: J): Tabela | null {
   if (rot.length) {
     const ss = Array.isArray(j.series) ? j.series.map(obj) : [{ nome: "", valores: j.valores }];
     return montarTabela(
-      [[], ...ss.map((s) => t1(txt(s.nome) || "Valor"))],
+      [t1(emMeses(rot) ? "Mês" : ""), ...ss.map((s) => t1(txt(s.nome) || "Valor"))],
       rot.map((r, i) => [t1(rotuloInteiro(r)), ...ss.map((s) => t1(txt(lista(s.valores)[i]) || "não sei"))]),
     );
   }
@@ -538,7 +539,7 @@ function salvar(bruto: string): Tabela | null {
   const [r, v] = [pega("r[oó]tulos"), pega("valores")];
   if (!r.length || !v.length) return null;
   return montarTabela(
-    [[], t1("Valor")],
+    [t1(emMeses(r) ? "Mês" : ""), t1("Valor")],
     r.slice(0, v.length).map((x, i) => [t1(rotuloInteiro(x)), t1(v[i])]),
   );
 }

@@ -4,7 +4,7 @@
  */
 import { type DesenhoLimpo, ESTILO_DO_DESENHO } from "../../nucleo";
 
-export type Imagem = { src: string; svg: string; largura: number; altura: number; fundo: string };
+export type Imagem = { src: string; svg: string; largura: number; altura: number; fundo: string; lados: string };
 
 const FONTES = [
   ["Instrument Sans", "instrument-sans-latin-wght-normal", "normal", "400 700"],
@@ -82,6 +82,8 @@ async function deSvg(codigo: string): Promise<Imagem> {
 }
 
 const ALTURA_MAXIMA = 6000;
+const SOBRA = 40;
+const MARGEM = 20;
 async function deHtml(codigo: string, largura: number, altura: number): Promise<Imagem> {
   const doc = new DOMParser().parseFromString(codigo, "text/html");
   if (!doc.body.childNodes.length) throw new Error("sem desenho");
@@ -91,16 +93,19 @@ async function deHtml(codigo: string, largura: number, altura: number): Promise<
   const corpo = xml(doc.body);
   // Desenho com altura presa à janela fica na que ela disse; os outros, na altura do que tem dentro.
   const presa = /\d(vh|dvh)\b|(?<![-\w])height\s*:\s*100%/i.test(codigo);
-  const a = presa ? altura : Math.max(altura, await alturaDe(corpo, estilo, largura));
-  const svg = envolver(corpo, estilo, largura, a);
-  return fechar(svg, await carregar(dados(svg)), largura, a);
+  const m = presa ? { largura, altura } : await medir(corpo, estilo, largura, altura);
+  const svg = envolver(corpo, estilo, m.largura, m.altura);
+  return fechar(svg, await carregar(dados(svg)), m.largura, m.altura);
 }
 
-/** Desenha pequeno num papel bem comprido e acha a última linha com alguma coisa. */
-async function alturaDe(corpo: string, estilo: string, largura: number): Promise<number> {
+/**
+ * Desenha pequeno num papel bem comprido e acha onde o desenho acaba: o tamanho que ela disse pode cortar o fim ou deixar
+ * um vazio. Uma sobra pequena é margem, e fica. Uma caixa pintada mais estreita que o papel vira o desenho inteiro.
+ */
+async function medir(corpo: string, estilo: string, largura: number, altura: number) {
   const e = 0.25;
   const c = pincel(largura * e, ALTURA_MAXIMA * e);
-  if (!c) return 0;
+  if (!c) return { largura, altura };
   c.drawImage(
     await carregar(dados(envolver(corpo, estilo, largura, ALTURA_MAXIMA))),
     0,
@@ -111,9 +116,27 @@ async function alturaDe(corpo: string, estilo: string, largura: number): Promise
   const { width: w, height: h } = c.canvas;
   const px = new Uint32Array(c.getImageData(0, 0, w, h).data.buffer);
   const fim = px.slice((h - 1) * w);
-  for (let y = h - 2; y >= 0; y--)
-    for (let x = 0; x < w; x++) if (px[y * w + x] !== fim[x]) return Math.ceil((y + 1) / e);
-  return 0;
+  /** de onde até onde esta linha está pintada, e quanto */
+  const linha = (y: number) => {
+    let [de, ate, n] = [w, -1, 0];
+    for (let x = 0; x < w; x++)
+      if (px[y * w + x] !== fim[x]) {
+        de = Math.min(de, x);
+        ate = x;
+        n++;
+      }
+    return { de, ate, n };
+  };
+  let y = h - 2;
+  while (y >= 0 && !linha(y).n) y--;
+  if (y < 0) return { largura, altura };
+  const ate = Math.ceil((y + 1) / e);
+  const { de, ate: dir, n } = linha(Math.floor(y / 2));
+  const caixa = n > 20 && n === dir - de + 1; // pintada de ponta a ponta
+  return {
+    largura: caixa && n < w - 2 ? Math.round(n / e) : largura,
+    altura: ate <= altura && altura - ate <= SOBRA ? altura : ate + (caixa ? 0 : MARGEM),
+  };
 }
 
 function pincel(l: number, a: number): CanvasRenderingContext2D | null {
@@ -124,17 +147,17 @@ function pincel(l: number, a: number): CanvasRenderingContext2D | null {
 }
 
 function fechar(svg: string, img: HTMLImageElement, largura: number, altura: number): Imagem {
-  let fundo = "#fff";
-  const c = altura > ALTURA_A_MOSTRA ? pincel(1, 1) : null;
-  if (c) {
-    // a cor de onde o desenho comprido é cortado, para o fim sumir nela
+  const cor = (y: number) => {
+    const c = pincel(1, 1);
+    if (!c) return "#fff";
     c.fillStyle = "#fff";
     c.fillRect(0, 0, 1, 1);
-    c.drawImage(img, 1, Math.min(ALTURA_A_MOSTRA, altura - 1), 1, 1, 0, 0, 1, 1);
+    c.drawImage(img, 1, Math.min(y, altura - 1), 1, 1, 0, 0, 1, 1);
     const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
-    fundo = `rgb(${r},${g},${b})`;
-  }
-  return { src: dados(svg), svg, largura, altura, fundo };
+    return `rgb(${r},${g},${b})`;
+  };
+  // onde o desenho comprido é cortado, para o fim sumir na cor certa; e ao lado do estreito, que não fica solto no branco
+  return { src: dados(svg), svg, largura, altura, fundo: cor(ALTURA_A_MOSTRA), lados: cor(altura / 2) };
 }
 export const ALTURA_A_MOSTRA = 480;
 

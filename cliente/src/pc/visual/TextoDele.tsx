@@ -20,7 +20,7 @@ export function TextoDele({ texto }: { texto: string }) {
         p.t === "codigo" ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: partes na ordem da mensagem
           <div key={i} className="vs">
-            <CaixaDeCodigo b={p} />
+            <CaixaDeCodigo b={p} soCopiar />
           </div>
         ) : (
           // biome-ignore lint/suspicious/noArrayIndexKey: partes na ordem da mensagem
@@ -61,12 +61,17 @@ export function LinhaDaFoto({ f }: { f: FotoDaMensagem }) {
   return (
     <div className="vs-feita" role="status">
       <Ic n={f.estado === "pronta" ? "check" : f.estado === "falhou" ? "alert" : "foto"} t={20} e="2" />
-      <span>{fraseDaFoto(f)}</span>
-      {f.estado === "pronta" && (
-        <a className="aq-link" href="#/aprovacoes">
-          Ver em Aprovações
-        </a>
-      )}
+      <span>
+        {fraseDaFoto(f)}
+        {f.estado === "pronta" && (
+          <>
+            {" "}
+            <a className="vs-link" href="#/aprovacoes">
+              Ver em Aprovações
+            </a>
+          </>
+        )}
+      </span>
     </div>
   );
 }

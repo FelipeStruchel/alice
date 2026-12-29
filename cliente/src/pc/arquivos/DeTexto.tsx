@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   type Arquivo,
   type DesenhoLimpo,
+  ehComando,
   extensaoDoNome,
   FRASE_EM_BRANCO,
   fraseLinhas,
@@ -25,7 +26,7 @@ type DeTexto = Extract<Previa, { tipo: "texto" }>;
 export function ComecoDoTexto({ nome, texto }: { nome: string; texto: string }) {
   useEstiloVisual();
   const jeito = jeitoDoTexto(nome);
-  if ((jeito !== "md" && jeito !== "codigo") || !texto.trim()) return null;
+  if ((jeito !== "md" && jeito !== "codigo") || ehComando(nome) || !texto.trim()) return null;
   if (jeito === "md")
     return (
       <div className="aq-lado" aria-hidden="true" inert>
@@ -72,10 +73,10 @@ export function MioloDoTexto({
     ) : jeito === "bilhete" ? (
       <div className="aq-corpo bilhete">{p.texto}</div>
     ) : (
-      <div className="aq-corpo texto">
+      <div className="aq-corpo escrito">
         <pre className={`vs-mono${jeito === "md" ? "" : " linhas"}`}>
           <Codigo
-            codigo={p.texto}
+            codigo={p.texto.replace(/\n$/, "")}
             lang={jeito === "corrido" ? "" : extensaoDoNome(nome)}
             numeros={jeito === "codigo"}
           />
@@ -125,7 +126,7 @@ export function PaginaDela({ nome, texto }: { nome: string; texto: string }) {
       </div>
     );
   return (
-    <div className="aq-corpo pagina" style={{ background: img?.fundo }}>
+    <div className="aq-corpo pagina" style={{ background: img?.lados }}>
       {img && <img src={img.src} width={img.largura} height={img.altura} alt={soTexto(nome)} />}
     </div>
   );
@@ -135,7 +136,7 @@ const SINAL = { "+": "mais", "-": "menos", "": "", "…": "" } as const;
 export function LinhasQueMudaram({ m }: { m: OQueMudou }) {
   useEstiloVisual();
   return (
-    <div className="aq-corpo texto">
+    <div className="aq-corpo escrito">
       <div className="aq-mudou">
         {m.linhas.map(([s, t], i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: linhas na ordem do arquivo

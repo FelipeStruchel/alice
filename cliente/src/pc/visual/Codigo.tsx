@@ -59,7 +59,16 @@ export const Codigo = memo(function Codigo({
   ));
 });
 
-export function CaixaDeCodigo({ b, vivo }: { b: Extract<Bloco, { t: "codigo" }>; vivo?: boolean }) {
+export function CaixaDeCodigo({
+  b,
+  vivo,
+  soCopiar,
+}: {
+  b: Extract<Bloco, { t: "codigo" }>;
+  vivo?: boolean;
+  /** o código que ele mesmo mandou */
+  soCopiar?: boolean;
+}) {
   const { parada } = useMensagem();
   const pre = useRef<HTMLPreElement>(null);
   const [quebra, setQuebra] = useState(quebrando);
@@ -144,7 +153,7 @@ export function CaixaDeCodigo({ b, vivo }: { b: Extract<Bloco, { t: "codigo" }>;
     <figure className="vs-caixa" aria-label={nome ? `Código: ${nome}` : "Código"}>
       <figcaption>
         <span>{nome}</span>
-        {!vivo && (larga || quebra) && !incompleta && (
+        {!vivo && nome && (larga || quebra) && !incompleta && (
           <button
             type="button"
             onClick={() => {
@@ -165,7 +174,7 @@ export function CaixaDeCodigo({ b, vivo }: { b: Extract<Bloco, { t: "codigo" }>;
             <span role={copiou === "sim" ? "status" : undefined}>{copiou === "sim" ? "Copiado" : "Copiar"}</span>
           </button>
         )}
-        {!vivo && !incompleta && nome && !ehTerminal(b.lang) && (
+        {!vivo && !incompleta && !soCopiar && nome && !ehTerminal(b.lang) && (
           <button type="button" onClick={salvar}>
             <Ic n="baixar" t={16} e="2" />
             Salvar

@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   COR_FRACA,
   CORES_DAS_SERIES,
+  corDaSerie,
   desenharColunas,
   desenharLinha,
   type Forma,
@@ -121,7 +122,7 @@ function Eixos({ g, w, h }: { g: Grafico; w: number; h: number }) {
   return (
     <>
       {g.series.length > 1 && g.tipo === "colunas" && (
-        <Legenda itens={g.series.map((s, i) => [s.nome, CORES_DAS_SERIES[i]])} />
+        <Legenda itens={g.series.map((s, i) => [s.nome, corDaSerie(g, i)])} />
       )}
       <svg
         role="img"

@@ -255,13 +255,13 @@ describe("peças", () => {
     const torto = peca("grafico", { tipo: "colunas", rotulos: ["nov", "dez"], valores: ["R$ 168,40", "muito"] });
     expect(torto).toMatchObject({ ok: false, porque: "Não consegui montar o gráfico, então mandei os números." });
     expect(!torto.ok && torto.tabela && emTextos(torto.tabela)).toEqual([
-      ["", "Valor"],
+      ["Mês", "Valor"],
       ["Novembro", "R$ 168,40"],
       ["Dezembro", "muito"],
     ]);
     const cortado = peca("grafico", '{"titulo":"x","rotulos":["nov","dez"],"valores":[168.4,212');
     expect(!cortado.ok && cortado.tabela && emTextos(cortado.tabela)).toEqual([
-      ["", "Valor"],
+      ["Mês", "Valor"],
       ["Novembro", "168,4"],
       ["Dezembro", "212"],
     ]);

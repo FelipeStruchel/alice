@@ -31,6 +31,9 @@ export type Desenhado = {
 /** Conferidas para daltonismo e contraste no branco. */
 export const CORES_DAS_SERIES = ["#3438D1", "#D9772B", "#1E9E8A"];
 export const COR_FRACA = "#A9ADE8";
+/** Comparando anos em colunas, o mais novo (o último) fica com a cor forte. */
+export const corDaSerie = (g: Pick<Grafico, "tipo" | "series">, j: number) =>
+  CORES_DAS_SERIES[g.tipo === "colunas" ? g.series.length - 1 - j : j];
 export const CORES_DAS_PARTES = [
   { fundo: "#3438D1", letra: "#fff" },
   { fundo: "#6A6EE3", letra: "#fff" },
@@ -132,9 +135,9 @@ export function desenharColunas(g: Grafico, { w, h, cel = false }: Opcoes, ativo
         g.estimativa.includes(i) ||
         (destaque !== null && i !== destaque && (k === 1 || ativo !== null) && !g.estimativa.length)
           ? k > 1 && ativo !== null
-            ? CORES_DAS_SERIES[j]
+            ? corDaSerie(g, j)
             : COR_FRACA
-          : CORES_DAS_SERIES[j];
+          : corDaSerie(g, j);
       formas.push({
         k: "caminho",
         d: `M${f1(x)} ${f1(de)}V${f1(ate + s1 * r)}q0 ${f1(-s1 * r)} ${f1(r)} ${f1(-s1 * r)}H${f1(x + bw - r)}q${f1(r)} 0 ${f1(r)} ${f1(s1 * r)}V${f1(de)}z`,
@@ -198,7 +201,7 @@ export function desenharLinha(g: Grafico, { w, h, cel = false }: Opcoes, ativo: 
     formas.push({ k: "caminho", d: `M${f1(xDe(ativo))} ${T}V${h - B}`, traco: "#8E92B8", grossura: 1 });
   const fins: number[] = [];
   g.series.forEach((s, j) => {
-    const cor = CORES_DAS_SERIES[j];
+    const cor = corDaSerie(g, j);
     const trechos: [number, number][][] = [[]];
     s.valores.forEach((v, i) => {
       if (v === null) trechos.push([]);

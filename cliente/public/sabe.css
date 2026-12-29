@@ -180,7 +180,8 @@
 @media (prefers-reduced-motion:reduce){.sb-linha,.sb-andamento i{transition:none}}
 
 /* --- margem da conversa --- */
-.sb-nota-acoes{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.sb-nota-acoes{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;align-items:baseline}
+.sb-nota-acoes .lb-link{line-height:24px}
 .nota .sb-nota-frase{margin:10px 0 0;font-size:14px;line-height:1.5;color:var(--apoio);overflow-wrap:anywhere}
 .sb-apagada{border:1px dashed var(--linha-forte)!important;background:none!important;color:var(--nevoa)!important;font-size:15px}
 .sb-nota-tudo{margin:8px 0 0}
