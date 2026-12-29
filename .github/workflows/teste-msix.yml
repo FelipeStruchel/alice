@@ -16,15 +16,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  msix:
-    name: montar, instalar e conferir
+  montar:
+    name: montar e assinar
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 20
     defaults:
       run:
         shell: pwsh
         working-directory: desktop
-    env:
+    env: &pastas
       RESULTADOS: ${{ github.workspace }}\resultados
     steps:
       - name: Finais de linha como no repositório (LF)
@@ -68,15 +68,79 @@ jobs:
           Import-Certificate "$env:RUNNER_TEMP\teste.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           $s = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
           foreach ($v in "1.0.0", "1.0.1") { & $s sign /fd SHA256 /sha1 $c.Thumbprint "$env:RUNNER_TEMP\Alice-teste-$v.msix"; if ($LASTEXITCODE) { throw "assinar" } }
-          Expand-Archive "$env:RUNNER_TEMP\Alice-teste-1.0.0.msix" "$env:RUNNER_TEMP\aberto" -Force
-          Copy-Item "$env:RUNNER_TEMP\aberto\AppxManifest.xml" $env:RESULTADOS
+          tar -xf "$env:RUNNER_TEMP\Alice-teste-1.0.0.msix" -C $env:RESULTADOS AppxManifest.xml
           Get-Content "$env:RESULTADOS\AppxManifest.xml"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pacotes
+          path: |
+            ${{ runner.temp }}/*.msix
+            ${{ runner.temp }}/teste.cer
+          retention-days: 3
+
+  usar:
+    name: instalar, usar, atualizar e desinstalar
+    needs: montar
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: desktop
+    env: *pastas
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Playwright, para dirigir o app
+        run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: pacotes
+          path: ${{ runner.temp }}
+      - name: Confiar no certificado descartável, só nesta máquina
+        run: |
+          New-Item -ItemType Directory -Force $env:RESULTADOS | Out-Null
+          Import-Certificate "$env:RUNNER_TEMP\teste.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
       - name: Instalar, usar, atualizar e desinstalar
         timeout-minutes: 45
         shell: powershell
         run: .\teste-msix\testar.ps1 "$env:RUNNER_TEMP\Alice-teste-1.0.0.msix" "$env:RUNNER_TEMP\Alice-teste-1.0.1.msix"
-      - name: Conferência da Microsoft (Windows App Certification Kit)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
+        with:
+          name: resultados-usar
+          path: resultados
+          retention-days: 7
+
+  wack:
+    name: conferência da Microsoft
+    needs: montar
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: desktop
+    env: *pastas
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: pacotes
+          path: ${{ runner.temp }}
+      - name: Confiar no certificado descartável, só nesta máquina
+        run: |
+          New-Item -ItemType Directory -Force $env:RESULTADOS | Out-Null
+          Import-Certificate "$env:RUNNER_TEMP\teste.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+      - name: Conferência da Microsoft (Windows App Certification Kit)
         continue-on-error: true
         timeout-minutes: 20
         run: |
@@ -92,6 +156,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: resultados
+          name: resultados-wack
           path: resultados
           retention-days: 7
