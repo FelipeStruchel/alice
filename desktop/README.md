@@ -32,3 +32,20 @@ assine com `alice-telas montar` e copie `cliente/dist` para `desktop/recursos/te
 
 `scripts/fumaca.mjs` abre o app empacotado com o núcleo de verdade e confere a janela, a API pela chave e
 a Alice ligada (roda no CI do Linux).
+
+## Publicar uma versão
+
+1. Suba a versão em `desktop/package.json` (`npm version patch --no-git-tag-version` em `desktop/`) num PR.
+2. Depois do merge, quem tem escrita empurra a tag com a mesma versão:
+
+   ```sh
+   git fetch origin main
+   git tag -a pc-v0.1.0 origin/main -m "App de PC da Alice 0.1.0"
+   git push origin pc-v0.1.0
+   ```
+
+3. O workflow "App de PC (versão)" monta as telas assinadas com a chave oficial, os instaladores dos três
+   sistemas (Windows NSIS por usuário, Mac com chip Apple em dmg e zip, Linux em AppImage) e publica tudo no
+   release `pc-v<versão>`, com os `latest*.yml`, os `.blockmap` e o `SHA256SUMS.txt`.
+4. Para a atualização sozinha e a página de downloads, os arquivos do release vão para `/download/` no site
+   (passo da VPS).
