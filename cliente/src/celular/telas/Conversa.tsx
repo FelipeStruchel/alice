@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -230,6 +230,15 @@ export function Conversa({
   }, [api, idInicial, tituloInicial, lerCartoes]);
 
   // Um arquivo mudou ou foi apagado, aqui ou no PC: a conversa busca como ele está agora.
+  // A lista desce sozinha quando chega mensagem e enquanto a resposta cresce, se ele estiver no fim. Abrir um código
+  // longo ou salvar um gráfico lá em cima também muda a altura, e aí ela fica onde está.
+  const noFim = useRef(true);
+  const descerAte = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: cada mensagem nova desce a lista
+  useLayoutEffect(() => {
+    noFim.current = true;
+    descerAte.current = Date.now() + 1500;
+  }, [blocos.length]);
   const blocosRef = useRef(blocos);
   blocosRef.current = blocos;
   const enviandoRef = useRef(enviando);
@@ -498,7 +507,13 @@ export function Conversa({
         style={{ flex: 1 }}
         contentContainerStyle={estilos.fio}
         onContentSizeChange={() => {
-          if (alvo.current === undefined) rolagem.current?.scrollToEnd({ animated: false });
+          if (alvo.current !== undefined) return;
+          if (Date.now() < descerAte.current || (enviandoRef.current && noFim.current))
+            rolagem.current?.scrollToEnd({ animated: false });
+        }}
+        scrollEventThrottle={64}
+        onScroll={({ nativeEvent: e }) => {
+          noFim.current = e.contentOffset.y + e.layoutMeasurement.height > e.contentSize.height - 60;
         }}
         keyboardShouldPersistTaps="handled"
       >
@@ -841,10 +856,10 @@ const estilos = StyleSheet.create({
   },
   voltar: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   titulo: { flex: 1, fontSize: 16, fontFamily: fonte.sansForte },
-  fio: { paddingHorizontal: 18, paddingVertical: 20, gap: 20 },
+  fio: { paddingHorizontal: 16, paddingVertical: 18, gap: 18 },
   felipe: {
     alignSelf: "flex-end",
-    maxWidth: 290,
+    maxWidth: 320,
     backgroundColor: cor.branco,
     borderWidth: 1,
     borderColor: cor.linha,

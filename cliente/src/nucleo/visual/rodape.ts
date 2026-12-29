@@ -2,6 +2,7 @@
 import { chaveDoDesenho } from "./desenho";
 import { type Bloco, ler } from "./leitor";
 import { NOME, type Peca } from "./pecas";
+import { textoDaCelula } from "./tabela";
 
 const fmtDia = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long" });
 const fmtHora = new Intl.DateTimeFormat("pt-BR", { hour: "numeric", minute: "2-digit" });
@@ -57,4 +58,12 @@ export function oQueFaltou(bs: Bloco[] | null): string | null {
   if (!u || (u.t !== "peca" && u.t !== "desenho") || u.fechado) return null;
   if (u.t === "desenho") return "o desenho ficar pronto";
   return `${NOME[u.tipo]} ficar pront${u.tipo === "lado" || u.tipo === "tempo" ? "a" : "o"}`;
+}
+
+/** O nome de uma tabela é o título ou a frase curta que vem logo antes dela: "Os planos:" vira "Os planos". */
+export function nomeDaTabela(bs: Bloco[], i: number): string | undefined {
+  const antes = bs[i - 1];
+  if (antes?.t !== "titulo" && antes?.t !== "p") return undefined;
+  const t = textoDaCelula(antes.c).trim();
+  return t.length <= 48 && (antes.t === "titulo" || /:$/.test(t)) ? t.replace(/:$/, "") || undefined : undefined;
 }

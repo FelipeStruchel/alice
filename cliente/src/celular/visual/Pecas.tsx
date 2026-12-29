@@ -386,7 +386,7 @@ function LinhaDoTempo({ t, tudo }: { t: Tempo; tudo?: boolean }) {
                 d.estado === "hoje" && { fontFamily: fonte.sansForte },
               ]}
             >
-              {d.quando}
+              {d.quando.replace(/ 20(\d\d)$/, " $1")}
             </T>
             <View style={{ width: 16 }}>
               {!ultima && <View style={[s.fio, { backgroundColor: c.linha }]} />}

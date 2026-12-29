@@ -6,6 +6,7 @@ import {
   type ItemDeLista,
   ler,
   linksQueEnganam,
+  nomeDaTabela,
   plano,
   respostaParaCopiar,
   temMarca,
@@ -91,7 +92,7 @@ export function Blocos({ bs, cursor }: { bs: Bloco[]; cursor?: boolean }) {
     <>
       {bs.map((b, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: blocos na ordem do texto, que só cresce
-        <UmBloco key={i} b={b} cursor={cursor && i === bs.length - 1} />
+        <UmBloco key={i} b={b} nome={nomeDaTabela(bs, i)} cursor={cursor && i === bs.length - 1} />
       ))}
       {cursor && !bs.length && (
         <p className="vs-p">
@@ -102,7 +103,7 @@ export function Blocos({ bs, cursor }: { bs: Bloco[]; cursor?: boolean }) {
   );
 }
 
-function UmBloco({ b, cursor }: { b: Bloco; cursor?: boolean }) {
+function UmBloco({ b, cursor, nome }: { b: Bloco; cursor?: boolean; nome?: string }) {
   if (b.t === "p")
     return (
       <>
@@ -128,7 +129,7 @@ function UmBloco({ b, cursor }: { b: Bloco; cursor?: boolean }) {
     );
   if (b.t === "lista") return <Lista b={b} cursor={cursor} />;
   if (b.t === "codigo") return <CaixaDeCodigo b={b} vivo={cursor && !b.fechado} />;
-  if (b.t === "tabela") return <TabelaDaResposta t={b.tabela} chegando={!!cursor && !b.fechado} />;
+  if (b.t === "tabela") return <TabelaDaResposta t={b.tabela} titulo={nome} chegando={!!cursor && !b.fechado} />;
   if (b.t === "desenho") return <DesenhoLivre b={b} />;
   return <PecaDaResposta b={b} />;
 }

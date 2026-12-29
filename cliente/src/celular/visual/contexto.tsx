@@ -32,7 +32,7 @@ export const useMensagem = () => useContext(MensagemVisual);
 export function useLargura(): number {
   const { largura } = useMensagem();
   const { width } = useWindowDimensions();
-  return largura ?? Math.min(width - 36, 640);
+  return largura ?? Math.min(width - 32, 640);
 }
 
 export const MONO = Platform.select({

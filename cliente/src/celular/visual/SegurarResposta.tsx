@@ -56,7 +56,7 @@ export function SegurarResposta({
 }
 
 function Trecho({ texto, copiarTudo, aoFechar }: { texto: string; copiarTudo: () => void; aoFechar: () => void }) {
-  const puro = useMemo(() => respostaParaCopiar(texto).texto, [texto]);
+  const puro = useMemo(() => respostaParaCopiar(texto).texto.replace(/R\$ (?=\d)/g, "R$\u00a0"), [texto]);
   const [fez, setFez] = useState(false);
   return (
     <Visor

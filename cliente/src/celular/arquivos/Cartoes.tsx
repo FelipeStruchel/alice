@@ -386,7 +386,7 @@ export function CartaoDela({ a, dizer }: { a: Arquivo; dizer?: (texto: string) =
           </View>
           {comando && <T style={s.mudou}>{FRASE_COMANDO_CELULAR}</T>}
           {anterior && a.tipo === "texto" && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginVertical: -12 }}>
               <T style={s.mudou}>{`Versão ${a.versao}.`}</T>
               <Ligacao rotulo="Ver o que mudou" aoTocar={() => acoes.abrir({ conhecido: a, mudou: true })} />
             </View>

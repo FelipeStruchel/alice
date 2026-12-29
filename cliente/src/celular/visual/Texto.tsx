@@ -1,7 +1,7 @@
 /** A resposta da Alice formatada no celular: a mesma leitura do PC, com a letra e as medidas do celular. */
 import { memo, useMemo } from "react";
 import { Linking, StyleSheet, Text, type TextStyle, View } from "react-native";
-import { type Bloco, type Fio, type ItemDeLista, ler, linksQueEnganam, plano } from "../../nucleo";
+import { type Bloco, type Fio, type ItemDeLista, ler, linksQueEnganam, nomeDaTabela, plano } from "../../nucleo";
 import { Desenho } from "../componentes/aprov";
 import { estilos as base, T } from "../componentes/base";
 import { cor, fonte } from "../tema";
@@ -80,14 +80,14 @@ export function Blocos({ bs, cursor }: { bs: Bloco[]; cursor?: boolean }) {
     <>
       {bs.map((b, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: blocos na ordem do texto, que só cresce
-        <UmBloco key={i} b={b} cursor={cursor && i === bs.length - 1} />
+        <UmBloco key={i} b={b} nome={nomeDaTabela(bs, i)} cursor={cursor && i === bs.length - 1} />
       ))}
       {cursor && !bs.length && <Cursor />}
     </>
   );
 }
 
-function UmBloco({ b, cursor }: { b: Bloco; cursor?: boolean }) {
+function UmBloco({ b, cursor, nome }: { b: Bloco; cursor?: boolean; nome?: string }) {
   switch (b.t) {
     case "p":
       return (
@@ -125,7 +125,7 @@ function UmBloco({ b, cursor }: { b: Bloco; cursor?: boolean }) {
     case "codigo":
       return <CaixaDeCodigo b={b} vivo={cursor && !b.fechado} />;
     case "tabela":
-      return <TabelaDaResposta t={b.tabela} chegando={!!cursor && !b.fechado} />;
+      return <TabelaDaResposta t={b.tabela} titulo={nome} chegando={!!cursor && !b.fechado} />;
     case "desenho":
       return <DesenhoLivre b={b} />;
     case "peca":

@@ -2,7 +2,10 @@
 import { createElement } from "react";
 
 type P = Record<string, unknown> & { children?: React.ReactNode };
-const el = (tag: string) => (p: P) => createElement(tag, p);
+const el =
+  (tag: string) =>
+  ({ style, ...p }: P) =>
+    createElement(tag, { ...p, style: Object.assign({}, ...[style].flat(3)) });
 const Svg = ({ width, height, viewBox, children, style, ...r }: P) =>
   createElement(
     "svg",

@@ -239,7 +239,7 @@ const planta = (codigo: string, titulo = "Planta da sala para a festa") =>
     codigo,
   );
 const convite = cerca(
-  'desenho titulo="Convite da Bia" largura=360 altura=480 palavras="convite rosa com quatro balões"',
+  'desenho titulo="Convite da Bia" largura=360 altura=413 palavras="convite rosa com quatro balões"',
   CONVITE,
 );
 const junta = (...ps: string[]) => ps.join("\n\n");
@@ -790,6 +790,17 @@ export function visualFalso(base: Buscar): Buscar {
       if (m) m.texto = "Oi, Marina! Para sábado falta:\n• *Bolo*, até quarta\n• *Balões* rosa e amarelos";
       return json(d);
     }
+    if (metodo === "GET" && u.pathname === "/api/arquivos")
+      return json({
+        arquivos: 5,
+        bytes: 9_000,
+        tamanho: "9 KB",
+        quase_cheio: false,
+        primeiro: false,
+        por_vez: 10,
+        limite: 100 << 20,
+        pedaco: 1 << 20,
+      });
     if (p[0] === "fotos") return json({ fotos: [] });
     if (p[0] === "planilha") return json({ nome: "Tabela.xlsx", dados: btoa("xlsx") });
     const a = p[0] === "arquivos" ? arquivos.get(p[1]) : undefined;

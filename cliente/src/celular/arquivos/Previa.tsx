@@ -210,7 +210,7 @@ function Uma({
                 : lugar
                   ? nome
                   : daConversa
-                    ? detalheDoArquivo(daConversa)
+                    ? detalheDoArquivo(daConversa).replace(/^(Texto formatado), .*/, "$1")
                     : d.detalhe}
             </T>
           )}
