@@ -1,68 +1,16 @@
 /** Buscar, renomear e fixar conversas no PC (quadros 1 a 10 do canvas de mesmo nome, aprovados em 28/12/2026). */
 import { act, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { ApiAlice, type Conversa, type Mensagem, transporteLocal } from "../../src/nucleo";
+import { ApiAlice, type Conversa, transporteLocal } from "../../src/nucleo";
 import { AppPC } from "../../src/pc/App";
 import { HTML_CORPO } from "../ambiente";
-import type { FalhasConversas } from "../conversasFalso";
+import { conversa, dadosDeConversas, type FalhasConversas } from "../conversasFalso";
 import { dadosDeFrentes } from "../frentesFalso";
 import { servidorFalso } from "../servidorFalso";
 
 const AGORA = "2026-12-28T10:00:00-03:00";
-const thor = { id: "f-thor", nome: "Thor", inicial: "T", cor: "laranja" as const };
-let mid = 0;
-
-function conversa(id: string, titulo: string, dia: string, textos: string[], resto: Partial<Conversa> = {}) {
-  const em = dia.length > 5 ? dia : `2026-${dia}T09:00:00-03:00`;
-  const c: Conversa = { id, titulo, criada_em: em, atualizada_em: em, nome_de: "comeco", ...resto };
-  const ms = textos.map(
-    (texto, i): Mensagem => ({ id: ++mid, papel: i % 2 ? "alice" : "felipe", texto, em, lembrancas: [] }),
-  );
-  return [c, ms] as const;
-}
-
-function dados() {
-  mid = 0;
-  const todas = [
-    conversa(
-      "contas",
-      "Contas da casa",
-      "12-20",
-      ["quanto deu?", "Neste mês foram R$ 212 de ração e R$ 90 de banho."],
-      {
-        fixada: true,
-        frentes: [{ id: "f-casa", nome: "Casa", inicial: "C", cor: "verde" }],
-      },
-    ),
-    conversa("festa", "Convidados da festa", "12-10", ["lista de convidados"], { fixada: true }),
-    conversa(
-      "thor",
-      "Consulta do Thor",
-      "12-28",
-      [
-        "A ração do Thor acabou. Compro a de frango ou a de cordeiro?",
-        "A ração de cordeiro. Você me contou que [[a de frango faz mal para ele]].",
-        "Boa. E a consulta?",
-        "É na segunda. Leve o **nome da ração**.",
-      ],
-      { frentes: [thor], nome_de: "dele" },
-    ),
-    conversa("pia", "Vazamento na pia", "12-27", ["a pia está vazando"]),
-    conversa("marina", "Presente da Marina", "12-24", ["ela pinta aquarela"]),
-    conversa("sala", "Pintura da sala", "12-14", ["o orçamento chegou"]),
-    conversa("carnaval", "Viagem de carnaval", "11-02", ["deixo a ração separada em potes"]),
-    conversa("mudanca", "Mudança para a casa nova", "2025-12-12T09:00:00-03:00", ["caixas"]),
-  ];
-  return {
-    conversas: todas.map(([c]) => c),
-    mensagens: Object.fromEntries(todas.map(([c, ms]) => [c.id, ms])),
-    segredos: [],
-    usos: [],
-  };
-}
-
 type Pedido = { rota: string; corpo?: unknown };
 function abrir(hash = "#/c/thor", o: FalhasConversas & { antes?: (p: Pedido) => Promise<Response> | null } = {}) {
-  const d = dados();
+  const d = dadosDeConversas();
   const base = servidorFalso(d, { ...o, frentes: dadosDeFrentes() });
   const pedidos: Pedido[] = [];
   const buscar = async (url: string, init: RequestInit = {}) => {
@@ -167,6 +115,22 @@ describe("a lista (quadros 1 e 9)", () => {
     fireEvent.scroll(n);
     await waitFor(() => expect(nomes(n)).toHaveLength(78));
     expect(pedidos.at(-1)?.rota).toBe("GET /api/conversas?limite=120");
+  });
+
+  it("a que está aberta entra na lista mesmo quando é antiga demais para já ter vindo", async () => {
+    abrir("#/cofre", {
+      antes: (p) => {
+        if (!p.rota.startsWith("GET /api/conversas?")) return null;
+        const [c] = conversa("x", "Recente", "12-28", ["oi"]);
+        const cs = Array.from({ length: 60 }, (_, i) => ({ ...c, id: `x${i}` }));
+        return Promise.resolve(new Response(JSON.stringify(cs)));
+      },
+    });
+    await within(await lista()).findAllByText("Recente");
+    location.hash = "#/c/carnaval";
+    expect(await screen.findByRole("heading", { level: 1, name: "Viagem de carnaval" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Mais ações desta conversa" })).toBeInTheDocument();
+    expect(cabecas(await lista())).toEqual(["Hoje", "Novembro"]);
   });
 
   it("mais de cinco fixadas: mostra cinco, e a aberta sempre", async () => {

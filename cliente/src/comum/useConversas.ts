@@ -7,6 +7,7 @@ import {
   comFixada,
   type MudancaDaConversa,
   type NomeDe,
+  noDiaDela,
   type ResultadoDaBusca,
 } from "../nucleo";
 
@@ -27,7 +28,12 @@ export type ListaDeConversas = {
   fixar: (id: string, fixada: boolean, posicao?: number) => Promise<void>;
 };
 
-export function useConversas(api: ApiAlice, aoCarregar?: (cs: Conversa[]) => void): ListaDeConversas {
+/** `aberta`: a conversa em que ele está, que entra na lista mesmo quando é antiga demais para já ter vindo. */
+export function useConversas(
+  api: ApiAlice,
+  aberta: string | null = null,
+  aoCarregar?: (cs: Conversa[]) => void,
+): ListaDeConversas {
   const [lista, setLista] = useState<Conversa[] | null>(null);
   const [erro, setErro] = useState(false);
   const [temMais, setTemMais] = useState(false);
@@ -40,20 +46,32 @@ export function useConversas(api: ApiAlice, aoCarregar?: (cs: Conversa[]) => voi
   const avisar = useRef(aoCarregar);
   avisar.current = aoCarregar;
 
+  const nela = useRef(aberta);
+  nela.current = aberta;
+
   const recarregar = useCallback(async () => {
     const n = ++pedido.current;
     try {
-      const cs = await api.conversas(limite.current);
+      const vieram = await api.conversas(limite.current);
+      const mais = vieram.filter((c) => !c.fixada).length >= limite.current;
+      const falta = mais && nela.current && !vieram.some((c) => c.id === nela.current);
+      const c = falta && nela.current ? await api.umaConversa(nela.current).catch(() => null) : null;
+      const cs = c ? noDiaDela(vieram, c) : vieram;
       // uma mudança dele em curso vale mais do que a lista que saiu antes dela
       if (n !== pedido.current || mudando.current) return;
       setLista(cs);
       setErro(false);
-      setTemMais(cs.filter((c) => !c.fixada).length >= limite.current);
+      setTemMais(mais);
       avisar.current?.(cs);
     } catch {
       if (n === pedido.current) setErro(true);
     }
   }, [api]);
+
+  // abriu, pela busca ou por um link, uma que a lista ainda não tem
+  useEffect(() => {
+    if (aberta && atual.current && !atual.current.some((c) => c.id === aberta)) recarregar();
+  }, [aberta, recarregar]);
 
   const trazerMais = useCallback(() => {
     if (trazendo || !temMais) return;

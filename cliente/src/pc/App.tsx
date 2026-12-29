@@ -51,9 +51,9 @@ type Tela =
 
 /** A casca do PC: barra lateral, área principal e o anúncio para leitores de tela. */
 export function AppPC({ api }: { api: ApiAlice }) {
-  const conversas = useConversas(api);
-  const { recarregar: carregarConversas } = conversas;
   const [rota, setRota] = useState<Rota | null>(null);
+  const conversas = useConversas(api, rota?.tela === "conversa" ? rota.id : null);
+  const { recarregar: carregarConversas } = conversas;
   const [tela, setTela] = useState<Tela | null>(null);
   const [anuncio, setAnuncio] = useState("");
   const [celulares, setCelulares] = useState<ResumoCelulares | null>(null);

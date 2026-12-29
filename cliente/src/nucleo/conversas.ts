@@ -65,6 +65,18 @@ export function dataDaConversa(iso: string, agora = new Date()): string {
   return d.getFullYear() === agora.getFullYear() ? DIA.format(d) : `${DIA.format(d)} de ${d.getFullYear()}`;
 }
 
+const CURTO = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "numeric" });
+const DIA_CURTO = new Intl.DateTimeFormat("pt-BR", { weekday: "short" });
+/** No celular, onde cabe pouco: "hoje", "ontem", "qua", "20/12" ou "12/12/2025". */
+export function dataCurta(iso: string, agora = new Date()): string {
+  const n = diasAtras(iso, agora);
+  if (Number.isNaN(n)) return "";
+  if (n < 2) return n <= 0 ? "hoje" : "ontem";
+  const d = new Date(iso);
+  if (n < 7) return DIA_CURTO.format(d).replace(".", "");
+  return d.getFullYear() === agora.getFullYear() ? CURTO.format(d) : `${CURTO.format(d)}/${d.getFullYear()}`;
+}
+
 export const nomeDaConversa = (c: Pick<Conversa, "titulo">) => c.titulo || "Conversa";
 
 /** Este núcleo sabe procurar, renomear e fixar? Os de antes não dizem de quem é o nome. */
@@ -76,12 +88,22 @@ export function comFixada(cs: Conversa[], id: string, fixada: boolean, posicao?:
   if (!c) return cs;
   const fixadas = cs.filter((x) => x.fixada && x.id !== id);
   const outras = cs.filter((x) => !x.fixada && x.id !== id);
-  if (fixada) fixadas.splice(posicao ?? fixadas.length, 0, { ...c, fixada: true });
-  else {
-    const i = outras.findIndex((x) => x.atualizada_em < c.atualizada_em);
-    outras.splice(i < 0 ? outras.length : i, 0, { ...c, fixada: false });
-  }
+  if (!fixada) return [...fixadas, ...noDiaDela(outras, { ...c, fixada: false })];
+  fixadas.splice(posicao ?? fixadas.length, 0, { ...c, fixada: true });
   return [...fixadas, ...outras];
+}
+
+/** Põe uma conversa no lugar dela, da mais recente para a mais antiga. */
+export function noDiaDela(cs: Conversa[], c: Conversa): Conversa[] {
+  const i = cs.findIndex((x) => !x.fixada && x.atualizada_em < c.atualizada_em);
+  return i < 0 ? [...cs, c] : [...cs.slice(0, i), c, ...cs.slice(i)];
+}
+
+const ULTIMAS = 5;
+/** As últimas em que ele esteve: vale o que foi mais tarde, abrir neste aparelho (`abertas`) ou conversar. */
+export function ultimasAbertas(cs: Conversa[], abertas: Record<string, string>): Conversa[] {
+  const quando = (c: Conversa) => Math.max(Date.parse(c.atualizada_em), Date.parse(abertas[c.id] ?? "") || 0);
+  return [...cs].sort((x, y) => quando(y) - quando(x)).slice(0, ULTIMAS);
 }
 
 /** "4 conversas" */
@@ -102,6 +124,7 @@ export const FRASES_CONVERSAS = {
   nenhuma: "Nenhuma conversa ainda. As conversas aparecem aqui.",
   naoAbriu: "Não consegui abrir a lista. Suas conversas continuam guardadas.",
   trazendo: "Trazendo mais antigas",
+  naoAbriuNoPc: "Suas conversas continuam guardadas no PC.",
   naoProcurou: "Não consegui procurar agora.",
   guardadas: "Suas conversas continuam guardadas neste computador.",
   semNome: "Escreva um nome para salvar.",

@@ -151,6 +151,26 @@ export function esquecerCopia(id?: string) {
   }
 }
 
+// ---- a lista e as conversas que ele já abriu, cifradas (ver ../conversas/guarda.ts)
+
+const CONVERSAS = "conversas-da-alice";
+const conversa = (nome: string) => new File(Paths.document, CONVERSAS, seguro(nome));
+export function escreverGuardado(nome: string, dados: Uint8Array) {
+  new Directory(Paths.document, CONVERSAS).create({ intermediates: true, idempotent: true });
+  const f = conversa(nome);
+  f.create({ overwrite: true });
+  f.writeSync(dados);
+}
+export async function lerGuardado(nome: string): Promise<Uint8Array | null> {
+  const f = conversa(nome);
+  return f.exists ? f.bytes() : null;
+}
+/** Sem nome, apaga tudo. */
+export function apagarGuardado(nome?: string) {
+  const f = nome ? conversa(nome) : new Directory(Paths.document, CONVERSAS);
+  if (f.exists) f.delete();
+}
+
 export const cabe = (tamanho: number) => Paths.availableDiskSpace > tamanho + 20 * 1024 * 1024;
 
 // ---- para fora da Alice

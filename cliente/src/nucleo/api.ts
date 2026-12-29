@@ -82,6 +82,7 @@ export class ApiAlice {
   /** `limite`: quantas além das fixadas, que vêm sempre todas. */
   conversas = (limite?: number) =>
     this.t.pedir<Conversa[]>("GET", `/api/conversas${limite ? `?limite=${limite}` : ""}`);
+  umaConversa = (id: string) => this.t.pedir<Conversa>("GET", `/api/conversas/${e(id)}`);
   procurarConversas = (q: string) => this.t.pedir<ResultadoDaBusca>("GET", `/api/conversas/buscar${consulta({ q })}`);
   mudarConversa = (id: string, m: MudancaDaConversa) => this.t.pedir<Conversa>("PATCH", `/api/conversas/${e(id)}`, m);
   /** Um nome dado pela Alice, sem salvar. `menos`: os que ele já viu. */

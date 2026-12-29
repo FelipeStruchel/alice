@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type BuscaDeConversas, useBuscaDeConversas } from "../../comum/useConversas";
-import { type Conversa, FRASES_CONVERSAS, nomeDaConversa, quantasConversas } from "../../nucleo";
+import { type Conversa, FRASES_CONVERSAS, nomeDaConversa, quantasConversas, ultimasAbertas } from "../../nucleo";
 import { useEstiloFrentes } from "../frentes/comum";
 import { useEstiloLembretes } from "../lembretes/comum";
 import { Ic } from "../pecas";
@@ -10,7 +10,6 @@ import { hashDaConversa, hashDoSabe } from "../rotas";
 import { Achado } from "./Achado";
 import { fraseDaEspera, hashDoTrecho, useDasConversas, useEstiloConversas } from "./contexto";
 
-const ULTIMAS = 5;
 const ABERTAS = "alice.abertas";
 
 /** Quando ele abriu cada conversa pela última vez, neste computador. */
@@ -31,11 +30,7 @@ export function lembrarQueAbriu(id: string) {
     /* sem onde guardar: vale a ordem da lista */
   }
 }
-export function ultimasAbertas(cs: Conversa[], n = ULTIMAS): Conversa[] {
-  const a = abertas();
-  const quando = (c: Conversa) => Math.max(Date.parse(c.atualizada_em), Date.parse(a[c.id] ?? "") || 0);
-  return [...cs].sort((x, y) => quando(y) - quando(x)).slice(0, n);
-}
+export const ultimasAbertasAqui = (cs: Conversa[]) => ultimasAbertas(cs, abertas());
 
 /** O campo, com a lista que ele comanda. Sem `aoEscolher`, o Enter fica para o diálogo em que o campo está. */
 export function CampoDaBusca({
@@ -151,7 +146,7 @@ export function Procurar({ inicial, aoFechar }: { inicial: string; aoFechar: () 
   const dlg = useRef<HTMLDialogElement>(null);
   const lista = useId();
   const q = texto.trim();
-  const [ultimas] = useState(() => ultimasAbertas(conversas ?? []));
+  const [ultimas] = useState(() => ultimasAbertasAqui(conversas ?? []));
   const { achadas, demorando, erro } = busca;
   const itens = q ? (erro ? [] : (achadas?.itens ?? [])) : ultimas;
   useAVista(lista, sel);

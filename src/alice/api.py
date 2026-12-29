@@ -416,11 +416,14 @@ def criar_app(
         """A Alice está pensando num nome para ela: a tela volta daqui a pouco para ver."""
         return {**c, "nomeando": nucleo.nomes.pensando(c["id"])}
 
+    def _com_frentes(cs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        ligadas = nucleo.frentes.frentes_dos_chats() if nucleo.frentes is not None else {}
+        return [{**_nomeando(c), "frentes": ligadas.get(c["id"], [])} for c in cs]
+
     @app.get("/api/conversas")
     def conversas(limite: int | None = Query(default=None, ge=1, le=5000)):
         """As fixadas primeiro, na ordem dele, e as outras da mais recente para a mais antiga (`limite`: quantas)."""
-        ligadas = nucleo.frentes.frentes_dos_chats() if nucleo.frentes is not None else {}
-        return [{**_nomeando(c), "frentes": ligadas.get(c["id"], [])} for c in nucleo.conversas.listar(limite)]
+        return _com_frentes(nucleo.conversas.listar(limite))
 
     @app.get("/api/conversas/buscar")
     def buscar_conversas(q: str = Query(default="", max_length=200)):
@@ -431,6 +434,8 @@ def criar_app(
         c = nucleo.conversas.obter(cid)
         if c is None:
             raise HTTPException(404, "conversa não existe")
+        if na_lista := nucleo.conversas.uma(cid):  # a tela põe na lista a que é antiga demais para já ter vindo
+            return _com_frentes([na_lista])[0]
         campos = ("id", "titulo", "nome_de", "criada_em", "atualizada_em")
         return _nomeando({**{k: c[k] for k in campos}, "fixada": c["fixada"] is not None})
 

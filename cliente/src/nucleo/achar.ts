@@ -88,13 +88,21 @@ const lugares = (t: string, m: Marcacao) => (m.jeito === "juntas" ? frases(t, m.
 
 class Marcador {
   n: number;
+  /** quantas letras já passaram, e em qual delas começa cada trecho */
+  letras = 0;
+  onde: number[] = [];
   constructor(private readonly m: Marcacao) {
     this.n = m.inicio;
   }
+  private pedacos(v: string): (PedacoAchado & { n?: number })[] {
+    return cortar(v, lugares(v, this.m)).map((p) => {
+      if (p.acha) this.onde.push(this.letras);
+      this.letras += p.v.length;
+      return p.acha ? { ...p, n: this.n++ } : p;
+    });
+  }
   texto(v: string): Fio[] {
-    return cortar(v, lugares(v, this.m)).map((p) =>
-      p.acha ? { t: "acha", v: p.v, n: this.n++ } : { t: "texto", v: p.v },
-    );
+    return this.pedacos(v).map((p) => (p.n === undefined ? { t: "texto", v: p.v } : { t: "acha", v: p.v, n: p.n }));
   }
   fios(c: Fio[]): Fio[] {
     return c.flatMap((f): Fio[] => {
@@ -109,7 +117,10 @@ class Marcador {
   }
   /** Uma caixa (código, cartão, desenho) conta uma vez só e é contornada inteira. */
   caixa(t: string): { acha?: number } {
-    return lugares(t, this.m).length ? { acha: this.n++ } : {};
+    const tem = lugares(t, this.m).length > 0;
+    if (tem) this.onde.push(this.letras);
+    this.letras += t.length;
+    return tem ? { acha: this.n++ } : {};
   }
   blocos(bs: Bloco[]): Bloco[] {
     return bs.map((b): Bloco => {
@@ -135,11 +146,7 @@ class Marcador {
         : {
             ...p,
             c: p.c.flatMap((x) =>
-              cortar(x.v, lugares(x.v, this.m)).map((y) => ({
-                cod: x.cod,
-                v: y.v,
-                ...(y.acha ? { acha: this.n++ } : {}),
-              })),
+              this.pedacos(x.v).map(({ v, n }) => ({ cod: x.cod, v, ...(n === undefined ? {} : { acha: n }) })),
             ),
           },
     );
@@ -180,8 +187,11 @@ function partes(papel: "felipe" | "alice", texto: string): string[] {
 
 export type Achados = {
   total: number;
-  /** o que marcar em cada mensagem, pela chave dela; as que não têm nada ficam fora */
-  em: Map<number, Marcacao & { quantos: number }>;
+  /**
+   * o que marcar em cada mensagem, pela chave dela; as que não têm nada ficam fora. `altura`: a parte da mensagem que
+   * vem antes de cada trecho, de 0 a 1 (o celular rola por ela)
+   */
+  em: Map<number, Marcacao & { quantos: number; altura: number[] }>;
 };
 export const NADA_ACHADO: Achados = { total: 0, em: new Map() };
 
@@ -207,7 +217,10 @@ export function acharNaConversa(
     const marcador = new Marcador({ b, jeito, inicio: total });
     if (m.papel === "felipe") marcador.dele(partesDaMensagem(m.texto));
     else marcador.blocos(ler(m.texto));
-    if (marcador.n > total) em.set(m.chave, { b, jeito, inicio: total, quantos: marcador.n - total });
+    if (marcador.n > total) {
+      const altura = marcador.onde.map((x) => x / marcador.letras);
+      em.set(m.chave, { b, jeito, inicio: total, quantos: marcador.n - total, altura });
+    }
     total = marcador.n;
   }
   return { total, em };

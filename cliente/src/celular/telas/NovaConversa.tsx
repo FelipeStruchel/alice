@@ -13,6 +13,7 @@ import { Balao, Logo, Menu, Seta } from "../componentes/icones";
 import { PrimeirosPassosCelular } from "../componentes/PrimeirosPassos";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
+import { useDasConversas } from "../conversas/contexto";
 import { cor, fonte } from "../tema";
 import type { ArquivosDaPrimeira } from "./Conversa";
 
@@ -28,12 +29,14 @@ export function NovaConversa({ abrirLista, abrir, comecar, irPara }: Props) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, canal } = conexao;
-  const [ultima, setUltima] = useState<Conversa | null>(null);
-  const [primeira, setPrimeira] = useState(false);
+  const { lista, guardadaEm } = useDasConversas();
   const [nome, setNome] = useState("");
   const [saud] = useState(() => saudacao(new Date().getHours()));
   const baixo = useSafeAreaInsets().bottom;
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
+  // a mais recente, fixada ou não
+  const ultima = pcLigado && lista?.length ? lista.reduce((a, c) => (c.atualizada_em > a.atualizada_em ? c : a)) : null;
+  const primeira = lista?.length === 0 && !guardadaEm;
 
   // Um arquivo sobe antes da mensagem: a conversa nasce com o primeiro.
   const criando = useRef<Promise<string> | null>(null);
@@ -51,13 +54,6 @@ export function NovaConversa({ abrirLista, abrir, comecar, irPara }: Props) {
 
   useEffect(() => {
     if (!pcLigado) return;
-    api
-      .conversas()
-      .then((cs) => {
-        setUltima(cs[0] ?? null);
-        setPrimeira(cs.length === 0);
-      })
-      .catch(() => setUltima(null));
     api.primeirosPassos().then(
       (d) => setNome(d.nome),
       () => {},

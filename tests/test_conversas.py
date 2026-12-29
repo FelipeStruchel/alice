@@ -95,6 +95,15 @@ def test_o_nome_da_frente_traz_as_conversas_ligadas(nucleo, api):
     assert c["pela_frente"] is None  # "contas" já está à vista, no nome
 
 
+def test_uma_conversa_vem_como_na_lista(nucleo, api):
+    cid = conversa(nucleo, "neste mês foram R$ 212", nome="Contas da casa")
+    frente = nucleo.frentes.criar("Casa")
+    nucleo.frentes.ligar_chat(frente["id"], cid, "Contas da casa", [])
+    assert api.get(f"/api/conversas/{cid}").json() == api.get("/api/conversas").json()[0]
+    nova = api.post("/api/conversas").json()["id"]  # ainda sem mensagem: não está na lista
+    assert "ultima" not in api.get(f"/api/conversas/{nova}").json()
+
+
 def test_mostra_as_30_primeiras_e_diz_quantas_sao(nucleo, api):
     for i in range(33):
         conversa(nucleo, f"casa {i}")

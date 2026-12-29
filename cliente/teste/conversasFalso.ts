@@ -56,7 +56,10 @@ export function rotasDeConversas(d: DadosConversas, o: FalhasConversas = {}) {
   return (metodo: string, caminho: string, busca: URLSearchParams, corpo: unknown): Response | null => {
     if (caminho === "/api/conversas" && metodo === "GET") {
       if (o.falhar?.has("lista")) return erro();
-      const cs = ordenar(d.conversas.filter((c) => d.mensagens[c.id]?.length));
+      const cs = ordenar(d.conversas.filter((c) => d.mensagens[c.id]?.length)).map((c) => ({
+        ultima: d.mensagens[c.id].at(-1)?.texto.replace(/\*\*/g, ""),
+        ...c,
+      }));
       const limite = Number(busca.get("limite") ?? cs.length);
       const fixadas = cs.filter((c) => c.fixada);
       return json([...fixadas, ...cs.slice(fixadas.length, fixadas.length + limite)]);
@@ -86,5 +89,60 @@ export function rotasDeConversas(d: DadosConversas, o: FalhasConversas = {}) {
       d.conversas.splice(0, d.conversas.length, ...novas);
     }
     return json(c);
+  };
+}
+
+// ------------------------------------------------------------------ os exemplos do design
+
+const thor = { id: "f-thor", nome: "Thor", inicial: "T", cor: "laranja" as const };
+let mid = 0;
+
+export function conversa(id: string, titulo: string, dia: string, textos: string[], resto: Partial<Conversa> = {}) {
+  const em = dia.length > 5 ? dia : `2026-${dia}T09:00:00-03:00`;
+  const c: Conversa = { id, titulo, criada_em: em, atualizada_em: em, nome_de: "comeco", ...resto };
+  const ms = textos.map(
+    (texto, i): Mensagem => ({ id: ++mid, papel: i % 2 ? "alice" : "felipe", texto, em, lembrancas: [] }),
+  );
+  return [c, ms] as const;
+}
+
+/** As conversas dos quadros aprovados: as fixadas, as de hoje até o ano passado, e uma frente. */
+export function dadosDeConversas() {
+  mid = 0;
+  const todas = [
+    conversa(
+      "contas",
+      "Contas da casa",
+      "12-20",
+      ["quanto deu?", "Neste mês foram R$ 212 de ração e R$ 90 de banho."],
+      {
+        fixada: true,
+        frentes: [{ id: "f-casa", nome: "Casa", inicial: "C", cor: "verde" }],
+      },
+    ),
+    conversa("festa", "Convidados da festa", "12-10", ["lista de convidados"], { fixada: true }),
+    conversa(
+      "thor",
+      "Consulta do Thor",
+      "12-28",
+      [
+        "A ração do Thor acabou. Compro a de frango ou a de cordeiro?",
+        "A ração de cordeiro. Você me contou que [[a de frango faz mal para ele]].",
+        "Boa. E a consulta?",
+        "É na segunda. Leve o **nome da ração**.",
+      ],
+      { frentes: [thor], nome_de: "dele" },
+    ),
+    conversa("pia", "Vazamento na pia", "12-27", ["a pia está vazando"]),
+    conversa("marina", "Presente da Marina", "12-24", ["ela pinta aquarela"]),
+    conversa("sala", "Pintura da sala", "12-14", ["o orçamento chegou"]),
+    conversa("carnaval", "Viagem de carnaval", "11-02", ["deixo a ração separada em potes"]),
+    conversa("mudanca", "Mudança para a casa nova", "2025-12-12T09:00:00-03:00", ["caixas"]),
+  ];
+  return {
+    conversas: todas.map(([c]) => c),
+    mensagens: Object.fromEntries(todas.map(([c, ms]) => [c.id, ms])),
+    segredos: [],
+    usos: [],
   };
 }

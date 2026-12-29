@@ -10,6 +10,7 @@ import { ProvedorDeArquivos } from "./arquivos/contexto";
 import { aoTocarNoAviso, tirarDaTela } from "./avisosDoSistema";
 import { type Aba, Abas } from "./componentes/Abas";
 import { ProvedorDeConexao, useConexao } from "./conexao";
+import { ProvedorDeConversas } from "./conversas/contexto";
 import { ProvedorDeLembretes, useLembretes } from "./lembretes";
 import { Aprovacoes } from "./telas/Aprovacoes";
 import { Avisos } from "./telas/Avisos";
@@ -30,6 +31,7 @@ import { NovaDemanda } from "./telas/NovaDemanda";
 import { NovaFrente } from "./telas/NovaFrente";
 import { NovoSegredo } from "./telas/NovoSegredo";
 import { Parear } from "./telas/Parear";
+import { ProcurarConversa } from "./telas/ProcurarConversa";
 import { Relatorio } from "./telas/Relatorio";
 import { TelaSabe } from "./telas/Sabe";
 import { Sugestao } from "./telas/Sugestao";
@@ -40,6 +42,7 @@ import { ARQUIVOS_DE_FONTE, cor } from "./tema";
 type Tela =
   | { nome: "nova" }
   | { nome: "lista" }
+  | { nome: "procurar"; q?: string }
   | {
       nome: "conversa";
       id: string | null;
@@ -47,11 +50,13 @@ type Tela =
       primeira?: string;
       arquivos?: ArquivosDaPrimeira;
       mensagem?: number;
+      /** veio da busca: o que ele procurou */
+      achar?: string;
       chave: number;
     }
   | { nome: "mais" }
   | { nome: "avisos"; lembrete?: string; chave: number }
-  | { nome: "sabe" }
+  | { nome: "sabe"; busca?: string }
   | { nome: "cofre" }
   | { nome: "novoSegredo" }
   | { nome: "aprovacoes" }
@@ -84,6 +89,7 @@ const RAIZ: Record<Aba, Tela> = {
 /** Telas de tela cheia, sem a barra de abas (como no design). */
 const SEM_ABAS: Tela["nome"][] = [
   "conversa",
+  "procurar",
   "novoSegredo",
   "editar",
   "pedidoNav",
@@ -232,7 +238,43 @@ function Navegacao() {
       );
       break;
     case "lista":
-      tela = <Conversas abrir={abrirConversa} nova={() => setPilhas((p) => ({ ...p, conversas: [RAIZ.conversas] }))} />;
+      tela = (
+        <Conversas
+          abrir={abrirConversa}
+          nova={() => setPilhas((p) => ({ ...p, conversas: [RAIZ.conversas] }))}
+          procurar={() => ir({ nome: "procurar" })}
+        />
+      );
+      break;
+    case "procurar":
+      tela = (
+        <ProcurarConversa
+          inicial={atual.q}
+          voltar={voltar}
+          abrir={(c, q, mensagem) =>
+            // o que ele escreveu fica aqui, para quando voltar
+            setPilhas((p) => ({
+              ...p,
+              conversas: [
+                ...p.conversas.slice(0, -1),
+                { nome: "procurar", q },
+                {
+                  nome: "conversa",
+                  id: c.id,
+                  titulo: c.titulo,
+                  mensagem,
+                  achar: mensagem === undefined ? undefined : q,
+                  chave: chave++,
+                },
+              ],
+            }))
+          }
+          procurarNoSabe={(busca) => {
+            setPilhas((p) => ({ ...p, mais: [RAIZ.mais, { nome: "sabe", busca }] }));
+            setAba("mais");
+          }}
+        />
+      );
       break;
     case "conversa":
       tela = (
@@ -245,9 +287,15 @@ function Navegacao() {
           mensagem={atual.mensagem}
           abrirConversa={conversaDaFrente}
           abrirCofre={() => ir({ nome: "cofre" })}
+          achar={atual.achar}
           voltar={() => {
-            // a seta leva à lista de conversas, como no design
-            setPilhas((p) => ({ ...p, conversas: [RAIZ.conversas, { nome: "lista" }] }));
+            // a seta leva à lista de conversas, como no design; quem veio da busca volta para ela
+            if (pilha[pilha.length - 2]?.nome === "procurar") voltar();
+            else setPilhas((p) => ({ ...p, conversas: [RAIZ.conversas, { nome: "lista" }] }));
+          }}
+          abrirFrente={(id) => {
+            irParaFrente(id);
+            setAba("frentes");
           }}
           aoCriar={(id) => trocar({ ...atual, id, primeira: undefined, arquivos: undefined })}
           irPara={irParaPasso}
@@ -271,6 +319,7 @@ function Navegacao() {
     case "sabe":
       tela = (
         <TelaSabe
+          busca={atual.busca}
           voltar={voltar}
           abrirConversa={conversaDaFrente}
           novaConversa={() => {
@@ -454,11 +503,13 @@ function Navegacao() {
   const comAbas = !SEM_ABAS.includes(atual.nome) && !escolhendo;
   const pendentes = resumo?.ativo ? resumo.pendentes : null;
   return (
-    <ProvedorDeArquivos>
-      <View style={{ flex: 1, backgroundColor: cor.papel }}>
-        <View style={{ flex: 1 }}>{tela}</View>
-        {comAbas && <Abas atual={aba} ir={setAba} pendentes={pendentes} atrasados={lembretes.atrasados} />}
-      </View>
-    </ProvedorDeArquivos>
+    <ProvedorDeConversas api={conexao.api} estado={conexao.estado}>
+      <ProvedorDeArquivos>
+        <View style={{ flex: 1, backgroundColor: cor.papel }}>
+          <View style={{ flex: 1 }}>{tela}</View>
+          {comAbas && <Abas atual={aba} ir={setAba} pendentes={pendentes} atrasados={lembretes.atrasados} />}
+        </View>
+      </ProvedorDeArquivos>
+    </ProvedorDeConversas>
   );
 }

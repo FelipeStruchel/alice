@@ -5,7 +5,7 @@ import type { ApiAlice, Conversa } from "../../nucleo";
 import { useEstiloLembretes } from "../lembretes/comum";
 import { Achado } from "./Achado";
 import { useEstiloConversas } from "./contexto";
-import { CampoDaBusca, NaoProcurou, Procurando, ultimasAbertas, useAVista } from "./Procurar";
+import { CampoDaBusca, NaoProcurou, Procurando, ultimasAbertasAqui, useAVista } from "./Procurar";
 
 export function EscolherConversa({
   api,
@@ -26,7 +26,7 @@ export function EscolherConversa({
   const q = texto.trim();
   const { achadas, demorando, erro } = busca;
   const podem = new Set(conversas.map((c) => c.id));
-  const itens = q ? (erro ? [] : (achadas?.itens.filter((c) => podem.has(c.id)) ?? [])) : ultimasAbertas(conversas);
+  const itens = q ? (erro ? [] : (achadas?.itens.filter((c) => podem.has(c.id)) ?? [])) : ultimasAbertasAqui(conversas);
   const escolhida = itens[sel]?.id ?? "";
   useAVista(lista, sel);
   // biome-ignore lint/correctness/useExhaustiveDependencies: só quando a escolha muda

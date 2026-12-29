@@ -167,6 +167,12 @@ class Conversas:
             ).fetchall()
         return [self._na_lista(r) for r in [*fixadas, *outras]]
 
+    def uma(self, cid: str) -> dict[str, Any] | None:
+        """Uma só, como na lista. None: não existe, ou ainda não tem mensagem."""
+        with self._lock:
+            r = self._con.execute(f"{self._LINHA} AND c.id=?", (cid,)).fetchone()
+        return self._na_lista(r) if r else None
+
     # ---- o nome
 
     def renomear(self, cid: str, titulo: str, nome_de: str = "dele") -> dict[str, Any] | None:

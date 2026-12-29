@@ -1,7 +1,17 @@
 /** A resposta da Alice formatada no celular: a mesma leitura do PC, com a letra e as medidas do celular. */
 import { memo, useContext, useMemo } from "react";
 import { Linking, StyleSheet, Text, type TextStyle, View } from "react-native";
-import { type Bloco, type Fio, type ItemDeLista, ler, linksQueEnganam, nomeDaTabela, plano } from "../../nucleo";
+import {
+  type Bloco,
+  type Fio,
+  type ItemDeLista,
+  ler,
+  linksQueEnganam,
+  type Marcacao,
+  marcarBlocos,
+  nomeDaTabela,
+  plano,
+} from "../../nucleo";
 import { Desenho } from "../componentes/aprov";
 import { estilos as base, T } from "../componentes/base";
 import { cor, fonte } from "../tema";
@@ -55,6 +65,7 @@ export function Acha({ n, v }: { n: number; v: string }) {
   const agora = useContext(Achando) === n;
   return (
     <Text
+      testID="achado"
       style={agora ? { backgroundColor: cor.ultramar, color: cor.branco } : { backgroundColor: ACHA, color: cor.tinta }}
     >
       {v}
@@ -224,9 +235,21 @@ export const ehSoFrase = (bs: Bloco[]) =>
   bs.length <= 1 &&
   bs.every((b) => b.t === "p" && b.c.every((f) => f.t === "texto" || f.t === "quebra" || f.t === "mem"));
 
-export const Resposta = memo(function Resposta({ texto, cursor }: { texto: string; cursor?: boolean }) {
+export const Resposta = memo(function Resposta({
+  texto,
+  cursor,
+  achou,
+}: {
+  texto: string;
+  cursor?: boolean;
+  /** o que a busca nesta conversa achou nela */
+  achou?: Marcacao;
+}) {
   const { parada } = useMensagem();
-  const todos = useMemo(() => ler(texto, cursor), [texto, cursor]);
+  const todos = useMemo(() => {
+    const lidos = ler(texto, cursor);
+    return achou ? marcarBlocos(lidos, achou) : lidos;
+  }, [texto, cursor, achou]);
   const u = todos[todos.length - 1];
   // parou no meio de um cartão: um pedaço dele não aparece
   const bs = parada && u && (u.t === "peca" || u.t === "desenho") && !u.fechado ? todos.slice(0, -1) : todos;

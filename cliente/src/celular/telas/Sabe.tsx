@@ -63,6 +63,8 @@ import { useConexao } from "../conexao";
 import { cor, fonte } from "../tema";
 
 type Props = {
+  /** quem veio da busca de conversas traz a palavra */
+  busca?: string;
   voltar: () => void;
   abrirConversa: AbrirConversa;
   novaConversa: () => void;
@@ -72,11 +74,19 @@ type Props = {
   aoEscolher: (escolhendo: boolean) => void;
 };
 
-export function TelaSabe({ voltar, abrirConversa, novaConversa, escolherConversas, abrirCofre, aoEscolher }: Props) {
+export function TelaSabe({
+  busca,
+  voltar,
+  abrirConversa,
+  novaConversa,
+  escolherConversas,
+  abrirCofre,
+  aoEscolher,
+}: Props) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api, estado, canal } = conexao;
-  const s = useSabe(api, { filtros: SEM_FILTROS }, (t) => AccessibilityInfo.announceForAccessibility(t));
+  const s = useSabe(api, { filtros: SEM_FILTROS, busca }, (t) => AccessibilityInfo.announceForAccessibility(t));
   const [folha, setFolha] = useState<{ l: LembrancaSabe; modo: ModoFolha } | null>(null);
   const [varias, setVarias] = useState<PedidoEsquecer | null>(null);
   const [filtro, setFiltro] = useState<CampoFiltro | null>(null);

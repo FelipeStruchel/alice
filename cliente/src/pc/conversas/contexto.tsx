@@ -1,7 +1,8 @@
 /** Buscar, renomear e fixar conversas no PC: o que a barra lateral, o alto da conversa e a busca dividem. */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ListaDeConversas } from "../../comum/useConversas";
-import { type ApiAlice, type Conversa, fraseVoltou, nomeDaConversa } from "../../nucleo";
+import { type Mudancas, useMudancas } from "../../comum/useMudancas";
+import type { ApiAlice } from "../../nucleo";
 import { hashDaConversa } from "../rotas";
 import { Procurar } from "./Procurar";
 
@@ -17,27 +18,21 @@ export function useEstiloConversas(ativo = true) {
   }, [ativo]);
 }
 
-const BARRA_MS = 10_000;
-type Barra = { texto: string; acao: string; fazer: () => void };
 /** Para onde ir quando a resposta em curso terminar. */
 export type Espera = { hash: string; nome: string };
 
-export type Conversas = ListaDeConversas & {
-  api: ApiAlice;
-  /** a conversa com o campo do nome aberto na barra */
-  renomeando: string | null;
-  editarNaBarra: (id: string | null) => void;
-  /** Levanta o erro: o campo continua aberto. */
-  darNome: (c: Conversa, titulo: string) => Promise<void>;
-  porNoAlto: (c: Conversa, posicao?: number) => void;
-  tirarDoAlto: (c: Conversa) => void;
-  mover: (c: Conversa, posicao: number) => void;
-  procurar: (q?: string) => void;
-  /** Vai na hora ou, se ela está respondendo, assim que terminar. */
-  abrir: (hash: string, nome: string) => void;
-  espera: Espera | null;
-  pararEAbrir: () => void;
-};
+export type Conversas = ListaDeConversas &
+  Mudancas & {
+    api: ApiAlice;
+    /** a conversa com o campo do nome aberto na barra */
+    renomeando: string | null;
+    editarNaBarra: (id: string | null) => void;
+    procurar: (q?: string) => void;
+    /** Vai na hora ou, se ela está respondendo, assim que terminar. */
+    abrir: (hash: string, nome: string) => void;
+    espera: Espera | null;
+    pararEAbrir: () => void;
+  };
 
 const Contexto = createContext<Conversas | null>(null);
 export function useDasConversas(): Conversas {
@@ -62,69 +57,11 @@ type Props = {
 export function ProvedorDeConversas({ api, respondendo, anunciar, irPara, lista, controle, children }: Props) {
   useEstiloConversas();
   const [renomeando, editarNaBarra] = useState<string | null>(null);
-  const [barra, setBarra] = useState<Barra | null>(null);
   const [busca, setBusca] = useState<{ q: string; n: number } | null>(null);
   const [espera, setEspera] = useState<Espera | null>(null);
-  const { renomear, fixar } = lista;
 
-  const mostrar = useCallback(
-    (texto: string, acao: string, fazer: () => void) => {
-      setBarra({ texto, acao, fazer });
-      anunciar(texto);
-    },
-    [anunciar],
-  );
-  useEffect(() => {
-    if (!barra) return;
-    const t = setTimeout(() => setBarra(null), BARRA_MS);
-    return () => clearTimeout(t);
-  }, [barra]);
-
-  const darNome = useCallback(
-    async (c: Conversa, titulo: string) => {
-      await renomear(c.id, titulo);
-      const devolver = () => {
-        setBarra(null);
-        renomear(c.id, c.titulo, c.nome_de).catch(() =>
-          mostrar("Não consegui desfazer agora.", "Tentar de novo", devolver),
-        );
-      };
-      mostrar(`Agora ela se chama ${titulo}.`, "Desfazer", devolver);
-    },
-    [renomear, mostrar],
-  );
-
-  const ordem = useRef<Conversa[]>([]);
-  ordem.current = lista.lista ?? [];
-  const mudarFixada = useCallback(
-    (c: Conversa, sim: boolean, posicao: number | undefined, frase: string | null) => {
-      const era = ordem.current.filter((x) => x.fixada).findIndex((x) => x.id === c.id);
-      const tentar = () => {
-        setBarra(null);
-        fixar(c.id, sim, posicao).then(
-          () => {
-            if (!frase) return;
-            const devolver = () => {
-              setBarra(null);
-              fixar(c.id, !sim, sim ? undefined : era).catch(() =>
-                mostrar("Não consegui desfazer agora.", "Tentar de novo", devolver),
-              );
-            };
-            mostrar(frase, "Desfazer", devolver);
-          },
-          () => mostrar(sim ? "Não consegui fixar agora." : "Não consegui tirar agora.", "Tentar de novo", tentar),
-        );
-      };
-      tentar();
-    },
-    [fixar, mostrar],
-  );
-  const porNoAlto = useCallback(
-    (c: Conversa, posicao?: number) => mudarFixada(c, true, posicao, `Fixei ${nomeDaConversa(c)}.`),
-    [mudarFixada],
-  );
-  const tirarDoAlto = useCallback((c: Conversa) => mudarFixada(c, false, undefined, fraseVoltou(c)), [mudarFixada]);
-  const mover = useCallback((c: Conversa, posicao: number) => mudarFixada(c, true, posicao, null), [mudarFixada]);
+  const mudancas = useMudancas(lista, anunciar, (nome) => `Agora ela se chama ${nome}.`);
+  const { barra } = mudancas;
 
   const vez = useRef(0);
   const procurar = useCallback((q = "") => setBusca({ q, n: ++vez.current }), []);
@@ -150,19 +87,16 @@ export function ProvedorDeConversas({ api, respondendo, anunciar, irPara, lista,
   const valor = useMemo<Conversas>(
     () => ({
       ...lista,
+      ...mudancas,
       api,
       renomeando,
       editarNaBarra,
-      darNome,
-      porNoAlto,
-      tirarDoAlto,
-      mover,
       procurar,
       abrir,
       espera,
       pararEAbrir,
     }),
-    [lista, api, renomeando, darNome, porNoAlto, tirarDoAlto, mover, procurar, abrir, espera, pararEAbrir],
+    [lista, mudancas, api, renomeando, procurar, abrir, espera, pararEAbrir],
   );
   controle.current = valor;
 
