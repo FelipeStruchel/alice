@@ -16,7 +16,7 @@ from pathlib import Path
 from . import pessoa
 from .agendador import Agendador
 from .aprovacoes import Aprovacoes, no_cartao
-from .arquivos import ArquivoInexistente, Arquivos, Pastas, leitura, tipos
+from .arquivos import ArquivoInexistente, Arquivos, Pastas, Problema, leitura, tipos
 from .arquivos.ferramentas import AVISO, PAGINAS_POR_VEZ, frase_leu, juntar, sem_fechar
 from .arquivos.pastas import PastaInexistente
 from .assinatura import Assinador
@@ -24,6 +24,7 @@ from .busca import Busca, corte_relativo_do_ambiente, palavras_chave  # noqa: F4
 from .cartoes import Cartoes
 from .cofre import Cofre, SegredoInexistente
 from .conversas import Conversas
+from .formas import FORMAS, SO_TEXTO, limpar
 from .frentes import FrenteInexistente, Frentes, pedido_de_demanda
 from .frentes_trabalho import PesoDasFrentes, Trabalhador
 from .grafo.alice_grafo import ligado as grafo_ligado
@@ -32,6 +33,7 @@ from .grafo.derivador import FatoGrafo
 from .grafo.roteador import classificar, usa_grafo
 from .lembretes import Lembretes
 from .llm import Evento, ProvedorLLM, criar_provedor_leitura
+from .mcp_server import propor_rascunho
 from .memoria import Memoria
 from .navegador import ControleNavegador, Navegador
 from .redacao import redigir
@@ -96,8 +98,12 @@ páginas, diga até onde leu e pergunte se ela quer o resto ou um assunto. Depoi
 guardar_do_arquivo o que ela pode querer saber depois; sem falar disso na resposta.
 Para fazer um arquivo, use montar_pdf, montar_documento (Word) ou montar_planilha, só quando ela pedir um arquivo ou \
 algo para imprimir ou mandar. O arquivo aparece num cartão embaixo da resposta: diga em uma frase como ficou, sem \
-repetir o conteúdo. Mudança num arquivo que já existe é uma versão nova (versao_de). Gráfico você ainda não faz: \
-ofereça a planilha com os valores. Para mandar um arquivo a alguém, use propor_arquivo_no_whatsapp.
+repetir o conteúdo. Mudança num arquivo que já existe é uma versão nova (versao_de). Para mandar um arquivo a alguém, \
+use propor_arquivo_no_whatsapp; para mandar um cartão, gráfico, tabela ou desenho da conversa, \
+propor_visual_no_whatsapp.
+Anotação, texto, código, CSV e página (.md, .txt, .py, .csv, .html e outros) são com montar_arquivo_de_texto. Se um \
+arquivo não der certo, comece com "Não consegui criar o arquivo agora. O conteúdo é este:" e ponha o conteúdo numa \
+caixa de código. Se ela pedir respostas "só em texto", use responder_so_em_texto.
 
 Pastas do computador: você só lê, e só as que estão em <pastas_que_voce_pode_ler>, e só quando ela pede algo que \
 esteja nelas. Olhe os nomes primeiro (listar_pasta) e abra só o que precisa (ler_da_pasta). Se forem mais de 30 \
@@ -106,7 +112,11 @@ Você não muda, não renomeia e não apaga nada numa pasta: se ela pedir, diga 
 que ficou de fora quando isso muda a resposta. Depois, guarde o resultado com guardar_da_pasta.
 
 Segredos: você nunca vê valores do cofre. Se a pessoa colar uma senha ou chave na conversa, \
-avise que ela deve ser cadastrada no cofre e não repita o valor."""
+avise que ela deve ser cadastrada no cofre e não repita o valor.
+
+"""
+
+SISTEMA += FORMAS
 
 
 class _Preguicoso:
@@ -452,6 +462,7 @@ class Nucleo:
         dica: str | None = None,
         anexos: str = "",
         pastas: str = "",
+        so_texto: str | None = None,
     ) -> str:
         agora = datetime.now().astimezone()
         # dia da semana e hora: "amanhã", "sexta" e "daqui a 2 horas" viram data certa na agenda
@@ -460,6 +471,8 @@ class Nucleo:
             partes.append(dica)
         if avisos:  # a resposta precisa saber que a busca veio limitada
             partes.append("[memória: " + "; ".join(avisos) + "]")
+        if so_texto:
+            partes.append(SO_TEXTO.format(onde=" nesta conversa" if so_texto == "conversa" else ""))
         if historico:
             partes.append(f"<conversa_ate_aqui>\n{historico}\n</conversa_ate_aqui>")
         if lembradas:
@@ -660,6 +673,7 @@ class Nucleo:
             dica,
             anexos=self.cofre.mascarar("\n".join(lido.textos)),
             pastas=self._pastas_no_prompt(conversa_id),
+            so_texto=self.arquivos.so_texto(conversa_id) if self.arquivos is not None else None,
         )
         if cancelar.is_set():
             yield Evento("parada")
@@ -874,6 +888,7 @@ class Nucleo:
             arquivos=[a.publico(x) for x in a.da_resposta(resposta)],
             leituras=self.pastas.leituras_da_resposta(resposta),
             perguntas=self._perguntas("resposta=?", resposta),
+            fotos=[self._foto_publica(x) for x in a.fotos("resposta=?", (resposta,))],
         )
 
     def anexos_da_mensagem(self, mensagem_id: int) -> dict[str, list]:
@@ -885,7 +900,49 @@ class Nucleo:
             pastas=self.pastas.da_mensagem(mensagem_id),
             leituras=self.pastas.leituras_da_mensagem(mensagem_id),
             perguntas=self._perguntas("mensagem_id=?", mensagem_id),
+            fotos=[self._foto_publica(x) for x in a.fotos("mensagem_id=? AND onde='whatsapp'", (mensagem_id,))],
         )
+
+    # --- cartão, gráfico, tabela e desenho como foto ----------------------------------------------------------
+
+    @staticmethod
+    def _foto_publica(x: dict) -> dict:
+        return {k: x.get(k) for k in ("id", "titulo", "estado", "para", "pedido")}
+
+    def fotos_esperando(self) -> list[dict]:
+        """Com o texto da conversa em que o desenho está, para a tela achar pelo título e fazer a foto."""
+        assert self.arquivos is not None  # noqa: S101
+        out = []
+        for x in self.arquivos.fotos("estado='esperando' AND mensagem_id IS NOT NULL"):
+            # pode ser desta resposta ou de uma antes dela ("manda esse gráfico para a Marina")
+            msgs = [
+                {"id": m["id"], "texto": m["texto"], "em": m["em"]}
+                for m in self.conversas.mensagens(x["conversa_id"])
+                if m["papel"] == "alice" and m["id"] <= x["mensagem_id"] and ("```" in m["texto"] or "|" in m["texto"])
+            ]
+            out.append({**x, "mensagens": msgs[-20:]})
+        return out
+
+    def foto_pronta(self, fid: str, arquivo_id: str) -> dict:
+        """A tela fez a foto e mandou como arquivo: ela vai para Aprovações, ou fica na conversa."""
+        assert self.arquivos is not None  # noqa: S101
+        x, a = self.arquivos.foto(fid), self.arquivos.obter(arquivo_id)
+        if x["estado"] != "esperando":
+            return x
+        if a["conversa_id"] != x["conversa_id"] or a["estado"] != "pronto" or a["tipo"] != tipos.FOTO:
+            raise Problema("estado", "A foto não chegou inteira.")
+        zap = x["onde"] == "whatsapp"
+        self.arquivos.por_na_mensagem(arquivo_id, x["mensagem_id"], oculto=zap)
+        extra = {}
+        if zap:
+            r = propor_rascunho(
+                self.arquivos.raiz.parent, x["para"], x.get("texto") or x["titulo"], x.get("por_que", ""),
+                arquivo=self.arquivos.obter(arquivo_id), conversa=x["conversa_id"], fila=self.aprovacoes,
+            )  # fmt: skip
+            if not r["ok"]:
+                return self.arquivos.fechar_foto(fid, "falhou", arquivo_id)
+            extra["pedido"] = r["pedido"]
+        return self.arquivos.fechar_foto(fid, "pronta", arquivo_id, **extra)
 
     def _sem_vazios(self, **listas: list) -> dict[str, list]:
         if "leituras" in listas:
@@ -1079,7 +1136,7 @@ class Nucleo:
         texto = f"Relatório da frente {r['frente']['nome']}, {r['titulo']}: {c.get('o_que_fiz', '')}"
         if c.get("o_que_falta"):
             texto += f" Faltava: {c['o_que_falta']}"
-        seguro = redigir(self.cofre.mascarar(texto)).texto
+        seguro = redigir(self.cofre.mascarar(limpar(texto))).texto
         reg = self.memoria.registrar(seguro, origem="frente", escopo=ESCOPO, autor="alice", ref_externa=relatorio_id)
         fr.ligar_trecho(r["frente_id"], reg.id, origem="relatorio")
         fr.marcar_guardado(relatorio_id, reg.id)

@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .formas import limpar, titulo_de
+
 _ESQUEMA = """
 CREATE TABLE IF NOT EXISTS conversa(
   id TEXT PRIMARY KEY, titulo TEXT NOT NULL DEFAULT '', sessao_llm TEXT,
@@ -85,7 +87,14 @@ class Conversas:
                 " WHERE EXISTS (SELECT 1 FROM mensagem m WHERE m.conversa_id=c.id)"
                 " ORDER BY c.atualizada_em DESC"
             ).fetchall()
-        return [dict(r) for r in rows]
+        return [{**dict(r), "ultima": limpar((r["ultima"] or "")[:2000])[:300]} for r in rows]
+
+    def mensagem(self, mid: int) -> dict[str, Any] | None:
+        with self._lock:
+            r = self._con.execute(
+                "SELECT id, conversa_id, papel, texto, em, apagada FROM mensagem WHERE id=?", (mid,)
+            ).fetchone()
+        return dict(r) if r else None
 
     def mensagens(self, cid: str) -> list[dict[str, Any]]:
         with self._lock:
@@ -122,7 +131,7 @@ class Conversas:
             self._con.execute("UPDATE conversa SET atualizada_em=? WHERE id=?", (agora, cid))
             if papel == "felipe":
                 self._con.execute(
-                    "UPDATE conversa SET titulo=? WHERE id=? AND titulo=''", ((titulo or texto).strip()[:60], cid)
+                    "UPDATE conversa SET titulo=? WHERE id=? AND titulo=''", (titulo_de(titulo or texto), cid)
                 )
             return int(cur.lastrowid)
 
@@ -203,13 +212,14 @@ class Conversas:
                     self._con.execute(
                         "UPDATE mensagem SET texto='', apagada=1, episodio_id=NULL WHERE id=?", (r["id"],)
                     )
-                    if r["titulo"] and r["titulo"] == r["texto"].strip()[:60]:
+                    # o nome já saía da mensagem antes de a formatação ser tirada dele
+                    if r["titulo"] and r["titulo"] in (titulo_de(r["texto"]), r["texto"].strip()[:60]):
                         p = self._con.execute(
                             "SELECT texto FROM mensagem WHERE conversa_id=? AND papel='felipe' AND apagada=0"
                             " ORDER BY id LIMIT 1",
                             (r["conversa_id"],),
                         ).fetchone()
-                        novo = p[0].strip()[:60] if p else ""
+                        novo = titulo_de(p[0]) if p else ""
                         self._con.execute("UPDATE conversa SET titulo=? WHERE id=?", (novo, r["conversa_id"]))
                         mudou[r["conversa_id"]] = (r["titulo"], novo)
         return mudou

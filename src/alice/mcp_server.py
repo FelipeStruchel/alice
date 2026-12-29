@@ -12,6 +12,7 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 
 from . import propostas
+from .aprovacoes import Aprovacoes
 from .arquivos import ferramentas
 from .busca import Busca
 from .memoria import Memoria
@@ -80,7 +81,8 @@ def criar_servidor(db: str | Path | None = None, servico: ServicoVetorial | None
     def propor_mensagem_whatsapp(contato: str, texto: str, por_que: str = "") -> dict[str, Any]:
         """Deixa um rascunho de mensagem de WhatsApp para a pessoa aprovar, quando ela pedir para mandar algo a
         alguém. Nada é enviado: o rascunho vai para Aprovações e só sai com o sim dela. `contato` é o nome da
-        conversa no WhatsApp; `texto` é a mensagem, em primeira pessoa, como ela escreveria."""
+        conversa no WhatsApp; `texto` é a mensagem, em primeira pessoa, como ela escreveria. Tabela e cartão não
+        existem lá: escreva em linhas. **Negrito** pode."""
         return propor_rascunho(caminho.parent, contato, texto, por_que)
 
     @srv.tool()
@@ -119,39 +121,58 @@ def criar_servidor(db: str | Path | None = None, servico: ServicoVetorial | None
     return srv
 
 
-def propor_rascunho(
-    pasta: Path, contato: str, texto: str, por_que: str = "", arquivo: dict[str, Any] | None = None
-) -> dict[str, Any]:
-    """Cria só o pedido pendente. Este processo nunca tem a chave que assina aprovações. `arquivo`: o da conversa que
-    vai junto; o pedido guarda o hash dele, e uma mudança depois disso pede o sim de novo."""
-    from .aprovacoes import Aprovacoes
-    from .redacao import redigir
+def achar_contato(pasta: Path, contato: str) -> dict[str, Any]:
+    """A conversa do WhatsApp com esse nome, ou {"erro": ...} com a frase para o modelo."""
     from .whatsapp import conversas_por_nome
 
     zap = pasta / "whatsapp.db"
     if not zap.exists():
-        return {"ok": False, "erro": "o WhatsApp não está configurado neste PC"}
+        return {"erro": "o WhatsApp não está configurado neste PC"}
     achadas = conversas_por_nome(zap, contato)
     if not achadas:
-        return {"ok": False, "erro": f"nenhuma conversa do WhatsApp chamada {contato}"}
+        return {"erro": f"nenhuma conversa do WhatsApp chamada {contato}"}
     if len(achadas) > 1:
-        return {"ok": False, "erro": "mais de uma conversa com esse nome", "opcoes": [c["nome"] for c in achadas]}
-    limpo = redigir(texto.strip()).texto
+        return {"erro": "mais de uma conversa com esse nome", "opcoes": [c["nome"] for c in achadas]}
+    return achadas[0]
+
+
+def propor_rascunho(
+    pasta: Path,
+    contato: str,
+    texto: str,
+    por_que: str = "",
+    arquivo: dict[str, Any] | None = None,
+    conversa: str | None = None,
+    fila: Aprovacoes | None = None,
+) -> dict[str, Any]:
+    """Cria só o pedido pendente. Este processo nunca tem a chave que assina aprovações. `arquivo`: o da conversa que
+    vai junto; o pedido guarda o hash dele, e uma mudança depois disso pede o sim de novo. `conversa` e `fila`: quando
+    é o núcleo que cria (a foto que ficou pronta depois da resposta)."""
+    from .formas import para_whatsapp
+    from .redacao import redigir
+
+    c = achar_contato(pasta, contato)
+    if "erro" in c:
+        return {"ok": False, **c}
+    limpo = redigir(para_whatsapp(texto)).texto
     if not limpo:
         return {"ok": False, "erro": "mensagem vazia"}
-    fila = Aprovacoes(pasta / "aprovacoes.db", None)
+    dele = fila is None
+    fila = fila or Aprovacoes(pasta / "aprovacoes.db", None)
     try:
         p = fila.criar(
             "mensagem",
             texto=limpo,
-            destino=achadas[0]["nome"],
+            destino=c["nome"],
             origem="pedido",
             por_que=por_que.strip()[:300],
-            conversa_ext=achadas[0]["id"],
+            conversa_origem=conversa,
+            conversa_ext=c["id"],
             dados={"arquivo": {k: arquivo[k] for k in ("id", "nome", "tipo", "sha256")}} if arquivo else None,
         )
     finally:
-        fila.fechar()
+        if dele:
+            fila.fechar()
     return {"ok": True, "pedido": p["id"], "para": p["destino"], "situacao": "esperando a aprovação em Aprovações"}
 
 

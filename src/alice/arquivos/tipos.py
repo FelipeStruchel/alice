@@ -18,9 +18,26 @@ _EXTENSOES = {
     PDF: ("pdf",),
     PLANILHA: ("xlsx", "xlsm", "csv", "tsv"),
     WORD: ("docx",),
-    TEXTO: ("txt", "md", "log", "json"),
-}
+    TEXTO: (
+        "txt", "md", "markdown", "log", "json", "xml", "yaml", "yml", "toml", "ini", "html", "htm", "css", "svg",
+        "py", "js", "jsx", "ts", "tsx", "sql", "java", "kt", "c", "h", "cpp", "cs", "go", "rs", "php", "rb", "lua", "r",
+        "sh", "bash", "bat", "cmd", "ps1", "command",
+    ),
+}  # fmt: skip
 _TIPO = {ext: tipo for tipo, exts in _EXTENSOES.items() for ext in exts}
+# O que aparece no cartão: "Python, 10 linhas". O que não está aqui é "Texto".
+_NOMES = {
+    "json": "JSON", "xml": "XML", "yaml": "YAML", "yml": "YAML", "toml": "TOML", "ini": "INI", "html": "HTML",
+    "htm": "HTML", "css": "CSS", "svg": "SVG", "py": "Python", "js": "JavaScript", "jsx": "JavaScript",
+    "ts": "TypeScript", "tsx": "TypeScript", "sql": "SQL", "java": "Java", "kt": "Kotlin", "c": "C", "h": "C",
+    "cpp": "C++", "cs": "C#", "go": "Go", "rs": "Rust", "php": "PHP", "rb": "Ruby", "lua": "Lua", "r": "R",
+    "bat": "Comandos do Windows", "cmd": "Comandos do Windows", "ps1": "Comandos do Windows",
+    "sh": "Comandos do Linux e do Mac", "bash": "Comandos do Linux e do Mac", "command": "Comandos do Mac",
+}  # fmt: skip
+# Rodam com dois cliques em algum sistema: a Alice mostra o texto e nunca manda o computador abrir.
+COMANDOS = {"bat", "cmd", "ps1", "sh", "bash", "command"}
+MARKDOWN = {"md", "markdown"}
+CSV = {"csv", "tsv"}
 MIMES = {
     "jpg": "image/jpeg",
     "jpeg": "image/jpeg",
@@ -115,9 +132,20 @@ def detalhe(tipo: str, info: dict, autor: str = "felipe") -> str:
     if tipo == PDF:
         return "PDF, " + _n(info["paginas"], "página", "páginas") if info.get("paginas") else "PDF"
     if tipo == PLANILHA:
+        if info.get("csv"):
+            return "CSV, " + _n(info["linhas"], "linha", "linhas") if info.get("linhas") else "CSV"
         if autor == "alice" or info.get("abas", 1) < 2:
             return "Planilha, " + _n(info["linhas"], "linha", "linhas") if info.get("linhas") else "Planilha"
         return "Planilha, " + _n(info["abas"], "aba", "abas")
+    if tipo == TEXTO and "linhas" in info:
+        ext = info.get("ext", "")
+        if not info["linhas"]:
+            return "Texto, vazio"
+        if ext in MARKDOWN:
+            return "Texto formatado" + (
+                ", " + _n(info["paginas_de_texto"], "página", "páginas") if autor == "alice" else ""
+            )
+        return f"{_NOMES.get(ext, 'Texto')}, " + _n(info["linhas"], "linha", "linhas")
     return {FOTO: "Foto", WORD: "Documento", TEXTO: "Texto"}.get(tipo, "Arquivo")
 
 

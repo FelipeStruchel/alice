@@ -7,6 +7,7 @@ A planilha vem em colunas e linhas; o app põe os formatos e a linha de total. N
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -14,7 +15,8 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
-from .tipos import PDF, PLANILHA, WORD
+from . import tipos
+from .tipos import CSV, PDF, PLANILHA, TEXTO, WORD, extensao
 
 MAX_LETRAS = 400_000
 MAX_LINHAS = 20_000
@@ -422,10 +424,41 @@ def montar_planilha(destino: Path, abas: list[dict[str, Any]], titulo: str = "")
     return {"abas": len(abas[:20]), "linhas": total_linhas}
 
 
-def montar(tipo: str, destino: Path, conteudo: Any, titulo: str = "") -> dict[str, Any]:
+# --- arquivo de texto e de código -------------------------------------------------------------------
+
+
+def e_de_texto(nome: str) -> bool:
+    """Os que ela escreve com montar_arquivo_de_texto: texto, código e CSV."""
+    return tipos.tipo_de(nome) == TEXTO or extensao(nome) in CSV
+
+
+def montar_texto(destino: Path, texto: str, nome: str) -> dict[str, Any]:
+    from .leitura import examinar
+
+    ext = extensao(nome)
+    texto = _xml(texto.replace("\r\n", "\n")).strip("\n")
+    if not texto.strip():
+        raise NaoMontou("o texto do arquivo está vazio")
+    if len(texto) > MAX_LETRAS:
+        raise NaoMontou("o texto é longo demais para um arquivo só; divida em partes")
+    if ext == "json":
+        try:
+            json.loads(texto)
+        except ValueError as e:
+            raise NaoMontou(f"o JSON não está certo: {e}") from None
+    # O Excel só acerta os acentos de um CSV com a marca no começo, e o Windows quer \r\n nos comandos dele.
+    codigo = "utf-8-sig" if ext in (*CSV, "ps1") else "utf-8"
+    fim = "\r\n" if ext in ("bat", "cmd", "ps1") else "\n"
+    destino.write_bytes((texto + "\n").replace("\n", fim).encode(codigo))
+    return examinar(destino, tipos.tipo_de(nome) or TEXTO)
+
+
+def montar(tipo: str, destino: Path, conteudo: Any, titulo: str = "", nome: str = "") -> dict[str, Any]:
+    if nome and e_de_texto(nome):
+        return montar_texto(destino, str(conteudo), nome)
     if tipo == PLANILHA:
         return montar_planilha(destino, conteudo, titulo)
     return (montar_pdf if tipo == PDF else montar_word)(destino, str(conteudo), titulo)
 
 
-__all__ = ["EXTENSAO", "Bloco", "NaoMontou", "blocos", "limpo", "montar"]
+__all__ = ["EXTENSAO", "Bloco", "NaoMontou", "blocos", "e_de_texto", "limpo", "montar"]

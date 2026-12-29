@@ -35,7 +35,9 @@ _ROTAS = re.compile(
     # o que a Alice sabe: a mesma lista do PC, com procurar, corrigir e esquecer
     rf"|sabe(/(filtros|procurar|vazias|dia|previa|esquecer(/{_SEG})?|lembrancas/{_SEG}(/(parecidas|corrigir|voltar))?))?"
     # arquivos da conversa: mandar, ver, trazer e apagar; das pastas do PC, só ver. Mexer no computador é /api/no-pc
-    rf"|arquivos(/envios(/{_SEG})?|/{_SEG}(/(previa|pedaco|senha|tentar|apagar))?)?"
+    rf"|arquivos(/envios(/{_SEG})?|/{_SEG}(/(previa|pedaco|senha|tentar|apagar|mudou|voltar))?)?"
+    # foto de um cartão ou desenho: pedir para o PC fazer, ou fazer aqui a que vai para Aprovações
+    rf"|fotos(/{_SEG}/(pegar|pronta|falhou))?"
     rf"|pastas(/{_SEG}/(arquivo|previa|trazer))?|perguntas/{_SEG}"
     # conectores: o celular vê, muda o aviso e desconecta; conectar e aprovar convite ficam no PC
     rf"|conectores(/{_SEG}(/preferencias)?)?)$"
