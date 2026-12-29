@@ -14,7 +14,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import uvicorn
@@ -188,7 +188,7 @@ class PainelDeMedicao:
 
 def semear_fila(n: Nucleo, casa: Path) -> None:
     """Etapa 5: WhatsApp de mentira e a fila com os exemplos do design (para fotografar as telas novas)."""
-    from datetime import UTC, timedelta
+    from datetime import UTC
 
     from alice.whatsapp import WorkerFalso
 
@@ -303,6 +303,10 @@ def semear_frentes(n: Nucleo) -> dict[str, str]:
     fr = n.frentes
     if fr is None:
         raise RuntimeError("alice-api sem frentes")
+    # As tarefas são marcadas como se já fosse amanhã, 0h: no próprio dia, "29/12 às 10h" já teria passado e seria
+    # recusada. Assim a data do design vale para o ano que vem, como nos outros dias.
+    relogio = fr._agora_dt
+    fr._agora_dt = lambda: (relogio().astimezone(fr.fuso) + timedelta(days=1)).replace(hour=0, minute=0)
     natal = fr.criar("Natal 2026", para_que_serve="Almoço de Natal, amigo secreto e presentes da família.")
     fr.resumo_definir(
         natal["id"],
@@ -364,6 +368,7 @@ def semear_frentes(n: Nucleo) -> dict[str, str]:
         trechos=trechos,
         tarefa={"titulo": "Lembrar de pagar o IPVA em cota única.", "quando": "12/01 às 9h"},
     )
+    fr._agora_dt = relogio
     rel = fr.relatorios(natal["id"])[0]["id"]
     return {"natal": natal["id"], "internet": internet["id"], "relatorio": rel, "sugestao": sug["id"] if sug else ""}
 
@@ -371,7 +376,7 @@ def semear_frentes(n: Nucleo) -> dict[str, str]:
 def semear_lembretes(n: Nucleo, natal: str) -> str:
     """Avisos com o que atrasou, o que vem e o que foi feito, e uma conversa com os cartões. A página usa o relógio
     de verdade, então as horas saem de agora. Devolve o id da conversa."""
-    from datetime import UTC, timedelta
+    from datetime import UTC
 
     from alice.agendador import Regra, iso
     from alice.cartoes import propor

@@ -97,7 +97,8 @@ describe("esquecer várias", () => {
     da,
     previa: { total: 0, resumo: [], conversas: [], whatsapp: 0, corrigidas: 0, de: null, ate: null, ...m },
   });
-  const bloco = {
+  // funções: as datas saem do relógio fixo, que só vale dentro de cada teste
+  const bloco = () => ({
     tipo: "whatsapp" as const,
     chave: "b",
     conversa: { id: "bia", nome: "Grupo Festa da Bia" },
@@ -107,11 +108,11 @@ describe("esquecer várias", () => {
     fim: dia(0, "9:30"),
     amostra: { quem: "Marina", texto: "oi" },
     frentes: [],
-  };
-  const encanador = { ...(doDesign().find((l) => l.id === "encanador") ?? lembranca()), chave: "e" };
+  });
+  const encanador = () => ({ ...(doDesign().find((l) => l.id === "encanador") ?? lembranca()), chave: "e" });
 
   it("no celular a pergunta cabe numa frase", () => {
-    const p = pedido({ total: 15, whatsapp: 14, resumo: [bloco, { ...encanador, em: dia(1, "20:15") }] });
+    const p = pedido({ total: 15, whatsapp: 14, resumo: [bloco(), { ...encanador(), em: dia(1, "20:15") }] });
     expect(tituloDeVarias(p)).toBe("Esquecer 15 de uma vez?");
     expect(textoDeVariasNoCelular(p, agora)).toBe(
       "14 mensagens do grupo Festa da Bia, de hoje, e 1 coisa que você me contou ontem. Não uso mais nenhuma delas. " +
@@ -120,7 +121,7 @@ describe("esquecer várias", () => {
   });
 
   it("no celular, se a prévia não traz todas as linhas, a frase fica com as contas certas", () => {
-    const p = pedido({ total: 30, whatsapp: 20, resumo: [bloco, { ...encanador, em: dia(1) }] });
+    const p = pedido({ total: 30, whatsapp: 20, resumo: [bloco(), { ...encanador(), em: dia(1) }] });
     expect(textoDeVariasNoCelular(p, agora)).toMatch(/^20 mensagens do WhatsApp e 10 outras lembranças\. Não uso mais/);
   });
 
