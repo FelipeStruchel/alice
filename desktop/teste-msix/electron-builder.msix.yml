@@ -2,6 +2,9 @@ extends: ./electron-builder.yml
 win:
   target: appx
   icon: recursos/icones/app.png
+extraResources:
+  - from: recursos/loja
+    to: loja
 appx:
   applicationId: Alice
   identityName: TesteDescartavel.Alice

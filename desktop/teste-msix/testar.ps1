@@ -33,9 +33,11 @@ function Fora {
   "userData no lugar de sempre (%APPDATA%): " + (@(Get-ChildItem $env:APPDATA -Filter "*lice*" -EA SilentlyContinue | % Name) -join ", ")
   "userData na pasta do pacote: " + (@(Get-ChildItem "$env:LOCALAPPDATA\Packages\$($env:FAMILIA)\LocalCache" -Recurse -Depth 3 -Directory -EA SilentlyContinue | % { ($_.FullName -split "LocalCache")[-1] }) -join ", ")
   "pasta .alice: " + (Test-Path "$env:USERPROFILE\.alice") + ", " + [math]::Round((Get-ChildItem "$env:USERPROFILE\.alice" -Recurse -File -Force -EA SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB) + " MB"
-  "Run do registro: " + ((Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -EA SilentlyContinue | Out-String).Trim() -replace "PS\w+\s+:.*", "").Trim()
+  "Alice no Run do registro: " + (@((Get-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -EA SilentlyContinue).Property | ? { $_ -like "*alice*" }).Count -gt 0)
+  "tarefa de início no Windows: " + (Get-ItemProperty "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$($env:FAMILIA)\AliceAoEntrar" -EA SilentlyContinue).State + " (2 = ligada)"
   "arquivo de teste no AppData visto de fora: " + (Test-Path "$env:LOCALAPPDATA\alice-teste-msix.txt")
   "arquivo de teste na pasta pessoal visto de fora: " + (Test-Path "$env:USERPROFILE\alice-teste-msix.txt")
+  "arquivo gravado por um processo aberto pelo Windows, visto de fora: " + (Test-Path "$env:LOCALAPPDATA\alice-teste-fora.txt")
   "chave de teste no registro vista de fora: " + (Test-Path "HKCU:\Software\AliceTesteMsix")
 }
 function Saude { try { $p = Get-Content "$env:USERPROFILE\.alice\run\controle.json" | ConvertFrom-Json; $t = (Get-Content "$env:USERPROFILE\.alice\run\controle.token").Trim(); (Invoke-RestMethod "http://127.0.0.1:$($p.porta)/estado" -Headers @{Authorization = "Bearer $t" } -TimeoutSec 5).alice.estado } catch { "não responde" } }
@@ -71,28 +73,21 @@ Titulo "Protocolo alice:// (botão da notificação)"
 Start-Process "alice://acao/abrir?abrir=%23/"; Start-Sleep 12; Processos | Select-String "Alice.exe" | Select-Object -First 2; Foto "4-pelo-protocolo"
 Get-Process Alice -EA SilentlyContinue | Where-Object { $_.Path -like "*WindowsApps*" } | Stop-Process -Force; Start-Sleep 2
 
-Titulo "Atualizar com a Alice ligada e o app fechado (sem forçar)"
-"antes: $(Saude)"
+Titulo "Atualizar com o app aberto na bandeja (sem forçar)"
+Start-Process "shell:AppsFolder\$($env:FAMILIA)!Alice"; Start-Sleep 10
+$abertos = @(Get-Process Alice -EA SilentlyContinue | ? { $_.Path -like "*WindowsApps*" }).Count
+"processos do app: $abertos; Alice: $(Saude)"
 try { Add-AppxPackage $Pacote2 -ErrorAction Stop; "atualizou" } catch { "recusou: " + ($_.Exception.Message -split "`n")[0..3] }
-"versão: $((Get-AppxPackage TesteDescartavel.Alice).Version); depois: $(Saude)"; Processos
+"versão: $((Get-AppxPackage TesteDescartavel.Alice).Version)"
 
-Titulo "Atualizar deixando para quando o app fechar (DeferRegistrationWhenPackagesAreInUse)"
-try { Add-AppxPackage $Pacote2 -DeferRegistrationWhenPackagesAreInUse -ErrorAction Stop; "aceitou" } catch { "recusou: " + ($_.Exception.Message -split "`n")[0..3] }
-"versão: $((Get-AppxPackage TesteDescartavel.Alice).Version); depois: $(Saude)"
-
-Titulo "Atualizar forçando, como a Store faz quando a pessoa clica em Atualizar"
+Titulo "Atualizar com o app aberto, forçando"
 try { Add-AppxPackage $Pacote2 -ForceApplicationShutdown -ErrorAction Stop; "atualizou" } catch { "recusou: " + ($_.Exception.Message -split "`n")[0..3] }
-Start-Sleep 3
-"versão: $((Get-AppxPackage TesteDescartavel.Alice).Version); depois: $(Saude)"; Processos
+Start-Sleep 5
+"versão: $((Get-AppxPackage TesteDescartavel.Alice).Version); processos do app: $(@(Get-Process Alice -EA SilentlyContinue | ? { $_.Path -like '*WindowsApps*' }).Count); Alice: $(Saude)"
 
 Titulo "Abrir a versão nova"
 node teste-msix\guia.mjs $atalho conferir 2>&1 | Out-Host
 "estado: $(Saude)"
-
-Titulo "Supervisor solto do pacote (aberto pelo Windows, não pelo app)"
-Get-CimInstance Win32_Process | ? { $_.ExecutablePath -like "*\.alice\*" } | % { Stop-Process -Id $_.ProcessId -Force -EA SilentlyContinue }; Start-Sleep 3
-$r = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = "`"$env:USERPROFILE\.alice\nucleo\Scripts\alice.exe`" supervisor --ligar" }
-Start-Sleep 25; "criado: $($r.ReturnValue); estado: $(Saude)"; Processos
 
 Titulo "Desinstalar com a Alice ligada"
 try { Remove-AppxPackage $((Get-AppxPackage TesteDescartavel.Alice).PackageFullName) -ErrorAction Stop; "desinstalou" } catch { "FALHOU: $_" }

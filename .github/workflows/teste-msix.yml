@@ -48,6 +48,14 @@ jobs:
           gh release download telas-0.1.1-10 --repo $env:GITHUB_REPOSITORY --pattern "*.tar.gz" --dir $env:RUNNER_TEMP
           tar -xzf "$env:RUNNER_TEMP\telas-0.1.1-10.tar.gz" -C recursos\telas
           Get-ChildItem recursos\telas | Select-Object -First 5
+      - name: Ajudante de "Abrir com o Windows"
+        run: |
+          New-Item -ItemType Directory -Force recursos\loja | Out-Null
+          $w = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\UnionMetadata\10.*\Windows.winmd" | Sort-Object FullName | Select-Object -Last 1
+          $f = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+          & "$f\csc.exe" /nologo /target:exe /out:recursos\loja\abrir-com-windows.exe "/r:$w" "/r:$f\System.Runtime.dll" `
+            "/r:$f\System.Runtime.WindowsRuntime.dll" "/r:$f\System.Runtime.InteropServices.WindowsRuntime.dll" teste-msix\ajudante\abrir-com-windows.cs
+          if ($LASTEXITCODE) { throw "csc" }
       - name: Montar duas versões
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"

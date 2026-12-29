@@ -37,11 +37,8 @@ const dentro = (cmd, args, ms = 60_000) =>
       ),
     [cmd, args, ms],
   );
-const ps = (codigo, ms) => dentro("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", codigo], ms);
-const WINRT = `Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$as = ([System.WindowsRuntimeSystemExtensions].GetMethods() | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
-function Esperar($op, $tipo) { $t = $as.MakeGenericMethod($tipo).Invoke($null, @($op)); $t.Wait(20000) | Out-Null; $t.Result }
-`;
+const ps = (codigo, ms) =>
+  dentro("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", codigo], ms);
 
 async function janelaCom(filtro, segundos = 60) {
   for (let i = 0; i < segundos * 2; i++) {
@@ -67,6 +64,7 @@ if (modo === "instalar") {
   await j.waitForLoadState("load");
   await espera(2500);
   await j.screenshot({ path: join(SAIDA, "1-instalacao.png") }).catch(() => {});
+  await prova("o que a janela da instalação mostra", () => j.evaluate(() => document.body.textContent.slice(0, 500)));
   const est = () => j.evaluate(() => window.aliceApp.instEstado());
   await prova("instalação guiada: baixar e instalar a base (uv, Python, núcleo, Node)", async () => {
     const t0 = Date.now();
@@ -75,7 +73,10 @@ if (modo === "instalar") {
     let ultima = "";
     for (let i = 0; i < 1200; i++) {
       e = await est();
-      if (e.base.texto !== ultima) console.log("   ", (ultima = e.base.texto));
+      if (e.base.texto !== ultima) {
+        ultima = e.base.texto;
+        console.log("   ", ultima);
+      }
       if (e.base.fase === "pronto" || e.base.fase === "erro") break;
       await espera(1000);
     }
@@ -107,19 +108,28 @@ if (modo === "instalar") {
   await j.screenshot({ path: join(SAIDA, "2-depois-da-base.png") }).catch(() => {});
   // O modelo de mentira: nada de conta nem de gasto neste teste.
   const cfg = join(BASE, "config.toml");
-  const antes = existsSync(cfg) ? readFileSync(cfg, "utf8") : "";
-  anotar("config.toml que a instalação deixou", antes || "(não existe)");
-  if (!antes.trim()) writeFileSync(cfg, '[no]\nativo = false\n[api.ambiente]\nALICE_LLM = "falso"\n');
+  const texto = existsSync(cfg) ? readFileSync(cfg, "utf8") : "[no]\nativo = true\n[api.ambiente]\n";
+  writeFileSync(
+    cfg,
+    texto
+      .replace(/^\[api\.ambiente\]$/m, '[api.ambiente]\nALICE_LLM = "falso"')
+      .replace(/^\[no\]([^[]*?)ativo = true/m, "[no]$1ativo = false"),
+  );
+  await prova("escolher a busca neste PC antes de a peça estar instalada, como a tela faz", () =>
+    j.evaluate(() => window.aliceApp.instEscolher("pc", "lite", false)),
+  );
   await prova("instalar e baixar uma peça de verdade (busca neste PC)", async () => {
     const t0 = Date.now();
-    await j.evaluate(() => window.aliceApp.instEscolher("pc", "lite", false));
-    let m;
+    let m = await j.evaluate(() => window.aliceApp.memoria());
+    await j.evaluate((id) => window.aliceApp.instalarPeca(id), m.busca.peca.id);
     for (let i = 0; i < 900; i++) {
       m = await j.evaluate(() => window.aliceApp.memoria());
       if (m.busca.peca?.instalada || m.busca.peca?.erro) break;
       await espera(1000);
     }
-    return { peca: m.busca.peca, segundos: Math.round((Date.now() - t0) / 1000) };
+    await j.evaluate(() => window.aliceApp.instEscolher("pc", "lite", false));
+    m = await j.evaluate(() => window.aliceApp.memoria());
+    return { jeito: m.busca.jeito, peca: m.busca.peca, segundos: Math.round((Date.now() - t0) / 1000) };
   });
   await prova("ligar a Alice", async () => {
     await j.evaluate(() => window.aliceApp.instLigar());
@@ -169,50 +179,55 @@ if (principal) {
     );
   await espera(2500);
   await principal.screenshot({ path: join(SAIDA, `3-janela-${modo}.png`) }).catch(() => {});
+  await prova("o que a janela principal mostra", () =>
+    principal.evaluate(() => document.body.textContent.slice(0, 500)),
+  );
 }
 
 if (modo === "instalar") {
   await prova("abrir com o Windows, como o app faz hoje", () =>
     app.evaluate(({ app: a }) => a.getLoginItemSettings({ args: ["--ao-entrar"] })),
   );
-  await prova("abrir com o Windows, pelo manifesto (StartupTask): ler, desligar e ligar", () =>
-    ps(`${WINRT}
-[Windows.ApplicationModel.StartupTask,Windows.ApplicationModel,ContentType=WindowsRuntime] | Out-Null
-$t = Esperar ([Windows.ApplicationModel.StartupTask]::GetAsync('AliceAoEntrar')) ([Windows.ApplicationModel.StartupTask])
-"no começo: $($t.State)"; $t.Disable(); "depois de desligar: $($t.State)"
-$op = $t.RequestEnableAsync(); $r = Esperar $op ([Windows.ApplicationModel.StartupTaskState]); "depois de ligar: $r"`),
-  );
-  await prova("identidade do pacote vista por um filho (powershell)", () =>
-    ps(`[Windows.ApplicationModel.Package,Windows.ApplicationModel,ContentType=WindowsRuntime] | Out-Null
-[Windows.ApplicationModel.Package]::Current.Id.FamilyName`),
-  );
+  const ajudante = (oque) =>
+    app.evaluate(
+      (_e, o) =>
+        new Promise((ok) =>
+          process
+            .getBuiltinModule("node:child_process")
+            .execFile(`${process.resourcesPath}\\loja\\abrir-com-windows.exe`, [o], (_erro, out) => ok(out.trim())),
+        ),
+      oque,
+    );
+  await prova("abrir com o Windows, pelo ajudante do pacote", async () => ({
+    depoisDaInstalacao: await ajudante("estado"),
+    desligar: await ajudante("desligar"),
+    ligar: await ajudante("ligar"),
+  }));
   const familia = process.env.FAMILIA;
   for (const [rotulo, id] of [
     ["como o app faz hoje (com.alice.pc)", null],
     ["com a identidade do pacote", `${familia}!Alice`],
   ])
     await prova(`notificação ${rotulo}`, () =>
-      app.evaluate(
-        async ({ app: a, Notification: N }, aumid) => {
-          if (aumid) a.setAppUserModelId(aumid);
-          return new Promise((ok) => {
-            const eventos = [];
-            const n = new N({
-              toastXml:
-                '<toast launch="alice://acao/abrir?abrir=%23/" activationType="protocol"><visual><binding template="ToastGeneric"><text>Teste da Alice</text><text>Notificação do pacote</text></binding></visual><actions><action content="Abrir" activationType="protocol" arguments="alice://acao/abrir?abrir=%23/"/></actions></toast>',
-            });
-            for (const ev of ["show", "failed", "close"]) n.on(ev, (_e, m) => eventos.push(`${ev} ${m ?? ""}`));
-            n.show();
-            setTimeout(() => ok({ suportada: N.isSupported(), eventos }), 5000);
+      app.evaluate(async ({ app: a, Notification: N }, aumid) => {
+        if (aumid) a.setAppUserModelId(aumid);
+        return new Promise((ok) => {
+          const eventos = [];
+          const n = new N({
+            toastXml:
+              '<toast launch="alice://acao/abrir?abrir=%23/" activationType="protocol"><visual><binding template="ToastGeneric"><text>Teste da Alice</text><text>Notificação do pacote</text></binding></visual><actions><action content="Abrir" activationType="protocol" arguments="alice://acao/abrir?abrir=%23/"/></actions></toast>',
           });
-        },
-        id,
-      ),
+          for (const ev of ["show", "failed", "close"]) n.on(ev, (_e, m) => eventos.push(`${ev} ${m ?? ""}`));
+          n.show();
+          setTimeout(() => ok({ suportada: N.isSupported(), eventos }), 5000);
+        });
+      }, id),
     );
-  await prova("notificações que o Windows guardou deste pacote", () =>
-    ps(`[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime] | Out-Null
-"no histórico: " + @([Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory()).Count
-"notificações: " + [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier().Setting`),
+  await prova("notificações: permissão e o que o Windows guardou deste pacote", () => ajudante("notificacoes"));
+  await prova("abrir um processo pelo Windows, fora do pacote", () =>
+    ps(
+      `$r = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = 'cmd.exe /c echo x> "%LOCALAPPDATA%\\alice-teste-fora.txt"' }; "criado: $($r.ReturnValue)"`,
+    ),
   );
   await prova("gravar no AppData, no registro e na pasta pessoal (filho do app)", () =>
     ps(`Set-Content "$env:LOCALAPPDATA\\alice-teste-msix.txt" 'x'; Set-Content "$env:USERPROFILE\\alice-teste-msix.txt" 'x'

@@ -51,6 +51,7 @@ import {
 import { arquivos, comandoAlice, gravarPastaEscolhida, lerPastaEscolhida, nomeDoSistema, pastaAlice } from "./caminhos";
 import { chavesConfiaveis, SERVIDOR_PADRAO } from "./chaves";
 import { Instalacao, nomeSugerido } from "./instalacao";
+import { abrirComALoja, NA_LOJA } from "./loja";
 import { type Contexto, iconeDaBandeja, linhaDoLinux, modeloMenu } from "./menu";
 import { arquivoDasTelas, ESQUEMA, ORIGEM, repassarApi, respostaArquivo } from "./protocolo";
 import { type AcaoPeca, type DadosConta, type EstadoAlice, Supervisor } from "./supervisor";
@@ -571,7 +572,7 @@ async function procurarTelas(): Promise<void> {
 }
 
 async function procurarApp(): Promise<void> {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || NA_LOJA) return; // pela Microsoft Store, quem atualiza o app é a Store
   try {
     const { autoUpdater } = await import("electron-updater");
     autoUpdater.autoDownload = true;
@@ -725,6 +726,7 @@ function abrirComOSistema(): void {
     } catch {}
     return;
   }
+  if (NA_LOJA) return void abrirComALoja(ajustes.abrirComSistema, RECURSOS);
   app.setLoginItemSettings({ openAtLogin: ajustes.abrirComSistema, args: ["--ao-entrar"] });
 }
 
@@ -1147,8 +1149,8 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on("window-all-closed", () => {}); // a Alice fica na bandeja
   app.whenReady().then(async () => {
-    app.setAppUserModelId("com.alice.pc");
-    if (process.platform === "win32") app.setAsDefaultProtocolClient(ESQUEMA);
+    if (!NA_LOJA) app.setAppUserModelId("com.alice.pc"); // no pacote da Store, a identidade é a dele
+    if (process.platform === "win32" && !NA_LOJA) app.setAsDefaultProtocolClient(ESQUEMA);
     mkdirSync(join(app.getPath("userData"), "telas"), { recursive: true });
     servirTelas();
     comandos();
