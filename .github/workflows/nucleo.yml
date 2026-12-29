@@ -1,0 +1,86 @@
+# Núcleo oficial: o pacote que o instalador baixa, com o app da Alice no Google dentro.
+#
+# O repositório é público e não traz src/alice/conexoes/cliente_oficial.json (o cliente OAuth "App para
+# computador" do Google, que o Google diz que não é tratado como segredo num app instalado). Este workflow grava o
+# arquivo a partir do segredo ALICE_CLIENTE_OFICIAL, monta alice-nucleo.tar.gz, confere que ele instala e traz o
+# cliente, e publica o release da versão e o release "nucleo-atual", que o instalador procura primeiro.
+#
+# Roda só com a tag nucleo-vX.Y.Z empurrada por quem tem escrita no repositório (nunca num PR, então um fork nunca
+# vê o segredo) e nunca mostra o conteúdo do segredo: o GitHub o esconde nos registros, e nenhum passo o imprime.
+name: núcleo oficial
+
+on:
+  push:
+    tags: ["nucleo-v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nucleo-oficial
+  cancel-in-progress: false
+
+jobs:
+  montar:
+    name: montar e publicar o núcleo oficial
+    if: github.repository == 'FelipeStruchel/alice'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: A tag e a versão do pyproject conferem
+        run: |
+          versao="${GITHUB_REF_NAME#nucleo-v}"
+          no_pyproject=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          if [ "$versao" != "$no_pyproject" ]; then
+            echo "::error::a tag $GITHUB_REF_NAME pede a versão $versao, mas o pyproject.toml está em $no_pyproject"
+            exit 1
+          fi
+          echo "VERSAO=$versao" >> "$GITHUB_ENV"
+
+      - name: Gravar o cliente oficial do Google (sem mostrar)
+        env:
+          CLIENTE: ${{ secrets.ALICE_CLIENTE_OFICIAL }}
+        run: |
+          if [ -z "$CLIENTE" ]; then
+            echo "::error::o segredo ALICE_CLIENTE_OFICIAL está vazio ou não existe"
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$CLIENTE" > src/alice/conexoes/cliente_oficial.json
+          python scripts/conferir_cliente_oficial.py src/alice/conexoes/cliente_oficial.json
+
+      - name: Montar alice-nucleo.tar.gz
+        run: |
+          git archive --format=tar --prefix=alice/ HEAD > alice-nucleo.tar
+          tar --append -f alice-nucleo.tar --transform 's,^,alice/,' --owner=0 --group=0 --mode=0644 \
+            src/alice/conexoes/cliente_oficial.json
+          gzip -9n alice-nucleo.tar
+          rm src/alice/conexoes/cliente_oficial.json
+          sha256sum alice-nucleo.tar.gz > alice-nucleo.tar.gz.sha256
+
+      - name: O pacote instala e traz o cliente
+        run: |
+          python -m venv /tmp/conferir
+          /tmp/conferir/bin/pip install --quiet --no-deps ./alice-nucleo.tar.gz
+          cd /tmp && /tmp/conferir/bin/python "$GITHUB_WORKSPACE/scripts/conferir_cliente_oficial.py" --instalado
+
+      - name: Publicar o release da versão e o nucleo-atual
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notas="Núcleo da Alice $VERSAO, com o app da Alice no Google. O instalador baixa o release nucleo-atual."
+          gh release create "$GITHUB_REF_NAME" alice-nucleo.tar.gz alice-nucleo.tar.gz.sha256 \
+            --title "Núcleo $VERSAO" --notes "$notas" --latest=false
+          if gh release view nucleo-atual >/dev/null 2>&1; then
+            gh release upload nucleo-atual alice-nucleo.tar.gz alice-nucleo.tar.gz.sha256 --clobber
+            gh release edit nucleo-atual --title "Núcleo atual ($VERSAO)" --notes "$notas"
+          else
+            gh release create nucleo-atual alice-nucleo.tar.gz alice-nucleo.tar.gz.sha256 \
+              --target "$GITHUB_SHA" --title "Núcleo atual ($VERSAO)" --notes "$notas" --latest=false
+          fi

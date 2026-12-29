@@ -4,7 +4,7 @@
 # o Node em runtimes\node. Nada entra no PATH, no registro nem em Arquivos de Programas; desinstalar é apagar
 # a pasta. Cada download tem versão e hash fixos e é conferido antes de abrir.
 #
-#   powershell -ExecutionPolicy Bypass -File instalar.ps1                  # a versão da main do GitHub
+#   powershell -ExecutionPolicy Bypass -File instalar.ps1                  # a versão oficial, ou a da main
 #   powershell -ExecutionPolicy Bypass -File instalar.ps1 C:\pasta\alice    # uma cópia local, para testar um PR
 #
 # Este script vai ser chamado pelo app de PC (etapa 7c); pela linha de comando ele é o modo avançado.
@@ -15,8 +15,19 @@ $ProgressPreference = "SilentlyContinue"
 
 $UvVersao = "0.14.0"
 $PythonVersao = "3.13"
+# A versão oficial é montada pelo GitHub (workflow "núcleo oficial") com o cliente do Google da Alice dentro; o
+# código da main não traz esse arquivo, então sem ela o Google Agenda não aparece em Conectores.
+$Oficial = "https://github.com/felipestruchel/alice/releases/download/nucleo-atual/alice-nucleo.tar.gz"
+$Main = "https://github.com/felipestruchel/alice/archive/refs/heads/main.tar.gz"
 if (-not $Fonte) { $Fonte = $env:ALICE_FONTE }
-if (-not $Fonte) { $Fonte = "https://github.com/felipestruchel/alice/archive/refs/heads/main.tar.gz" }
+if (-not $Fonte) {
+  try {
+    Invoke-WebRequest -UseBasicParsing -Method Head -Uri $Oficial | Out-Null
+    $Fonte = $Oficial
+  } catch {
+    $Fonte = $Main
+  }
+}
 $Base = if ($env:ALICE_HOME) { $env:ALICE_HOME } else { Join-Path $env:USERPROFILE ".alice" }
 
 switch ($env:PROCESSOR_ARCHITECTURE) {
