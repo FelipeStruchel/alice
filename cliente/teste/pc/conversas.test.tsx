@@ -440,7 +440,7 @@ describe("o nome que a Alice dá (quadro 7)", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Pia da cozinha" }, { timeout: 4000 }),
     ).toBeInTheDocument();
-    expect(alto()).toHaveTextContent("Dei este nome à conversa. Trocar");
+    await waitFor(() => expect(alto()).toHaveTextContent("Dei este nome à conversa. Trocar"));
     expect(within(await lista()).getByText("Pia da cozinha")).toBeInTheDocument();
     clicar("Trocar", alto());
     expect(within(alto()).getByRole("textbox", { name: "Nome da conversa" })).toHaveValue("Pia da cozinha");
