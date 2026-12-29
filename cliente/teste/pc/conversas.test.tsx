@@ -44,6 +44,12 @@ const item = (name: string | RegExp) => fireEvent.click(screen.getByRole("menuit
 const tecla = (key: string, resto: KeyboardEventInit = {}, alvo: Element | Window = window) =>
   fireEvent.keyDown(alvo, { key, ...resto });
 const alto = () => document.querySelector(".cab-conversa") as HTMLElement;
+/** F2 na conversa aberta: insiste até o campo abrir, porque o atalho só escuta depois que a tela termina de montar */
+const f2 = () =>
+  waitFor(() => {
+    tecla("F2");
+    return within(alto()).getByRole("textbox", { name: "Nome da conversa" });
+  });
 async function procurar(q: string) {
   await within(await lista()).findByText("Consulta do Thor");
   tecla("k", { ctrlKey: true });
@@ -386,7 +392,7 @@ describe("renomear (quadros 5 e 6)", () => {
     const falhar = new Set<"mudar" | "nome">(["mudar", "nome"]);
     abrir("#/c/pia", { falhar });
     await screen.findByRole("heading", { level: 1, name: "Vazamento na pia" });
-    tecla("F2");
+    await f2();
     clicar("Pedir um nome para a Alice", alto());
     expect(
       await within(alto()).findByText(
@@ -417,7 +423,7 @@ describe("renomear (quadros 5 e 6)", () => {
           : null,
     });
     await screen.findByRole("heading", { level: 1, name: "Vazamento na pia" });
-    tecla("F2");
+    await f2();
     clicar("Pedir um nome para a Alice", alto());
     const campo = within(alto()).getByRole("textbox", { name: "Nome da conversa" });
     fireEvent.change(campo, { target: { value: "O meu" } });
