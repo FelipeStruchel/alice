@@ -44,7 +44,8 @@ export function formatada(texto: string, chegando: boolean): string {
 function fios(c: Fio[]): string {
   return c
     .map((f) => {
-      if (f.t === "texto") return esc(f.v);
+      // "acha" é a marca da busca, que só a conversa tem: aqui é texto comum
+      if (f.t === "texto" || f.t === "acha") return esc(f.v);
       if (f.t === "quebra") return "<br>";
       if (f.t === "cod") return `<code>${esc(f.v)}</code>`;
       if (f.t === "link")
