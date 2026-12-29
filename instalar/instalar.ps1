@@ -22,7 +22,9 @@ $Main = "https://github.com/felipestruchel/alice/archive/refs/heads/main.tar.gz"
 if (-not $Fonte) { $Fonte = $env:ALICE_FONTE }
 if (-not $Fonte) {
   try {
-    Invoke-WebRequest -UseBasicParsing -Method Head -Uri $Oficial | Out-Null
+    # O endereço do arquivo redireciona para um link assinado que só aceita GET, então quem diz se o release existe
+    # é a API do GitHub (404 cai no catch).
+    Invoke-WebRequest -UseBasicParsing -Uri "https://api.github.com/repos/felipestruchel/alice/releases/tags/nucleo-atual" | Out-Null
     $Fonte = $Oficial
   } catch {
     $Fonte = $Main

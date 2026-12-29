@@ -21,11 +21,14 @@ BASE="${ALICE_HOME:-$HOME/.alice}"
 
 falhar() { echo "Erro: $*" >&2; exit 1; }
 
-existe() {  # url: responde 200 (seguindo o redirecionamento do GitHub)
+# O release existe? Pergunta à API do GitHub, porque o endereço do arquivo redireciona para um link assinado que
+# só aceita GET: um HEAD nele falha mesmo com o arquivo lá.
+RELEASE="https://api.github.com/repos/felipestruchel/alice/releases/tags/nucleo-atual"
+existe() {  # url: responde 200
   if command -v curl >/dev/null 2>&1; then
-    curl --proto '=https' --tlsv1.2 -fsIL -o /dev/null "$1" 2>/dev/null
+    curl --proto '=https' --tlsv1.2 -fsS -o /dev/null "$1" 2>/dev/null
   else
-    wget -q --spider "$1" 2>/dev/null
+    wget -q -O /dev/null "$1" 2>/dev/null
   fi
 }
 
@@ -33,7 +36,7 @@ if [ -n "${1:-}" ]; then
   FONTE="$1"
 elif [ -n "${ALICE_FONTE:-}" ]; then
   FONTE="$ALICE_FONTE"
-elif existe "$OFICIAL"; then
+elif existe "$RELEASE"; then
   FONTE="$OFICIAL"
 else
   FONTE="$MAIN"
