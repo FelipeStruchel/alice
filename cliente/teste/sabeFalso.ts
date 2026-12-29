@@ -142,7 +142,15 @@ type Op = {
   soPalavras?: boolean;
   parecidas?: Record<string, string[]>;
   pausado?: boolean;
-  falhas?: { lista?: boolean; busca?: boolean; corrigir?: boolean; esquecer?: string[]; trazer?: boolean };
+  falhas?: {
+    lista?: boolean;
+    busca?: boolean;
+    /** de onde veio uma lembrança, e as mensagens de um grupo */
+    abrir?: boolean;
+    corrigir?: boolean;
+    esquecer?: string[];
+    trazer?: boolean;
+  };
   outras?: (url: string, init?: RequestInit) => Promise<Response>;
 };
 
@@ -280,6 +288,8 @@ export function servidorDoSabe(op: Op = {}) {
         alvo: com ? { id: com.id, conversa: com.whatsapp?.id ?? null, dia: com.dia } : null,
       });
     }
+    if (falhas.abrir && (a === "dia" || (a === "lembrancas" && metodo === "GET" && !c)))
+      return json({ detail: "fora do ar" }, 500);
     if (a === "filtros") return json(opcoes());
     if (a === "vazias") return json(vazias);
     if (a === "dia")

@@ -370,6 +370,7 @@ function sabeDaVitrine(estado: string) {
     falhas: {
       lista: estado === "erro",
       busca: estado === "busca",
+      abrir: estado === "naoabre",
       corrigir: estado === "naosalva",
       esquecer: estado === "parte" ? ["encanador"] : [],
     },

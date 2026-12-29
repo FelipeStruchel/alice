@@ -1,7 +1,15 @@
 /** Peças de "O que a Alice sabe" no celular: a folha de uma lembrança (abrir, corrigir e esquecer), a de várias e a
  * barra do pé. Quadros 16, 18, 19 e 23 do canvas; a conversa usa as mesmas folhas. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, TextInput, View } from "react-native";
+import {
+  AccessibilityInfo,
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  TextInput,
+  View,
+  type ViewStyle,
+} from "react-native";
 import type { Apagando, BarraSabe as Barra } from "../../comum/useSabe";
 import {
   type ApiAlice,
@@ -74,6 +82,24 @@ export const textoDoAviso = (tom: "bad" | "warn" | "info") => [
   s.avisoTexto,
   { color: { bad: "#7A1A14", warn: "#5C3A00", info: cor.tinta }[tom] },
 ];
+
+/** Uma parte que não abriu: a frase e "Tentar de novo" soltos na tela, sem caixa (quadro 25). */
+export function NaoAbriu({
+  texto,
+  tentar,
+  style,
+}: {
+  texto: string;
+  tentar: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View accessibilityRole="alert" style={[{ alignItems: "flex-start" }, style]}>
+      <T style={{ fontSize: 15, lineHeight: 22.5, color: cor.apoio }}>{texto}</T>
+      <Btn rotulo="Tentar de novo" tipo="texto" style={{ paddingHorizontal: 0 }} onPress={tentar} />
+    </View>
+  );
+}
 
 /** Um link no meio de uma frase, ou sozinho numa linha (aí com altura de toque). */
 export function Ligacao({ rotulo, aoTocar }: { rotulo: string; aoTocar: () => void }) {
@@ -241,12 +267,7 @@ function Ver({
     <>
       {l.corrigida_em && <Corrigida em={l.corrigida_em} agora={agora} />}
       <FrentesDa frentes={l.frentes} />
-      {falhou && (
-        <Aviso tom="bad">
-          <T style={textoDoAviso("bad")}>Não consegui abrir de onde veio.</T>
-          <Btn rotulo="Tentar de novo" tipo="secundario" onPress={carregar} />
-        </Aviso>
-      )}
+      {falhou && <NaoAbriu texto="Não consegui abrir de onde veio." tentar={carregar} />}
       {d?.antiga ? (
         <>
           <Sub t="Antes da correção" />

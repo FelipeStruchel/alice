@@ -54,6 +54,7 @@ import {
   FolhaEsquecendo,
   linkDoSabe,
   type ModoFolha,
+  NaoAbriu,
   TireiASenha,
   textoDoAviso,
 } from "../componentes/sabe";
@@ -567,13 +568,19 @@ type PropsMiolo = {
 function Miolo({ s, agora, abrir, abrirGrupo, abrirCofre }: PropsMiolo) {
   const { lista, resultado } = s;
   const q = s.busca.trim();
-  if ((s.naoAbriu && !lista) || (q && s.buscaFalhou))
+  if (q && s.buscaFalhou)
+    return (
+      <View accessibilityRole="alert" style={{ gap: 10, paddingHorizontal: 4 }}>
+        <T style={e.nada}>Não consegui procurar agora</T>
+        <T style={e.apoio}>Nada se perdeu: tudo continua guardado no PC.</T>
+        <Btn rotulo="Tentar de novo" tipo="secundario" style={{ alignSelf: "flex-start" }} onPress={s.recarregar} />
+      </View>
+    );
+  if (s.naoAbriu && !lista)
     return (
       <Aviso tom="bad">
         <T style={textoDoAviso("bad")}>
-          <T style={[textoDoAviso("bad"), { fontFamily: fonte.sansForte }]}>
-            {q && s.buscaFalhou ? "Não consegui procurar agora." : "Não consegui abrir a lista."}
-          </T>
+          <T style={[textoDoAviso("bad"), { fontFamily: fonte.sansForte }]}>Não consegui abrir a lista.</T>
           {" Nada se perdeu: tudo continua guardado no PC."}
         </T>
         <Btn rotulo="Tentar de novo" tipo="secundario" onPress={s.recarregar} />
@@ -886,10 +893,7 @@ function Grupo({
       </View>
       <View style={[e.corpo, { gap: 14 }]}>
         {falhou && (
-          <Aviso tom="bad">
-            <T style={textoDoAviso("bad")}>Não consegui abrir as mensagens.</T>
-            <Btn rotulo="Tentar de novo" tipo="secundario" onPress={carregar} />
-          </Aviso>
+          <NaoAbriu texto="Não consegui abrir as mensagens." tentar={carregar} style={{ marginHorizontal: 4 }} />
         )}
         {!msgs && !falhou && <Ossos />}
         {msgs && (

@@ -157,6 +157,22 @@ describe("a página", () => {
     expect(await screen.findByText('Não achei nada sobre "seguro do carro"')).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Procurar em tudo" })).toBeNull();
   });
+
+  it("a busca ou as mensagens de um grupo não abriram: diz e tenta de novo", async () => {
+    const s = await abrir({ falhas: { busca: true, abrir: true } });
+    await tocar("Abrir: Grupo Festa da Bia");
+    expect(await screen.findByText("Não consegui abrir as mensagens.")).toBeInTheDocument();
+    s.falhas.abrir = false;
+    await tocar("Tentar de novo");
+    expect(await screen.findByText("O salão está reservado das 17h às 22h")).toBeInTheDocument();
+    await tocar(/^Voltar/);
+    fireEvent.change(await screen.findByLabelText("Procurar no que eu sei"), { target: { value: "thor" } });
+    expect(await screen.findByText("Não consegui procurar agora")).toBeInTheDocument();
+    expect(screen.getByText("Nada se perdeu: tudo continua guardado no PC.")).toBeInTheDocument();
+    s.falhas.busca = false;
+    await tocar("Tentar de novo");
+    expect(await screen.findByText("3 resultados")).toBeInTheDocument();
+  });
 });
 
 describe("uma lembrança", () => {
@@ -184,6 +200,15 @@ describe("uma lembrança", () => {
     expect(s.pedidos.at(-1)?.rota).toBe("POST /api/sabe/lembrancas/dentista/corrigir");
     await tocar("Desfazer");
     await waitFor(() => expect(screen.queryByText("Corrigida por você hoje")).toBeNull());
+  });
+
+  it("de onde veio não abriu: a frase e Tentar de novo, e o resto da folha continua", async () => {
+    const s = await abrir({ falhas: { abrir: true } });
+    await tocar(RACAO);
+    expect(await screen.findByText("Não consegui abrir de onde veio.")).toBeInTheDocument();
+    s.falhas.abrir = false;
+    await tocar("Tentar de novo");
+    await waitFor(() => expect(screen.queryByText("Não consegui abrir de onde veio.")).toBeNull());
   });
 
   it("não salvou: a folha continua com o texto dele", async () => {

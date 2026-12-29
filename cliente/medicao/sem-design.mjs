@@ -388,6 +388,9 @@ const SABE_CEL = {
     },
   ],
   vazio: ["vazio"],
+  "busca-falhou": ["busca", (g) => g.getByLabel("Procurar no que eu sei").fill("seguro do carro")],
+  "nao-abriu": ["naoabre", (g) => tocar(g, /^Abrir: A ração/)],
+  "grupo-nao-abriu": ["naoabre", (g) => tocar(g, "Abrir: Grupo Festa da Bia")],
   erro: ["erro"],
 };
 const NO_DIA = { em: "2026-12-28T14:30:00-03:00" };
