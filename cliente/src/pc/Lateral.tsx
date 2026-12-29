@@ -5,6 +5,7 @@ import {
   estadoDoZap,
   grupo,
   NOME_SABE,
+  type PecaNavegador,
   type ResumoAprovacoes,
   type ResumoCelulares,
   type ResumoNavegador,
@@ -27,6 +28,7 @@ type Props = {
   conectores?: Conector[] | null;
   /** Navegador da Alice: a linha do estado no rodapé só aparece com ele instalado neste PC. */
   navegador?: ResumoNavegador | null;
+  pecaNav?: PecaNavegador | null;
   /** Lembretes atrasados; null ou ausente: a alice-api não tem lembretes e o link Avisos não aparece. */
   avisos?: number | null;
   /** true quando a alice-api respondeu à lista do que ela sabe. */
@@ -63,6 +65,7 @@ export function Lateral({
   frentes = false,
   conectores,
   navegador,
+  pecaNav,
   avisos = null,
   sabe = false,
 }: Props) {
@@ -77,7 +80,7 @@ export function Lateral({
   const hrefConectores = "#/conectores";
   const comNavegador = navegador?.instalado === true;
   const zap = aprovacoes?.whatsapp.configurado ? estadoDoZap(aprovacoes.whatsapp) : null;
-  const nav = estadoDoNavegador(navegador ?? null);
+  const nav = estadoDoNavegador(navegador ?? null, pecaNav ?? null);
   useEstiloNavegador(!!nav);
   // Dentro do app de PC: o link Este computador e a linha do estado da Alice neste PC (telas de 19/12/2026).
   const noApp = ponte() !== null;

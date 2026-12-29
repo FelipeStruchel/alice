@@ -1,0 +1,116 @@
+/* O Navegador como peça (canvas "Alice: navegador no app": Navegador em Conectores e Falta o Chrome). Carregado só
+   quando uma destas telas abre; o app.css aprovado não muda. */
+.peca-nav{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+.peca-nav .trilha{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:15px}
+.peca-nav .trilha a{color:var(--ultramar);font-weight:500;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+.peca-nav .trilha .sep{color:#8A8DAA}
+.peca-nav .trilha .aqui{color:var(--nevoa)}
+.peca-nav .cabeca{display:flex;gap:16px;align-items:flex-start}
+.peca-nav .marca-grande{flex:0 0 52px;width:52px;height:52px;border-radius:11px;background:#E6E7FB;color:#2A2EB0;display:inline-flex;align-items:center;justify-content:center;font-family:Newsreader,Georgia,serif;font-size:26px;line-height:1}
+.peca-nav h1{margin:0;font-family:Newsreader,Georgia,serif;font-weight:400;font-size:38px;line-height:1.15;letter-spacing:-0.01em}
+.peca-nav .lide{margin:12px 0 0;max-width:640px;font-size:16px;line-height:1.6;color:#3A3F63}
+.peca-nav .cartao{background:var(--branco);border:1px solid var(--linha);border-radius:16px;box-sizing:border-box}
+.peca-nav .botoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.peca-nav .botoes .btn,.peca-nav .botoes a.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;font-size:15px;font-weight:600;text-decoration:none}
+.peca-nav .rodape-peca{margin:0;font-size:13px;color:var(--nevoa)}
+.peca-nav .texto-perigo{background:none;border:0;color:#B3261E}
+/* Ligar o navegador: o que ele pode fazer */
+.peca-nav .poderes{display:flex;flex-wrap:wrap;gap:16px}
+.peca-nav .poderes section{padding:18px 20px;flex:1 1 230px;min-width:0}
+.peca-nav .poderes h2{margin:0 0 6px;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--tinta)}
+.peca-nav .poderes h2.verde{color:#1E7B4B}
+.peca-nav .poderes h2.ambar{color:#8A5200}
+.peca-nav .poderes h2.vermelho{color:#B3261E}
+.peca-nav .poderes ul{list-style:none;margin:0;padding:0}
+.peca-nav .poderes li{padding:10px 0;border-top:1px solid #ECEDF6}
+.peca-nav .poderes .t{font-size:15px;font-weight:600}
+.peca-nav .poderes .s{font-size:14px;color:var(--nevoa);line-height:1.45;margin-top:2px}
+.peca-nav .vem{padding:18px 20px;display:flex;gap:14px;align-items:flex-start;background:#F8F8FC}
+.peca-nav .vem svg{flex:0 0 22px;margin-top:1px;color:#3A3F63}
+.peca-nav .vem div{font-size:15px;line-height:1.55;color:#3A3F63;max-width:820px}
+.peca-nav .vem strong{font-weight:600;color:var(--tinta)}
+.peca-nav .vem small{display:block;font-size:14px;color:var(--nevoa)}
+/* Ligando: os passos */
+.peca-nav .passos{padding:8px 24px 12px}
+.peca-nav .passos ul{list-style:none;margin:0;padding:0}
+.peca-nav .passos li{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-top:1px solid #ECEDF6}
+.peca-nav .passos li:first-child{border-top:0}
+.peca-nav .passos .marca{flex:0 0 24px;width:24px;height:24px;border-radius:50%;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center}
+.peca-nav .passos .feito .marca{background:#E3F4EA;color:#1E7B4B}
+.peca-nav .passos .agora .marca{border:3px solid #E6E7FB;border-top-color:var(--ultramar);animation:peca-gira 1s linear infinite}
+.peca-nav .passos .espera .marca{border:2px solid var(--linha)}
+.peca-nav .passos .seu .marca{background:#FDF3DC;color:#8A5200}
+.peca-nav .passos .t{font-size:16px;font-weight:500;color:var(--tinta)}
+.peca-nav .passos .agora .t,.peca-nav .passos .seu .t{font-weight:600}
+.peca-nav .passos .espera .t{color:#8A8DAA}
+.peca-nav .passos .s{font-size:14px;color:var(--nevoa);margin-top:2px}
+.peca-nav .passos .barra{margin-top:8px;display:flex;align-items:center;gap:10px;max-width:420px}
+@keyframes peca-gira{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.peca-nav .passos .agora .marca{animation:none}}
+.progresso-peca{width:100%;height:6px;border-radius:3px;background:#E6E7FB;overflow:hidden}
+.progresso-peca i{display:block;height:100%;background:var(--ultramar)}
+.progresso-peca + span{font-size:13px;color:var(--nevoa);white-space:nowrap;font-variant-numeric:tabular-nums}
+/* Ligado e testado */
+.peca-nav .proximo{padding:20px 24px;display:flex;flex-direction:column;gap:12px}
+.peca-nav .proximo h2{margin:0;font-size:17px;font-weight:600}
+.peca-nav .proximo p{margin:0;font-size:15px;line-height:1.55;color:#3A3F63;max-width:680px}
+.peca-nav .nota-seg{margin:0;display:flex;gap:6px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--nevoa)}
+.peca-nav .nota-seg svg{flex:0 0 16px;margin-top:2px}
+/* Versão nova que espera você */
+.peca-nav .muda{padding:6px 24px 10px}
+.peca-nav .muda ul{list-style:none;margin:0;padding:0}
+.peca-nav .muda li{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-top:1px solid #ECEDF6}
+.peca-nav .muda li:first-child{border-top:0}
+.peca-nav .muda .sinal{flex:0 0 26px;width:26px;height:26px;border-radius:8px;background:#E6E7FB;color:#2A2EB0;display:inline-flex;align-items:center;justify-content:center;font-weight:700}
+.peca-nav .muda .sinal.correcao{background:#ECEDF6;color:var(--nevoa)}
+.peca-nav .muda .t{font-size:16px;font-weight:600}
+.peca-nav .muda .s{font-size:14px;color:var(--nevoa);line-height:1.5;margin-top:2px}
+/* Linha de Conectores: baixando */
+.ligados .sub .andamento{display:flex;align-items:center;gap:10px;max-width:420px}
+.ligados .sub .andamento .progresso-peca{margin-top:8px}
+.ligados .sub .andamento span{margin-top:8px}
+.ponto-estado.andando{color:#2A2EB0}.ponto-estado.andando i{background:#A9ADFF;box-shadow:0 0 0 2px #2A2EB033}
+.ligados .acoes-linha .como-link.perigo{color:#B3261E}
+/* Painel do navegador: religando, não religou e "Esta peça" */
+.nav-topo-peca{background:var(--branco);border:1px solid var(--linha);border-radius:16px;box-sizing:border-box;padding:24px;display:flex;flex-wrap:wrap;gap:16px 24px;align-items:center}
+.nav-topo-peca .qual{flex:1 1 360px;display:flex;gap:14px;align-items:flex-start}
+.nav-topo-peca .qual i{width:12px;height:12px;border-radius:50%;background:#5B5FE0;margin-top:8px;flex:0 0 12px}
+.nav-topo-peca .qual.ruim i{background:#C5372C}
+.nav-topo-peca .t{margin:0;font-size:20px;font-weight:600}
+.nav-topo-peca .s{margin:4px 0 0;font-size:15px;line-height:1.5;color:#3A3F63;max-width:560px}
+.nav-topo-peca .botoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.esta-peca{background:var(--branco);border:1px solid var(--linha);border-radius:16px;box-sizing:border-box;padding:22px 24px;display:flex;flex-direction:column;gap:4px}
+.esta-peca h2{margin:0 0 6px;font-size:17px;font-weight:600}
+.esta-peca ul{list-style:none;margin:0;padding:0}
+.esta-peca li{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:14px 0;border-top:1px solid #ECEDF6}
+.esta-peca .info{flex:1 1 360px;min-width:0}
+.esta-peca .t{font-size:16px;font-weight:600}
+.esta-peca .s{font-size:14px;color:var(--nevoa);line-height:1.5;margin-top:2px}
+.esta-peca .como-link{color:var(--ultramar);font-weight:500;text-decoration:underline;text-underline-offset:3px;font-size:14px}
+.esta-peca .btn{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.esta-peca .texto-perigo{background:none;border:0;color:#B3261E;font-weight:600;min-height:44px;padding:0 18px}
+.chave-peca{position:relative;flex:0 0 44px;width:44px;height:26px;border-radius:13px;background:#BFC1D8;border:0;padding:0;cursor:pointer}
+.chave-peca[aria-checked="true"]{background:var(--ultramar)}
+.chave-peca i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.chave-peca[aria-checked="true"] i{left:21px}
+/* Falta o Chrome */
+.peca-nav .destaque{border:2px solid #A9ADFF;padding:22px 24px;display:flex;flex-direction:column;gap:14px}
+.peca-nav .destaque .topo{display:flex;gap:12px;align-items:center}
+.peca-nav .destaque .topo svg{flex:0 0 28px;color:#2A2EB0}
+.peca-nav .destaque h2{margin:0;font-size:19px;font-weight:600}
+.peca-nav .destaque .selo-simples{margin-left:auto;font-size:13px;font-weight:600;color:#2A2EB0;background:#E6E7FB;border-radius:8px;padding:2px 10px}
+.peca-nav .destaque p{margin:0;font-size:15px;line-height:1.6;color:#3A3F63;max-width:700px}
+.peca-nav .destaque p.senha-nao{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.5;color:#1E7B4B}
+.peca-nav .destaque p.senha-sim{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.5;color:#8A5200}
+.peca-nav .destaque p svg{flex:0 0 18px;margin-top:1px}
+.peca-nav .outras{padding:6px 24px 8px}
+.peca-nav .outras h2{margin:12px 0 2px;font-size:15px;font-weight:600;color:#3A3F63}
+.peca-nav .outras ul{list-style:none;margin:0;padding:0}
+.peca-nav .outras li{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;padding:16px 0;border-top:1px solid #ECEDF6}
+.peca-nav .outras .info{flex:1 1 380px}
+.peca-nav .outras .t{font-size:16px;font-weight:600}
+.peca-nav .outras .s{font-size:14px;color:var(--nevoa);line-height:1.5;margin-top:2px}
+.peca-nav .outras a.link{color:var(--ultramar);font-weight:500;text-decoration:underline;text-underline-offset:3px;font-size:15px;min-height:44px;display:inline-flex;align-items:center;gap:6px;padding:0 6px}
+.peca-nav .falhou{display:flex;gap:10px;align-items:flex-start;background:#FCE8E6;border:1px solid #F0A39C;border-radius:12px;padding:12px 14px;color:#7A1A14;font-size:15px;line-height:1.5}
+.peca-nav .falhou svg{flex:0 0 20px;margin-top:1px}
+.peca-nav .falhou strong{font-weight:600}

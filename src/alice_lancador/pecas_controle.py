@@ -51,6 +51,8 @@ class Pecas:
         self.trabalhando: dict[str, str] = {}  # id -> ação em andamento
         self.erros: dict[str, str] = {}  # id -> o último erro de uma ação
         self.progresso: dict[str, dict[str, int]] = {}  # id -> {"baixado", "total"} enquanto instala
+        self.conferido_em: str | None = None  # quando o catálogo foi baixado e a assinatura conferida
+        self._cancelar: set[str] = set()  # instalações que a pessoa cancelou (o download para no próximo bloco)
 
     # ------------------------------------------------------------------ catálogo
     def catalogo(self, *, novo: bool = False) -> tuple[cat_mod.Catalogo | None, str]:
@@ -58,6 +60,7 @@ class Pecas:
             if novo or self._cat is None or time.monotonic() - self._cat[0] > _CACHE_S:
                 try:
                     self._cat = (time.monotonic(), self._catalogo(), "")
+                    self.conferido_em = time.strftime("%Y-%m-%dT%H:%M:%S%z")
                 except (cat_mod.CatalogoInvalido, OSError) as e:
                     self._cat = (time.monotonic(), None, str(e))
             return self._cat[1], self._cat[2]
@@ -86,6 +89,7 @@ class Pecas:
                     "servico_seu": bool(info.get("pasta_dev")),
                     "variante": info.get("variante"),
                     "atualizacao": {"para": nova["para"], "espera_voce": nova["espera_voce"]} if nova else None,
+                    "atualizar_sozinha": info.get("atualizar_sozinha", True) is not False,
                     "trabalhando": self.trabalhando.get(pid),
                     "erro": self.erros.get(pid, ""),
                 }
@@ -104,6 +108,8 @@ class Pecas:
             pid = a["id"]
             info = self.estado.info(pid) or {}
             if a["espera_voce"] or pid in self.trabalhando or info.get("ficar_em") == a["para"]:
+                continue
+            if info.get("atualizar_sozinha") is False:  # "Atualizar sozinho" desligado no painel da peça
                 continue
             self.trabalhando[pid] = "atualizar"
             self.erros.pop(pid, None)
@@ -144,6 +150,8 @@ class Pecas:
                 r.raise_for_status()
                 with destino.open("wb") as f:
                     for bloco in r.iter_bytes(1 << 20):
+                        if pid in self._cancelar:
+                            raise ErroInstalacao("cancelado")
                         f.write(bloco)
                         prog["baixado"] += len(bloco)
 
@@ -155,11 +163,29 @@ class Pecas:
             self._registrar("info", pid, f"instalada, versão {info['versao']}")
             religar()
         except Exception as e:  # noqa: BLE001 (um download pode falhar de vários jeitos; a tela mostra o erro)
-            self.erros[pid] = str(e)
-            self._registrar("erro", pid, f"não deu para instalar: {e}")
+            if pid in self._cancelar:
+                self._registrar("info", pid, "instalação cancelada; o que já tinha baixado foi apagado")
+            else:
+                self.erros[pid] = str(e)
+                self._registrar("erro", pid, f"não deu para instalar: {e}")
         finally:
+            self._cancelar.discard(pid)
             self.trabalhando.pop(pid, None)
             self.progresso.pop(pid, None)
+
+    def cancelar_instalacao(self, pid: str) -> None:
+        """Para o download no próximo bloco; o instalador apaga o que já tinha baixado."""
+        if self.trabalhando.get(pid) != "instalar":
+            raise AcaoInvalida(f"{pid} não está instalando")
+        self._cancelar.add(pid)
+
+    def atualizar_sozinha(self, pid: str, sim: bool) -> None:
+        """Liga ou desliga, para uma peça, as atualizações que não pedem o seu sim."""
+        if not self.estado.info(pid):
+            raise AcaoInvalida(f"{pid} não está instalada")
+        with self.estado.mudar() as d:
+            d["pecas"][pid]["atualizar_sozinha"] = bool(sim)
+        self._registrar("info", pid, "atualiza sozinha" if sim else "só atualiza com o seu sim")
 
     # ------------------------------------------------------------------ agir
     def agir(

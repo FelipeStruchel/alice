@@ -1,5 +1,6 @@
 import type { CartaoEntendi } from "./entendi";
 import type { AcaoLembrete, CartaoAlice, Lembrete, ListaLembretes, MudancaCartao, OpcaoAdiar } from "./lembretes";
+import type { AcaoPecaNavegador, PecaNavegador } from "./navegadorPeca";
 import type {
   AndamentoEsquecer,
   CorrecaoSabe,
@@ -170,6 +171,11 @@ export class ApiAlice {
   navegador = () => this.t.pedir<ResumoNavegador>("GET", "/api/navegador");
   pararNavegador = () => this.t.pedir<ResumoNavegador>("POST", "/api/navegador/parar");
   retomarNavegador = () => this.t.pedir<ResumoNavegador>("POST", "/api/navegador/retomar");
+  /** A peça do navegador (Conectores, ligar, versão nova, "Esta peça"): o supervisor deste PC responde. */
+  /** null quando a Alice roda sem o supervisor (direto do código): aí o navegador não é uma peça. */
+  pecaNavegador = () => this.t.pedir<PecaNavegador | null>("GET", "/api/navegador/peca");
+  agirNaPecaNavegador = (acao: AcaoPecaNavegador, corpo?: { sim: boolean }) =>
+    this.t.pedir<PecaNavegador>("POST", `/api/navegador/peca/${acao}`, corpo ?? {});
   entrarNoSite = (url: string) => this.t.pedir<Pedido>("POST", "/api/navegador/entrar", { url });
   mudarNavegador = (m: {
     modo?: ConfigNavegador["modo"];

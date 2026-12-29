@@ -96,6 +96,17 @@ QR ao WhatsApp antes. A Alice instala as dependências com o npm dela sem rodar 
 package-lock. A sessão fica em `~/.alice/whatsapp-baileys`, num SQLite. Quem usava a versão com o
 whatsapp-web.js (antes da 0.2.0) vincula de novo uma vez: aquela sessão não serve para o Baileys.
 
+## Navegador
+
+O navegador liga em Conectores, sem configuração à mão: Ligar baixa a peça, liga e testa abrindo e fechando uma
+página. Usa o Chrome deste computador, com um perfil só da Alice. Sem o Chrome, a Alice instala o Chrome normal
+pelo instalador oficial do Google (nada de Chrome for Testing): no Windows só para o usuário, sem senha nem
+administrador, conferindo a assinatura Authenticode do Google; no Mac pelo `.dmg`, conferindo a equipe do Google na
+assinatura e pedindo a senha numa janela do próprio Mac; no Linux pelo `.deb` ou `.rpm`, conferido pela chave do
+repositório do Google, e o `pkexec` pede a senha. Dá para usar o Edge que já está no computador
+(`ALICE_NAV_NAVEGADOR=edge`, gravado pela tela) ou instalar sozinho: a Alice percebe e liga. O workflow
+`chrome.yml` baixa e confere o instalador de verdade nos três sistemas toda semana.
+
 ## Busca: neste PC, na Voyage ou só por palavras
 
 `alice pecas busca pc|voyage|palavras` grava a escolha; o lançador passa para a alice-api como `ALICE_BUSCA`.
