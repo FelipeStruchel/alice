@@ -1,17 +1,20 @@
-import type { AbaAprovacoes } from "../nucleo";
+import { type AbaAprovacoes, type FiltrosSabe, SEM_FILTROS } from "../nucleo";
 
 /**
- * As rotas do PC moram no hash, como no frontend antigo: #/, #/c/<id>, #/cofre, #/celulares, #/celulares/parear,
+ * As rotas do PC moram no hash, como no frontend antigo: #/, #/c/<id> (e #/c/<id>/m/<mensagem>, aberta nela), #/cofre, #/celulares, #/celulares/parear,
  * e as da etapa 5: #/aprovacoes(/aprovadas|/recusadas), #/aprovacoes/p/<id>, #/whatsapp, #/whatsapp/conversas(/<id>),
  * #/whatsapp/conversas/<id>/frentes/<frente> (os trechos de uma conversa numa frente), as do navegador:
  * #/aprovacoes/n/<id> (detalhe de uma ação), #/navegador e #/navegador/entrar/<id>,
- * as dos conectores: #/conectores e #/conectores/<nome>, e as das frentes: #/frentes, #/frentes/<id>,
+ * as dos conectores: #/conectores e #/conectores/<nome> (e #/conectores/navegador(/atualizacao|/chrome), o navegador
+ * como peça), e as das frentes: #/frentes, #/frentes/<id>,
  * #/frentes/relatorios/<id>, #/frentes/nova, #/frentes/sugestoes/<id> e #/frentes/<id>/finalizar, e a das
- * tarefas agendadas de todas as frentes: #/tarefas, a dos lembretes: #/avisos(/<id>, com ele aceso), e as do app de PC: #/computador, #/computador/registros(/<parte>)
+ * tarefas agendadas de todas as frentes: #/tarefas, a dos lembretes: #/avisos(/<id>, com ele aceso), a de "O que a Alice sabe":
+ * #/sabe(?de=…&quem=…&frente=…), #/sabe/l/<lembrança>(/corrigir), e as do app de PC: #/computador, #/computador/registros(/<parte>)
  * #/computador/ajustes(/conta|/memoria|/avancado|/pedidos) e #/computador/atualizacao (o que mudou na versão nova).
  */
 export type Rota =
-  | { tela: "conversa"; id: string | null }
+  | { tela: "conversa"; id: string | null; mensagem?: number }
+  | { tela: "sabe"; filtros: FiltrosSabe; lembranca: string | null; corrigir: boolean }
   | { tela: "cofre" }
   | { tela: "celulares" }
   | { tela: "parear" }
@@ -33,6 +36,9 @@ export type Rota =
   | { tela: "entrar"; id: string }
   | { tela: "conectores" }
   | { tela: "conector"; nome: string }
+  | { tela: "ligarNav" }
+  | { tela: "atualizacaoNav" }
+  | { tela: "chromeNav" }
   | { tela: "computador" }
   | { tela: "registros"; parte: string | null }
   | { tela: "ajustes"; aba: "conta" | "app" | "memoria" | "avancado" | "pedidos" }
@@ -57,8 +63,21 @@ export function lerRota(hash: string): Rota {
   if (h.startsWith("/whatsapp/conversas/"))
     return { tela: "conversasZap", id: decodeURIComponent(h.slice("/whatsapp/conversas/".length)) };
   if (h === "/conectores") return { tela: "conectores" };
+  // o Navegador como peça: ligar (antes, ligando, ligado), a versão nova que espera você e falta o Chrome
+  if (h === "/conectores/navegador") return { tela: "ligarNav" };
+  if (h === "/conectores/navegador/atualizacao") return { tela: "atualizacaoNav" };
+  if (h === "/conectores/navegador/chrome") return { tela: "chromeNav" };
   if (h.startsWith("/conectores/")) return { tela: "conector", nome: decodeURIComponent(h.slice(12)) };
+  const cm = /^\/c\/([^/]+)\/m\/(\d+)$/.exec(h);
+  if (cm) return { tela: "conversa", id: decodeURIComponent(cm[1]), mensagem: Number(cm[2]) };
   if (h.startsWith("/c/")) return { tela: "conversa", id: decodeURIComponent(h.slice(3)) };
+  const sb = /^\/sabe(?:\/l\/([^/?]+)(\/corrigir)?)?(?:\?(.*))?$/.exec(h);
+  if (sb) {
+    const q = new URLSearchParams(sb[3] ?? "");
+    const filtros = { ...SEM_FILTROS };
+    for (const k of Object.keys(filtros) as (keyof FiltrosSabe)[]) filtros[k] = q.get(k) ?? "";
+    return { tela: "sabe", filtros, lembranca: sb[1] ? decodeURIComponent(sb[1]) : null, corrigir: !!sb[2] };
+  }
   if (h === "/tarefas") return { tela: "tarefas" };
   if (h === "/avisos") return { tela: "avisos", id: null };
   if (h.startsWith("/avisos/")) return { tela: "avisos", id: decodeURIComponent(h.slice(8)) };
@@ -94,6 +113,13 @@ export const hashDaConversa = (id: string | null) => (id ? `#/c/${id}` : "#/");
 /** Telas do app de PC (o link Este computador da barra lateral fica marcado). */
 export const emComputador = (r: Rota | null) =>
   !!r && ["computador", "registros", "ajustes", "atualizacao"].includes(r.tela);
+
+/** O que a Alice sabe, já com um filtro ligado ou com uma lembrança aberta para corrigir. */
+export const hashDoSabe = (f: Partial<FiltrosSabe> = {}) => {
+  const q = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
+  return q ? `#/sabe?${q}` : "#/sabe";
+};
+export const hashDeCorrigir = (id: string) => `#/sabe/l/${encodeURIComponent(id)}/corrigir`;
 
 /** "Ver trechos": os trechos de uma conversa do WhatsApp numa frente. */
 export const hashDosTrechos = (conversa: string, frente: string) =>

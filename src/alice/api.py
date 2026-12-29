@@ -30,6 +30,7 @@ from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 from . import primeiros_passos
 from .api_frentes import rotas_frentes
 from .api_lembretes import rotas_lembretes
+from .api_sabe import rotas_sabe
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente
 from .cofre import TIPOS, SegredoInexistente
 from .convites import ConvitesDosConectores
@@ -168,6 +169,29 @@ class EntrarNoSite(BaseModel):
     url: str = Field(min_length=3, max_length=300)
 
 
+ACOES_PECA_NAVEGADOR = (
+    "ligar",
+    "cancelar",
+    "desligar",
+    "tentar",
+    "atualizar",
+    "ficar",
+    "voltar",
+    "desinstalar",
+    "atualizar_sozinha",
+    "usar_edge",
+    "visto",
+    "instalar_chrome",
+    "cancelar_chrome",
+    "mostrar_senha",
+    "vigiar_chrome",
+)
+
+
+class AcaoPecaNavegador(BaseModel):
+    sim: bool | None = None
+
+
 class ConfigNavegador(BaseModel):
     modo: Literal["cdp", "extensao"] | None = None
     sites: dict[str, Literal["livre", "confirmar", "leitura", "bloqueado"] | None] | None = None
@@ -180,7 +204,7 @@ class PrimeirosPassos(BaseModel):
 
 
 class NovoArquivoEntendi(BaseModel):
-    conversa: str = Field(min_length=1, max_length=64)
+    conversa: str | None = Field(default=None, min_length=1, max_length=64)  # sem ela, abre uma conversa nova
 
 
 class ArquivoEntendi(BaseModel):
@@ -210,6 +234,7 @@ class ConfigConversa(BaseModel):
     retencao_dias: int | None = None
 
 
+TRAZER = "Trazer o que outro assistente sabe"
 ARQUIVO_MAX_ENVIO = 2 * 1024 * 1024 * 1024  # a exportação de um assistente, enviada por um navegador deste PC
 
 # Header que o nó põe ao repassar um pedido de celular pareado (o celular não escolhe headers).
@@ -229,6 +254,7 @@ def criar_app(
     *,
     whatsapp_em_fundo: bool = True,
     token: str | None = None,
+    supervisor_nav: Any = None,
     entendimento: Entendimento | None = None,
 ) -> FastAPI:
     """`token`: a chave da API local. Com ela, cada pedido a /api precisa trazer `Authorization: Bearer <token>`
@@ -376,6 +402,15 @@ def criar_app(
     def nova_conversa():
         return nucleo.conversas.criar()
 
+    def _com_correcao(x: dict[str, Any]) -> dict[str, Any]:
+        """A nota ao lado da resposta mostra o que vale hoje: a que ele corrigiu aparece com a versão dele."""
+        repo = nucleo.memoria.repo
+        vale = repo.versao_que_vale(x["episodio_id"])
+        ep = repo.obter_episodios([vale]).get(vale)
+        if ep is None or not ep["corrigido_em"]:
+            return x
+        return {**x, "episodio_id": vale, "texto": ep["texto"], "corrigida_em": ep["corrigido_em"]}
+
     @app.get("/api/conversas/{cid}/mensagens")
     def mensagens(cid: str):
         if nucleo.conversas.obter(cid) is None:
@@ -392,7 +427,7 @@ def criar_app(
                 if ep:
                     ligadas.append({"episodio_id": eid, "texto": ep["texto"], "ocorreu_em": ep["ocorreu_em"]})
             # respostas antigas ficaram ligadas a tudo que a busca trouxe: mostra só o que o texto citou
-            m["lembrancas"] = citadas(m["texto"], ligadas)
+            m["lembrancas"] = [_com_correcao(x) for x in citadas(m["texto"], ligadas)]
             m["cartoes"] = cartoes.get(m["id"], [])
         return msgs
 
@@ -475,6 +510,7 @@ def criar_app(
     # --- frentes (ver api_frentes) ------------------------------------------------------------
     rotas_frentes(app, nucleo)
     rotas_lembretes(app, nucleo)
+    rotas_sabe(app, nucleo)
 
     # --- cofre: a API nunca devolve valor ------------------------------------------------
     @app.get("/api/cofre")
@@ -716,6 +752,38 @@ def criar_app(
             return {"instalado": False}
         return nucleo.navegador.resumo()
 
+    # A peça do navegador (Conectores, ligar, versão nova, "Esta peça"): quem sabe é o supervisor deste PC.
+    def _sup_nav():
+        if supervisor_nav is None:
+            raise HTTPException(409, "a Alice está rodando sem o supervisor; o navegador não é uma peça aqui")
+        return supervisor_nav
+
+    @app.get("/api/navegador/peca")
+    def navegador_peca():
+        from .peca_navegador import SemSupervisor
+
+        if supervisor_nav is None:
+            # rodando direto do código: o navegador não é uma peça aqui (as telas seguem como antes, sem erro)
+            return None
+        try:
+            return _sup_nav().dados()
+        except SemSupervisor as e:
+            raise HTTPException(503, str(e)) from None
+
+    @app.post("/api/navegador/peca/{acao}")
+    def navegador_peca_acao(acao: str, corpo: AcaoPecaNavegador | None = None):
+        from .peca_navegador import SemSupervisor
+
+        if acao not in ACOES_PECA_NAVEGADOR:
+            raise HTTPException(404, "ação desconhecida")
+        try:
+            codigo, d = _sup_nav().agir(acao, corpo.model_dump(exclude_none=True) if corpo else None)
+        except SemSupervisor as e:
+            raise HTTPException(503, str(e)) from None
+        if codigo >= 400:
+            raise HTTPException(409 if codigo == 409 else 502, d.get("erro") or "o supervisor recusou")
+        return d
+
     @app.post("/api/navegador/parar")
     def navegador_parar():
         nav = _nav()
@@ -840,9 +908,14 @@ def criar_app(
     def entendi_novo_arquivo(corpo: NovoArquivoEntendi, request: Request):
         if request.headers.get(CABECALHO_APARELHO):
             raise HTTPException(403, "trazer de outro assistente é só no PC")
-        if nucleo.conversas.obter(corpo.conversa) is None:
+        e = _entendi()
+        conversa = corpo.conversa
+        if conversa is None:  # de "O que a Alice sabe": o pedido vira a primeira mensagem, e a conversa fica na lista
+            conversa = nucleo.conversas.criar()["id"]
+            nucleo.conversas.adicionar(conversa, "felipe", TRAZER)
+        elif nucleo.conversas.obter(conversa) is None:
             raise HTTPException(404, "conversa não existe")
-        return _entendi().novo_arquivo(corpo.conversa)
+        return e.novo_arquivo(conversa)
 
     @app.post("/api/entendi/{lid}/arquivo")
     def entendi_ler_arquivo(lid: str, corpo: ArquivoEntendi, request: Request):
@@ -1069,6 +1142,12 @@ def montar_entendimento(nucleo: Nucleo, conectores: list[Any], pasta: Path) -> E
     )
     nucleo.ao_primeira_mensagem = e.primeiro_dia
     nucleo.fontes_de_origem["entendi"] = e.origem_da_lembranca
+
+    def esquecer(ids: list[str]) -> None:
+        eps = [nucleo.memoria.repo.obter_episodio(i) for i in ids]
+        e.esquecer(ids, [ep["texto"] for ep in eps if ep])
+
+    nucleo.memoria.limpezas.append(esquecer)
     return e
 
 
@@ -1100,6 +1179,9 @@ def main() -> None:
     worker = criar_worker(
         os.environ.get("ALICE_WHATSAPP"), os.environ.get("ALICE_WHATSAPP_TOKEN", str(pasta / "whatsapp.token"))
     )
+    from .peca_navegador import SupervisorNavegador
+
+    supervisor_nav = SupervisorNavegador(pasta)
     controle_nav = ControleNavegador.do_config()
     if controle_nav is not None and nucleo.aprovacoes is not None:
         nucleo.ligar_navegador(controle_nav)  # pedidos do navegador (ação, login) entram na fila
@@ -1125,6 +1207,7 @@ def main() -> None:
             conectores,
             descrever(web),
             token=ler_token(os.environ.get("ALICE_API_TOKEN_ARQUIVO")),
+            supervisor_nav=supervisor_nav,
             entendimento=montar_entendimento(nucleo, conectores, pasta),
         ),
         host="127.0.0.1",

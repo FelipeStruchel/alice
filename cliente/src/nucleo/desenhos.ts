@@ -334,6 +334,18 @@ export const DESENHOS = {
     ["path", { d: "M14 4h6v6M20 4l-9 9" }],
     ["path", { d: "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" }],
   ],
+  nunca: [
+    ["circle", { cx: "12", cy: "12", r: "8.5" }],
+    ["path", { d: "M6 6l12 12" }],
+  ],
+  ligar: [
+    ["path", { d: "M12 3v8" }],
+    ["path", { d: "M6.5 6.5a8 8 0 1 0 11 0" }],
+  ],
+  baixar: [
+    ["path", { d: "M12 4v11M7 10.5l5 5 5-5" }],
+    ["path", { d: "M5 20h14" }],
+  ],
   semrede: [
     ["path", { d: "M3 3l18 18" }],
     ["path", { d: "M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 4.2-2.4M14.8 10.6A10 10 0 0 1 19 13" }],
@@ -353,6 +365,23 @@ export const DESENHOS = {
   snooze: [
     ["circle", { cx: "12", cy: "13", r: "7" }],
     ["path", { d: "M12 9.5V13l2.3 1.6M4 5.5L7 3M20 5.5L17 3" }],
+  ],
+  livro: [
+    ["path", { d: "M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5z" }],
+    ["path", { d: "M12 6.5V19.5" }],
+  ],
+  zap: [
+    ["path", { d: "M4.5 19.5l1.2-3.7A8 8 0 1 1 8.6 18.5z" }],
+    ["path", { d: "M9.2 9.2c0 3 2.6 5.6 5.6 5.6l1-1.6-2-1-1 .8c-.9-.4-1.5-1-1.9-1.9l.8-1-1-2z" }],
+  ],
+  rel: [
+    ["path", { d: "M7 3h7l4 4v14H7z" }],
+    ["path", { d: "M14 3v4h4M10 12h5M10 16h5" }],
+  ],
+  up: [["path", { d: "M6 15l6-6 6 6" }]],
+  arquivo: [
+    ["path", { d: "M7 3h7l4 4v14H7z" }],
+    ["path", { d: "M14 3v4h4" }],
   ],
 } as const satisfies Record<string, readonly (readonly [string, Record<string, string>])[]>;
 

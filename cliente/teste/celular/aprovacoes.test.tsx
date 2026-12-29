@@ -10,10 +10,14 @@ configure({ asyncUtilTimeout: 5000 });
 
 const estado = { conexao: "conectado" as "conectado" | "vincular" };
 let servidor = servidorComFila();
+// A mesma api enquanto o servidor for o mesmo, como no app: uma nova a cada leitura refaz os pedidos sem parar, e uma
+// resposta antiga chegava depois do código e o apagava da tela.
+let apiDe = { servidor, api: new ApiAlice(transporteLocal("", servidor.buscar)) };
 const conexao = {
   fase: "pareado" as const,
   get api() {
-    return new ApiAlice(transporteLocal("", servidor.buscar));
+    if (apiDe.servidor !== servidor) apiDe = { servidor, api: new ApiAlice(transporteLocal("", servidor.buscar)) };
+    return apiDe.api;
   },
   estado: { tipo: "pronto" as const, pcLigado: true },
   canal: { tentarAgora: () => {}, aoAvisar: () => () => {} },

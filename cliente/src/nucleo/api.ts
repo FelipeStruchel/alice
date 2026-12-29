@@ -1,5 +1,18 @@
 import type { CartaoEntendi } from "./entendi";
 import type { AcaoLembrete, CartaoAlice, Lembrete, ListaLembretes, MudancaCartao, OpcaoAdiar } from "./lembretes";
+import type { AcaoPecaNavegador, PecaNavegador } from "./navegadorPeca";
+import type {
+  AndamentoEsquecer,
+  CorrecaoSabe,
+  DetalheSabe,
+  EscolhaSabe,
+  FiltrosSabe,
+  LembrancaSabe,
+  ListaSabe,
+  OpcoesSabe,
+  PreviaEsquecer,
+  ResultadoSabe,
+} from "./sabe";
 import type {
   AbaAprovacoes,
   Conector,
@@ -88,8 +101,29 @@ export class ApiAlice {
   recusarCartao = (id: string) => this.t.pedir<CartaoAlice>("POST", `/api/lembretes/cartoes/${e(id)}/recusar`);
   desfazerCartao = (id: string) => this.t.pedir<CartaoAlice>("POST", `/api/lembretes/cartoes/${e(id)}/desfazer`);
 
-  // memória
-  esquecer = (episodioId: string) => this.t.pedir<unknown>("DELETE", `/api/memoria/${encodeURIComponent(episodioId)}`);
+  // o que a Alice sabe
+  /** `com`: uma lembrança que a página precisa alcançar. */
+  sabe = (f: FiltrosSabe, p: { antes?: string; limite?: number; com?: string } = {}) =>
+    this.t.pedir<ListaSabe>("GET", `/api/sabe${consulta({ ...f, ...p })}`);
+  opcoesSabe = (f: FiltrosSabe) => this.t.pedir<OpcoesSabe>("GET", `/api/sabe/filtros${consulta(f)}`);
+  procurarSabe = (q: string, f: FiltrosSabe) =>
+    this.t.pedir<ResultadoSabe>("GET", `/api/sabe/procurar${consulta({ q, ...f })}`);
+  /** As mensagens que não contam nada e ficam fora da lista. */
+  vaziasSabe = (f: FiltrosSabe) => this.t.pedir<LembrancaSabe[]>("GET", `/api/sabe/vazias${consulta(f)}`);
+  /** As mensagens de uma conversa do WhatsApp num dia, na ordem em que chegaram. */
+  diaSabe = (conversa: string, dia: string, f: FiltrosSabe) =>
+    this.t.pedir<LembrancaSabe[]>("GET", `/api/sabe/dia${consulta({ ...f, conversa, dia })}`);
+  lembrancaSabe = (id: string) => this.t.pedir<DetalheSabe>("GET", `/api/sabe/lembrancas/${e(id)}`);
+  /** `daAntiga`: depois de corrigir, as que ainda dizem o que a versão antiga dizia. */
+  parecidasSabe = (id: string, daAntiga = false) =>
+    this.t.pedir<LembrancaSabe[]>("GET", `/api/sabe/lembrancas/${e(id)}/parecidas${daAntiga ? "?da_antiga=true" : ""}`);
+  corrigirSabe = (id: string, texto: string) =>
+    this.t.pedir<CorrecaoSabe>("POST", `/api/sabe/lembrancas/${e(id)}/corrigir`, { texto });
+  voltarSabe = (id: string) => this.t.pedir<LembrancaSabe>("POST", `/api/sabe/lembrancas/${e(id)}/voltar`);
+  previaSabe = (x: EscolhaSabe) => this.t.pedir<PreviaEsquecer>("POST", "/api/sabe/previa", x);
+  esquecerSabe = (x: EscolhaSabe & { na_conversa?: boolean }) =>
+    this.t.pedir<AndamentoEsquecer>("POST", "/api/sabe/esquecer", x);
+  andamentoSabe = (id: string) => this.t.pedir<AndamentoEsquecer>("GET", `/api/sabe/esquecer/${e(id)}`);
 
   // cofre: a API nunca devolve valor
   segredos = () => this.t.pedir<Segredo[]>("GET", "/api/cofre");
@@ -137,6 +171,11 @@ export class ApiAlice {
   navegador = () => this.t.pedir<ResumoNavegador>("GET", "/api/navegador");
   pararNavegador = () => this.t.pedir<ResumoNavegador>("POST", "/api/navegador/parar");
   retomarNavegador = () => this.t.pedir<ResumoNavegador>("POST", "/api/navegador/retomar");
+  /** A peça do navegador (Conectores, ligar, versão nova, "Esta peça"): o supervisor deste PC responde. */
+  /** null quando a Alice roda sem o supervisor (direto do código): aí o navegador não é uma peça. */
+  pecaNavegador = () => this.t.pedir<PecaNavegador | null>("GET", "/api/navegador/peca");
+  agirNaPecaNavegador = (acao: AcaoPecaNavegador, corpo?: { sim: boolean }) =>
+    this.t.pedir<PecaNavegador>("POST", `/api/navegador/peca/${acao}`, corpo ?? {});
   entrarNoSite = (url: string) => this.t.pedir<Pedido>("POST", "/api/navegador/entrar", { url });
   mudarNavegador = (m: {
     modo?: ConfigNavegador["modo"];
@@ -243,7 +282,8 @@ export class ApiAlice {
   // o que eu entendi (D2): o cartão do primeiro dia
   cartoesEntendi = (conversa: string) =>
     this.t.pedir<CartaoEntendi[]>("GET", `/api/entendi?conversa=${encodeURIComponent(conversa)}`);
-  trazerDeOutroAssistente = (conversa: string) =>
+  /** sem conversa, a alice-api abre uma nova com o pedido e o cartão de escolher o arquivo */
+  trazerDeOutroAssistente = (conversa?: string) =>
     this.t.pedir<CartaoEntendi>("POST", "/api/entendi/arquivo", { conversa });
   lerExportacao = (id: string, caminho: string) =>
     this.t.pedir<CartaoEntendi>("POST", `/api/entendi/${encodeURIComponent(id)}/arquivo`, { caminho });
@@ -268,6 +308,10 @@ export class ApiAlice {
 }
 
 const e = encodeURIComponent;
+const consulta = (o: Record<string, string | number | undefined>) => {
+  const partes = Object.entries(o).filter(([, v]) => v !== undefined && v !== "");
+  return partes.length ? `?${partes.map(([k, v]) => `${k}=${e(String(v))}`).join("&")}` : "";
+};
 const caminhoDaFrente = (conversa: string, frente: string) =>
   `/api/whatsapp/conversas/${e(conversa)}/frentes/${e(frente)}`;
 const caminhoDoTrecho = (conversa: string, frente: string, trecho: string) =>

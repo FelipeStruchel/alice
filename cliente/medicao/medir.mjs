@@ -58,20 +58,8 @@ const CENARIOS = {
     await page.goto(`${base}/#/c/${await idDaConversa(page, base, "Quando é a vacina")}`);
     await page.waitForSelector(".alice-texto");
   },
-  "nota-aberta": async (page, base) => {
-    await CENARIOS.conversa(page, base);
-    await page.getByRole("button", { name: "Ver o que você disse", exact: true }).first().click();
-  },
-  "dialogo-esquecer": async (page, base) => {
-    await CENARIOS["nota-aberta"](page, base);
-    await page.getByRole("button", { name: "Esquecer isto", exact: true }).click();
-    await page.waitForSelector("dialog[open]");
-  },
-  esquecida: async (page, base) => {
-    await CENARIOS["dialogo-esquecer"](page, base);
-    await page.locator("dialog").getByRole("button", { name: "Esquecer", exact: true }).click();
-    await anuncio(page, "Lembrança esquecida.");
-  },
+  // A nota aberta e o esquecer saíram da comparação: o design "Alice: o que a Alice sabe" (aprovado em 28/12) mudou
+  // os dois de propósito. As fotos deles ficam em telas-novas/. Fechada, a nota continua igual (cenário "conversa").
   "conversa-longa": async (page, base) => {
     await page.goto(`${base}/#/c/${await idDaConversa(page, base, "Pergunta número 1")}`);
     await page.waitForSelector(".fio-miolo > :nth-child(300)");
@@ -184,6 +172,8 @@ async function fotografarCelulares(browser, base) {
     { nome: "tarefas", hash: "#/tarefas", espera: "text=Próximas execuções" },
     // Lembretes (canvas "Alice: lembretes e Avisos", aprovado em 28/12)
     { nome: "avisos", hash: "#/avisos", espera: "text=Atrasados" },
+    // O que a Alice sabe (canvas de mesmo nome, aprovado em 28/12): os estados estão em sem-design.mjs
+    { nome: "sabe", hash: "#/sabe", espera: "text=O que você me contou e o que li" },
     { nome: "cartoes", hash: `#/c/${ids.cartoes}`, espera: "text=Agendar tarefa" },
     // etapa 5: Aprovações e WhatsApp
     { nome: "aprovacoes", hash: "#/aprovacoes", espera: "text=Aprovar e enviar" },
@@ -227,7 +217,7 @@ async function fotografarCelulares(browser, base) {
 function relatorioCelulares(telas) {
   if (!telas.length) return "";
   const ok = telas.filter((t) => !t.erros.length).length;
-  return `\n\n**Telas novas (Celulares, Parear um celular, Frentes, Tarefas agendadas, Avisos, Aprovações, WhatsApp e Conectores):** ${ok} de ${telas.length} abriram sem erro no navegador, com a CSP da alice-api. Fotos em telas-novas/.\n`;
+  return `\n\n**Telas novas (Celulares, Parear um celular, Frentes, Tarefas agendadas, Avisos, O que a Alice sabe, Aprovações, WhatsApp e Conectores):** ${ok} de ${telas.length} abriram sem erro no navegador, com a CSP da alice-api. Fotos em telas-novas/.\n`;
 }
 
 // Até 3 tentativas: o ruído de suavização muda de uma captura para outra; uma diferença de verdade não muda.

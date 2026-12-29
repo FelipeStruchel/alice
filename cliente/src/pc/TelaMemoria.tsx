@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ApiAlice, CoberturaBusca, GastoGrafo } from "../nucleo";
+import { NOME_SABE } from "../nucleo";
 import { type Memoria, type PecaMemoria, ponte, useEstadoAlice } from "./appPc";
 import { LinhaBancoGrafo } from "./BancoGrafo";
 
@@ -165,6 +166,17 @@ export function AbaMemoria({ api, anunciar }: { api: ApiAlice; anunciar: (t: str
 
   return (
     <div className="aj-secoes aj-memoria">
+      <section aria-labelledby="mem-sabe" className="mem-sabe">
+        <div className="aj-linha">
+          <div className="aj-texto">
+            <h2 id="mem-sabe">{NOME_SABE}</h2>
+            <span>Veja tudo o que guardei, corrija e apague.</span>
+          </div>
+          <a className="btn-pc" href="#/sabe">
+            Abrir
+          </a>
+        </div>
+      </section>
       <section aria-labelledby="mem-grafo">
         <h2 id="mem-grafo">Memória em grafo</h2>
         <div className="aj-linha">

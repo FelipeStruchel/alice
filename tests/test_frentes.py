@@ -226,7 +226,7 @@ def test_finalizar_pede_destino_das_tarefas_revoga_segredos_e_reabre(ctx):
     internet = c.post("/api/frentes", json={"nome": "Troca da internet"}).json()
     rotina = c.post("/api/frentes", json={"nome": "Rotina"}).json()
     t = c.post(
-        f"/api/frentes/{internet['id']}/tarefas", json={"titulo": "Cancelar o plano antigo", "quando": "29/12 às 10h"}
+        f"/api/frentes/{internet['id']}/tarefas", json={"titulo": "Cancelar o plano antigo", "quando": "amanhã às 10h"}
     ).json()
     n.frentes.conceder(internet["id"], "login-operadora")
     fin = c.get(f"/api/frentes/{internet['id']}/finalizacao").json()

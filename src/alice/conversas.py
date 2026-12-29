@@ -51,6 +51,12 @@ class Conversas:
         colunas = {r["name"] for r in self._con.execute("PRAGMA table_info(mensagem)")}
         if "trilha" not in colunas:  # o que a Alice usou para responder ("Olhou sua agenda"), em JSON
             self._con.execute("ALTER TABLE mensagem ADD COLUMN trilha TEXT")
+        if "apagada" not in colunas:  # ele esqueceu e pediu para apagar aqui também: sobra só o aviso no lugar
+            self._con.execute("ALTER TABLE mensagem ADD COLUMN apagada INTEGER NOT NULL DEFAULT 0")
+        self._con.execute("PRAGMA secure_delete=ON")
+        self._con.execute("CREATE INDEX IF NOT EXISTS mensagem_episodio ON mensagem(episodio_id)")
+        self._con.execute("CREATE INDEX IF NOT EXISTS lembranca_episodio ON lembranca(episodio_id)")
+        self._recomecos = 0  # quantas vezes as sessões do modelo recomeçaram (ver recomecar_sessoes)
 
     def criar(self) -> dict[str, Any]:
         cid, agora = uuid.uuid4().hex, _agora()
@@ -63,12 +69,18 @@ class Conversas:
             r = self._con.execute("SELECT * FROM conversa WHERE id=?", (cid,)).fetchone()
         return dict(r) if r else None
 
+    def ela_ja_respondeu(self) -> bool:
+        """Se já houve uma conversa de verdade: a primeira resposta dela, em qualquer conversa."""
+        with self._lock:
+            return self._con.execute("SELECT 1 FROM mensagem WHERE papel='alice' LIMIT 1").fetchone() is not None
+
     def listar(self) -> list[dict[str, Any]]:
         with self._lock:
             # `ultima`: texto da mensagem mais recente, para a lista do celular mostrar onde a conversa parou.
             rows = self._con.execute(
                 "SELECT c.id, c.titulo, c.criada_em, c.atualizada_em,"
-                " (SELECT m.texto FROM mensagem m WHERE m.conversa_id=c.id ORDER BY m.id DESC LIMIT 1) AS ultima"
+                " (SELECT CASE WHEN m.apagada THEN 'Você apagou esta mensagem' ELSE m.texto END"
+                " FROM mensagem m WHERE m.conversa_id=c.id ORDER BY m.id DESC LIMIT 1) AS ultima"
                 " FROM conversa c"
                 " WHERE EXISTS (SELECT 1 FROM mensagem m WHERE m.conversa_id=c.id)"
                 " ORDER BY c.atualizada_em DESC"
@@ -78,13 +90,15 @@ class Conversas:
     def mensagens(self, cid: str) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._con.execute(
-                "SELECT id, papel, texto, episodio_id, em, trilha FROM mensagem WHERE conversa_id=? ORDER BY id",
+                "SELECT id, papel, texto, episodio_id, em, trilha, apagada FROM mensagem"
+                " WHERE conversa_id=? ORDER BY id",
                 (cid,),
             ).fetchall()
         out = []
         for r in rows:
             m = dict(r)
             m["trilha"] = _trilha(m.pop("trilha"))
+            m["apagada"] = bool(m["apagada"])
             out.append(m)
         return out
 
@@ -128,6 +142,83 @@ class Conversas:
                 (episodio_id,),
             ).fetchone()
         return r[0] if r and r[0] else None
+
+    # ---- o que a memória precisa saber das conversas
+
+    def onde(self) -> dict[str, dict[str, Any]]:
+        """episodio_id -> a mensagem em que ele contou aquilo: {conversa_id, titulo, mensagem_id}."""
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT m.episodio_id, m.conversa_id, c.titulo, m.id AS mensagem_id FROM mensagem m"
+                " JOIN conversa c ON c.id=m.conversa_id WHERE m.episodio_id IS NOT NULL"
+            ).fetchall()
+        return {r["episodio_id"]: {k: r[k] for k in ("conversa_id", "titulo", "mensagem_id")} for r in rows}
+
+    def em_volta(self, mensagem_id: int) -> list[dict[str, Any]]:
+        """A mensagem com a de antes e a de depois, na ordem."""
+        with self._lock:
+            r = self._con.execute("SELECT conversa_id FROM mensagem WHERE id=?", (mensagem_id,)).fetchone()
+            if r is None:
+                return []
+            campos = "SELECT id, papel, texto, em, apagada FROM mensagem WHERE conversa_id=?"
+            antes = self._con.execute(f"{campos} AND id<=? ORDER BY id DESC LIMIT 2", (r[0], mensagem_id)).fetchall()
+            depois = self._con.execute(f"{campos} AND id>? ORDER BY id LIMIT 1", (r[0], mensagem_id)).fetchall()
+        return [dict(x) for x in [*reversed(antes), *depois]]
+
+    def usos(self, episodio_ids: list[str]) -> list[dict[str, Any]]:
+        """As respostas que usaram estas lembranças, da mais nova para a mais velha."""
+        if not episodio_ids:
+            return []
+        marcas = ",".join("?" * len(episodio_ids))
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT DISTINCT m.id AS mensagem_id, m.conversa_id, c.titulo, m.em FROM lembranca l"  # noqa: S608
+                " JOIN mensagem m ON m.id=l.mensagem_id JOIN conversa c ON c.id=m.conversa_id"
+                f" WHERE l.episodio_id IN ({marcas}) ORDER BY m.id DESC",
+                episodio_ids,
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def apagar_mensagens(self, episodio_ids: list[str]) -> dict[str, tuple[str, str]]:
+        """Tira o texto destas mensagens das conversas (as respostas da Alice ficam). O título que veio de uma delas
+        passa a ser o da próxima mensagem dele. Devolve {conversa_id: (título de antes, título novo)}."""
+        mudou: dict[str, tuple[str, str]] = {}
+        with self._lock:
+            for eid in episodio_ids:
+                for r in self._con.execute(
+                    "SELECT m.id, m.texto, m.conversa_id, c.titulo FROM mensagem m JOIN conversa c"
+                    " ON c.id=m.conversa_id WHERE m.episodio_id=?",
+                    (eid,),
+                ).fetchall():
+                    self._con.execute(
+                        "UPDATE mensagem SET texto='', apagada=1, episodio_id=NULL WHERE id=?", (r["id"],)
+                    )
+                    if r["titulo"] and r["titulo"] == r["texto"].strip()[:60]:
+                        p = self._con.execute(
+                            "SELECT texto FROM mensagem WHERE conversa_id=? AND papel='felipe' AND apagada=0"
+                            " ORDER BY id LIMIT 1",
+                            (r["conversa_id"],),
+                        ).fetchone()
+                        novo = p[0].strip()[:60] if p else ""
+                        self._con.execute("UPDATE conversa SET titulo=? WHERE id=?", (novo, r["conversa_id"]))
+                        mudou[r["conversa_id"]] = (r["titulo"], novo)
+        return mudou
+
+    @property
+    def recomecos(self) -> int:
+        return self._recomecos
+
+    def recomecar_sessoes(self, desde: str) -> list[str]:
+        """O modelo guarda a conversa inteira na sessão dele. Quando ele esquece ou corrige algo, as sessões em que
+        aquilo pode ter aparecido (as usadas de `desde` em diante) são largadas, e a próxima resposta começa uma nova
+        com o que ainda vale. Devolve as sessões largadas."""
+        with self._lock:
+            self._recomecos += 1  # uma resposta em curso não pode gravar de volta a sessão velha
+            rows = self._con.execute(
+                "SELECT sessao_llm FROM conversa WHERE sessao_llm IS NOT NULL AND atualizada_em >= ?", (desde,)
+            ).fetchall()
+            self._con.execute("UPDATE conversa SET sessao_llm=NULL WHERE atualizada_em >= ?", (desde,))
+        return [r[0] for r in rows]
 
     def definir_sessao(self, cid: str, sessao: str | None) -> None:
         with self._lock:

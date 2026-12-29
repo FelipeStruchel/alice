@@ -75,7 +75,7 @@ describe("app do celular", () => {
     expect(screen.getAllByText("Quando é a vacina do Thor?", { ignore: "h1, script, style" })).toHaveLength(1);
     const chip = await screen.findByRole("button", { name: /lembranças desta resposta/ });
     fireEvent.click(chip);
-    expect((await screen.findAllByText("Ver o que você disse")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByRole("button", { name: "Corrigir" })).length).toBeGreaterThan(0);
   });
 
   it("lista as conversas com a última mensagem e abre uma", async () => {

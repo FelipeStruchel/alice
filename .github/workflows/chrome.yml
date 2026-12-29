@@ -1,0 +1,49 @@
+name: Chrome oficial
+
+# A tela "Falta o Chrome" instala o Chrome normal pelo instalador oficial do Google. Este CI baixa o instalador do
+# endereço que a Alice usa e confere a assinatura nos três sistemas (e, no Windows, instala sem administrador), para
+# saber antes se o Google mudou um endereço, uma chave ou o jeito de instalar.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - src/alice_lancador/chrome.py
+      - instalar/conferir_chrome.py
+      - .github/workflows/chrome.yml
+  schedule:
+    - cron: "17 9 * * 1"  # toda segunda: o Google muda sem avisar
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  conferir:
+    name: instalador do Google (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Núcleo da Alice
+        run: python -m pip install .
+      # O runner do Windows já vem com o Chrome instalado para a máquina toda, e aí o instalador por usuário
+      # recusa. Tirando esse Chrome, o teste fica igual ao de quem não tem Chrome nenhum.
+      - name: Tirar o Chrome que o runner já traz
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem "C:\Program Files\Google\Chrome\Application\*\Installer\setup.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($setup) {
+            Start-Process -Wait -FilePath $setup.FullName -ArgumentList "--uninstall","--system-level","--force-uninstall"
+          }
+          if (Test-Path "C:\Program Files\Google\Chrome\Application\chrome.exe") { throw "o Chrome do runner continua instalado" }
+      - name: Baixar e conferir (e instalar, no Windows)
+        run: python instalar/conferir_chrome.py --instalar

@@ -232,6 +232,43 @@ def test_lembranca_guardada_diz_de_onde_veio(api):
     assert n.fonte_da_lembranca(r["episodio_id"]) == "Da conversa com a Ana no WhatsApp"
 
 
+def test_trazer_sem_conversa_abre_uma_e_o_primeiro_dia_ainda_vem(api):
+    c, n, _ = api
+    novo = c.post("/api/entendi/arquivo", json={}).json()
+    assert novo["fase"] == "escolher"
+    [conversa] = c.get("/api/conversas").json()  # fica na lista: ele acha o cartão de volta
+    assert conversa["id"] == novo["conversa_id"] and conversa["titulo"] == "Trazer o que outro assistente sabe"
+    assert not n.memoria.recall("outro assistente")  # o pedido não vira lembrança
+    cid = c.post("/api/conversas").json()["id"]
+    c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "Quero organizar a casa"})
+    assert c.get("/api/entendi", params={"conversa": cid}).json()[0]["fase"] == "nada"
+
+
+def test_corrigir_mantem_a_origem_e_esquecer_limpa_o_cartao(api, tmp_path):
+    c, n, e = api
+    e._fontes = lambda: [fonte()]
+    e._llm = lambda: ProvedorFalso(fatos(("Você mora com a Ana.", "outro"), ("O Thor tomou a V10.", "outro")))
+    e._fundo = lambda f: f()
+    e.primeiro_dia("c1", 1)
+    cartao = e.da_conversa("c1")[0]
+    e.guardar(cartao["id"], [{"id": cartao["itens"][0]["id"]}])
+    [r] = n.memoria.recall("Ana")
+    assert "mora com a Ana" in c.get("/api/sabe", params={"de": "entendi"}).text
+    nova = c.post(
+        f"/api/sabe/lembrancas/{r['episodio_id']}/corrigir", json={"texto": "Você mora com a Ana e o Beto."}
+    ).json()
+    nova = nova["lembranca"]["id"]
+    assert n.fonte_da_lembranca(nova) == "Da conversa com a Ana no WhatsApp"
+    c.post("/api/sabe/esquecer", json={"ids": [nova]})
+    assert "mora com a Ana" not in (tmp_path / "entendi.json").read_text(encoding="utf-8")
+    assert [i["texto"] for i in e.da_conversa("c1")[0]["itens"]] == ["O Thor tomou a V10."]
+    # uma mensagem do WhatsApp esquecida sai também do trecho que ela leu
+    reg = n.memoria.registrar("o Thor tomou a V10", origem="whatsapp", escopo="pessoal", autor="Ana")
+    assert "o Thor tomou a V10" in (tmp_path / "entendi.json").read_text(encoding="utf-8")
+    n.memoria.esquecer([reg.id])
+    assert "o Thor tomou a V10" not in (tmp_path / "entendi.json").read_text(encoding="utf-8")
+
+
 def test_celular_confere_e_guarda_mas_nao_traz_arquivo():
     assert validar({"metodo": "GET", "caminho": "/api/entendi?conversa=abc"})
     assert validar({"metodo": "POST", "caminho": "/api/entendi/abc/guardar", "corpo": {"itens": []}})

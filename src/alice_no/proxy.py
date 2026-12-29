@@ -22,14 +22,18 @@ _ACOES_PEDIDO = r"aprovar|recusar|reabrir|tentar|cancelar|outra-versao|frentes"
 _ROTAS = re.compile(
     rf"^/api/(saude|conversas(/{_SEG}(/mensagens|/parar)?)?|memoria(/perguntar|/{_SEG})?|cofre(/historico|/{_SEG}(/valor)?)?"
     rf"|aprovacoes(/resumo|/{_SEG}(/({_ACOES_PEDIDO}|navegador/(imagem|preencher|janela)))?)?"
-    # navegador: o celular vê, para, retoma e entra num site; mudar modo e níveis por site fica no PC
-    rf"|navegador(/(parar|retomar|entrar))?"
+    # navegador: o celular vê, para, retoma e entra num site; mudar modo e níveis por site fica no PC. Da peça,
+    # o celular liga, tenta, atualiza ou fica na versão e escolhe o Edge; desligar, desinstalar e voltar de
+    # versão ficam no PC (canvas "Alice: navegador no app", celular)
+    rf"|navegador(/(parar|retomar|entrar|peca(/(ligar|cancelar|tentar|atualizar|ficar|usar_edge|visto|instalar_chrome|cancelar_chrome))?))?"
     rf"|whatsapp(/(pausar|desvincular|religar|vincular|conversas(/{_SEG}(/mensagens|/memoria|/frentes/{_SEG}(/trechos/{_SEG})?)?)?))?"
     rf"|frentes(/{_SEG}){{0,3}}|primeiros-passos"
     # o que eu entendi: o celular confere e guarda; trazer o arquivo de outro assistente fica no PC
     rf"|entendi(/{_SEG}/(guardar|adiar|reabrir|tentar))?"
     # lembretes: a visão Avisos e os cartões da conversa, com as mesmas ações do PC
     rf"|lembretes(/entender|/{_SEG}(/(feito|adiar))?|/acoes/{_SEG}/desfazer|/cartoes/{_SEG}/(aceitar|recusar|desfazer))?"
+    # o que a Alice sabe: a mesma lista do PC, com procurar, corrigir e esquecer
+    rf"|sabe(/(filtros|procurar|vazias|dia|previa|esquecer(/{_SEG})?|lembrancas/{_SEG}(/(parecidas|corrigir|voltar))?))?"
     # conectores: o celular vê, muda o aviso e desconecta; conectar e aprovar convite ficam no PC
     rf"|conectores(/{_SEG}(/preferencias)?)?)$"
 )

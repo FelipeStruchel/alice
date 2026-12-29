@@ -17,16 +17,19 @@ import { Conversa } from "./telas/Conversa";
 import { Conversas } from "./telas/Conversas";
 import { PedidoConvite } from "./telas/Convite";
 import { EditarRascunho } from "./telas/EditarRascunho";
+import { FaltaChromeCel } from "./telas/FaltaChrome";
 import { Frente } from "./telas/Frente";
 import { Frentes } from "./telas/Frentes";
 import { Mais } from "./telas/Mais";
 import { NavegadorCel, PedidoNavegador } from "./telas/Navegador";
+import { AtualizacaoNavegadorCel, LigarNavegadorCel } from "./telas/NavegadorPeca";
 import { NovaConversa } from "./telas/NovaConversa";
 import { NovaDemanda } from "./telas/NovaDemanda";
 import { NovaFrente } from "./telas/NovaFrente";
 import { NovoSegredo } from "./telas/NovoSegredo";
 import { Parear } from "./telas/Parear";
 import { Relatorio } from "./telas/Relatorio";
+import { TelaSabe } from "./telas/Sabe";
 import { Sugestao } from "./telas/Sugestao";
 import { Trechos } from "./telas/Trechos";
 import { ConversasZap, WhatsApp } from "./telas/WhatsApp";
@@ -35,9 +38,10 @@ import { ARQUIVOS_DE_FONTE, cor } from "./tema";
 type Tela =
   | { nome: "nova" }
   | { nome: "lista" }
-  | { nome: "conversa"; id: string | null; titulo?: string; primeira?: string; chave: number }
+  | { nome: "conversa"; id: string | null; titulo?: string; primeira?: string; mensagem?: number; chave: number }
   | { nome: "mais" }
   | { nome: "avisos"; lembrete?: string; chave: number }
+  | { nome: "sabe" }
   | { nome: "cofre" }
   | { nome: "novoSegredo" }
   | { nome: "aprovacoes" }
@@ -55,7 +59,10 @@ type Tela =
   | { nome: "sugestao"; id: string; cor: CorFrente }
   | { nome: "novaFrente"; cor: CorFrente }
   | { nome: "conectores" }
-  | { nome: "conector"; conector: string };
+  | { nome: "conector"; conector: string }
+  | { nome: "ligarNav" }
+  | { nome: "atualizacaoNav" }
+  | { nome: "chromeNav" };
 
 const RAIZ: Record<Aba, Tela> = {
   conversas: { nome: "nova" },
@@ -111,6 +118,7 @@ function Navegacao() {
   });
   const [cofreVersao, setCofreVersao] = useState(0);
   const [filaVersao, setFilaVersao] = useState(0);
+  const [escolhendo, setEscolhendo] = useState(false);
   const [resumo, setResumo] = useState<ResumoAprovacoes | null>(null);
   const pareado = conexao.fase === "pareado" ? conexao : null;
   const pcLigado = pareado?.estado.tipo === "pronto" && pareado.estado.pcLigado;
@@ -183,10 +191,10 @@ function Navegacao() {
 
   const abrirConversa = (c: TipoConversa) => ir({ nome: "conversa", id: c.id, titulo: c.titulo, chave: chave++ });
   // Da frente para um chat ligado: abre a conversa na aba Conversas (a seta de lá volta à lista de conversas).
-  const conversaDaFrente = (id: string, titulo: string) => {
+  const conversaDaFrente = (id: string, titulo: string, mensagem?: number) => {
     setPilhas((p) => ({
       ...p,
-      conversas: [RAIZ.conversas, { nome: "lista" }, { nome: "conversa", id, titulo, chave: chave++ }],
+      conversas: [RAIZ.conversas, { nome: "lista" }, { nome: "conversa", id, titulo, mensagem, chave: chave++ }],
     }));
     setAba("conversas");
   };
@@ -221,6 +229,9 @@ function Navegacao() {
           id={atual.id}
           titulo={atual.titulo}
           primeira={atual.primeira}
+          mensagem={atual.mensagem}
+          abrirConversa={conversaDaFrente}
+          abrirCofre={() => ir({ nome: "cofre" })}
           voltar={() => {
             // a seta leva à lista de conversas, como no design
             setPilhas((p) => ({ ...p, conversas: [RAIZ.conversas, { nome: "lista" }] }));
@@ -236,10 +247,29 @@ function Navegacao() {
       tela = (
         <Mais
           abrirAvisos={() => abrirAvisos()}
+          abrirSabe={() => ir({ nome: "sabe" })}
           abrirCofre={() => ir({ nome: "cofre" })}
           abrirConectores={() => ir({ nome: "conectores" })}
           abrirWhatsApp={() => ir({ nome: "whatsapp" })}
           abrirNavegador={() => ir({ nome: "navegador" })}
+        />
+      );
+      break;
+    case "sabe":
+      tela = (
+        <TelaSabe
+          voltar={voltar}
+          abrirConversa={conversaDaFrente}
+          novaConversa={() => {
+            setPilhas((p) => ({ ...p, conversas: [RAIZ.conversas] }));
+            setAba("conversas");
+          }}
+          escolherConversas={async () => {
+            const zap = await pareado?.api.whatsapp().catch(() => null);
+            ir(zap?.configurado ? { nome: "conversasZap" } : { nome: "conectores" });
+          }}
+          abrirCofre={() => ir({ nome: "cofre" })}
+          aoEscolher={setEscolhendo}
         />
       );
       break;
@@ -337,8 +367,20 @@ function Navegacao() {
           abrirNavegador={() => ir({ nome: "navegador" })}
           abrirPedido={(p) => ir({ nome: "pedidoNav", pedido: p, chave: chave++ })}
           abrirFila={() => setAba("aprovacoes")}
+          ligarNavegador={() => ir({ nome: "ligarNav" })}
+          resolverChrome={() => ir({ nome: "chromeNav" })}
+          verVersaoNavegador={() => ir({ nome: "atualizacaoNav" })}
         />
       );
+      break;
+    case "ligarNav":
+      tela = <LigarNavegadorCel voltar={voltar} />;
+      break;
+    case "atualizacaoNav":
+      tela = <AtualizacaoNavegadorCel voltar={voltar} />;
+      break;
+    case "chromeNav":
+      tela = <FaltaChromeCel voltar={voltar} />;
       break;
     case "conector":
       tela = <ConectorAgenda nome={atual.conector} voltar={voltar} />;
@@ -396,7 +438,7 @@ function Navegacao() {
       break;
   }
 
-  const comAbas = !SEM_ABAS.includes(atual.nome);
+  const comAbas = !SEM_ABAS.includes(atual.nome) && !escolhendo;
   const pendentes = resumo?.ativo ? resumo.pendentes : null;
   return (
     <View style={{ flex: 1, backgroundColor: cor.papel }}>

@@ -24,16 +24,21 @@ mkdirSync(SAIDA, { recursive: true });
 
 const browser = await chromium.launch();
 const resultado = [];
+const FOTOS = process.env.FOTOS_NO_LOG;
+// como o PC e o celular descobrem que a alice-api não tem frentes nem "O que a Alice sabe"
+const SEM_ESTAS = /\/api\/(frentes|sabe\?.*)$/;
 
-async function tela(nome, tamanho, passos) {
+async function tela(nome, tamanho, passos, { em } = {}) {
   const ctx = await browser.newContext({
     viewport: tamanho,
     deviceScaleFactor: 2,
     locale: "pt-BR",
     timezoneId: "America/Sao_Paulo",
   });
+  if (em) await ctx.clock.setFixedTime(new Date(em));
   const page = await ctx.newPage();
   const erros = [];
+  let foto;
   page.on("pageerror", (e) => erros.push(String(e)));
   // o react-native-web avisa que não tem BackHandler (o botão voltar do Android): no navegador não importa
   // e o 404 de /api/frentes é como o PC descobre que a alice-api não tem frentes: os outros 404 contam
@@ -45,16 +50,24 @@ async function tela(nome, tamanho, passos) {
       !m.text().includes("status of 404") &&
       erros.push(m.text()),
   );
-  page.on("response", (r) => r.status() === 404 && !r.url().endsWith("/api/frentes") && erros.push(`404: ${r.url()}`));
+  page.on("response", (r) => r.status() === 404 && !SEM_ESTAS.test(r.url()) && erros.push(`404: ${r.url()}`));
   try {
     await passos(page);
     await page.waitForFunction(() => document.fonts.status === "loaded");
     await page.waitForTimeout(400);
     await page.screenshot({ path: join(SAIDA, `${nome}.png`), fullPage: true, animations: "disabled" });
+    if (FOTOS) foto = await page.screenshot({ type: "jpeg", quality: 70, scale: "css", fullPage: true });
   } catch (e) {
     erros.push(String(e));
   } finally {
     await ctx.close();
+  }
+  // FOTOS_NO_LOG com uma expressão ("^sabe-"): a foto dessas telas vai para o log do CI
+  if (!erros.length && FOTOS && new RegExp(FOTOS).test(nome)) {
+    const b64 = foto.toString("base64");
+    console.log(`FOTO-INICIO ${nome}`);
+    for (let i = 0; i < b64.length; i += 4000) console.log(`FOTO ${nome} ${b64.slice(i, i + 4000)}`);
+    console.log(`FOTO-FIM ${nome}`);
   }
   console.log(`sem design ${nome}: ${erros.length ? erros.join("; ") : "ok"}`);
   resultado.push({ tela: nome, erros });
@@ -232,8 +245,193 @@ for (const [nome, q, texto] of AVISOS)
     await page.getByText(texto, { exact: false }).first().waitFor({ timeout: 10000 });
   });
 
+// ---------- O que a Alice sabe (canvas de mesmo nome, aprovado em 28/12), no relógio dos quadros ----------
+const botao = (page, name) => page.getByRole("button", { name }).first().click();
+const SABE_PC = {
+  lista: [""],
+  aberta: ["", (g) => botao(g, /^Ver de onde veio: A ração/)],
+  grupo: ["", (g) => g.getByText("Ver as 14").click()],
+  "grupo-menu": [
+    "",
+    async (g) => {
+      await g.getByText("Ver as 14").click();
+      await botao(g, /^Mais ações: O salão/);
+    },
+  ],
+  filtro: ["", (g) => botao(g, "De onde veio")],
+  datas: [
+    "",
+    async (g) => {
+      await botao(g, "Quando");
+      await g.getByRole("option", { name: "Escolher as datas" }).click();
+    },
+  ],
+  procurar: ["", (g) => g.getByLabel("Procurar no que eu sei").fill("o que o cachorro pode comer")],
+  "nao-achei": ["palavras", (g) => g.getByLabel("Procurar no que eu sei").fill("seguro do carro")],
+  corrigir: ["", (g) => botao(g, /^Corrigir: O dentista/)],
+  corrigida: [
+    "",
+    async (g) => {
+      await botao(g, /^Corrigir: O dentista/);
+      await g.getByLabel("O certo é").fill("O dentista mudou para quinta, às 16h.");
+      await botao(g, "Salvar a correção");
+      await g.getByText("Esta também fala disso").waitFor();
+    },
+  ],
+  esquecer: [
+    "",
+    async (g) => {
+      await botao(g, /^Mais ações: O encanador/);
+      await g.getByRole("menuitem", { name: "Esquecer" }).click();
+      await g.getByText("Achei outras 2").waitFor();
+    },
+  ],
+  selecionar: [
+    "",
+    async (g) => {
+      await botao(g, "Selecionar várias");
+      await g.getByText("Ver as 14").click();
+      await g.getByRole("checkbox", { name: "Selecionar: Grupo Festa da Bia" }).check();
+      await g.getByRole("checkbox", { name: /^Selecionar: O encanador/ }).check();
+    },
+  ],
+  varias: [
+    "",
+    async (g) => {
+      await botao(g, "Selecionar várias");
+      await g.getByRole("checkbox", { name: "Selecionar: Grupo Festa da Bia" }).check();
+      await g.getByRole("checkbox", { name: /^Selecionar: O encanador/ }).check();
+      await botao(g, "Esquecer");
+      await g.getByText("Esquecer 15 de uma vez?").waitFor();
+    },
+  ],
+  pausado: ["pausado"],
+  vazio: ["vazio"],
+  trazer: [
+    "vazio",
+    async (g) => {
+      await tocar(g, "Trazer o arquivo");
+      await g.getByRole("button", { name: "Escolher o arquivo" }).waitFor();
+    },
+  ],
+  erro: ["erro"],
+};
+const tocar = (g, nome) => botao(g, nome);
+const SABE_CEL = {
+  lista: [""],
+  ficha: ["", (g) => tocar(g, /^Abrir: A ração/)],
+  grupo: ["", (g) => tocar(g, "Abrir: Grupo Festa da Bia")],
+  filtro: ["", (g) => tocar(g, "De onde veio")],
+  datas: [
+    "",
+    async (g) => {
+      await tocar(g, "Quando");
+      await g.getByRole("radio", { name: "Escolher as datas" }).click();
+    },
+  ],
+  procurar: ["", (g) => g.getByLabel("Procurar no que eu sei").fill("o que o cachorro pode comer")],
+  "nao-achei": ["palavras", (g) => g.getByLabel("Procurar no que eu sei").fill("seguro do carro")],
+  corrigir: [
+    "",
+    async (g) => {
+      await tocar(g, /^Abrir: O dentista/);
+      await tocar(g, "Corrigir");
+      await g.getByLabel("O certo é").fill("O dentista mudou para quinta, às 16h.");
+    },
+  ],
+  corrigida: [
+    "",
+    async (g) => {
+      await SABE_CEL.corrigir[1](g);
+      await tocar(g, "Salvar a correção");
+      await g.getByText("Esta também fala disso").waitFor();
+    },
+  ],
+  "ficha-corrigida": [
+    "",
+    async (g) => {
+      await SABE_CEL.corrigida[1](g);
+      await tocar(g, /^Abrir: O dentista mudou/);
+      await g.getByText("Antes da correção").waitFor();
+    },
+  ],
+  "corrigir-outra": [
+    "",
+    async (g) => {
+      await tocar(g, "Abrir: Grupo Festa da Bia");
+      await tocar(g, /^Abrir: A gente chega/);
+      await tocar(g, "Corrigir");
+    },
+  ],
+  esquecer: [
+    "",
+    async (g) => {
+      await tocar(g, /^Abrir: O encanador/);
+      await tocar(g, "Esquecer");
+      await g.getByText("Achei outras 2").waitFor();
+    },
+  ],
+  selecionar: [
+    "",
+    async (g) => {
+      await tocar(g, "Selecionar");
+      await g.getByRole("checkbox", { name: "Selecionar: Grupo Festa da Bia" }).click();
+      await g.getByRole("checkbox", { name: /^Selecionar: O encanador/ }).click();
+    },
+  ],
+  varias: [
+    "",
+    async (g) => {
+      await SABE_CEL.selecionar[1](g);
+      await tocar(g, "Esquecer");
+      await g.getByText("Esquecer 15 de uma vez?").waitFor();
+    },
+  ],
+  vazio: ["vazio"],
+  "busca-falhou": ["busca", (g) => g.getByLabel("Procurar no que eu sei").fill("seguro do carro")],
+  "nao-abriu": ["naoabre", (g) => tocar(g, /^Abrir: A ração/)],
+  "grupo-nao-abriu": ["naoabre", (g) => tocar(g, "Abrir: Grupo Festa da Bia")],
+  erro: ["erro"],
+};
+const NO_DIA = { em: "2026-12-28T14:30:00-03:00" };
+for (const [nome, [estado, passos]] of Object.entries(SABE_PC))
+  await tela(
+    `sabe-pc-${nome}`,
+    PC,
+    async (page) => {
+      await page.goto(vit(`pc.html?sabe=${estado || "lista"}#/sabe`));
+      await page.getByRole("heading", { name: "O que a Alice sabe" }).waitFor();
+      await page.waitForTimeout(500);
+      await passos?.(page);
+      await page.waitForTimeout(900); // a busca espera ele parar de digitar
+    },
+    NO_DIA,
+  );
+for (const [nome, [estado, passos]] of Object.entries(SABE_CEL))
+  await tela(
+    `sabe-cel-${nome}`,
+    CEL,
+    async (page) => {
+      await page.goto(vit(`celular.html?sabe=${estado || "lista"}&passos=${p("Mais|O que a Alice sabe")}`));
+      await page.getByRole("heading", { name: "O que a Alice sabe" }).waitFor();
+      await page.waitForTimeout(1200); // o fim dos passos
+      await passos?.(page);
+      await page.waitForTimeout(900);
+    },
+    NO_DIA,
+  );
+await tela(
+  "sabe-cel-mais",
+  CEL,
+  async (page) => {
+    await page.goto(vit(`celular.html?sabe=lista&passos=${p("Mais")}`));
+    await page.getByText("O que a Alice sabe").waitFor();
+  },
+  NO_DIA,
+);
+
 // Temporário: as fotos de cada tela no log do CI, para conferir com o design aprovado.
-if (process.env.FOTOS_NO_LOG) {
+if (FOTOS === "1") {
   const IDS = (
     "pc-fila pc-rascunho pc-aprovadas pc-recusadas pc-conversas pc-zap pc-vincular pc-parado " +
     "cel-fila cel-editar cel-digital cel-aprovadas cel-conversas cel-zap cel-vincular " +

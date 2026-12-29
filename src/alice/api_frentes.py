@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from .frentes import CORES, FrenteInexistente, Frentes, Proibido
 from .nucleo import Nucleo
+from .sabe import Filtros
 
 
 class NovaFrente(BaseModel):
@@ -240,6 +241,8 @@ def rotas_frentes(app: FastAPI, nucleo: Nucleo) -> None:  # noqa: C901 (uma rota
     @_erros
     def detalhe(fid: str):
         d = _fr(nucleo).detalhe(fid)
+        # O mesmo número que a tela "O que a Alice sabe" mostra com o filtro desta frente (com o WhatsApp dela).
+        d["memoria"] = {"lembrancas": nucleo.sabe.contar(Filtros(frente=fid))}
         d["lembretes"] = nucleo.lembretes.da_frente(fid) if nucleo.lembretes else []
         return d
 
@@ -358,6 +361,7 @@ def rotas_frentes(app: FastAPI, nucleo: Nucleo) -> None:  # noqa: C901 (uma rota
         """ "Ver o que a Alice lembra": os episódios ligados, mais novos primeiro (esquecidos somem)."""
         out = []
         for eid in _fr(nucleo).lembrancas(fid):
+            eid = nucleo.memoria.repo.versao_que_vale(eid)
             ep = nucleo.memoria.ver_fonte(eid)
             if ep:
                 out.append({"episodio_id": eid, "texto": ep["texto"], "ocorreu_em": ep["ocorreu_em"]})
