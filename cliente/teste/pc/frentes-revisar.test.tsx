@@ -5,6 +5,7 @@
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiAlice, type FrentesDaConversa, transporteLocal } from "../../src/nucleo";
+import { ProvedorDeArquivos } from "../../src/pc/arquivos/contexto";
 import { ProvedorDeDialogo } from "../../src/pc/dialogo";
 import { TelaFinalizar } from "../../src/pc/frentes/TelaFinalizar";
 import { TelaSugestao } from "../../src/pc/frentes/TelaSugestao";
@@ -272,16 +273,18 @@ function exemploDaConversa(): FrentesDaConversa {
 function abrirConversa(api: ApiAlice, d: Dados) {
   return render(
     <ProvedorDeDialogo>
-      <TelaConversa
-        api={api}
-        id="c-hoje"
-        mensagens={d.mensagens["c-hoje"]}
-        conversas={d.conversas}
-        anunciar={anunciar}
-        aoCriar={() => {}}
-        aoEnviar={() => {}}
-        aoResponder={() => {}}
-      />
+      <ProvedorDeArquivos api={api} anunciar={anunciar}>
+        <TelaConversa
+          api={api}
+          id="c-hoje"
+          mensagens={d.mensagens["c-hoje"]}
+          conversas={d.conversas}
+          anunciar={anunciar}
+          aoCriar={() => {}}
+          aoEnviar={() => {}}
+          aoResponder={() => {}}
+        />
+      </ProvedorDeArquivos>
     </ProvedorDeDialogo>,
   );
 }

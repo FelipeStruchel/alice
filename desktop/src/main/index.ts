@@ -2,11 +2,12 @@
 // do sistema: a bandeja, as notificações, o atalho, ligar e desligar pela porta de controle, a janela das telas
 // conferidas e a atualização. A parte web pede essas coisas por uma lista fechada de comandos (preload.ts).
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   app,
   BrowserWindow,
+  ClipboardItem,
   clipboard,
   dialog,
   globalShortcut,
@@ -24,6 +25,7 @@ import {
   Tray,
 } from "electron";
 import { type Ajustes, gravarAjustes, lerAjustes, teclasDoAtalho, validar } from "./ajustes";
+import { ArquivosNoPc, type Caminho, daCaixa, pedidoDoCaminho } from "./arquivos";
 import { abrirComOLinux, executavel } from "./autostart";
 import {
   ACESSO_APROVADO,
@@ -82,6 +84,10 @@ let tray: Tray | null = null;
 let janela: BrowserWindow | null = null;
 let menuJanela: BrowserWindow | null = null;
 let perguntar: BrowserWindow | null = null;
+/** a caixa do atalho abriu uma janela do sistema (escolher arquivo, salvar): perder o foco não a fecha */
+let caixaPresa = false;
+/** "Abrir" num arquivo em Perguntar à Alice: a janela mostra a prévia assim que estiver pronta */
+let arquivoParaAbrir: string | null = null;
 let sairJanela: BrowserWindow | null = null;
 
 const telas = new Telas(join(app.getPath("userData"), "telas"), chavesConfiaveis(), join(RECURSOS, "telas"));
@@ -106,6 +112,49 @@ async function api<T>(caminho: string, init?: RequestInit): Promise<T> {
   });
   if (!r.ok) throw new Error(`${caminho}: ${r.status}`);
   return (await r.json()) as T;
+}
+
+const noPc = new ArquivosNoPc({
+  caminho: (pedido) => api<Caminho>(pedido).catch(() => null),
+  abrir: (c) => shell.openPath(c),
+  mostrar: (c) => shell.showItemInFolder(c),
+  onde: async (sugestao) => {
+    const dono = BrowserWindow.getFocusedWindow() ?? janela ?? undefined;
+    const opcoes: Electron.SaveDialogOptions = { title: "Salvar uma cópia", defaultPath: sugestao };
+    const r = dono ? await dialog.showSaveDialog(dono, opcoes) : await dialog.showSaveDialog(opcoes);
+    return r.canceled ? null : r.filePath || null;
+  },
+  copiar: (de, para) => copyFileSync(de, para),
+  downloads: app.getPath("downloads"),
+});
+
+async function copiarImagem(alvo: unknown): Promise<{ erro?: string }> {
+  const pedido = pedidoDoCaminho(alvo);
+  const c = pedido && (await api<Caminho>(pedido).catch(() => null));
+  if (!c) return { erro: "sumiu" };
+  let img = nativeImage.createFromPath(c.caminho);
+  const id = (alvo as { id?: string }).id;
+  if (img.isEmpty() && id) {
+    // um formato que o sistema não abre (webp): vale a prévia que a Alice já faz
+    const p = await api<{ imagem?: string }>(`/api/arquivos/${encodeURIComponent(id)}/previa?lado=2000`).catch(
+      () => null,
+    );
+    if (p?.imagem) img = nativeImage.createFromDataURL(p.imagem);
+  }
+  if (img.isEmpty()) return { erro: "imagem" };
+  const png = new Blob([new Uint8Array(img.toPNG())], { type: "image/png" });
+  await clipboard.write([new ClipboardItem({ "image/png": png })]);
+  return {};
+}
+
+async function escolherPastaParaLer(): Promise<string | null> {
+  const dono = BrowserWindow.getFocusedWindow() ?? janela ?? undefined;
+  const opcoes: Electron.OpenDialogOptions = {
+    title: "Qual pasta a Alice pode ler?",
+    properties: ["openDirectory"],
+  };
+  const r = dono ? await dialog.showOpenDialog(dono, opcoes) : await dialog.showOpenDialog(opcoes);
+  return r.canceled ? null : (r.filePaths[0] ?? null);
 }
 
 function servidor(): string {
@@ -468,7 +517,7 @@ function abrirPerguntar(): void {
       show: false,
       webPreferences: preferencias("preload-paginas.js"),
     });
-    perguntar.on("blur", () => perguntar?.hide());
+    perguntar.on("blur", () => !caixaPresa && perguntar?.hide());
     perguntar.on("closed", () => {
       perguntar = null;
     });
@@ -875,9 +924,36 @@ function comandos(): void {
   canal("app:ajustes", () => ajustes);
   canal("app:mudarAjustes", (p: Partial<Ajustes>) => mudarAjustes(p ?? {}));
   canal("app:copiar", (t: string) => clipboard.writeText(String(t)));
-  canal("app:abrirPasta", (qual: "alice" | "registros") =>
-    shell.openPath(qual === "registros" ? arquivos(BASE).logs : BASE),
+  canal("app:abrirPasta", async (qual: "alice" | "registros" | "arquivos") =>
+    shell.openPath(
+      qual === "registros"
+        ? arquivos(BASE).logs
+        : qual === "arquivos"
+          ? (await api<{ caminho: string }>("/api/no-pc/arquivos/pasta")).caminho
+          : BASE,
+    ),
   );
+  // Arquivos na conversa: o caminho nunca vem das telas, só o id (ver ./arquivos.ts).
+  canal("app:arquivoAbrir", (alvo: unknown) => noPc.abrir(alvo));
+  canal("app:arquivoSalvar", (alvo: unknown) => noPc.salvar(alvo));
+  canal("app:arquivoMostrar", (alvo: unknown) => noPc.mostrar(alvo));
+  canal("app:arquivoCopiar", (alvo: unknown) => copiarImagem(alvo));
+  canal("app:mostrarSalvo", (caminho: unknown) => noPc.mostrarSalvo(caminho));
+  canal("app:escolherPasta", () => escolherPastaParaLer());
+  canal("app:abrirPastaLiberada", async (id: unknown) => {
+    const c = await api<Caminho>(`/api/no-pc/pastas/${encodeURIComponent(String(id))}/caminho`).catch(() => null);
+    if (!c) return { erro: "sumiu" };
+    return (await shell.openPath(c.caminho)) ? { erro: "sumiu" } : {};
+  });
+  canal("app:abrirPrivacidade", () => {
+    if (process.platform === "darwin")
+      void shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders");
+  });
+  canal("app:arquivoPendente", () => {
+    const id = arquivoParaAbrir;
+    arquivoParaAbrir = null;
+    return id;
+  });
   canal("app:abrirTerminal", () => abrirTerminal());
   canal("app:procurarAtualizacao", async () => {
     await Promise.all([procurarApp(), procurarTelas()]);
@@ -926,7 +1002,39 @@ function comandos(): void {
     return { ok: false, proxima: new Date(Date.now() + 3600_000).toISOString() };
   });
   canal("pagina:copiar", (t: string) => clipboard.writeText(String(t)));
-  canal("pagina:perguntar", (texto: string) => perguntarAgora(String(texto)));
+  canal("pagina:perguntar", (texto: string, anexos?: AnexosDaCaixa) => perguntarAgora(String(texto), anexos));
+  canal("pagina:arquivos", async (metodo: string, caminho: string, corpo?: unknown) => {
+    if (!daCaixa(metodo, caminho)) throw new Error("pedido desconhecido");
+    const r = await fetch(urlApi() + caminho, {
+      method: metodo,
+      headers: { Authorization: `Bearer ${tokenApi()}`, "Content-Type": "application/json" },
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      signal: AbortSignal.timeout(60_000),
+    });
+    return { status: r.status, corpo: r.status === 204 ? null : await r.json().catch(() => null) };
+  });
+  canal("pagina:prender", (sim: boolean) => {
+    caixaPresa = sim === true;
+  });
+  canal("pagina:salvarArquivo", async (id: string) => {
+    caixaPresa = true;
+    try {
+      return await noPc.salvar({ id: String(id) });
+    } finally {
+      caixaPresa = false;
+      perguntar?.focus();
+    }
+  });
+  canal("pagina:abrirArquivo", (conversa: string, id: string) => {
+    perguntar?.hide();
+    arquivoParaAbrir = String(id);
+    const aberta = janela && !janela.webContents.isLoading();
+    abrirJanela(`#/c/${encodeURIComponent(String(conversa))}`);
+    if (aberta && janela) {
+      janela.webContents.send("alice:abrirArquivo", arquivoParaAbrir);
+      arquivoParaAbrir = null;
+    }
+  });
   // O cartão da caixa do atalho: criar, recusar, desfazer, e a leitura do "quando" enquanto ele digita.
   canal("pagina:cartao", (id: string, acao: string, corpo: unknown) => {
     if (!["aceitar", "recusar", "desfazer"].includes(acao)) throw new Error("ação desconhecida");
@@ -959,12 +1067,15 @@ function comandos(): void {
 }
 
 /** A pergunta da caixa do atalho vira uma conversa nova; as etapas e a resposta vão chegando para a caixa. */
-async function perguntarAgora(texto: string): Promise<string> {
-  const conversa = await api<{ id: string }>("/api/conversas", { method: "POST" });
+type AnexosDaCaixa = { conversa: string; arquivos: string[]; pastas: string[] };
+async function perguntarAgora(texto: string, anexos?: AnexosDaCaixa): Promise<string> {
+  const conversa = anexos
+    ? { id: String(anexos.conversa) }
+    : await api<{ id: string }>("/api/conversas", { method: "POST" });
   const r = await fetch(`${urlApi()}/api/conversas/${encodeURIComponent(conversa.id)}/mensagens`, {
     method: "POST",
     headers: { Authorization: `Bearer ${tokenApi()}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ texto }),
+    body: JSON.stringify(anexos ? { texto, arquivos: anexos.arquivos, pastas: anexos.pastas } : { texto }),
   });
   if (!r.ok || !r.body) throw new Error("Não consegui enviar.");
   const leitor = r.body.getReader();

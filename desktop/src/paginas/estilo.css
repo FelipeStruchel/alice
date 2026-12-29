@@ -324,6 +324,232 @@ kbd {
   padding: 1px 6px;
   color: #1b1f3b;
 }
+/* arquivos na caixa do atalho (aprovado em 28/12/2026) */
+.aq-clipe {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  border-radius: 10px;
+  color: #3a3f63;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.aq-clipe[hidden] {
+  display: none;
+}
+.aq-clipe:disabled {
+  opacity: 0.45;
+}
+.aq-fichas {
+  padding: 12px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-height: 170px;
+  overflow-y: auto;
+}
+.aq-ficha {
+  background: #f1f2f9;
+  border-radius: 10px;
+  padding: 8px 6px 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 280px;
+  max-width: 100%;
+}
+.aq-ficha.senha {
+  background: #fdf3dc;
+}
+.aq-ficha.ruim {
+  background: #fce8e6;
+}
+.aq-ficha > svg,
+.aq-feito > svg {
+  flex: none;
+}
+.aq-ficha > span {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.aq-ficha strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.aq-ficha small {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #565b7d;
+}
+.aq-ficha.senha small {
+  color: #6b4200;
+}
+.aq-ficha.ruim small {
+  color: #8f1d17;
+}
+.aq-x {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: none;
+  color: #3a3f63;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  padding: 0;
+}
+.aq-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #3438d1;
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.aq-avisos {
+  padding: 0 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.aq-avisos:first-child {
+  padding-top: 12px;
+}
+.aq-aviso {
+  margin: 0;
+  display: flex;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #8f1d17;
+}
+.aq-aviso svg {
+  flex: 0 0 18px;
+  margin-top: 1px;
+}
+.aq-recado,
+.aq-pedido > p {
+  margin: 4px 0 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #3a3f63;
+}
+.aq-senha {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.aq-senha label {
+  flex: 1;
+}
+.aq-senha label > span:first-child {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+.aq-senha label > [role="alert"] {
+  display: block;
+  font-size: 14px;
+  margin-top: 6px;
+  color: #8f1d17;
+}
+.aq-senha input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #8e92b8;
+  border-radius: 10px;
+  padding: 0 12px;
+  min-height: 44px;
+  font-size: 16px;
+  background: #fff;
+}
+.aq-senha input[aria-invalid="true"] {
+  border-color: #b3261e;
+}
+.aq-senha .btn {
+  margin-top: 26px;
+}
+.aq-explica {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #565b7d;
+}
+.aq-pedido {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.aq-pedido legend {
+  padding: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.aq-pedido label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 7px 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.aq-pedido input {
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: #3438d1;
+}
+.aq-pedido small {
+  display: block;
+  font-size: 14px;
+  color: #565b7d;
+}
+.aq-pedido .btn {
+  margin: 8px 8px 0 0;
+}
+.aq-feito {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.aq-feito > div {
+  flex: 1;
+  min-width: 0;
+}
+.aq-feito strong {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.aq-feito small {
+  display: block;
+  font-size: 13px;
+  color: #565b7d;
+}
+.aq-feito p {
+  flex: 0 0 100%;
+  margin: 0;
+  font-size: 14px;
+  color: #3a3f63;
+}
+.aq-feito p.ruim {
+  color: #8f1d17;
+}
 .caixa .vivo {
   padding: 16px 18px;
 }

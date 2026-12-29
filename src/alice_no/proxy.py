@@ -34,12 +34,18 @@ _ROTAS = re.compile(
     rf"|lembretes(/entender|/{_SEG}(/(feito|adiar))?|/acoes/{_SEG}/desfazer|/cartoes/{_SEG}/(aceitar|recusar|desfazer))?"
     # o que a Alice sabe: a mesma lista do PC, com procurar, corrigir e esquecer
     rf"|sabe(/(filtros|procurar|vazias|dia|previa|esquecer(/{_SEG})?|lembrancas/{_SEG}(/(parecidas|corrigir|voltar))?))?"
+    # arquivos da conversa: mandar, ver, trazer e apagar; das pastas do PC, só ver. Mexer no computador é /api/no-pc
+    rf"|arquivos(/envios(/{_SEG})?|/{_SEG}(/(previa|pedaco|senha|tentar|apagar))?)?"
+    rf"|pastas(/{_SEG}/(arquivo|previa|trazer))?|perguntas/{_SEG}"
     # conectores: o celular vê, muda o aviso e desconecta; conectar e aprovar convite ficam no PC
     rf"|conectores(/{_SEG}(/preferencias)?)?)$"
 )
 CABECALHO_APARELHO = "X-Alice-Aparelho"
 _CONVERSA_SSE = re.compile(rf"^/api/conversas/{_SEG}/mensagens$")
 LIMITE_CORPO = 64 * 1024
+# Um pedaço de arquivo: 192 KB em base64, que ainda cabem no envelope cifrado do relay (512 KB).
+_PEDACO = re.compile(rf"^/api/arquivos/envios/{_SEG}$")
+LIMITE_PEDACO = 272 * 1024
 
 
 class PedidoInvalido(ValueError):
@@ -71,7 +77,8 @@ def validar(corpo: dict) -> Pedido:
         raise PedidoInvalido("caminho não permitido")
     if not _ROTAS.match(u.path):
         raise PedidoInvalido("caminho não permitido")
-    if dados is not None and (not isinstance(dados, dict) or len(json.dumps(dados, ensure_ascii=False)) > LIMITE_CORPO):
+    limite = LIMITE_PEDACO if metodo == "PUT" and _PEDACO.match(u.path) else LIMITE_CORPO
+    if dados is not None and (not isinstance(dados, dict) or len(json.dumps(dados, ensure_ascii=False)) > limite):
         raise PedidoInvalido("corpo inválido")
     return Pedido(metodo, u.path, u.query, dados)
 

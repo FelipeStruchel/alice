@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { saudacao } from "../../nucleo/formatos";
 import type { Passos } from "../../nucleo/primeirosPassos";
 import type { EstadoCanal } from "../../nucleo/relay/canal";
 import type { Conversa } from "../../nucleo/tipos";
+import { useCaixaDeArquivos } from "../arquivos/Caixa";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
 import { EstadoDoPc, T } from "../componentes/base";
 import { Compositor } from "../componentes/Compositor";
@@ -13,11 +14,12 @@ import { PrimeirosPassosCelular } from "../componentes/PrimeirosPassos";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { cor, fonte } from "../tema";
+import type { ArquivosDaPrimeira } from "./Conversa";
 
 type Props = {
   abrirLista: () => void;
   abrir: (c: Conversa) => void;
-  comecar: (texto: string) => void;
+  comecar: (texto: string, arquivos?: ArquivosDaPrimeira) => void;
   irPara?: (p: keyof Passos) => void;
 };
 
@@ -32,6 +34,20 @@ export function NovaConversa({ abrirLista, abrir, comecar, irPara }: Props) {
   const [saud] = useState(() => saudacao(new Date().getHours()));
   const baixo = useSafeAreaInsets().bottom;
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
+
+  // Um arquivo sobe antes da mensagem: a conversa nasce com o primeiro.
+  const criando = useRef<Promise<string> | null>(null);
+  const conversa = useCallback(() => {
+    criando.current ??= api.novaConversa().then(
+      (c) => c.id,
+      (e) => {
+        criando.current = null;
+        throw e;
+      },
+    );
+    return criando.current;
+  }, [api]);
+  const caixa = useCaixaDeArquivos(conversa);
 
   useEffect(() => {
     if (!pcLigado) return;
@@ -94,7 +110,11 @@ export function NovaConversa({ abrirLista, abrir, comecar, irPara }: Props) {
         </View>
       )}
       <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: Math.max(baixo, 12) }}>
-        <Compositor aoEnviar={comecar} desligado={!pcLigado} />
+        <Compositor
+          aoEnviar={(texto, fila) => comecar(texto, fila && { fila, conversa })}
+          desligado={!pcLigado}
+          arquivos={caixa}
+        />
       </View>
     </Tela>
   );

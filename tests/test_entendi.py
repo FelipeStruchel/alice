@@ -113,7 +113,7 @@ def test_nada_novo_e_erro_do_modelo(tmp_path):
     assert vazio["fase"] == "vazia" and vazio["lidas"] == "sua conversa do WhatsApp"
 
     class Falha(ProvedorFalso):
-        def conversar(self, prompt, *, sistema, sessao_id=None, cancelar=None):
+        def conversar(self, prompt, *, sistema, sessao_id=None, cancelar=None, **_):
             yield Evento("erro", "sem login")
 
     e2, _, _ = montar(tmp_path / "b", [fonte()], "")

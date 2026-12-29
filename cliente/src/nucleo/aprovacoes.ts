@@ -46,6 +46,8 @@ export const ROTULO_TIPO: Record<Pedido["tipo"], string> = {
   convite: "Convite em seu nome",
 };
 
+export const rotuloDoPedido = (p: Pedido) => (p.arquivo ? "Mensagem com arquivo" : ROTULO_TIPO[p.tipo]);
+
 const GRUPO_TIPO: Record<Pedido["tipo"], string> = {
   mensagem: "Mensagens em seu nome",
   ferramenta: "Ações de ferramenta",
@@ -123,7 +125,8 @@ export function metaDoPedido(p: Pedido, agora: Date = new Date(), curta = false)
   const emFeita = (iso: string | null) => (iso && !curta && grupo(iso, agora) === "Hoje" ? hora(iso) : em(iso));
   switch (p.estado) {
     case "pendente":
-      if (p.tipo === "mensagem" && !curta) partes.push("WhatsApp");
+      if (p.arquivo) partes.splice(0, 1, `WhatsApp para ${p.destino}`);
+      else if (p.tipo === "mensagem" && !curta) partes.push("WhatsApp");
       partes.push(em(p.criado_em));
       break;
     case "enviada":

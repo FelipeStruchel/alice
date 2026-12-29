@@ -33,6 +33,14 @@
           "color": "#3438D1",
           "enableRemoteNotifications": false
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Para você escolher fotos para mandar para a Alice.",
+          "cameraPermission": "Para você tirar uma foto e mandar para a Alice.",
+          "microphonePermission": false
+        }
       ]
     ]
   }

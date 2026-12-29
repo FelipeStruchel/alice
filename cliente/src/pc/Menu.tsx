@@ -20,7 +20,8 @@ export function Menu({
     const m = ref.current;
     if (!m) return;
     const antes = document.activeElement as HTMLElement | null;
-    setAcima(m.getBoundingClientRect().bottom > window.innerHeight - 8);
+    const pe = m.closest(".fio")?.getBoundingClientRect().bottom || window.innerHeight; // na conversa, a caixa cobre o pé
+    setAcima(m.getBoundingClientRect().bottom > pe - 8);
     (m.querySelector('[role="menuitem"]') as HTMLElement | null)?.focus();
     const fora = (e: MouseEvent) => {
       if (!m.parentElement?.contains(e.target as Node)) fechar.current();

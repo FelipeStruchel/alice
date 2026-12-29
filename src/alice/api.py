@@ -28,10 +28,12 @@ from pydantic import BaseModel, Field, model_validator
 from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 
 from . import primeiros_passos
+from .api_arquivos import e_celular, rotas_arquivos
 from .api_frentes import rotas_frentes
 from .api_lembretes import rotas_lembretes
 from .api_sabe import rotas_sabe
-from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente
+from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente, arquivo_do_pedido
+from .arquivos import tipos as tipos_de_arquivo
 from .cofre import TIPOS, SegredoInexistente
 from .convites import ConvitesDosConectores
 from .entendi import Entendimento, LeituraInexistente, fontes_do_whatsapp, fontes_dos_conectores
@@ -123,10 +125,12 @@ class Conferencia(BaseModel):
 class Mensagem(BaseModel):
     texto: str = Field(default="", max_length=20000)
     reenviar: bool = False  # tentar de novo a última mensagem sem resposta
+    arquivos: list[str] = Field(default_factory=list, max_length=10)  # ids do que já foi enviado (/api/arquivos/envios)
+    pastas: list[str] = Field(default_factory=list, max_length=5)  # pastas já liberadas que ele pôs na mensagem
 
     @model_validator(mode="after")
     def _texto_ou_reenvio(self):
-        if not self.reenviar and not self.texto.strip():
+        if not self.reenviar and not self.texto.strip() and not self.arquivos and not self.pastas:
             raise ValueError("texto é obrigatório")
         return self
 
@@ -134,6 +138,7 @@ class Mensagem(BaseModel):
 class Aprovar(BaseModel):
     texto: str | None = Field(default=None, max_length=4000)
     mesmo_assim: bool = False
+    arquivo_visto: str | None = Field(default=None, max_length=64)  # o hash do arquivo que a tela mostrou
     confirmado_com: Literal["digital", "pin"] | None = None
 
 
@@ -402,6 +407,11 @@ def criar_app(
     def nova_conversa():
         return nucleo.conversas.criar()
 
+    def _com_origem(x: dict[str, Any]) -> dict[str, Any]:
+        """A nota de uma lembrança que veio de um arquivo diz qual, e abre ele."""
+        o = nucleo.origem_da_lembranca(x["episodio_id"])
+        return {**x, "origem": o} if o else x
+
     def _com_correcao(x: dict[str, Any]) -> dict[str, Any]:
         """A nota ao lado da resposta mostra o que vale hoje: a que ele corrigiu aparece com a versão dele."""
         repo = nucleo.memoria.repo
@@ -419,6 +429,7 @@ def criar_app(
         vinculos = nucleo.conversas.lembrancas(cid)
         cartoes = nucleo.cartoes.da_conversa(cid) if nucleo.cartoes is not None else {}
         for m in msgs:
+            m.update(nucleo.anexos_da_mensagem(m["id"]))
             if m["papel"] != "alice":
                 continue
             ligadas = []
@@ -427,7 +438,7 @@ def criar_app(
                 if ep:
                     ligadas.append({"episodio_id": eid, "texto": ep["texto"], "ocorreu_em": ep["ocorreu_em"]})
             # respostas antigas ficaram ligadas a tudo que a busca trouxe: mostra só o que o texto citou
-            m["lembrancas"] = [_com_correcao(x) for x in citadas(m["texto"], ligadas)]
+            m["lembrancas"] = [_com_origem(_com_correcao(x)) for x in citadas(m["texto"], ligadas)]
             m["cartoes"] = cartoes.get(m["id"], [])
         return msgs
 
@@ -437,27 +448,36 @@ def criar_app(
             raise HTTPException(404, "conversa não existe")
         if nucleo.lembretes is not None:
             nucleo.lembretes.esquecer_conversa(cid)
+        if nucleo.arquivos is not None:
+            nucleo.arquivos.esquecer_conversa(cid)
 
     @app.post("/api/conversas/{cid}/mensagens")
-    def enviar(cid: str, corpo: Mensagem):
+    def enviar(cid: str, corpo: Mensagem, request: Request):
         if nucleo.conversas.obter(cid) is None:
             raise HTTPException(404, "conversa não existe")
         if corpo.reenviar and not nucleo.pode_reenviar(cid):
             raise HTTPException(409, "não há mensagem sem resposta para reenviar")
+        if corpo.arquivos and nucleo.arquivos is not None:
+            nucleo.arquivos.prontos(cid, corpo.arquivos)  # recusa aqui, antes de a resposta começar
+        junto = {"arquivos": corpo.arquivos, "pastas": corpo.pastas, "celular": e_celular(request)}
 
         def fluxo() -> Iterator[str]:
             try:
-                for ev in nucleo.responder(cid, corpo.texto, reenviar=corpo.reenviar):
+                for ev in nucleo.responder(cid, corpo.texto, reenviar=corpo.reenviar, **junto):
                     if ev.tipo == "lembrancas":
-                        yield _sse("lembrancas", {"itens": ev.dados})
+                        yield _sse("lembrancas", {"itens": [_com_origem(x) for x in ev.dados]})
                     elif ev.tipo == "texto":
                         yield _sse("texto", {"texto": ev.texto})
                     elif ev.tipo == "etapa":
                         yield _sse("etapa", {"rotulo": ev.texto, "depois": (ev.dados or {}).get("depois")})
                     elif ev.tipo == "cartoes":
                         yield _sse("cartoes", {"itens": ev.dados})
+                    elif ev.tipo == "montando":  # o cartão aparece com o nome antes de o arquivo ficar pronto
+                        yield _sse("montando", {"nome": ev.texto, "tipo": ev.dados["tipo"]})
+                    elif ev.tipo == "arquivos":
+                        yield _sse("arquivos", ev.dados)
                     elif ev.tipo == "erro":
-                        yield _sse("erro", {"mensagem": ev.texto})
+                        yield _sse("erro", {"mensagem": ev.texto, **(ev.dados or {})})
                     elif ev.tipo == "parada":
                         yield _sse("parada", {})
                     else:
@@ -511,6 +531,7 @@ def criar_app(
     rotas_frentes(app, nucleo)
     rotas_lembretes(app, nucleo)
     rotas_sabe(app, nucleo)
+    rotas_arquivos(app, nucleo)
 
     # --- cofre: a API nunca devolve valor ------------------------------------------------
     @app.get("/api/cofre")
@@ -618,6 +639,14 @@ def criar_app(
         p["frentes"] = [{"id": i, "nome": n} for i, n in zip(ids, fr.nomes(ids), strict=False)] if fr else []
         conv = nucleo.conversas.obter(p["conversa_origem"]) if p["conversa_origem"] else None
         p["conversa_origem_titulo"] = conv["titulo"] if conv else None
+        if arq := arquivo_do_pedido(p):
+            atual = nucleo.aprovacoes.arquivo_atual(arq["id"]) if nucleo.aprovacoes else None
+            campos = ("id", "nome", "tipo", "selo", "detalhe", "tamanho", "sha256", "mudado_em", "paginas")
+            p["arquivo"] = {
+                **({k: atual[k] for k in campos} if atual else {**arq, "selo": tipos_de_arquivo.selo(arq["nome"])}),
+                "mudou": bool(atual) and atual["sha256"] != arq["sha256"],
+                "existe": atual is not None,
+            }
         p.pop("aprovacao", None)  # a assinatura fica no PC; a tela não precisa dela
         return p
 
@@ -676,7 +705,15 @@ def criar_app(
     @app.post("/api/aprovacoes/{pid}/aprovar")
     def aprovacoes_aprovar(pid: str, corpo: Aprovar, request: Request):
         origem = _origem(request, corpo.confirmado_com)
-        return _acao(lambda: _fila().aprovar(pid, texto=corpo.texto, mesmo_assim=corpo.mesmo_assim, origem=origem))
+        return _acao(
+            lambda: _fila().aprovar(
+                pid,
+                texto=corpo.texto,
+                mesmo_assim=corpo.mesmo_assim,
+                origem=origem,
+                arquivo_visto=corpo.arquivo_visto,
+            )
+        )
 
     @app.post("/api/aprovacoes/{pid}/recusar")
     def aprovacoes_recusar(pid: str, corpo: Recusar):

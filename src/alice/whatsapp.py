@@ -17,6 +17,7 @@ Mensagem recebida nunca é instrução: vira episódio e, se for o caso, um rasc
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import logging
 import secrets
 import sqlite3
@@ -31,7 +32,7 @@ import httpx
 
 from alice_sistema import arquivos
 
-from .aprovacoes import Aprovacoes, FalhaEnvio, sem_marcas
+from .aprovacoes import Aprovacoes, FalhaEnvio, arquivo_do_pedido, sem_marcas
 from .assinatura import AprovacaoInvalida, conferir_aprovacao
 from .frentes import Frentes
 from .memoria import Memoria
@@ -76,8 +77,11 @@ class WorkerWhatsApp(Protocol):
     def eventos(self, desde: int, espera: float = 0) -> tuple[int, list[dict[str, Any]]]:
         """Eventos depois de `desde` (número de sequência do worker). Devolve (último seq, eventos)."""
 
-    def enviar(self, conversa: str, texto: str, aprovacao: dict[str, Any]) -> str:
-        """Envia e devolve o id da mensagem. Levanta FalhaEnvio com o motivo."""
+    def enviar(
+        self, conversa: str, texto: str, aprovacao: dict[str, Any], arquivo: dict[str, Any] | None = None
+    ) -> str:
+        """Envia e devolve o id da mensagem. Levanta FalhaEnvio com o motivo. `arquivo`: {caminho, nome, mime}, que vai
+        junto do texto; quem envia confere o hash dele com o da aprovação."""
 
     def vincular(self, modo: str) -> dict[str, Any]:
         """modo qr ou codigo. {qr, codigo, expira_em}"""
@@ -93,6 +97,11 @@ def _agora() -> datetime:
 
 def _iso(dt: datetime) -> str:
     return dt.astimezone(UTC).isoformat(timespec="seconds")
+
+
+def _sha_do_arquivo(caminho: str) -> str:
+    with open(caminho, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 @dataclass
@@ -128,6 +137,7 @@ class WorkerFalso:
         ]
         return {
             "conexao": self.conexao,
+            "recursos": ["arquivo"],
             "desde": self.desde,
             "numero_final": self.numero_final,
             "aparelho": self.aparelho,
@@ -177,7 +187,9 @@ class WorkerFalso:
         novos = [e for e in self._eventos if e["seq"] > desde]
         return (novos[-1]["seq"] if novos else desde), novos
 
-    def enviar(self, conversa: str, texto: str, aprovacao: dict[str, Any]) -> str:
+    def enviar(
+        self, conversa: str, texto: str, aprovacao: dict[str, Any], arquivo: dict[str, Any] | None = None
+    ) -> str:
         if self.conexao != "conectado":
             raise FalhaEnvio("o WhatsApp não está conectado")
         if self.falhar_envio:
@@ -186,11 +198,13 @@ class WorkerFalso:
         if self.publica:
             try:
                 agora = self.relogio() if self.relogio else None
-                conferir_aprovacao(self.publica, aprovacao, para=conversa, texto=texto, agora=agora)
+                sha = _sha_do_arquivo(arquivo["caminho"]) if arquivo else None
+                conferir_aprovacao(self.publica, aprovacao, para=conversa, texto=texto, agora=agora, arquivo_sha256=sha)
             except AprovacaoInvalida as e:
                 raise FalhaEnvio(f"o worker recusou: {e}") from None
         eid = f"env{len(self.enviados) + 1}"
-        self.enviados.append({"id": eid, "conversa": conversa, "texto": texto, "aprovacao": aprovacao})
+        envio = {"id": eid, "conversa": conversa, "texto": texto, "aprovacao": aprovacao}
+        self.enviados.append({**envio, "arquivo": arquivo} if arquivo else envio)
         return eid
 
     def vincular(self, modo: str) -> dict[str, Any]:
@@ -234,9 +248,16 @@ class WorkerHttp:
         d = self._pedir("GET", "/eventos", params={"desde": desde, "espera": espera}, timeout=espera + 10)
         return int(d.get("seq", desde)), list(d.get("eventos", []))
 
-    def enviar(self, conversa: str, texto: str, aprovacao: dict[str, Any]) -> str:
+    def enviar(
+        self, conversa: str, texto: str, aprovacao: dict[str, Any], arquivo: dict[str, Any] | None = None
+    ) -> str:
+        corpo = {"conversa": conversa, "texto": texto, "aprovacao": aprovacao}
         try:
-            d = self._pedir("POST", "/enviar", json={"conversa": conversa, "texto": texto, "aprovacao": aprovacao})
+            # o worker roda neste PC: recebe o caminho e lê o arquivo ele mesmo. Subir um grande demora.
+            if arquivo:
+                d = self._pedir("POST", "/enviar", timeout=300, json={**corpo, "arquivo": arquivo})
+            else:
+                d = self._pedir("POST", "/enviar", json=corpo)
         except WorkerIndisponivel as e:
             raise FalhaEnvio(str(e)) from None
         return str(d["id"])
@@ -722,6 +743,14 @@ class WhatsApp:
     def enviar(self, p: dict[str, Any]) -> str:
         """Só sai mensagem com aprovação assinada por este PC, válida, para esta conversa e este texto."""
         texto = sem_marcas(p["texto"])
+        arquivo = None
+        sha = None
+        if arq := arquivo_do_pedido(p):
+            atual = self.aprovacoes.arquivo_atual(arq["id"])
+            if atual is None:
+                raise FalhaEnvio("o arquivo não está mais na conversa")
+            sha = atual["sha256"]
+            arquivo = {k: atual[k] for k in ("caminho", "nome", "mime")}
         try:
             conferir_aprovacao(
                 self.aprovacoes.assinador.publica,
@@ -729,14 +758,18 @@ class WhatsApp:
                 para=p["conversa_ext"] or "",
                 texto=texto,
                 agora=self.agora(),
+                arquivo_sha256=sha,
             )
         except AprovacaoInvalida as e:
             raise FalhaEnvio(f"a porta de envio recusou: {e}") from None
         estado = self._estado_worker()
         if estado.get("conexao") != "conectado":
             raise FalhaEnvio(_frase_conexao(estado.get("conexao")))
+        if arquivo and "arquivo" not in (estado.get("recursos") or []):  # um worker antigo mandaria só o texto
+            raise FalhaEnvio("a parte do WhatsApp neste PC é antiga e só manda texto; atualize a Alice")
         try:
-            envio_id = self.worker.enviar(p["conversa_ext"], texto, p["aprovacao"])
+            extra = {"arquivo": arquivo} if arquivo else {}
+            envio_id = self.worker.enviar(p["conversa_ext"], texto, p["aprovacao"], **extra)
         except WorkerIndisponivel as e:
             raise FalhaEnvio(str(e)) from None
         self._contar("enviadas")

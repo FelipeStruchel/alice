@@ -104,7 +104,17 @@ export type CartaoAlice = {
   desfazer?: boolean;
   /** o lembrete criado, para abrir em Avisos */
   lembrete?: string;
-  pedido?: { id: string; titulo: string; texto: string; estado: string };
+  pedido?: {
+    id: string;
+    titulo: string;
+    texto: string;
+    estado: string;
+    /** uma mensagem com arquivo: o nome dele, para quem, quando se resolveu e por que não foi */
+    arquivo?: string;
+    para?: string;
+    em?: string | null;
+    falha?: string | null;
+  };
 };
 
 /** Selo do cartão: ícone e nome. */

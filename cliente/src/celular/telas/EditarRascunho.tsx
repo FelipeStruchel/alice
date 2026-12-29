@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { hora, type Pedido, semMarcas } from "../../nucleo";
+import { ArquivoNoPedido } from "../arquivos/NoPedido";
 import { Btn, Citacao, e, Voltar } from "../componentes/aprov";
 import { T } from "../componentes/base";
 import { FolhaDigital } from "../componentes/FolhaDigital";
@@ -49,6 +50,7 @@ export function EditarRascunho({ p, voltar, pronto }: { p: Pedido; voltar: () =>
           />
           <T style={e.pequeno}>A Alice guarda a sua versão, não a dela.</T>
         </View>
+        {p.arquivo && <ArquivoNoPedido a={p.arquivo} />}
         <View style={s.original}>
           <Pressable
             accessibilityRole="button"
@@ -78,7 +80,12 @@ export function EditarRascunho({ p, voltar, pronto }: { p: Pedido; voltar: () =>
           confirmar={async (com) => {
             setConfirmando(false);
             try {
-              await api.aprovar(p.id, { texto: texto.trim(), mesmo_assim: !!p.desatualizado, confirmado_com: com });
+              await api.aprovar(p.id, {
+                texto: texto.trim(),
+                mesmo_assim: !!p.desatualizado,
+                confirmado_com: com,
+                ...(p.arquivo ? { arquivo_visto: p.arquivo.sha256 } : {}),
+              });
               pronto();
             } catch (err) {
               setErro(`Não deu certo: ${(err as Error).message}`);

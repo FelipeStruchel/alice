@@ -34,7 +34,14 @@ MAX_RESULTADOS = 50
 NA_HORA = 50  # até aqui, esquecer responde pronto; acima, roda sozinho e a tela acompanha
 LOTE = 25
 MAX_PARECIDAS = 3
-_ORIGENS = {"conversa": "conversas", "whatsapp": "whatsapp", "frente": "relatorios", "entendi": "entendi"}
+_ORIGENS = {
+    "conversa": "conversas",
+    "whatsapp": "whatsapp",
+    "frente": "relatorios",
+    "entendi": "entendi",
+    "arquivo": "arquivos",
+    "pasta": "arquivos",
+}
 EU, ALICE = "felipe", "alice"
 
 
@@ -247,6 +254,7 @@ class Sabe:
             ),
             "whatsapp": {"id": x.zap["conversa"], "nome": nome_da_conversa(x.zap)} if x.zap else None,
             "relatorio": x.relatorio,
+            **({"fonte": self.n.fonte_do_arquivo(x.id)} if x.de == "arquivos" else {}),
             "frentes": self._frentes(foto, x.frentes),
         }
 
@@ -353,7 +361,8 @@ class Sabe:
                 conversas[x.zap["conversa"]]["n"] += 1
         frentes = Counter(i for x in fr for i in x.frentes)
         pessoas = sorted({x.quem for x in uteis} - {EU, ALICE}, key=lambda p: (-quem[p], p.lower()))
-        tipos = [t for t in ("conversas", "whatsapp", "relatorios", "entendi") if any(x.de == t for x in uteis)]
+        ordem = ("conversas", "whatsapp", "relatorios", "entendi", "arquivos")
+        tipos = [t for t in ordem if any(x.de == t for x in uteis)]
         disseram = {EU} | {x.quem for x in uteis}
         return {
             "de": {

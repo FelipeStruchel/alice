@@ -16,10 +16,12 @@ class ProvedorFalso:
         *,
         uso: dict[str, Any] | None = None,
         etapas: list[tuple[str, str | None]] | None = None,
+        fazer: Callable[[dict[str, str]], None] | None = None,
     ):
         self._resposta = resposta
         self.uso = uso  # o que um provedor de verdade conta no fim (tokens, custo), para testar quem soma
         self.etapas = list(etapas or [])  # ferramentas de mentira, antes do texto: (agora, depois)
+        self.fazer = fazer  # o que as ferramentas fariam no meio da resposta (recebe o contexto)
         self.chamadas: list[dict[str, Any]] = []
 
     def conversar(
@@ -29,10 +31,15 @@ class ProvedorFalso:
         sistema: str,
         sessao_id: str | None = None,
         cancelar: threading.Event | None = None,
+        imagens: list[bytes] | None = None,
+        contexto: dict[str, str] | None = None,
     ) -> Iterator[Evento]:
-        self.chamadas.append({"prompt": prompt, "sistema": sistema, "sessao_id": sessao_id})
+        chamada = {"prompt": prompt, "sistema": sistema, "sessao_id": sessao_id}
+        self.chamadas.append({**chamada, "imagens": imagens} if imagens else chamada)
         for agora, depois in self.etapas:
             yield Evento("etapa", agora, dados={"depois": depois})
+        if self.fazer is not None:
+            self.fazer(contexto or {})
         r = self._resposta(prompt, sistema) if callable(self._resposta) else self._resposta
         for i in range(0, len(r), 7):  # pedaços pequenos, para exercitar o streaming
             if cancelar is not None and cancelar.is_set():

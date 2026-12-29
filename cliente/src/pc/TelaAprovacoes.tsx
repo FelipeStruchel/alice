@@ -4,12 +4,16 @@ import {
   type AbaAprovacoes,
   type Agrupar,
   type ApiAlice,
+  type ArquivoDoPedido,
   agrupar,
+  comArtigo,
   comparar,
   type DetalhePedido,
   dadosConvite,
   dadosNav,
+  detalheNoPedido,
   diaMes,
+  FRASE_ARQUIVO_SUMIU,
   filtrar,
   filtroDeFrentes,
   hora,
@@ -21,12 +25,14 @@ import {
   origemDoPedido,
   type Pedido,
   quemConvida,
-  ROTULO_TIPO,
+  rotuloDoPedido,
   rotuloNav,
   SEM_FRENTE,
   semMarcas,
   trechoDaLembranca,
 } from "../nucleo";
+import { useArquivos } from "./arquivos/contexto";
+import { Folhinha, useEstiloArquivos } from "./arquivos/pecas";
 import { HistoricoConvite, PendenteConvite } from "./convite";
 import { useConfirmar } from "./dialogo";
 import { Caixa, Etiqueta, Ic, Marcado, Origem, Selo, useEstiloAprovacoes } from "./pecas";
@@ -301,7 +307,7 @@ function PedidoPc(props: PropsPedido) {
     <article className="pedido">
       <Etiqueta
         icone={nav ? (nav.dominio_mudou ? "alert" : nav.pedido === "hand_off" ? "login" : "globe") : ICONE_TIPO[p.tipo]}
-        rotulo={nav ? rotuloNav(nav) : ROTULO_TIPO[p.tipo]}
+        rotulo={nav ? rotuloNav(nav) : rotuloDoPedido(p)}
         meta={metaDoPedido(p)}
       />
       {p.tipo === "convite" ? (
@@ -386,6 +392,7 @@ function Negritos({ texto }: { texto: string }) {
 }
 
 function Pendente({ p, api, acoes, aoEditar, semVerConversa }: PropsPedido) {
+  const { abrir } = useArquivos();
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState(semMarcas(p.texto));
   const editar = (e: boolean) => {
@@ -464,7 +471,12 @@ function Pendente({ p, api, acoes, aoEditar, semVerConversa }: PropsPedido) {
 
   const origem = origemDoPedido(p);
   const aprovar = (o: { texto?: string; mesmo_assim?: boolean } = {}) =>
-    acoes.fazer(p, () => api.aprovar(p.id, o), `Mensagem para ${p.destino} aprovada.`);
+    acoes.fazer(
+      p,
+      () => api.aprovar(p.id, p.arquivo ? { ...o, arquivo_visto: p.arquivo.sha256 } : o),
+      `Mensagem para ${p.destino} aprovada.`,
+    );
+  const arq = p.arquivo;
 
   return (
     <>
@@ -525,8 +537,32 @@ function Pendente({ p, api, acoes, aoEditar, semVerConversa }: PropsPedido) {
             <Marcado texto={p.texto} />
           </p>
           {!p.desatualizado && <DeMemoria p={p} />}
+          {arq && <ArquivoNoPedido a={arq} />}
+          {arq && !arq.existe && <Caixa>{FRASE_ARQUIVO_SUMIU}</Caixa>}
+          {arq?.existe && arq.mudou && (
+            <Caixa>
+              <strong>{`Você mudou ${comArtigo(arq.tipo)} depois deste pedido.`}</strong> Se aprovar agora, vai a versão
+              nova. Vale dar uma olhada antes.
+            </Caixa>
+          )}
           <div className="acoes-pedido">
-            {p.desatualizado ? (
+            {arq && !arq.existe ? (
+              <button type="button" className="btn" onClick={() => acoes.recusar(p)}>
+                Recusar
+              </button>
+            ) : arq?.mudou && !p.desatualizado ? (
+              <>
+                <button type="button" className="btn" onClick={() => aprovar()}>
+                  Aprovar com a versão nova
+                </button>
+                <button type="button" className="btn sec" onClick={() => abrir({ arquivo: arq.id })}>
+                  {`Ver ${comArtigo(arq.tipo)}`}
+                </button>
+                <button type="button" className="btn texto-perigo" onClick={() => acoes.recusar(p)}>
+                  Recusar
+                </button>
+              </>
+            ) : p.desatualizado ? (
               <>
                 <button type="button" className="btn" onClick={() => acoes.recusar(p)}>
                   Recusar
@@ -560,6 +596,25 @@ function Pendente({ p, api, acoes, aoEditar, semVerConversa }: PropsPedido) {
         </>
       )}
     </>
+  );
+}
+
+function ArquivoNoPedido({ a }: { a: ArquivoDoPedido }) {
+  useEstiloArquivos();
+  const { abrir } = useArquivos();
+  return (
+    <div className="aq-no-pedido">
+      <Folhinha tipo={a.tipo} selo={a.selo} />
+      <div>
+        <strong>{a.nome}</strong>
+        <span className={a.existe ? undefined : "aq-sumiu"}>{detalheNoPedido(a, new Date())}</span>
+      </div>
+      {a.existe && !a.mudou && (
+        <button type="button" className="aq-link" onClick={() => abrir({ arquivo: a.id })}>
+          Ver o arquivo
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -612,6 +667,7 @@ function Aprovada({ p, api, acoes }: PropsPedido) {
     return (
       <>
         <p className="rascunho menor">{semMarcas(p.texto)}</p>
+        {p.arquivo && <ArquivoNoPedido a={p.arquivo} />}
         {p.estado === "falhou" ? (
           <Caixa tom="bad">
             <strong>Não saiu.</strong> {primeiraMaiuscula(p.falha ?? "o envio falhou")} às {hora(p.atualizado_em)}.
@@ -649,6 +705,7 @@ function Aprovada({ p, api, acoes }: PropsPedido) {
       <p className="rascunho menor">
         <TextoComparado p={p} />
       </p>
+      {p.arquivo && <ArquivoNoPedido a={{ ...p.arquivo, mudou: false }} />}
       <div className="meta-linha">
         <Selo tom="ok" icone="ticks">
           {ENTREGA[p.entrega ?? "enviada"]}
@@ -692,6 +749,7 @@ function Recusada({ p, api, acoes }: PropsPedido) {
   return (
     <>
       <p className="rascunho menor apagado">{semMarcas(p.texto)}</p>
+      {p.arquivo && <ArquivoNoPedido a={{ ...p.arquivo, mudou: false }} />}
       {p.estado === "cancelada" ? (
         <>
           <Caixa>

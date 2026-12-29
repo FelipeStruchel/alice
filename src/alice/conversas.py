@@ -103,8 +103,16 @@ class Conversas:
         return out
 
     def adicionar(
-        self, cid: str, papel: str, texto: str, episodio_id: str | None = None, *, trilha: list[str] | None = None
+        self,
+        cid: str,
+        papel: str,
+        texto: str,
+        episodio_id: str | None = None,
+        *,
+        trilha: list[str] | None = None,
+        titulo: str | None = None,
     ) -> int:
+        """`titulo`: o nome da conversa quando a primeira mensagem dele é só um arquivo."""
         agora = _agora()
         with self._lock:
             cur = self._con.execute(
@@ -113,7 +121,9 @@ class Conversas:
             )
             self._con.execute("UPDATE conversa SET atualizada_em=? WHERE id=?", (agora, cid))
             if papel == "felipe":
-                self._con.execute("UPDATE conversa SET titulo=? WHERE id=? AND titulo=''", (texto.strip()[:60], cid))
+                self._con.execute(
+                    "UPDATE conversa SET titulo=? WHERE id=? AND titulo=''", ((titulo or texto).strip()[:60], cid)
+                )
             return int(cur.lastrowid)
 
     def vincular_lembrancas(self, mensagem_id: int, episodio_ids: list[str]) -> None:

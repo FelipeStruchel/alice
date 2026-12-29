@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useLeitura } from "../../comum/useLeitura";
 import type { ApiAlice, CartaoAlice, Frente, ItemCartao, MudancaCartao, NomeDesenho } from "../../nucleo";
 import {
+  arquivoEnviado,
   CARTAO_NAO_DEU,
   cartaoDesfaz,
   cartaoDeuCerto,
@@ -68,6 +69,8 @@ function CartaoDaAlice({ api, cartao, frentes, anunciar }: Props) {
   const recusar = () => agir(() => api.recusarCartao(c.id));
   const desfazer = () => agir(() => api.desfazerCartao(c.id));
 
+  const envio = arquivoEnviado(c.pedido, new Date());
+  if (envio) return <ArquivoEnviado envio={envio} />;
   if (cartaoResolvido(c)) return <Resolvido c={c} falhou={!!falhou} aceitar={() => aceitar()} desfazer={desfazer} />;
   if (c.tipo === "pedido") return <Pedido c={c} />;
 
@@ -383,6 +386,12 @@ function Pedido({ c }: { c: CartaoAlice }) {
       </span>
       <h3>{c.pedido?.titulo}</h3>
       <p className="lb-rascunho">{c.pedido?.texto}</p>
+      {c.pedido?.arquivo && (
+        <p className="lb-quando">
+          <Ic n="arquivo" t={18} e="1.9" />
+          <span>{c.pedido.arquivo}</span>
+        </p>
+      )}
       <p className="lb-pe">Vai sair em seu nome, então espera o seu sim. Sem ele, nada é enviado.</p>
       <div className="lb-botoes">
         <a className="lb-btn" href="#/aprovacoes">
@@ -390,6 +399,23 @@ function Pedido({ c }: { c: CartaoAlice }) {
         </a>
       </div>
     </section>
+  );
+}
+
+function ArquivoEnviado({ envio }: { envio: NonNullable<ReturnType<typeof arquivoEnviado>> }) {
+  return (
+    <div className={envio.ok ? "lb-linha ok" : "lb-linha nao"}>
+      <Ic n={envio.ok ? "check" : "alert"} t={20} e="2.1" />
+      <span className="lb-texto">
+        <strong>{envio.forte}</strong>
+        {envio.resto}
+      </span>
+      <span className="lb-links">
+        <a className="lb-link" href={envio.href}>
+          {envio.ver}
+        </a>
+      </span>
+    </div>
   );
 }
 

@@ -518,6 +518,7 @@ const ondeFoi = (l: LembrancaSabe) =>
   l.whatsapp?.nome ??
   l.conversa?.titulo ??
   l.relatorio?.titulo ??
+  l.fonte ??
   (l.de === "whatsapp" ? "WhatsApp" : "Você me contou");
 
 function Esquecer({

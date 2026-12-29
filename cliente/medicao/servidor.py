@@ -19,6 +19,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from alice import pessoa, primeiros_passos
 from alice.api import criar_app
@@ -33,7 +34,7 @@ class ProvedorRoteiro:
     """FALHA: erro sem texto. PAUSA: começa a responder e espera /teste/soltar. O resto: resposta com marcas."""
 
     def conversar(
-        self, prompt: str, *, sistema: str, sessao_id: str | None = None, cancelar: object = None
+        self, prompt: str, *, sistema: str, sessao_id: str | None = None, cancelar: object = None, **_: object
     ) -> Iterator[Evento]:
         pedido = prompt.rsplit("\n\n", 1)[-1]
         if "FALHA" in pedido:
@@ -418,6 +419,151 @@ def semear_lembretes(n: Nucleo, natal: str) -> str:
     return cid
 
 
+def semear_arquivos(n: Nucleo, casa: Path) -> dict[str, str]:
+    """Conversas com arquivos dos dois lados e com uma pasta do PC, com arquivos de verdade feitos na hora."""
+    import io
+    import math
+
+    from PIL import Image, ImageDraw
+    from reportlab.lib.pdfencrypt import StandardEncryption
+    from reportlab.pdfgen import canvas
+
+    from alice.arquivos.ferramentas import Ferramentas
+    from alice.llm.falso import ProvedorFalso
+
+    a, ps, roteiro = n.arquivos, n.pastas, n.llm
+    if a is None or ps is None:
+        raise RuntimeError("alice-api sem arquivos")
+    material = Path(tempfile.mkdtemp(prefix="material-de-medicao-"))  # fora da pasta da Alice, que ela não lê
+
+    def pdf(nome: str, paginas: list[str], senha: str | None = None) -> Path:
+        b = io.BytesIO()
+        c = canvas.Canvas(b, encrypt=StandardEncryption(senha, canPrint=0) if senha else None)
+        for t in paginas:
+            c.setFont("Helvetica-Bold", 18)
+            for i, linha in enumerate(t.split("\n")):
+                c.drawString(72, 760 - 30 * i, linha)
+                c.setFont("Helvetica", 13)
+            c.showPage()
+        c.save()
+        p = material / nome
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b.getvalue())
+        return p
+
+    def foto(nome: str, cor: str, k: int) -> Path:
+        im = Image.new("RGB", (960, 720), cor)
+        d = ImageDraw.Draw(im)
+        for i in range(9):
+            x, y = 480 + 330 * math.cos(i * 0.7 + k), 360 + 230 * math.sin(i * 0.7 + k)
+            d.ellipse((x - 70, y - 70, x + 70, y + 70), fill=["#FBE38E", "#A9ADFF", "#F9E1EA"][(i + k) % 3])
+        p = material / nome
+        im.save(p, quality=88)
+        return p
+
+    def mandar(cid: str, *caminhos: Path) -> list[str]:
+        ids = []
+        for c in caminhos:
+            x = a.comecar(cid, c.name, c.stat().st_size)
+            x = a.pedaco(x["id"], 0, c.read_bytes())
+            if x["estado"] != "pronto":
+                raise RuntimeError(f"{c.name}: {x['estado']} {x['motivo']}")
+            ids.append(x["id"])
+        return ids
+
+    def dizer(cid: str, texto: str, resposta: str, *, arquivos=(), pastas=(), fazer=None) -> None:  # noqa: ANN001
+        def rodar(ctx: dict[str, str]) -> None:
+            f = Ferramentas(casa, n.memoria, conversa=ctx["ALICE_CONVERSA"], resposta=ctx["ALICE_RESPOSTA"])
+            try:
+                fazer(f)
+            finally:
+                f.arquivos.fechar()
+
+        n.llm = ProvedorFalso(resposta, fazer=rodar if fazer else None)
+        for ev in n.responder(cid, texto, arquivos=list(arquivos), pastas=list(pastas)):
+            if ev.tipo == "erro":
+                raise RuntimeError(ev.texto)
+
+    boleto = pdf(
+        "boleto-internet.pdf", ["Fibra Boa Internet\nVencimento 29/12/2026\nTotal a pagar R$ 119,90\nAssinatura mensal"]
+    )
+    contrato = pdf("contrato-aluguel.pdf", [f"Contrato de aluguel\nPágina {i}\nCláusula {i}" for i in range(1, 6)])
+    fotos = [foto(f"decoracao-{i + 1}.jpg", c, i) for i, c in enumerate(["#3438D1", "#8C2350", "#1E6B42", "#6B4200"])]
+    receita = material / "receita-da-vo.txt"
+    receita.write_text("Pavê de jabuticaba\n\n2 latas de creme de leite\n1 pacote de biscoito\n", encoding="utf-8")
+
+    # 1. o que ele manda, e a lembrança com a origem
+    dele = n.conversas.criar()["id"]
+
+    def aprender(f: Ferramentas) -> None:
+        x = f.arquivos.da_conversa(dele)[0]
+        f.guardar_do_arquivo(
+            x["id"], "O boleto da internet de dezembro é de R$ 119,90.", "o valor da internet",
+            "Vencimento 29/12/2026. Total a pagar R$ 119,90.", 1,
+        )  # fmt: skip
+
+    dizer(dele, "", "É o boleto da internet: R$ 119,90, vence amanhã. Quer que eu te lembre de pagar?",
+          arquivos=mandar(dele, boleto), fazer=aprender)  # fmt: skip
+    dizer(dele, "qual combina mais com o tema?", "A segunda, porque as cores conversam com o convite.",
+          arquivos=mandar(dele, *fotos))  # fmt: skip
+    dizer(dele, "guarda estes dois", "Guardei. São o contrato do aluguel e a receita do pavê.",
+          arquivos=mandar(dele, contrato, receita))  # fmt: skip
+    dizer(dele, "quanto veio de internet em dezembro?", "Veio [[R$ 119,90]], com vencimento no dia 29.")
+
+    # 2. o que ela faz
+    dela = n.conversas.criar()["id"]
+    lista = "# Festa da Bia\n\n## Padaria\n\n[ ] Bolo\n[ ] Salgados\n\n## Mercado\n\n[ ] Refrigerante\n[ ] Guardanapo\n"
+    dizer(dela, "faz um PDF com o que falta comprar para a festa, para eu imprimir",
+          "Pronto. Separei por lugar de compra e deixei um quadradinho em cada item para você ir marcando.",
+          fazer=lambda f: f.montar("pdf", "lista-da-festa", lista))  # fmt: skip
+    primeira = a.da_conversa(dela)[0]["id"]
+    dizer(dela, "põe as encomendas primeiro", "Mudei a ordem. A lista de antes continua aqui em cima.",
+          fazer=lambda f: f.montar("pdf", "lista-da-festa", "# Encomendas\n\n[ ] Balões\n\n" + lista, "", primeira),
+          )  # fmt: skip
+    colunas = [{"nome": "Gasto"}, {"nome": "Novembro", "tipo": "dinheiro", "somar": True},
+               {"nome": "Dezembro", "tipo": "dinheiro", "somar": True}]  # fmt: skip
+    linhas = [["Mercado", 520, 780], ["Luz", 168.4, 212.1], ["Internet", 119.9, 119.9], ["Remédio do Thor", 0, 86],
+              ["Água", 41.7, 42]]  # fmt: skip
+    abas = [
+        {"nome": "Por mês", "colunas": colunas, "linhas": linhas},
+        {"nome": "Recibos", "colunas": [{"nome": "Recibo"}], "linhas": [["Mercado, dia 3"], ["Farmácia, dia 9"]]},
+    ]
+    dizer(dela, "e uma planilha dos gastos da casa", "Fiz com o total de cada mês no fim.",
+          fazer=lambda f: f.montar("planilha", "gastos-da-casa", abas))  # fmt: skip
+    carta = "# Infiltração na garagem\n\nPrezado Seu Osvaldo,\n\nHá uma infiltração no teto da vaga 12."
+    dizer(dela, "escreve uma carta para o síndico e um PDF dela", "As duas estão aqui.",
+          fazer=lambda f: (f.montar("word", "carta-sindico", carta), f.montar("pdf", "carta-sindico", carta)),
+          )  # fmt: skip
+
+    # 3. uma pasta do PC
+    na_pasta = n.conversas.criar()["id"]
+    meses = ["janeiro", "fevereiro", "marco", "abril", "maio"]
+    for i, m in enumerate(meses, 1):
+        pdf(f"Contas de 2026/luz-{i:02}-{m}.pdf", [f"Conta de luz\n{m}\nTotal R$ {150 + i},00"])
+    contas = material / "Contas de 2026"
+    p = ps.liberar(str(contas), "conversa", na_pasta)
+
+    def somar(f: Ferramentas) -> None:
+        nomes = [x["nome"] for x in f.listar_pasta(p["id"])["arquivos"]]
+        f.ler_da_pasta(p["id"], nomes)
+        f.guardar_da_pasta(p["id"], "Em 2026, a conta de luz somou R$ 765,00 até maio.", "o total de luz do ano")
+
+    dizer(na_pasta, "quanto gastei com luz este ano?", "Foram R$ 765,00 de janeiro a maio.",
+          pastas=[p["id"]], fazer=somar)  # fmt: skip
+    (contas / "festa.mp4").write_bytes(b"0" * 20)
+
+    def reler(f: Ferramentas) -> None:
+        f.listar_pasta(p["id"])
+        f.ler_da_pasta(p["id"], ["luz-01-janeiro.pdf", "festa.mp4"])
+
+    dizer(na_pasta, "e o vídeo da festa?", "Vídeo eu ainda não consigo ver.", fazer=reler)
+    dizer(na_pasta, "tem outra pasta, a de água", "Consigo olhar para você. Me mostra qual é a pasta?",
+          fazer=lambda f: f.pedir_pasta("água"))  # fmt: skip
+    n.llm = roteiro
+    pdf("fatura-cartao.pdf", ["Fatura do cartão"], "1234")
+    return {"dele": dele, "dela": dela, "na_pasta": na_pasta, "material": str(material), "pasta": p["id"]}
+
+
 def main() -> None:
     telas, porta = Path(sys.argv[1]).resolve(), int(sys.argv[2])
     casa = Path(tempfile.mkdtemp(prefix="alice-medicao-"))
@@ -432,10 +578,12 @@ def main() -> None:
     if telas_novas:
         ids = semear_frentes(n)
         ids["cartoes"] = semear_lembretes(n, ids["natal"])
+        ids |= semear_arquivos(n, casa)
     else:
         # A comparação com o PC aprovado da etapa 2 roda numa alice-api sem frentes nem lembretes: com eles, a
         # barra lateral ganha o bloco "Áreas" (aprovado no design das frentes, 19/12) e o resto tem que continuar igual.
         n.frentes, n.trabalhador, n.lembretes, n.cartoes, n.sabe, ids = None, None, None, None, None, {}
+        n.arquivos, n.pastas = None, None
     # Foto dos bancos logo depois de semear: cada cenário começa dela, nas duas versões.
     vivos = [n.memoria.repo._con, n.conversas._con, n.cofre._con]
     fotos = []
@@ -466,8 +614,31 @@ def main() -> None:
         soltar.clear()
         return {"ok": True}
 
+    @app.get("/teste/pedidos-com-arquivo")
+    def _pedidos_com_arquivo():
+        """Três mensagens com arquivo em Aprovações: em ordem, mudou depois do pedido e apagado."""
+        doc = {a["nome"]: a["id"] for a in n.arquivos.da_conversa(ids["dela"])}
+        ha_pouco = datetime.now().astimezone().isoformat()
+        for quem, texto, nome in (
+            ("Marina", "Oi, Marina! Segue a lista do que falta. Você consegue pegar os balões?", "lista-da-festa.pdf"),
+            ("Seu Osvaldo", "Boa tarde, Seu Osvaldo. Mando a carta sobre a infiltração.", "carta-sindico.docx"),
+            ("Bia", "Bia, estes são os gastos da casa.", "gastos-da-casa.xlsx"),
+        ):  # fmt: skip
+            a = n.arquivos.publico(n.arquivos.obter(doc[nome]))
+            arq = {k: a[k] for k in ("id", "nome", "tipo", "selo")} | {"sha256": n.arquivos.obter(a["id"])["sha256"]}
+            n.aprovacoes.criar("mensagem", texto=texto, destino=quem, conversa_ext=quem.lower(), base_em=ha_pouco,
+                               dados={"arquivo": arq}, avisar=False)  # fmt: skip
+        with n.arquivos.caminho(n.arquivos.obter(doc["carta-sindico.docx"])).open("ab") as f:
+            f.write(b" ")
+        n.arquivos.apagar(doc["gastos-da-casa.xlsx"])
+        return {"ok": True}
+
+    # As telas do celular (medicao/vitrine) falando com este núcleo: /vitrine/celular.html?real
+    vitrine = Path(__file__).parent / "saida" / "vitrine"
+    app.mount("/vitrine", StaticFiles(directory=vitrine, check_dir=False))
+
     # As rotas de teste precisam vir antes dos arquivos estáticos montados em "/".
-    for _ in range(3):  # /teste/frentes, /teste/reiniciar e /teste/soltar
+    for _ in range(5):  # /teste/frentes, reiniciar, soltar, pedidos-com-arquivo e /vitrine
         app.router.routes.insert(0, app.router.routes.pop())
     uvicorn.run(app, host="127.0.0.1", port=porta, log_level="warning")
 

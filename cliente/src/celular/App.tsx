@@ -5,6 +5,7 @@ import { ActivityIndicator, BackHandler, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { Passos } from "../nucleo/primeirosPassos";
 import type { CorFrente, FrenteCurta, Pedido, ResumoAprovacoes, Conversa as TipoConversa } from "../nucleo/tipos";
+import { ProvedorDeArquivos } from "./arquivos/contexto";
 import { aoTocarNoAviso, tirarDaTela } from "./avisosDoSistema";
 import { type Aba, Abas } from "./componentes/Abas";
 import { ProvedorDeConexao, useConexao } from "./conexao";
@@ -13,7 +14,7 @@ import { Aprovacoes } from "./telas/Aprovacoes";
 import { Avisos } from "./telas/Avisos";
 import { Cofre } from "./telas/Cofre";
 import { ConectorAgenda, Conectores } from "./telas/Conectores";
-import { Conversa } from "./telas/Conversa";
+import { type ArquivosDaPrimeira, Conversa } from "./telas/Conversa";
 import { Conversas } from "./telas/Conversas";
 import { PedidoConvite } from "./telas/Convite";
 import { EditarRascunho } from "./telas/EditarRascunho";
@@ -38,7 +39,15 @@ import { ARQUIVOS_DE_FONTE, cor } from "./tema";
 type Tela =
   | { nome: "nova" }
   | { nome: "lista" }
-  | { nome: "conversa"; id: string | null; titulo?: string; primeira?: string; mensagem?: number; chave: number }
+  | {
+      nome: "conversa";
+      id: string | null;
+      titulo?: string;
+      primeira?: string;
+      arquivos?: ArquivosDaPrimeira;
+      mensagem?: number;
+      chave: number;
+    }
   | { nome: "mais" }
   | { nome: "avisos"; lembrete?: string; chave: number }
   | { nome: "sabe" }
@@ -214,7 +223,7 @@ function Navegacao() {
         <NovaConversa
           abrirLista={() => ir({ nome: "lista" })}
           abrir={abrirConversa}
-          comecar={(texto) => ir({ nome: "conversa", id: null, primeira: texto, chave: chave++ })}
+          comecar={(texto, arquivos) => ir({ nome: "conversa", id: null, primeira: texto, arquivos, chave: chave++ })}
           irPara={irParaPasso}
         />
       );
@@ -229,6 +238,7 @@ function Navegacao() {
           id={atual.id}
           titulo={atual.titulo}
           primeira={atual.primeira}
+          arquivos={atual.arquivos}
           mensagem={atual.mensagem}
           abrirConversa={conversaDaFrente}
           abrirCofre={() => ir({ nome: "cofre" })}
@@ -236,7 +246,7 @@ function Navegacao() {
             // a seta leva à lista de conversas, como no design
             setPilhas((p) => ({ ...p, conversas: [RAIZ.conversas, { nome: "lista" }] }));
           }}
-          aoCriar={(id) => trocar({ ...atual, id, primeira: undefined })}
+          aoCriar={(id) => trocar({ ...atual, id, primeira: undefined, arquivos: undefined })}
           irPara={irParaPasso}
           verAvisos={abrirAvisos}
           verAprovacoes={() => setAba("aprovacoes")}
@@ -441,9 +451,11 @@ function Navegacao() {
   const comAbas = !SEM_ABAS.includes(atual.nome) && !escolhendo;
   const pendentes = resumo?.ativo ? resumo.pendentes : null;
   return (
-    <View style={{ flex: 1, backgroundColor: cor.papel }}>
-      <View style={{ flex: 1 }}>{tela}</View>
-      {comAbas && <Abas atual={aba} ir={setAba} pendentes={pendentes} atrasados={lembretes.atrasados} />}
-    </View>
+    <ProvedorDeArquivos>
+      <View style={{ flex: 1, backgroundColor: cor.papel }}>
+        <View style={{ flex: 1 }}>{tela}</View>
+        {comAbas && <Abas atual={aba} ir={setAba} pendentes={pendentes} atrasados={lembretes.atrasados} />}
+      </View>
+    </ProvedorDeArquivos>
   );
 }

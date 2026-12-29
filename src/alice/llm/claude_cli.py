@@ -8,9 +8,11 @@ passa (--strict-mcp-config) e só as ferramentas de leitura da memória.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +26,8 @@ from typing import Any
 from alice_sistema import arquivos, processos
 from alice_sistema import claude as claude_do_pc
 
+from ..arquivos import ferramentas as dos_arquivos
+from ..arquivos.tipos import PDF, PLANILHA, WORD
 from ..conectores import Conector, instrucoes
 from . import Evento, ProvedorIndisponivel
 
@@ -37,6 +41,7 @@ FERRAMENTAS_PERMITIDAS = (
     "mcp__alice-memoria__propor_lembrete",
     "mcp__alice-memoria__propor_mudar_lembrete",
     "mcp__alice-memoria__propor_tarefa_agendada",
+    *(f"mcp__alice-memoria__{f}" for f in (*dos_arquivos.LEITURA, *dos_arquivos.MUDAM)),
 )
 # Sem ninguém olhando (tarefa agendada): só ler. Nem rascunho na fila.
 FERRAMENTAS_LEITURA = ("mcp__alice-memoria__recall", "mcp__alice-memoria__ver_fonte")
@@ -47,6 +52,8 @@ FERRAMENTAS_MEMORIA_QUE_MUDAM = (
     "mcp__alice-memoria__propor_lembrete",
     "mcp__alice-memoria__propor_mudar_lembrete",
     "mcp__alice-memoria__propor_tarefa_agendada",
+    # arquivos e pastas são só para quando ele pede, numa conversa
+    *(f"mcp__alice-memoria__{f}" for f in (*dos_arquivos.LEITURA, *dos_arquivos.MUDAM)),
 )
 
 
@@ -64,8 +71,33 @@ FRASES_MEMORIA: dict[str, tuple[str, str | None]] = {
     "mcp__alice-memoria__propor_lembrete": ("Preparando o lembrete", None),
     "mcp__alice-memoria__propor_mudar_lembrete": ("Preparando a mudança do lembrete", None),
     "mcp__alice-memoria__propor_tarefa_agendada": ("Preparando a tarefa agendada", None),
+    # Arquivos: o "depois" (com o nome e as páginas) vem da própria ferramenta, quando dá certo.
+    "mcp__alice-memoria__ver_arquivos_da_conversa": ("Olhando os arquivos da conversa", None),
+    "mcp__alice-memoria__ler_arquivo": ("Lendo o arquivo", None),
+    "mcp__alice-memoria__procurar_no_arquivo": ("Procurando no arquivo", None),
+    "mcp__alice-memoria__guardar_do_arquivo": ("Guardando o que importa", None),
+    "mcp__alice-memoria__guardar_da_pasta": ("Guardando o que importa", None),
+    "mcp__alice-memoria__montar_pdf": ("Montando o PDF", None),
+    "mcp__alice-memoria__montar_documento": ("Montando o documento", None),
+    "mcp__alice-memoria__montar_planilha": ("Montando a planilha", None),
+    "mcp__alice-memoria__propor_arquivo_no_whatsapp": (
+        "Deixando a mensagem com o arquivo em Aprovações",
+        "Deixou uma mensagem com arquivo em Aprovações",
+    ),
+    "mcp__alice-memoria__pedir_pasta": ("Preparando a resposta", None),
+    "mcp__alice-memoria__oferecer_escolhas": ("Preparando a resposta", None),
+    "mcp__alice-memoria__listar_pasta": ("Procurando na pasta", None),
+    "mcp__alice-memoria__ler_da_pasta": ("Lendo a pasta", None),
+    "mcp__alice-memoria__trazer_da_pasta": ("Copiando o arquivo da pasta", None),
+}
+_QUE_MONTAM = {
+    "mcp__alice-memoria__montar_pdf": PDF,
+    "mcp__alice-memoria__montar_documento": WORD,
+    "mcp__alice-memoria__montar_planilha": PLANILHA,
 }
 FRASE_GENERICA = ("Usando uma ferramenta", None)
+
+TEMPO_COM_ARQUIVOS = 900  # ler uma pasta e montar um arquivo longo demora; o botão Parar continua valendo
 
 Frase = Callable[[str], tuple[str, str | None]]
 
@@ -97,6 +129,37 @@ def interpretar_linha(linha: str, frase: Frase = frase_padrao) -> tuple[list[Eve
     return [], sessao
 
 
+class Montando:
+    """O nome do arquivo que ela começou a escrever, para o cartão aparecer antes de ele ficar pronto. Acompanha os
+    argumentos da ferramenta chegando aos pedaços."""
+
+    _NOME = re.compile(r'"nome"\s*:\s*("(?:[^"\\]|\\.)*")')
+
+    def __init__(self) -> None:
+        self._tipo: dict[int, str] = {}
+        self._texto: dict[int, str] = {}
+
+    def alimentar(self, linha: str) -> Evento | None:
+        if not (self._tipo or "montar_" in linha):
+            return None
+        try:
+            ev = json.loads(linha).get("event") or {}
+        except (json.JSONDecodeError, AttributeError):
+            return None
+        i = ev.get("index", -1)
+        bloco = ev.get("content_block") or {}
+        if ev.get("type") == "content_block_start" and bloco.get("name") in _QUE_MONTAM:
+            self._tipo[i], self._texto[i] = _QUE_MONTAM[bloco["name"]], ""
+        elif i in self._tipo and (ev.get("delta") or {}).get("type") == "input_json_delta":
+            self._texto[i] += ev["delta"].get("partial_json") or ""
+            if m := self._NOME.search(self._texto[i][:4000]):
+                with contextlib.suppress(ValueError):
+                    return Evento("montando", json.loads(m[1]), dados={"tipo": self._tipo.pop(i)})
+        elif ev.get("type") == "content_block_stop":
+            self._tipo.pop(i, None)
+        return None
+
+
 def uso_da_linha(linha: str) -> dict[str, Any] | None:
     """Do evento final do stream-json: tokens e custo equivalente em US$ (pela assinatura não é cobrado)."""
     try:
@@ -115,6 +178,19 @@ def uso_da_linha(linha: str) -> dict[str, Any] | None:
         "usd_equivalente": float(d.get("total_cost_usd") or 0.0),
         "cobrado": False,
     }
+
+
+def _com_imagens(prompt: str, imagens: list[bytes]) -> str:
+    """A mensagem no formato stream-json do Claude Code: as fotos primeiro, depois o texto."""
+    conteudo: list[dict[str, Any]] = [
+        {
+            "type": "image",
+            "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(i).decode()},
+        }
+        for i in imagens
+    ]
+    conteudo.append({"type": "text", "text": prompt})
+    return json.dumps({"type": "user", "message": {"role": "user", "content": conteudo}}) + "\n"
 
 
 def _matar_grupo(proc: subprocess.Popen) -> None:
@@ -160,27 +236,35 @@ class ClaudeCLI:
             self.conectores = [c for c in self.conectores if c.ferramentas_de_leitura]
         self.pasta_alice = Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
 
-    def _mcp_config(self) -> str:
+    def _mcp_config(self, contexto: dict[str, str] | None = None) -> str:
         if not self.memoria:
             return json.dumps({"mcpServers": {}})
         servidores: dict = {
             "alice-memoria": {
                 "command": sys.executable,
                 "args": ["-m", "alice.mcp_server"],
-                "env": {"ALICE_DB": self.db},
+                "env": {"ALICE_DB": self.db, **(contexto or {})},
             }
         }
         for c in self.conectores:
             servidores[c.id] = c.servidor_mcp(self.pasta_alice)
         return json.dumps({"mcpServers": servidores})
 
-    def montar_comando(self, sistema: str, sessao_id: str | None, pasta: Path) -> list[str]:
+    def montar_comando(
+        self,
+        sistema: str,
+        sessao_id: str | None,
+        pasta: Path,
+        *,
+        contexto: dict[str, str] | None = None,
+        com_imagens: bool = False,
+    ) -> list[str]:
         """O comando do claude, sem nenhum texto da conversa na linha de comando: a mensagem vai pela entrada
         padrão, e as instruções e a configuração do MCP vão em arquivos só do usuário dentro de ``pasta`` (que
         quem chama apaga no fim). A linha de comando tem limite de tamanho (no Windows, uns 32 mil caracteres) e
         fica visível para outros programas do computador; a conversa não pode depender dela."""
         mcp = pasta / "mcp.json"
-        arquivos.gravar_privado(mcp, self._mcp_config())
+        arquivos.gravar_privado(mcp, self._mcp_config(contexto))
         cmd = [
             self.binario,
             "-p",
@@ -188,6 +272,7 @@ class ClaudeCLI:
             "stream-json",
             "--verbose",
             "--include-partial-messages",
+            *(["--input-format", "stream-json"] if com_imagens else []),
             "--setting-sources",
             "",
             "--tools",
@@ -246,11 +331,13 @@ class ClaudeCLI:
         sistema: str,
         sessao_id: str | None = None,
         cancelar: threading.Event | None = None,
+        imagens: list[bytes] | None = None,
+        contexto: dict[str, str] | None = None,
     ) -> Iterator[Evento]:
         self.pasta.mkdir(parents=True, exist_ok=True)
         pedido = Path(tempfile.mkdtemp(prefix="pedido-", dir=self.pasta))  # 700 no Linux e no Mac
         try:
-            yield from self._conversar(prompt, sistema, sessao_id, cancelar, pedido)
+            yield from self._conversar(prompt, sistema, sessao_id, cancelar, pedido, imagens or [], contexto)
         finally:
             shutil.rmtree(pedido, ignore_errors=True)
 
@@ -261,10 +348,17 @@ class ClaudeCLI:
         sessao_id: str | None,
         cancelar: threading.Event | None,
         pedido: Path,
+        imagens: list[bytes],
+        contexto: dict[str, str] | None,
     ) -> Iterator[Evento]:
         with contextlib.suppress(OSError):
             arquivos.restringir(pedido)  # no Windows, a pasta temporária fica só do usuário também
-        cmd = self.montar_comando(sistema, sessao_id, pedido)
+        extra: dict[str, Any] = {"contexto": contexto} if contexto else {}
+        if imagens:
+            extra["com_imagens"] = True
+        cmd = self.montar_comando(sistema, sessao_id, pedido, **extra)
+        entrada = _com_imagens(prompt, imagens) if imagens else prompt
+        limite = max(self.timeout, TEMPO_COM_ARQUIVOS) if contexto else self.timeout
         cmd[0] = _executavel(cmd[0])
         try:
             proc = subprocess.Popen(  # noqa: S603 (lista montada aqui, sem shell)
@@ -276,7 +370,11 @@ class ClaudeCLI:
                 text=True,
                 encoding="utf-8",
                 **processos.opcoes_novo_grupo(),
-                env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+                env={
+                    **os.environ,
+                    "PYTHONPATH": os.pathsep.join(sys.path),
+                    "MAX_MCP_OUTPUT_TOKENS": "100000",  # um contrato longo passa do padrão do Claude Code (25 mil)
+                },
             )
         except FileNotFoundError as e:
             raise ProvedorIndisponivel(f"claude-cli não encontrado ({self.binario})") from e
@@ -284,7 +382,7 @@ class ClaudeCLI:
         def entregar() -> None:  # a mensagem pela entrada padrão, em bytes (sem trocar \n por \r\n no Windows)
             assert proc.stdin is not None  # noqa: S101 (stdin=PIPE)
             with contextlib.suppress(OSError, ValueError):
-                proc.stdin.buffer.write(prompt.encode("utf-8"))
+                proc.stdin.buffer.write(entrada.encode("utf-8"))
                 proc.stdin.buffer.flush()
             with contextlib.suppress(OSError, ValueError):
                 proc.stdin.close()
@@ -299,7 +397,7 @@ class ClaudeCLI:
             estourou.set()
             _matar_grupo(proc)
 
-        relogio = threading.Timer(self.timeout, estourar)
+        relogio = threading.Timer(limite, estourar)
         relogio.start()
         terminou = threading.Event()
         parou = threading.Event()
@@ -313,16 +411,19 @@ class ClaudeCLI:
 
         if cancelar is not None:
             threading.Thread(target=vigiar, daemon=True).start()
+        montando = Montando()
         try:
             assert proc.stdout is not None  # noqa: S101 (só estreita o tipo; stdout=PIPE)
             for linha in proc.stdout:
+                if (nome := montando.alimentar(linha)) is not None:
+                    yield nome
                 evs, s = interpretar_linha(linha, self.frase)
                 sessao = s or sessao
                 uso = uso_da_linha(linha) or uso
                 for ev in evs:
                     falhou = falhou or ev.tipo == "erro"
                     yield ev
-            codigo = proc.wait(timeout=self.timeout)
+            codigo = proc.wait(timeout=limite)
         finally:
             terminou.set()
             relogio.cancel()
@@ -331,7 +432,7 @@ class ClaudeCLI:
             yield Evento("parada")
             return
         if estourou.is_set():
-            yield Evento("erro", f"o claude-cli passou de {self.timeout:.0f}s sem terminar (limite de tempo)")
+            yield Evento("erro", f"o claude-cli passou de {limite:.0f}s sem terminar (limite de tempo)")
             return
         if codigo != 0 and not falhou:
             err = (proc.stderr.read() if proc.stderr else "").strip()[-300:]

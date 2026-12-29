@@ -162,6 +162,8 @@ class Aprovacoes:
         self.executores: dict[str, Callable[[dict[str, Any]], Any]] = {}
         # Chamado depois de cada mudança (por exemplo, para a tela atualizar o número na barra).
         self.ao_mudar: Callable[[], None] | None = None
+        # O arquivo que vai junto de uma mensagem, como está agora: {sha256, nome, ...}, ou None se não existe mais.
+        self.arquivo_atual: Callable[[str], dict[str, Any] | None] = lambda _aid: None
         # Avisado quando ele recusa um pedido de um tipo (o navegador desiste da ação do lado de lá).
         self.ao_recusar: dict[str, Callable[[dict[str, Any]], None]] = {}
 
@@ -363,11 +365,21 @@ class Aprovacoes:
             "expira_em": _iso(expira),
             "onde": origem.onde,
         }
+        if arq := arquivo_do_pedido(p):  # a porta de envio e o worker conferem que sai exatamente este arquivo
+            dados["arquivo_sha256"], dados["arquivo_nome"] = arq["sha256"], arq["nome"]
         return {"dados": dados, "assinatura": self.assinador.assinar(dados)}, _iso(agora), _iso(expira)
 
     def aprovar(
-        self, pid: str, *, texto: str | None = None, mesmo_assim: bool = False, origem: Origem | None = None
+        self,
+        pid: str,
+        *,
+        texto: str | None = None,
+        mesmo_assim: bool = False,
+        origem: Origem | None = None,
+        arquivo_visto: str | None = None,
     ) -> dict[str, Any]:
+        """`arquivo_visto`: o hash do arquivo que a tela mostrou. Se ele mudou depois do pedido, só vale o sim de quem
+        viu a versão nova."""
         origem = origem or Origem()
         p = self._exigir(pid)
         if p["estado"] != PENDENTE:
@@ -386,6 +398,13 @@ class Aprovacoes:
                 raise ValueError("a mensagem não pode ficar vazia")
             if texto != sem_marcas(p["texto_alice"]).strip():
                 editado = True
+        if arq := arquivo_do_pedido(p):
+            atual = self.arquivo_atual(arq["id"])
+            if atual is None:
+                raise Conflito("o arquivo não está mais na conversa")
+            if atual["sha256"] != (arquivo_visto or arq["sha256"]):
+                raise Conflito("o arquivo mudou depois deste pedido")
+            p = self._gravar(pid, dados={**p["dados"], "arquivo": {**arq, "sha256": atual["sha256"]}})
         final = texto if texto is not None else p["texto"]
         aprovacao, em, expira = self._assinar(p, sem_marcas(final), origem)
         p = self._gravar(
@@ -691,6 +710,12 @@ class Aprovacoes:
             self._con.close()
 
 
+def arquivo_do_pedido(p: dict[str, Any]) -> dict[str, Any] | None:
+    """O arquivo que vai junto de uma mensagem, ou None."""
+    arq = (p["dados"] or {}).get("arquivo") if p["tipo"] == "mensagem" else None
+    return arq if isinstance(arq, dict) and arq.get("sha256") else None
+
+
 def resumo_pedido(p: dict[str, Any]) -> str:
     """Uma linha para o aviso. No resumo de ações e sugestões, **nome** é negrito na tela; no aviso sai sem."""
     if p["tipo"] == "mensagem":
@@ -715,4 +740,9 @@ def no_cartao(p: dict[str, Any]) -> dict[str, Any]:
         "texto": resumo_pedido(p),
         "estado": p["estado"],
         "fim": fim,
+        **(
+            {"arquivo": arq["nome"], "para": p["destino"], "em": p["resolvido_em"], "falha": p["falha"]}
+            if (arq := arquivo_do_pedido(p))
+            else {}
+        ),
     }

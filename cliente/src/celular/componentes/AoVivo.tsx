@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
+import { iconeDaTrilha } from "../../nucleo/arquivos";
 import { cor, fonte } from "../tema";
+import { Desenho } from "./aprov";
 import { T } from "./base";
 import { Agenda, Feito } from "./icones";
 
@@ -72,17 +74,20 @@ export function EtapaViva({ rotulo, demorando }: { rotulo: string; demorando?: b
   );
 }
 
+function IconeDaTrilha({ t }: { t: string }) {
+  const n = iconeDaTrilha(t);
+  if (n === "cal") return <Agenda tamanho={15} cor={cor.nevoa} espessura={2} />;
+  if (n === "check") return <Feito tamanho={15} cor={cor.nevoa} espessura={2} />;
+  return <Desenho n={n} t={15} c={cor.nevoa} e={2} />;
+}
+
 /** O que ela usou para responder, no passado, discreto sobre o texto. */
 export function Trilha({ itens }: { itens: string[] }) {
   return (
     <View style={{ gap: 2 }}>
       {itens.map((t) => (
         <View key={t} style={estilos.trilha}>
-          {/agenda/i.test(t) ? (
-            <Agenda tamanho={15} cor={cor.nevoa} espessura={2} />
-          ) : (
-            <Feito tamanho={15} cor={cor.nevoa} espessura={2} />
-          )}
+          <IconeDaTrilha t={t} />
           <T style={estilos.trilhaTexto}>{t}</T>
         </View>
       ))}

@@ -113,6 +113,7 @@ def main() -> None:
         achado = c.get("/api/memoria", params={"q": "cachorro"}).json()
         if not achado or "Thor" not in achado[0]["texto"]:
             falhar(f"a memória não achou a conversa: {achado}")
+        conferir_arquivos(c, cid)
         passo("cofre")
         if c.post("/api/cofre", json={"nome": f"teste-{time.time_ns()}", "valor": SEGREDO}).status_code != 201:
             falhar("cadastrar no cofre")
@@ -141,6 +142,36 @@ def main() -> None:
     desligar(api)
     conferir_peca(api)
     passo("tudo certo")
+
+
+def conferir_arquivos(c: httpx.Client, cid: str) -> None:
+    """Um PDF mandado na conversa: as bibliotecas de ler, desenhar e montar vieram com o núcleo."""
+    import base64
+    import io
+
+    passo("arquivos na conversa")
+    try:
+        import docx  # noqa: F401
+        import openpyxl  # noqa: F401
+        import xlsxwriter  # noqa: F401
+        from reportlab.pdfgen import canvas
+    except ImportError as e:
+        falhar(f"o núcleo veio sem a parte dos arquivos: {e}")
+    folha = io.BytesIO()
+    pdf = canvas.Canvas(folha)
+    pdf.drawString(72, 720, "Boleto da internet, R$ 119,90")
+    pdf.save()
+    dados = folha.getvalue()
+    novo = {"conversa": cid, "nome": "boleto.pdf", "tamanho": len(dados)}
+    aid = c.post("/api/arquivos/envios", json=novo).json()["id"]
+    a = c.put(f"/api/arquivos/envios/{aid}", json={"de": 0, "dados": base64.b64encode(dados).decode()}).json()
+    if a.get("detalhe") != "PDF, 1 página":
+        falhar(f"o PDF não abriu: {a}")
+    if not c.get(f"/api/arquivos/{aid}/previa").json().get("imagem", "").startswith("data:image/"):
+        falhar("a prévia do PDF não saiu")
+    r = c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "guarda", "arquivos": [aid]})
+    if r.status_code != 200 or "event: fim" not in r.text:
+        falhar(f"a mensagem com arquivo não terminou: {r.status_code} {r.text[:300]}")
 
 
 def conferir_peca(api: str) -> None:

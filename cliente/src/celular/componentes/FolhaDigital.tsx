@@ -98,6 +98,12 @@ export function FolhaDigital({
         ) : (
           !segredo && <T style={s.folhaTexto}>{semMarcas(c.texto ?? p.texto)}</T>
         )}
+        {p.arquivo && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "stretch", marginTop: 10 }}>
+            <Desenho n="clipe" t={18} c={cor.apoio} e={1.9} />
+            <T style={{ flex: 1, fontSize: 15, lineHeight: 21 }}>{p.arquivo.nome}</T>
+          </View>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Confirmar com a digital"

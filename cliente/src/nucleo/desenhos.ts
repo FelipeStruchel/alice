@@ -383,6 +383,39 @@ export const DESENHOS = {
     ["path", { d: "M7 3h7l4 4v14H7z" }],
     ["path", { d: "M14 3v4h4" }],
   ],
+  // arquivos na conversa
+  clipe: [
+    [
+      "path",
+      {
+        d: "M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7",
+      },
+    ],
+  ],
+  folha: [
+    ["path", { d: "M7 3h7l4 4v14H7z" }],
+    ["path", { d: "M14 3v4h4M10 12h5M10 16h5" }],
+  ],
+  pasta: [["path", { d: "M3.5 6.5h6l2 2.5h9v10h-17z" }]],
+  copiar: [
+    ["rect", { x: "8", y: "8", width: "12", height: "12", rx: "2" }],
+    ["path", { d: "M16 8V4H4v12h4" }],
+  ],
+  foto: [
+    ["rect", { x: "4", y: "5", width: "16", height: "14", rx: "2" }],
+    ["circle", { cx: "9", cy: "10", r: "1.6" }],
+    ["path", { d: "M5 17.5l4.5-4 3 2.5 3-3.5 4 4.5" }],
+  ],
+  camera: [
+    ["path", { d: "M4 8h3.5L9 5.5h6L16.5 8H20v11H4z" }],
+    ["circle", { cx: "12", cy: "13", r: "3.4" }],
+  ],
+  compartilhar: [
+    ["path", { d: "M12 15V4M8 7.5L12 3.5l4 4" }],
+    ["path", { d: "M7 11H5v9.5h14V11h-2" }],
+  ],
+  esquerda: [["path", { d: "M15 5l-7 7 7 7" }]],
+  direita: [["path", { d: "M9 5l7 7-7 7" }]],
 } as const satisfies Record<string, readonly (readonly [string, Record<string, string>])[]>;
 
 export type NomeDesenho = keyof typeof DESENHOS;

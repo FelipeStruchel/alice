@@ -4,7 +4,7 @@ import { diasAte, horaCurta } from "./lembretes";
 import type { CorFrente, StatusFrente } from "./tipos";
 
 export type FiltrosSabe = {
-  /** conversas, whatsapp, whatsapp:<conversa>, relatorios ou entendi */
+  /** conversas, whatsapp, whatsapp:<conversa>, relatorios, entendi ou arquivos */
   de: string;
   quem: string;
   /** o id da frente, ou "nenhuma" */
@@ -22,7 +22,7 @@ export type LembrancaSabe = {
   tipo: "lembranca";
   id: string;
   texto: string;
-  de: "conversas" | "whatsapp" | "relatorios" | "entendi" | "outra";
+  de: "conversas" | "whatsapp" | "relatorios" | "entendi" | "arquivos" | "outra";
   /** quem disse: "felipe" (ele), "alice" (relatório) ou o nome */
   quem: string;
   em: string;
@@ -32,6 +32,8 @@ export type LembrancaSabe = {
   conversa: { id: string; titulo: string; mensagem_id: number } | null;
   whatsapp: { id: string; nome: string } | null;
   relatorio: { id: string; titulo: string; frente_id: string } | null;
+  /** "Li no arquivo boleto-internet.pdf", "Li na pasta Contas de 2026" */
+  fonte?: string;
   frentes: FrenteSabe[];
 };
 
@@ -65,7 +67,7 @@ export type ListaSabe = {
 export type OpcoesSabe = {
   de: {
     todos: number;
-    tipos: { id: "conversas" | "whatsapp" | "relatorios" | "entendi"; n: number }[];
+    tipos: { id: "conversas" | "whatsapp" | "relatorios" | "entendi" | "arquivos"; n: number }[];
     whatsapp: { id: string; nome: string; n: number }[];
   };
   quem: { id: string; n: number }[];
@@ -187,6 +189,7 @@ export const ICONE_DA_ORIGEM: Record<LembrancaSabe["de"], NomeDesenho> = {
   whatsapp: "zap",
   relatorios: "rel",
   entendi: "check",
+  arquivos: "arquivo",
   outra: "chat",
 };
 /** De onde veio, em palavras. `nome` é o que vira link, quando há para onde ir. */
@@ -201,6 +204,7 @@ export function origemSabe(l: LembrancaSabe): { antes: string; nome?: string; hr
         }
       : { antes: "De um relatório que não existe mais" };
   if (l.de === "entendi") return { antes: "Você confirmou em O que eu entendi" };
+  if (l.de === "arquivos") return { antes: l.fonte ?? "Li num arquivo" };
   if (l.de === "outra") return { antes: "Você me contou" };
   return l.conversa
     ? {
@@ -240,6 +244,7 @@ export const NOME_DO_TIPO: Record<OpcoesSabe["de"]["tipos"][number]["id"], strin
   whatsapp: "WhatsApp",
   relatorios: "Relatórios das frentes",
   entendi: "O que eu entendi",
+  arquivos: "Arquivos e pastas",
 };
 
 export type OpcaoFiltro = { valor: string; nome: string; n?: number; recuo?: boolean };
@@ -347,6 +352,7 @@ export function filtrosEmFrase(f: FiltrosSabe, o: OpcoesSabe | null, agora: Date
             whatsapp: "no WhatsApp",
             relatorios: "nos relatórios",
             entendi: "em O que eu entendi",
+            arquivos: "nos arquivos e pastas",
           }[f.de] ?? ""),
     );
   }

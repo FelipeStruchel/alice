@@ -147,6 +147,16 @@ test("envio no formato do WhatsApp, id do contrato e entrega", async () => {
   assert.equal(m.id._serialized, "true_5514999990000@c.us_ID1");
   assert.deepEqual(sock.enviadas[0], { jid: "5514999990000@s.whatsapp.net", conteudo: { text: "Chego às 19h" } });
   assert.deepEqual(await sock.opcoes.getMessage({ id: "ID1" }), { text: "Chego às 19h" });
+  const dados = Buffer.from("x");
+  await cliente.sendMessage("5514999990000@c.us", "Segue", { dados, nome: "lista.pdf", mime: "application/pdf" });
+  assert.deepEqual(sock.enviadas[1].conteudo, {
+    document: dados,
+    mimetype: "application/pdf",
+    fileName: "lista.pdf",
+    caption: "Segue",
+  });
+  await cliente.sendMessage("5514999990000@c.us", "Olha", { dados, nome: "thor.jpg", mime: "image/jpeg" });
+  assert.deepEqual(sock.enviadas[2].conteudo, { image: dados, mimetype: "image/jpeg", caption: "Olha" });
   sock.ev.emit("messages.update", [
     { key: { remoteJid: "5514999990000@s.whatsapp.net", fromMe: true, id: "ID1" }, update: { status: 3 } },
     { key: { remoteJid: "5514999990000@s.whatsapp.net", fromMe: false, id: "X" }, update: { status: 4 } },
