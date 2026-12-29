@@ -472,7 +472,9 @@ class Nucleo:
             partes.append(f"<pastas_que_voce_pode_ler>\n{pastas}\n</pastas_que_voce_pode_ler>")
         if anexos:
             partes.append(f"<arquivos_desta_mensagem>\n{AVISO}\n{anexos}\n</arquivos_desta_mensagem>")
-        nada = "(ela mandou só o arquivo, sem escrever nada)" if anexos else "(ela só mostrou a pasta, sem escrever nada)"
+        nada = (
+            "(ela mandou só o arquivo, sem escrever nada)" if anexos else "(ela só mostrou a pasta, sem escrever nada)"
+        )
         partes.append(texto or nada)
         return "\n\n".join(partes)
 

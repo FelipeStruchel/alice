@@ -45,7 +45,7 @@ export function Compositor({ aoEnviar, ocupado, desligado, aoParar, arquivos, vo
         accessibilityLabel="Mensagem para a Alice"
         multiline
         editable={!ocupado}
-        style={estilos.entrada}
+        style={[estilos.entrada, com && { paddingVertical: 10 }]}
       />
       {ocupado && aoParar ? (
         <Pressable

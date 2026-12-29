@@ -11,7 +11,8 @@ const conexao = {
   get api() {
     return api;
   },
-  estado: { tipo: "pronto" as const, pcLigado: true },
+  // ?desligado: o PC de casa desligado
+  estado: { tipo: "pronto" as const, pcLigado: !new URLSearchParams(location.search).has("desligado") },
   canal: { tentarAgora: () => {}, aoAvisar: () => () => {} },
   aparelho: { relay: "https://relay.exemplo.com" },
   desparear: async () => {},

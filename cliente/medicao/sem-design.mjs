@@ -25,13 +25,14 @@ mkdirSync(SAIDA, { recursive: true });
 const browser = await chromium.launch();
 const resultado = [];
 const FOTOS = process.env.FOTOS_NO_LOG;
-// como o PC e o celular descobrem que a alice-api não tem frentes nem "O que a Alice sabe"
-const SEM_ESTAS = /\/api\/(frentes|sabe\?.*)$/;
+// como o PC e o celular descobrem que a alice-api não tem frentes, "O que a Alice sabe" nem arquivos
+const SEM_ESTAS = /\/api\/(frentes|sabe\?.*|arquivos)$/;
 
-async function tela(nome, tamanho, passos, { em } = {}) {
+async function tela(nome, tamanho, passos, { em, semCsp = false } = {}) {
   const ctx = await browser.newContext({
     viewport: tamanho,
     deviceScaleFactor: 2,
+    bypassCSP: semCsp,
     locale: "pt-BR",
     timezoneId: "America/Sao_Paulo",
   });
@@ -428,6 +429,67 @@ await tela(
     await page.getByText("O que a Alice sabe").waitFor();
   },
   NO_DIA,
+);
+
+// ---------- Arquivos na conversa (canvas de mesmo nome, 1 a 25 e 30 a 34, aprovados em 28/12), com o núcleo de verdade ----------
+const ids = await (await fetch(`${com}/teste/frentes`)).json();
+const titulos = await (await fetch(`${com}/api/conversas`)).json();
+const titulo = (id) => titulos.find((c) => c.id === ids[id]).titulo;
+const ALTA = { width: 1360, height: 1700 };
+const abrirPdf = async (page) => {
+  await page.getByRole("region", { name: "Arquivo da Alice: lista-da-festa.pdf" }).first().waitFor();
+  await page.getByRole("button", { name: "Abrir", exact: true }).first().click();
+};
+const ARQUIVOS_PC = {
+  dele: ["dele", (page) => page.getByRole("button", { name: "Abrir boleto-internet.pdf" }).waitFor()],
+  dela: ["dela", (page) => page.getByText("PDF, 1 página · versão 2").waitFor()],
+  pasta: ["na_pasta", (page) => page.getByRole("button", { name: "Ver os 5 arquivos" }).click()],
+  previa: [
+    "dela",
+    async (page) => {
+      await abrirPdf(page);
+      await page.getByAltText("lista-da-festa.pdf, página 1").waitFor();
+    },
+  ],
+};
+for (const [nome, [conversa, passos]] of Object.entries(ARQUIVOS_PC))
+  await tela(`arquivos-pc-${nome}`, ALTA, async (page) => {
+    await page.goto(`${com}/#/c/${ids[conversa]}`);
+    await passos(page);
+    await page.waitForTimeout(700);
+  });
+const ARQUIVOS_CEL = {
+  escolher: ["dela", (page) => page.getByRole("button", { name: "Mandar um arquivo" }).click(), CEL],
+  dele: ["dele", (page) => page.getByRole("button", { name: "Abrir boleto-internet.pdf" }).waitFor()],
+  dela: ["dela", (page) => page.getByText("PDF, 1 página · versão 2").waitFor()],
+  pasta: ["na_pasta", (page) => page.getByText("Leu 5 arquivos em Contas de 2026, no PC").waitFor()],
+  previa: ["dela", (page) => page.getByRole("button", { name: "Abrir", exact: true }).first().click(), CEL],
+};
+for (const [nome, [conversa, passos, tamanho = { ...CEL, height: 1700 }]] of Object.entries(ARQUIVOS_CEL))
+  await tela(
+    `arquivos-cel-${nome}`,
+    tamanho,
+    async (page) => {
+      await page.goto(`${com}/vitrine/celular.html?real&passos=${p(`Conversas|${titulo(conversa)}`)}`);
+      await page.waitForTimeout(1500); // o fim dos passos
+      await passos(page);
+      await page.waitForTimeout(700);
+    },
+    { semCsp: true }, // a página de verdade não leva o react-native-web, que põe estilos na hora
+  );
+await (await fetch(`${com}/teste/pedidos-com-arquivo`)).json();
+await tela("arquivos-pc-aprovacoes", ALTA, async (page) => {
+  await page.goto(`${com}/#/aprovacoes`);
+  await page.getByRole("button", { name: "Aprovar com a versão nova" }).waitFor();
+});
+await tela(
+  "arquivos-cel-aprovacoes",
+  { ...CEL, height: 2200 },
+  async (page) => {
+    await page.goto(`${com}/vitrine/celular.html?real&passos=${p("Aprovações")}`);
+    await page.getByRole("button", { name: "Aprovar com a versão nova" }).waitFor();
+  },
+  { semCsp: true },
 );
 
 // Temporário: as fotos de cada tela no log do CI, para conferir com o design aprovado.

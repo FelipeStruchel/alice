@@ -3,7 +3,7 @@
 > Versão publicada: https://alice.afrescodigital.com.br/privacidade. Este arquivo repete o texto da página
 > (`site/privacidade.html`); quando um mudar, o outro muda junto no mesmo PR.
 
-Última atualização: 19 de dezembro de 2026
+Última atualização: 29 de dezembro de 2026
 
 **Em resumo**
 
@@ -24,6 +24,7 @@ Quase tudo. A Alice guarda numa pasta só sua, chamada .alice, dentro da pasta d
 
 - a memória: o que você contou, os fatos e as regras que ela aprendeu, com a data e a conversa de onde vieram;
 - as conversas com a Alice, as frentes e a fila de aprovação;
+- os arquivos e as fotos que você mandar para a Alice e os que ela fizer para você, até você apagar;
 - o cofre de senhas, cifrado, com a chave guardada no cofre do próprio sistema (Gerenciador de Credenciais no Windows, Chaveiro no Mac, Secret Service no Linux);
 - os acessos às contas que você conectar, como o Google Agenda, guardados dentro do cofre;
 - as mensagens das conversas de WhatsApp que você ligou, se você usar o WhatsApp com a Alice.
@@ -57,7 +58,7 @@ Serviços que só recebem dados quando você liga:
 
 | Serviço | O que recebe | Quando |
 |---|---|---|
-| Modelo de linguagem (hoje o Claude, da Anthropic, pelo Claude Code com o seu login) | O que você escreveu e as lembranças usadas na resposta, já sem senhas e códigos | Em toda resposta |
+| Modelo de linguagem (hoje o Claude, da Anthropic, pelo Claude Code com o seu login) | O que você escreveu e as lembranças usadas na resposta, já sem senhas e códigos, e o conteúdo dos arquivos que você mandar ou que estiverem nas pastas que você liberar | Em toda resposta |
 | Gemini, do Google, para a memória em grafo | Trechos das conversas, em blocos de tempo, para organizar quem é quem e o que mudou | Só se você ligar a memória em grafo, com a sua chave |
 | Gemini, do Google, para áudios | Os áudios do WhatsApp, para virar texto | Só se você escolher a transcrição na nuvem. Vem desligada, e dá para transcrever no próprio computador |
 | Voyage AI | O texto das lembranças e das perguntas, para buscar pelo sentido | Só se você escolher a busca na nuvem. Por padrão a Voyage pode guardar e usar esse texto para treinar modelos, e isso se desliga no painel da Voyage |
@@ -71,6 +72,14 @@ A Alice não acessa o seu e-mail, os seus contatos, os seus arquivos nem as agen
 Quando você pergunta sobre a sua agenda, os eventos lidos entram na conversa enviada ao modelo de linguagem que você escolheu, só para responder a você. A Alice não vende, não aluga e não usa dados do Google para anúncios nem para treinar modelos.
 
 O uso e a transferência, para qualquer outro app, de informações recebidas das APIs do Google seguem a [Política de Dados do Usuário dos Serviços de API do Google](https://developers.google.com/terms/api-services-user-data-policy), incluindo os requisitos de Uso Limitado.
+
+## Arquivos e pastas do seu computador
+
+A Alice só lê uma pasta do seu computador depois que você mostra qual é e diz que pode, no próprio computador: só naquela conversa ou em qualquer uma. Ela abre só o que precisa para o que você pediu, não muda, não apaga e não copia nada, e você tira o acesso quando quiser em Ajustes.
+
+Quando ela lê um arquivo que você mandou ou que está numa dessas pastas, o conteúdo dele vai para o modelo de linguagem, como já acontece com o que você escreve. Um arquivo vai como ele é, então uma senha ou um número de cartão que estiver dentro dele vai junto. A senha de um PDF é usada uma vez, no seu computador, e não fica guardada.
+
+O arquivo só sai para outra pessoa, por WhatsApp, com a sua aprovação, e a aprovação vale para o arquivo exato que você viu.
 
 ## WhatsApp e mensagens de outras pessoas
 

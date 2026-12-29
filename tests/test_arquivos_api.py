@@ -206,7 +206,7 @@ def contas(tmp_path, monkeypatch):
 
 def test_pasta_do_pedido_ate_a_resposta(ctx, contas):
     v = ctx.c.post("/api/no-pc/pastas/olhar", json={"caminho": str(contas), "conversa": ctx.cid}).json()
-    assert v == {"nome": "Contas de 2026", "arquivos": 3, "ja_pode": None}
+    assert v == {"nome": "Contas de 2026", "arquivos": 3, "ja_pode": None, "alcance": None}
     p = ctx.c.post("/api/no-pc/pastas", json={"caminho": str(contas), "conversa": ctx.cid}).json()
 
     def ler(f: Ferramentas) -> None:
@@ -372,3 +372,29 @@ def test_apagar_a_conversa_leva_os_arquivos(ctx):
     ctx.dizer("guarda", [a])
     ctx.c.delete(f"/api/conversas/{ctx.cid}")
     assert not [p for p in ctx.n.arquivos.raiz.rglob("*") if p.is_file()]
+
+
+# --- só a pasta, sem texto, e de onde veio a lembrança ----------------------------------------------------------
+
+
+def test_manda_so_a_pasta(ctx, contas):
+    p = ctx.c.post("/api/no-pc/pastas", json={"caminho": str(contas), "alcance": "conversa", "conversa": ctx.cid})
+    pid = p.json()["id"]
+    olhada = ctx.c.post("/api/no-pc/pastas/olhar", json={"caminho": str(contas), "conversa": ctx.cid}).json()
+    assert (olhada["ja_pode"], olhada["alcance"]) == (pid, "conversa")
+    ctx.dizer("", corpo={"pastas": [pid]})
+    dele = ctx.mensagens()[0]
+    assert dele["texto"] == "" and [x["nome"] for x in dele["pastas"]] == [contas.name]
+    titulo = next(c["titulo"] for c in ctx.c.get("/api/conversas").json() if c["id"] == ctx.cid)
+    assert titulo == contas.name
+    # nem texto, nem arquivo, nem pasta: não é uma mensagem
+    assert ctx.c.post(f"/api/conversas/{ctx.cid}/mensagens", json={"texto": " "}).status_code == 422
+
+
+def test_o_que_a_alice_sabe_diz_de_qual_arquivo(ctx):
+    a = ctx.mandar("boleto.pdf", pdf(["Total a pagar R$ 119,90"]))
+    ctx.dizer("guarda", [a], aprender)
+    linhas = ctx.c.get("/api/sabe", params={"de": "arquivos"}).json()["linhas"]
+    assert [(i["texto"], i["fonte"]) for i in linhas] == [
+        ("O boleto da internet é de R$ 119,90.", "Li no arquivo boleto.pdf")
+    ]

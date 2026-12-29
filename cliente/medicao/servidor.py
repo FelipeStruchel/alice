@@ -19,6 +19,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from alice import pessoa, primeiros_passos
 from alice.api import criar_app
@@ -613,8 +614,31 @@ def main() -> None:
         soltar.clear()
         return {"ok": True}
 
+    @app.get("/teste/pedidos-com-arquivo")
+    def _pedidos_com_arquivo():
+        """Três mensagens com arquivo em Aprovações: em ordem, mudou depois do pedido e apagado."""
+        doc = {a["nome"]: a["id"] for a in n.arquivos.da_conversa(ids["dela"])}
+        ha_pouco = datetime.now().astimezone().isoformat()
+        for quem, texto, nome in (
+            ("Marina", "Oi, Marina! Segue a lista do que falta. Você consegue pegar os balões?", "lista-da-festa.pdf"),
+            ("Seu Osvaldo", "Boa tarde, Seu Osvaldo. Mando a carta sobre a infiltração.", "carta-sindico.docx"),
+            ("Bia", "Bia, estes são os gastos da casa.", "gastos-da-casa.xlsx"),
+        ):  # fmt: skip
+            a = n.arquivos.publico(n.arquivos.obter(doc[nome]))
+            arq = {k: a[k] for k in ("id", "nome", "tipo", "selo")} | {"sha256": n.arquivos.obter(a["id"])["sha256"]}
+            n.aprovacoes.criar("mensagem", texto=texto, destino=quem, conversa_ext=quem.lower(), base_em=ha_pouco,
+                               dados={"arquivo": arq}, avisar=False)  # fmt: skip
+        with n.arquivos.caminho(n.arquivos.obter(doc["carta-sindico.docx"])).open("ab") as f:
+            f.write(b" ")
+        n.arquivos.apagar(doc["gastos-da-casa.xlsx"])
+        return {"ok": True}
+
+    # As telas do celular (medicao/vitrine) falando com este núcleo: /vitrine/celular.html?real
+    vitrine = Path(__file__).parent / "saida" / "vitrine"
+    app.mount("/vitrine", StaticFiles(directory=vitrine, check_dir=False))
+
     # As rotas de teste precisam vir antes dos arquivos estáticos montados em "/".
-    for _ in range(3):  # /teste/frentes, /teste/reiniciar e /teste/soltar
+    for _ in range(5):  # /teste/frentes, reiniciar, soltar, pedidos-com-arquivo e /vitrine
         app.router.routes.insert(0, app.router.routes.pop())
     uvicorn.run(app, host="127.0.0.1", port=porta, log_level="warning")
 

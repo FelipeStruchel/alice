@@ -37,6 +37,7 @@ export function PreviaCelular({
   const [foto, setFoto] = useState(() =>
     "arquivo" in alvo ? Math.max(0, fotos?.findIndex((f) => f.id === alvo.arquivo) ?? 0) : 0,
   );
+  const [alta, setAlta] = useState(0);
   const varias = !!fotos && fotos.length > 1;
   return (
     <Modal animationType="slide" onRequestClose={aoFechar}>
@@ -48,20 +49,23 @@ export function PreviaCelular({
           lugar={`Foto ${foto + 1} de ${fotos.length}`}
           aoFechar={aoFechar}
           miolo={
-            <FlatList
-              horizontal
-              pagingEnabled
-              data={fotos}
-              keyExtractor={(f) => f.id}
-              initialScrollIndex={foto}
-              getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
-              onMomentumScrollEnd={(ev) => setFoto(Math.round(ev.nativeEvent.contentOffset.x / width))}
-              renderItem={({ item }) => (
-                <View style={{ width, flex: 1 }}>
-                  <FotoInteira f={item} />
-                </View>
-              )}
-            />
+            // a célula da lista não estica sozinha: a altura vai em número
+            <View style={{ flex: 1 }} onLayout={(ev) => setAlta(ev.nativeEvent.layout.height)}>
+              <FlatList
+                horizontal
+                pagingEnabled
+                data={fotos}
+                keyExtractor={(f) => f.id}
+                initialScrollIndex={foto}
+                getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+                onMomentumScrollEnd={(ev) => setFoto(Math.round(ev.nativeEvent.contentOffset.x / width))}
+                renderItem={({ item }) => (
+                  <View style={{ width, height: alta }}>
+                    <FotoInteira f={item} />
+                  </View>
+                )}
+              />
+            </View>
           }
         />
       ) : (
