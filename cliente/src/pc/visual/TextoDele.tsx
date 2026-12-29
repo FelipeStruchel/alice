@@ -1,9 +1,17 @@
 /** O que ele escreve: fica como digitou. Só as crases ganham forma, e uma mensagem enorme encolhe. */
-import { useState } from "react";
-import { type FotoDaMensagem, fraseDaFoto, partesDaMensagem } from "../../nucleo";
+import { useContext, useMemo, useState } from "react";
+import {
+  type FotoDaMensagem,
+  fraseDaFoto,
+  type Marcacao,
+  marcarDele,
+  type ParteDele,
+  partesDaMensagem,
+} from "../../nucleo";
 import { Ic } from "../pecas";
 import { CaixaDeCodigo } from "./Codigo";
-import { useEstiloVisual } from "./contexto";
+import { Achando, useEstiloVisual } from "./contexto";
+import { Acha, CaixaAchada } from "./Texto";
 
 const LINHAS = 12;
 const LETRAS_POR_LINHA = 62;
@@ -12,15 +20,31 @@ const comprida = (t: string) =>
 
 export const temForma = (t: string) => t.includes("`") || comprida(t);
 
-export function TextoDele({ texto }: { texto: string }) {
+type Pedacos = Extract<ParteDele, { t: "texto" }>["c"];
+
+function usePartes(texto: string, achou?: Marcacao) {
+  return useMemo(() => {
+    const ps = partesDaMensagem(texto);
+    return achou ? marcarDele(ps, achou) : ps;
+  }, [texto, achou]);
+}
+
+/** Uma mensagem curta dele, com o que a busca achou. */
+export function SoFrase({ texto, achou }: { texto: string; achou: Marcacao }) {
+  return usePartes(texto, achou).map((p) => (p.t === "texto" ? <Miolo key="frase" fios={p.c} /> : null));
+}
+
+export function TextoDele({ texto, achou }: { texto: string; achou?: Marcacao }) {
   useEstiloVisual();
   return (
     <>
-      {partesDaMensagem(texto).map((p, i) =>
+      {usePartes(texto, achou).map((p, i) =>
         p.t === "codigo" ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: partes na ordem da mensagem
           <div key={i} className="vs">
-            <CaixaDeCodigo b={p} soCopiar />
+            <CaixaAchada n={p.acha}>
+              <CaixaDeCodigo b={p} soCopiar />
+            </CaixaAchada>
           </div>
         ) : (
           // biome-ignore lint/suspicious/noArrayIndexKey: partes na ordem da mensagem
@@ -31,18 +55,22 @@ export function TextoDele({ texto }: { texto: string }) {
   );
 }
 
-function Balao({ fios, longo }: { fios: { cod: boolean; v: string }[]; longo: boolean }) {
-  const [aberto, setAberto] = useState(false);
-  const miolo = fios.map((f, i) =>
-    f.cod ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
-      <code key={i} className="vs-cod">
-        {f.v}
-      </code>
-    ) : (
-      f.v
-    ),
-  );
+function Miolo({ fios }: { fios: Pedacos }) {
+  // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
+  return fios.map((f, i) => <Pedaco key={i} f={f} />);
+}
+
+function Pedaco({ f }: { f: Pedacos[number] }) {
+  const v = f.acha === undefined ? f.v : <Acha n={f.acha} v={f.v} />;
+  return f.cod ? <code className="vs-cod">{v}</code> : v;
+}
+
+function Balao({ fios, longo }: { fios: Pedacos; longo: boolean }) {
+  const [abriu, setAberto] = useState(false);
+  // procurando, a mensagem comprida abre: o trecho pode estar no fim dela
+  const achando = useContext(Achando) !== null && fios.some((f) => f.acha !== undefined);
+  const aberto = abriu || achando;
+  const miolo = <Miolo fios={fios} />;
   if (!longo) return <p>{miolo}</p>;
   return (
     <div className="vs-comprida">

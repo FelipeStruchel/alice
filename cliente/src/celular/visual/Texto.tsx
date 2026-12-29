@@ -1,12 +1,12 @@
 /** A resposta da Alice formatada no celular: a mesma leitura do PC, com a letra e as medidas do celular. */
-import { memo, useMemo } from "react";
+import { memo, useContext, useMemo } from "react";
 import { Linking, StyleSheet, Text, type TextStyle, View } from "react-native";
 import { type Bloco, type Fio, type ItemDeLista, ler, linksQueEnganam, nomeDaTabela, plano } from "../../nucleo";
 import { Desenho } from "../componentes/aprov";
 import { estilos as base, T } from "../componentes/base";
 import { cor, fonte } from "../tema";
 import { CaixaDeCodigo } from "./Codigo";
-import { MONO, useMensagem } from "./contexto";
+import { Achando, MONO, useMensagem } from "./contexto";
 import { DesenhoLivre } from "./DesenhoLivre";
 import { PecaDaResposta } from "./Pecas";
 import { TabelaDaResposta } from "./Tabela";
@@ -27,9 +27,10 @@ export function Fios({ c, cursor, sans }: { c: Fio[]; cursor?: boolean; sans?: b
         if (f.t === "cod")
           return (
             <Text key={k} style={s.cod}>
-              {f.v}
+              {f.c ? <Fios c={f.c} sans={sans} /> : f.v}
             </Text>
           );
+        if (f.t === "acha") return <Acha key={k} n={f.n} v={f.v} />;
         if (f.t === "link") return <Link key={k} f={f} sans={sans} />;
         const dentro = <Fios c={f.c} sans={sans} />;
         const estilo: TextStyle | false =
@@ -46,6 +47,30 @@ export function Fios({ c, cursor, sans }: { c: Fio[]; cursor?: boolean; sans?: b
       })}
       {cursor && <Cursor />}
     </>
+  );
+}
+
+/** O que a busca achou: lavanda, e azul o trecho em que ele está. */
+export function Acha({ n, v }: { n: number; v: string }) {
+  const agora = useContext(Achando) === n;
+  return (
+    <Text
+      style={agora ? { backgroundColor: cor.ultramar, color: cor.branco } : { backgroundColor: ACHA, color: cor.tinta }}
+    >
+      {v}
+    </Text>
+  );
+}
+export const ACHA = "#DADCFB";
+
+/** Uma caixa (código, cartão, desenho) com o que ele procurou dentro ganha um contorno. */
+export function CaixaAchada({ n, children }: { n?: number; children: React.ReactNode }) {
+  const atual = useContext(Achando);
+  if (n === undefined) return children;
+  return (
+    <View style={{ borderWidth: 3, margin: -3, borderRadius: 19, borderColor: atual === n ? cor.ultramar : ACHA }}>
+      {children}
+    </View>
   );
 }
 
@@ -123,13 +148,25 @@ function UmBloco({ b, cursor, nome }: { b: Bloco; cursor?: boolean; nome?: strin
     case "lista":
       return <Lista b={b} cursor={cursor} />;
     case "codigo":
-      return <CaixaDeCodigo b={b} vivo={cursor && !b.fechado} />;
+      return (
+        <CaixaAchada n={b.acha}>
+          <CaixaDeCodigo b={b} vivo={cursor && !b.fechado} />
+        </CaixaAchada>
+      );
     case "tabela":
       return <TabelaDaResposta t={b.tabela} titulo={nome} chegando={!!cursor && !b.fechado} />;
     case "desenho":
-      return <DesenhoLivre b={b} />;
+      return (
+        <CaixaAchada n={b.acha}>
+          <DesenhoLivre b={b} />
+        </CaixaAchada>
+      );
     case "peca":
-      return <PecaDaResposta b={b} />;
+      return (
+        <CaixaAchada n={b.acha}>
+          <PecaDaResposta b={b} />
+        </CaixaAchada>
+      );
   }
 }
 

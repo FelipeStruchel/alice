@@ -28,6 +28,9 @@ export type DaMensagem = {
 export const MensagemVisual = createContext<DaMensagem>({});
 export const useMensagem = () => useContext(MensagemVisual);
 
+/** O trecho em que a busca nesta conversa está, a partir de zero; -1: há marcas, nenhuma escolhida; null: sem busca. */
+export const Achando = createContext<number | null>(null);
+
 /** A largura do que ela escreve: a tela menos as margens da conversa. */
 export function useLargura(): number {
   const { largura } = useMensagem();

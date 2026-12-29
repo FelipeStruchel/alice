@@ -38,6 +38,9 @@ export type DaMensagem = {
 export const MensagemVisual = createContext<DaMensagem>({});
 export const useMensagem = () => useContext(MensagemVisual);
 
+/** O trecho em que a busca nesta conversa está, a partir de zero; -1: há marcas, nenhuma escolhida; null: sem busca. */
+export const Achando = createContext<number | null>(null);
+
 export const semMovimento = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
