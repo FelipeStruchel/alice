@@ -66,6 +66,11 @@ export class RespostaAoVivo {
     if (ev.tipo === "lembrancas") {
       return ev.itens.length && !this.alvo ? this.trocar(rotuloLembrancas(ev.itens.length), agora) : null;
     }
+    if (ev.tipo === "arquivos") {
+      if (ev.trilha) this.trilha.splice(0, this.trilha.length, ...ev.trilha); // a do fim já vem sem repetição
+      return null;
+    }
+    if (ev.tipo === "montando" || ev.tipo === "cartoes") return null;
     this.acabou = true;
     return null;
   }

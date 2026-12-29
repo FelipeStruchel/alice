@@ -22,6 +22,8 @@ export class ErroDaApi extends Error {
   constructor(
     mensagem: string,
     readonly status: number,
+    /** qual foi, quando o núcleo diz ("tipo", "tamanho", "senha") */
+    readonly codigo?: string,
   ) {
     super(mensagem);
   }
@@ -48,7 +50,7 @@ export function transporteLocal(base = "", buscar: Fetch = (u, i) => fetch(u, i)
       } catch {
         /* sem corpo */
       }
-      if (!r.ok) throw new ErroDaApi(detalheDoErro(dados) ?? ERRO_GENERICO, r.status);
+      if (!r.ok) throw new ErroDaApi(detalheDoErro(dados) ?? ERRO_GENERICO, r.status, codigoDoErro(dados));
       return dados as T;
     },
 
@@ -60,7 +62,7 @@ export function transporteLocal(base = "", buscar: Fetch = (u, i) => fetch(u, i)
       });
       if (!r.ok) {
         const dados = await r.json().catch(() => ({}));
-        throw new Error((dados as { detail?: string }).detail || ERRO_ENVIO);
+        throw new Error((dados as { detail?: string }).detail || detalheDoErro(dados) || ERRO_ENVIO);
       }
       if (!r.body) throw new Error(ERRO_ENVIO);
       const leitor = r.body.getReader();
@@ -81,4 +83,9 @@ export function detalheDoErro(dados: unknown): string | null {
   const d = dados as { detail?: unknown; detalhes?: unknown; erro?: unknown };
   const det = d.detail || (Array.isArray(d.detalhes) ? d.detalhes.join("; ") : d.detalhes) || d.erro;
   return typeof det === "string" ? det : null;
+}
+
+export function codigoDoErro(dados: unknown): string | undefined {
+  const c = (dados as { codigo?: unknown } | null)?.codigo;
+  return typeof c === "string" ? c : undefined;
 }

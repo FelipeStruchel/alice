@@ -1,3 +1,4 @@
+import type { AnexosDaMensagem, TipoArquivo } from "./arquivos";
 import type { EventoResposta } from "./tipos";
 
 /**
@@ -30,7 +31,21 @@ function converter(bloco: string): EventoResposta | null {
   if (nome === "lembrancas") return { tipo: "lembrancas", itens: dados.itens ?? [] };
   if (nome === "texto") return { tipo: "texto", texto: dados.texto ?? "" };
   if (nome === "cartoes") return { tipo: "cartoes", itens: dados.itens ?? [] };
-  if (nome === "erro") return { tipo: "erro", mensagem: dados.mensagem ?? "" };
+  if (nome === "montando" || nome === "arquivos") return eventoDeArquivo(nome, dados);
+  if (nome === "erro") return erroDaResposta(dados);
   if (nome === "fim") return { tipo: "fim" };
   return null;
+}
+
+/** Os eventos de arquivo, iguais no HTTP local e no relay. */
+export function eventoDeArquivo(nome: "montando" | "arquivos", d: Record<string, unknown>): EventoResposta {
+  if (nome === "montando")
+    return { tipo: "montando", nome: String(d.nome ?? ""), arquivo: (d.tipo ?? "pdf") as TipoArquivo };
+  const { trilha, mensagem_id, ...anexos } = d as AnexosDaMensagem & { trilha?: string[]; mensagem_id?: number };
+  return { tipo: "arquivos", anexos, trilha, mensagem_id };
+}
+
+/** `arquivo`: o que ela não conseguiu ler, quando foi isso. */
+export function erroDaResposta(d: Record<string, unknown>): EventoResposta {
+  return { tipo: "erro", mensagem: String(d.mensagem ?? ""), ...(d.arquivo ? { arquivo: String(d.arquivo) } : {}) };
 }

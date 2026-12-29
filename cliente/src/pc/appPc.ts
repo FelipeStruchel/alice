@@ -132,6 +132,8 @@ export type Memoria = {
   };
 };
 
+export type AlvoNoPc = { id: string } | { pasta: string; nome: string };
+
 export type PonteApp = Partial<PonteConta> & {
   info(): Promise<InfoApp>;
   estado(): Promise<EstadoAlice>;
@@ -166,7 +168,23 @@ export type PonteApp = Partial<PonteConta> & {
   memoriaMedir(testar: boolean): Promise<Memoria>;
   instalarPeca(id: string): Promise<Memoria>;
   procurarAtualizacao(): Promise<unknown>;
-  abrirPasta(qual: "alice" | "registros"): Promise<void>;
+  abrirPasta(qual: "alice" | "registros" | "arquivos"): Promise<void>;
+  // arquivos na conversa: o app pega o caminho com a Alice deste PC; daqui só vai o id (ou o nome na pasta liberada)
+  arquivoAbrir?(alvo: AlvoNoPc): Promise<{ erro?: "sem_programa" | "sumiu" | "nao_abriu" }>;
+  /** null: desistiu. `salvo`: para "Mostrar na pasta". Sem `salvo`, a pasta não deixou. */
+  arquivoSalvar?(alvo: AlvoNoPc): Promise<{ salvo?: string; onde?: string } | null>;
+  arquivoMostrar?(alvo: AlvoNoPc): Promise<{ erro?: "sumiu" }>;
+  arquivoCopiar?(alvo: AlvoNoPc): Promise<{ erro?: string }>;
+  mostrarSalvo?(salvo: string): Promise<void>;
+  /** A pasta que ele escolheu para a Alice ler, ou null se desistiu. */
+  escolherPasta?(): Promise<string | null>;
+  abrirPastaLiberada?(id: string): Promise<{ erro?: "sumiu" }>;
+  /** Onde está o que ele soltou na janela ("" quando não é deste computador). Só existe no app. */
+  caminhoSolto?(f: File): string;
+  /** Mac: Ajustes do Sistema > Privacidade e Segurança > Arquivos e Pastas. */
+  abrirPrivacidade?(): Promise<void>;
+  /** "Abrir" num arquivo que ela fez em Perguntar à Alice. */
+  aoAbrirArquivo?(f: (id: string) => void): () => void;
   aoMudar(f: (e: EstadoAlice) => void): () => void;
   aoAtualizacao?(f: (a: AtualizacaoApp) => void): () => void;
   reiniciarParaAtualizar?(): Promise<void>;

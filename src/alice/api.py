@@ -130,7 +130,7 @@ class Mensagem(BaseModel):
 
     @model_validator(mode="after")
     def _texto_ou_reenvio(self):
-        if not self.reenviar and not self.texto.strip() and not self.arquivos:
+        if not self.reenviar and not self.texto.strip() and not self.arquivos and not self.pastas:
             raise ValueError("texto é obrigatório")
         return self
 

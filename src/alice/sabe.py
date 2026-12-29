@@ -254,6 +254,7 @@ class Sabe:
             ),
             "whatsapp": {"id": x.zap["conversa"], "nome": nome_da_conversa(x.zap)} if x.zap else None,
             "relatorio": x.relatorio,
+            **({"fonte": self.n.fonte_do_arquivo(x.id)} if x.de == "arquivos" else {}),
             "frentes": self._frentes(foto, x.frentes),
         }
 

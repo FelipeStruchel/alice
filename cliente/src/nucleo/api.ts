@@ -1,3 +1,12 @@
+import type {
+  AntesDeApagar,
+  Arquivo,
+  PastaLiberada,
+  PedacoArquivo,
+  PerguntaAlice,
+  Previa,
+  ResumoArquivos,
+} from "./arquivos";
 import type { CartaoEntendi } from "./entendi";
 import type { AcaoLembrete, CartaoAlice, Lembrete, ListaLembretes, MudancaCartao, OpcaoAdiar } from "./lembretes";
 import type {
@@ -68,12 +77,78 @@ export class ApiAlice {
   conversas = () => this.t.pedir<Conversa[]>("GET", "/api/conversas");
   novaConversa = () => this.t.pedir<Conversa>("POST", "/api/conversas");
   mensagens = (id: string) => this.t.pedir<Mensagem[]>("GET", `/api/conversas/${id}/mensagens`);
-  responder = (id: string, texto: string): AsyncIterable<EventoResposta> =>
-    this.t.fluxo(`/api/conversas/${id}/mensagens`, { texto });
+  /** `arquivos` e `pastas`: os ids do que ele anexou; com eles o texto pode ir vazio. */
+  responder = (
+    id: string,
+    texto: string,
+    anexos: { arquivos?: string[]; pastas?: string[] } = {},
+  ): AsyncIterable<EventoResposta> => this.t.fluxo(`/api/conversas/${id}/mensagens`, { texto, ...anexos });
   reenviar = (id: string): AsyncIterable<EventoResposta> =>
     this.t.fluxo(`/api/conversas/${id}/mensagens`, { reenviar: true });
   /** Botão Parar: a resposta em curso termina com o evento "parada". */
   parar = (id: string) => this.t.pedir<null>("POST", `/api/conversas/${id}/parar`);
+
+  // arquivos na conversa. O núcleo sem arquivos responde 404 em resumoArquivos: a tela não mostra o clipe.
+  resumoArquivos = () => this.t.pedir<ResumoArquivos>("GET", "/api/arquivos");
+  comecarEnvio = (conversa: string, nome: string, tamanho: number) =>
+    this.t.pedir<Arquivo>("POST", "/api/arquivos/envios", { conversa, nome, tamanho });
+  mandarPedaco = (id: string, de: number, dados: string) =>
+    this.t.pedir<Arquivo>("PUT", `/api/arquivos/envios/${e(id)}`, { de, dados });
+  descartarEnvio = (id: string) => this.t.pedir<null>("DELETE", `/api/arquivos/envios/${e(id)}`);
+  abrirComSenha = (id: string, senha: string) =>
+    this.t.pedir<Arquivo>("POST", `/api/arquivos/${e(id)}/senha`, { senha });
+  verArquivo = (id: string) => this.t.pedir<Arquivo & { fotos: string[] }>("GET", `/api/arquivos/${e(id)}`);
+  /** `lado`: o maior lado da imagem, em pixels. `resumo`: só o começo, para o cartão. */
+  previaDoArquivo = (id: string, o: { pagina?: number; lado?: number; resumo?: boolean } = {}) =>
+    this.t.pedir<Previa>("GET", `/api/arquivos/${e(id)}/previa${busca(o)}`);
+  pedacoDoArquivo = (id: string, de: number) =>
+    this.t.pedir<PedacoArquivo>("GET", `/api/arquivos/${e(id)}/pedaco?de=${de}`);
+  /** Um PDF, uma planilha ou um documento que ela não conseguiu montar. */
+  montarDeNovo = (id: string) => this.t.pedir<Arquivo>("POST", `/api/arquivos/${e(id)}/tentar`);
+  antesDeApagarArquivo = (id: string) => this.t.pedir<AntesDeApagar>("GET", `/api/arquivos/${e(id)}/apagar`);
+  apagarArquivo = (id: string, esquecer: boolean) =>
+    this.t.pedir<Arquivo>("DELETE", `/api/arquivos/${e(id)}?esquecer=${esquecer}`);
+  /** As pastas do PC que ela pode ler. `conversa`: só as que valem nela. */
+  pastas = (conversa?: string) =>
+    this.t.pedir<{ pastas: PastaLiberada[] }>("GET", `/api/pastas${conversa ? `?conversa=${e(conversa)}` : ""}`);
+  arquivoDaPasta = (pasta: string, nome: string) =>
+    this.t.pedir<Pick<Arquivo, "nome" | "tipo" | "selo" | "detalhe" | "tamanho">>(
+      "GET",
+      `/api/pastas/${e(pasta)}/arquivo${busca({ nome })}`,
+    );
+  previaDaPasta = (pasta: string, nome: string, o: { pagina?: number; lado?: number } = {}) =>
+    this.t.pedir<Previa>("GET", `/api/pastas/${e(pasta)}/previa${busca({ nome, ...o })}`);
+  /** Copia um arquivo da pasta para a conversa. */
+  trazerDaPasta = (pasta: string, nome: string, conversa: string) =>
+    this.t.pedir<Arquivo>("POST", `/api/pastas/${e(pasta)}/trazer`, { nome, conversa });
+  /** Ele respondeu a uma pergunta da Alice (pasta, senha ou escolha). */
+  responderPergunta = (id: string, como: string) =>
+    this.t.pedir<PerguntaAlice>("POST", `/api/perguntas/${e(id)}`, { como });
+
+  // só no PC: caminhos deste computador, que o celular nunca vê nem escolhe
+  olharPasta = (caminho: string, conversa: string | null) =>
+    this.t.pedir<{ nome: string; arquivos: number; ja_pode: string | null; alcance: "conversa" | "sempre" | null }>(
+      "POST",
+      "/api/no-pc/pastas/olhar",
+      {
+        caminho,
+        conversa,
+      },
+    );
+  liberarPasta = (caminho: string, alcance: "conversa" | "sempre", conversa: string | null) =>
+    this.t.pedir<{ id: string; nome: string }>("POST", "/api/no-pc/pastas", { caminho, alcance, conversa });
+  antesDeTirarPasta = (id: string) =>
+    this.t.pedir<{ lembrancas: number; assuntos: string[] }>("GET", `/api/no-pc/pastas/${e(id)}/tirar`);
+  tirarPasta = (id: string, esquecer = false) =>
+    this.t.pedir<{ id: string; nome: string; esquecidas: number }>(
+      "POST",
+      `/api/no-pc/pastas/${e(id)}/tirar?esquecer=${esquecer}`,
+    );
+  voltarPasta = (id: string) => this.t.pedir<{ id: string; nome: string }>("POST", `/api/no-pc/pastas/${e(id)}/voltar`);
+  acharPasta = (id: string, caminho: string) =>
+    this.t.pedir<{ id: string; nome: string }>("POST", `/api/no-pc/pastas/${e(id)}/achar`, { caminho });
+  apagarTodosOsArquivos = () =>
+    this.t.pedir<{ apagados: number; liberei: string; ficaram: number }>("POST", "/api/no-pc/arquivos/apagar-tudo");
 
   // lembretes: a visão Avisos e os cartões da conversa
   lembretes = () => this.t.pedir<ListaLembretes>("GET", "/api/lembretes");
@@ -152,8 +227,11 @@ export class ApiAlice {
   resumoAprovacoes = () => this.t.pedir<ResumoAprovacoes>("GET", "/api/aprovacoes/resumo");
   aprovacoes = (aba: AbaAprovacoes = "pendentes") => this.t.pedir<ListaAprovacoes>("GET", `/api/aprovacoes?aba=${aba}`);
   pedido = (id: string) => this.t.pedir<DetalhePedido>("GET", `/api/aprovacoes/${encodeURIComponent(id)}`);
-  aprovar = (id: string, o: { texto?: string; mesmo_assim?: boolean; confirmado_com?: "digital" | "pin" } = {}) =>
-    this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/aprovar`, o);
+  /** `arquivo_visto`: o hash do arquivo que a tela mostrou; se ele mudou de novo, o núcleo recusa. */
+  aprovar = (
+    id: string,
+    o: { texto?: string; mesmo_assim?: boolean; confirmado_com?: "digital" | "pin"; arquivo_visto?: string } = {},
+  ) => this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/aprovar`, o);
   recusar = (id: string, motivo = "") =>
     this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/recusar`, { motivo });
   reabrir = (id: string) => this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/reabrir`);
@@ -302,6 +380,10 @@ export class ApiAlice {
 }
 
 const e = encodeURIComponent;
+const busca = (o: Record<string, string | number | boolean | undefined>) => {
+  const q = Object.entries(o).flatMap(([k, v]) => (v === undefined ? [] : [`${k}=${e(v)}`]));
+  return q.length ? `?${q.join("&")}` : "";
+};
 const consulta = (o: Record<string, string | number | undefined>) => {
   const partes = Object.entries(o).filter(([, v]) => v !== undefined && v !== "");
   return partes.length ? `?${partes.map(([k, v]) => `${k}=${e(String(v))}`).join("&")}` : "";

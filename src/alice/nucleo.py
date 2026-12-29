@@ -272,7 +272,7 @@ class Nucleo:
         # De onde veio uma lembrança de outras origens (por exemplo "entendi": "Da conversa com a Ana no WhatsApp").
         self.fontes_de_origem: dict[str, Callable[[str], str]] = {}
         if arquivos is not None:
-            self.fontes_de_origem |= {"arquivo": self._fonte_do_arquivo, "pasta": self._fonte_do_arquivo}
+            self.fontes_de_origem |= {"arquivo": self.fonte_do_arquivo, "pasta": self.fonte_do_arquivo}
         # Chamado no fim de cada resposta, antes de ligar os pedidos à conversa: traz para a fila os convites que
         # os conectores guardaram durante a resposta (ver alice.convites).
         self.antes_de_associar: Callable[[], None] | None = None
@@ -472,7 +472,8 @@ class Nucleo:
             partes.append(f"<pastas_que_voce_pode_ler>\n{pastas}\n</pastas_que_voce_pode_ler>")
         if anexos:
             partes.append(f"<arquivos_desta_mensagem>\n{AVISO}\n{anexos}\n</arquivos_desta_mensagem>")
-        partes.append(texto or "(ela mandou só o arquivo, sem escrever nada)")
+        nada = "(ela mandou só o arquivo, sem escrever nada)" if anexos else "(ela só mostrou a pasta, sem escrever nada)"
+        partes.append(texto or nada)
         return "\n\n".join(partes)
 
     def historico(self, conversa_id: str, *, sem_a_ultima: bool = False) -> str:
@@ -594,6 +595,8 @@ class Nucleo:
         yield Evento("etapa", "Procurando na memória")
         # sem texto, o nome do arquivo diz o assunto ("boleto-internet.pdf")
         sobre = seguro or " ".join(a["nome"].rsplit(".", 1)[0].replace("-", " ").replace("_", " ") for a in anexos)
+        if not sobre and self.pastas is not None:
+            sobre = " ".join(self.pastas.obter(p)["nome"] for p in ids_pastas)
         achado = self.busca.buscar(sobre, excluir=frozenset([excluir]) if excluir else frozenset())
         lembradas = achado.itens
         # recall antes de gravar, para a mensagem nova não voltar como lembrança dela mesma
@@ -604,7 +607,7 @@ class Nucleo:
             eid = None
             if seguro.strip():
                 eid = self.memoria.registrar(seguro, origem=ORIGEM, escopo=ESCOPO, autor="felipe").id
-            titulo = anexos[0]["nome"].rsplit(".", 1)[0] if anexos and not seguro.strip() else None
+            titulo = None if seguro.strip() else anexos[0]["nome"].rsplit(".", 1)[0] if anexos else sobre
             mid = self.conversas.adicionar(conversa_id, "felipe", seguro, eid, titulo=titulo)
             if self.arquivos is not None and anexos:
                 self.arquivos.mandar(conversa_id, ids, mid)
@@ -942,7 +945,7 @@ class Nucleo:
             "lidos": so["lidos"] if so else [],
         }
 
-    def _fonte_do_arquivo(self, episodio_id: str) -> str:
+    def fonte_do_arquivo(self, episodio_id: str) -> str:
         o = self.origem_da_lembranca(episodio_id)
         if o is None:
             return "Li num arquivo"

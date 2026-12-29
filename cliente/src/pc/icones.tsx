@@ -161,3 +161,19 @@ export function Info() {
     </Tracado>
   );
 }
+
+/** A onda da Alice (o logo), se mexendo enquanto ela pensa. Parada com menos movimento no sistema. */
+export function Onda() {
+  return (
+    <svg className="onda" width="34" height="22" viewBox="0 0 34 22" aria-hidden="true">
+      <path
+        d="M2 16 C 9 2, 15 2, 17 11 S 25 20, 29 8"
+        fill="none"
+        stroke="#3438D1"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <circle cx="29" cy="7" r="4" fill="#F2C94C" />
+    </svg>
+  );
+}

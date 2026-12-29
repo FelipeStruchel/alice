@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiAlice } from "../nucleo";
 import { type Ajustes, type ClienteOauth, type ErroConfig, type InfoApp, ponte } from "./appPc";
+import { ArquivosEmAjustes } from "./arquivos/Ajustes";
 import { useConta } from "./conta";
 import { ReconstruirGrafo } from "./ReconstruirGrafo";
 import { useEstiloComputador } from "./TelaComputador";
@@ -57,7 +58,7 @@ export function TelaAjustes({ aba, api, anunciar }: { aba: Aba; api: ApiAlice; a
       ) : atual === "pedidos" ? (
         <AbaPedidos anunciar={anunciar} />
       ) : atual === "app" ? (
-        <EsteApp anunciar={anunciar} />
+        <EsteApp api={api} anunciar={anunciar} />
       ) : atual === "memoria" ? (
         <AbaMemoria api={api} anunciar={anunciar} />
       ) : (
@@ -127,7 +128,7 @@ function acelerador(e: KeyboardEvent): string | null {
   return tecla ? [...mods, tecla].join("+") : null;
 }
 
-function EsteApp({ anunciar }: { anunciar: (t: string) => void }) {
+function EsteApp({ api, anunciar }: { api: ApiAlice; anunciar: (t: string) => void }) {
   const app = ponte();
   const [aj, setAj] = useState<Ajustes | null>(null);
   const [info, setInfo] = useState<InfoApp | null>(null);
@@ -254,6 +255,7 @@ function EsteApp({ anunciar }: { anunciar: (t: string) => void }) {
           aoMudar={(v) => mudar({ mostrarConteudo: v })}
         />
       </section>
+      <ArquivosEmAjustes api={api} anunciar={anunciar} />
       <section>
         <h2>Atualizações</h2>
         <Chave

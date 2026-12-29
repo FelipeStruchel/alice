@@ -13,6 +13,7 @@ import {
   SEM_FILTROS,
 } from "../nucleo";
 import { FaixaAtualizacao, TelaAtualizacao } from "./Atualizacao";
+import { ProvedorDeArquivos } from "./arquivos/contexto";
 import { ProvedorDeDialogo } from "./dialogo";
 import { TelaFinalizar } from "./frentes/TelaFinalizar";
 import { TelaFrente } from "./frentes/TelaFrente";
@@ -160,107 +161,127 @@ export function AppPC({ api }: { api: ApiAlice }) {
 
   return (
     <ProvedorDeDialogo>
-      <Lateral
-        conversas={conversas}
-        rota={rota}
-        celulares={celulares}
-        aprovacoes={aprovacoes}
-        frentes={comFrentes}
-        conectores={conectores}
-        navegador={navegador}
-        avisos={avisos}
-        sabe={comSabe}
-      />
-      <main className="principal" id="principal" tabIndex={-1}>
-        {tela?.tela !== "atualizacao" && <FaixaAtualizacao />}
-        {tela?.tela === "atualizacao" && <TelaAtualizacao key={tela.visita} />}
-        {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
-        {tela?.tela === "computador" && (
-          <TelaComputador key={tela.visita} api={api} anunciar={anunciar} celulares={celulares} />
-        )}
-        {tela?.tela === "registros" && <TelaRegistros key={tela.visita} parte={tela.parte} anunciar={anunciar} />}
-        {tela?.tela === "ajustes" && <TelaAjustes key={tela.visita} aba={tela.aba} api={api} anunciar={anunciar} />}
-        {tela?.tela === "celulares" && (
-          <TelaCelulares key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
-        )}
-        {tela?.tela === "parear" && (
-          <TelaParear key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
-        )}
-        {tela?.tela === "aprovacoes" && (
-          <TelaAprovacoes key={tela.visita} api={api} aba={tela.aba} anunciar={anunciar} aoMudar={carregarAprovacoes} />
-        )}
-        {tela?.tela === "proposta" && (
-          <TelaProposta key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
-        )}
-        {tela?.tela === "pedidoNav" && (
-          <TelaPedidoNav key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
-        )}
-        {tela?.tela === "navegador" && (
-          <TelaNavegador key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setNavegador} />
-        )}
-        {tela?.tela === "entrar" && (
-          <TelaEntrar key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
-        )}
-        {tela?.tela === "whatsapp" && (
-          <TelaWhatsApp key={tela.visita} api={api} anunciar={anunciar} aoMudar={carregarAprovacoes} />
-        )}
-        {tela?.tela === "conversasZap" && (
-          <TelaConversasZap key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
-        )}
-        {tela?.tela === "trechosZap" && (
-          <TelaTrechos key={tela.visita} api={api} conversa={tela.conversa} frente={tela.frente} anunciar={anunciar} />
-        )}
-        {tela?.tela === "frentes" && <TelaFrentes key={tela.visita} api={api} anunciar={anunciar} />}
-        {tela?.tela === "tarefas" && <TelaTarefas key={tela.visita} api={api} anunciar={anunciar} />}
-        {tela?.tela === "avisos" && <TelaAvisos key={tela.visita} api={api} anunciar={anunciar} destaque={tela.id} />}
-        {tela?.tela === "frente" && <TelaFrente key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
-        {tela?.tela === "relatorio" && <TelaRelatorio key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
-        {tela?.tela === "nova-frente" && <TelaSugestao key={tela.visita} api={api} id={null} anunciar={anunciar} />}
-        {tela?.tela === "sugestao" && <TelaSugestao key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
-        {tela?.tela === "finalizar" && <TelaFinalizar key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
-        {tela?.tela === "sabe" && (
-          <TelaSabe
-            key={tela.visita}
-            api={api}
-            anunciar={anunciar}
-            filtros={tela.filtros}
-            lembranca={tela.lembranca}
-            corrigir={tela.corrigir}
-            aoCriarConversa={carregarConversas}
-          />
-        )}
-        {tela?.tela === "conectores" && (
-          <TelaConectores key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setConectores} />
-        )}
-        {tela?.tela === "conector" && (
-          <TelaGoogleAgenda
-            key={tela.visita}
-            nome={tela.nome}
-            api={api}
-            anunciar={anunciar}
-            aoAtualizar={setConectores}
-          />
-        )}
-        {tela?.tela === "conversa" && (
-          <TelaConversa
-            key={tela.visita}
-            api={api}
-            id={tela.id}
-            mensagem={tela.mensagem}
-            mensagens={tela.mensagens}
-            conversas={conversas ?? []}
-            anunciar={anunciar}
-            aoCriar={(id) => definirRota({ tela: "conversa", id })}
-            aoEnviar={(e) => {
-              envio.current = e;
-            }}
-            aoResponder={carregarConversas}
-          />
-        )}
-      </main>
-      <div className="so-leitor" role="status" aria-live="polite" id="anuncio">
-        {anuncio}
-      </div>
+      <ProvedorDeArquivos api={api} anunciar={anunciar}>
+        <Lateral
+          conversas={conversas}
+          rota={rota}
+          celulares={celulares}
+          aprovacoes={aprovacoes}
+          frentes={comFrentes}
+          conectores={conectores}
+          navegador={navegador}
+          avisos={avisos}
+          sabe={comSabe}
+        />
+        <main className="principal" id="principal" tabIndex={-1}>
+          {tela?.tela !== "atualizacao" && <FaixaAtualizacao />}
+          {tela?.tela === "atualizacao" && <TelaAtualizacao key={tela.visita} />}
+          {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
+          {tela?.tela === "computador" && (
+            <TelaComputador key={tela.visita} api={api} anunciar={anunciar} celulares={celulares} />
+          )}
+          {tela?.tela === "registros" && <TelaRegistros key={tela.visita} parte={tela.parte} anunciar={anunciar} />}
+          {tela?.tela === "ajustes" && <TelaAjustes key={tela.visita} aba={tela.aba} api={api} anunciar={anunciar} />}
+          {tela?.tela === "celulares" && (
+            <TelaCelulares key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
+          )}
+          {tela?.tela === "parear" && (
+            <TelaParear key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
+          )}
+          {tela?.tela === "aprovacoes" && (
+            <TelaAprovacoes
+              key={tela.visita}
+              api={api}
+              aba={tela.aba}
+              anunciar={anunciar}
+              aoMudar={carregarAprovacoes}
+            />
+          )}
+          {tela?.tela === "proposta" && (
+            <TelaProposta key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
+          )}
+          {tela?.tela === "pedidoNav" && (
+            <TelaPedidoNav key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
+          )}
+          {tela?.tela === "navegador" && (
+            <TelaNavegador key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setNavegador} />
+          )}
+          {tela?.tela === "entrar" && (
+            <TelaEntrar key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
+          )}
+          {tela?.tela === "whatsapp" && (
+            <TelaWhatsApp key={tela.visita} api={api} anunciar={anunciar} aoMudar={carregarAprovacoes} />
+          )}
+          {tela?.tela === "conversasZap" && (
+            <TelaConversasZap
+              key={tela.visita}
+              api={api}
+              id={tela.id}
+              anunciar={anunciar}
+              aoMudar={carregarAprovacoes}
+            />
+          )}
+          {tela?.tela === "trechosZap" && (
+            <TelaTrechos
+              key={tela.visita}
+              api={api}
+              conversa={tela.conversa}
+              frente={tela.frente}
+              anunciar={anunciar}
+            />
+          )}
+          {tela?.tela === "frentes" && <TelaFrentes key={tela.visita} api={api} anunciar={anunciar} />}
+          {tela?.tela === "tarefas" && <TelaTarefas key={tela.visita} api={api} anunciar={anunciar} />}
+          {tela?.tela === "avisos" && <TelaAvisos key={tela.visita} api={api} anunciar={anunciar} destaque={tela.id} />}
+          {tela?.tela === "frente" && <TelaFrente key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
+          {tela?.tela === "relatorio" && <TelaRelatorio key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
+          {tela?.tela === "nova-frente" && <TelaSugestao key={tela.visita} api={api} id={null} anunciar={anunciar} />}
+          {tela?.tela === "sugestao" && <TelaSugestao key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
+          {tela?.tela === "finalizar" && <TelaFinalizar key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
+          {tela?.tela === "sabe" && (
+            <TelaSabe
+              key={tela.visita}
+              api={api}
+              anunciar={anunciar}
+              filtros={tela.filtros}
+              lembranca={tela.lembranca}
+              corrigir={tela.corrigir}
+              aoCriarConversa={carregarConversas}
+            />
+          )}
+          {tela?.tela === "conectores" && (
+            <TelaConectores key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setConectores} />
+          )}
+          {tela?.tela === "conector" && (
+            <TelaGoogleAgenda
+              key={tela.visita}
+              nome={tela.nome}
+              api={api}
+              anunciar={anunciar}
+              aoAtualizar={setConectores}
+            />
+          )}
+          {tela?.tela === "conversa" && (
+            <TelaConversa
+              key={tela.visita}
+              api={api}
+              id={tela.id}
+              mensagem={tela.mensagem}
+              mensagens={tela.mensagens}
+              conversas={conversas ?? []}
+              anunciar={anunciar}
+              aoCriar={(id) => definirRota({ tela: "conversa", id })}
+              aoEnviar={(e) => {
+                envio.current = e;
+              }}
+              aoResponder={carregarConversas}
+            />
+          )}
+        </main>
+        <div className="so-leitor" role="status" aria-live="polite" id="anuncio">
+          {anuncio}
+        </div>
+      </ProvedorDeArquivos>
     </ProvedorDeDialogo>
   );
 }

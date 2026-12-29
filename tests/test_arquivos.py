@@ -454,3 +454,32 @@ def test_do_celular_nao_libera_pasta(tmp_path, fer):
     r = fer.pedir_pasta("Recibos")
     assert not r["ok"] and "só dá para liberar no PC" in r["erro"]
     assert fer.arquivos.q("SELECT * FROM pergunta") == []
+
+
+def test_ferramentas_no_servidor_mcp(tmp_path, monkeypatch):
+    """As ferramentas que o núcleo libera existem no servidor, e a foto chega ao modelo como imagem."""
+    import asyncio
+
+    from alice.arquivos import ferramentas
+    from alice.llm.claude_cli import FERRAMENTAS_PERMITIDAS, FRASES_MEMORIA
+    from alice.mcp_server import criar_servidor
+
+    a = Arquivos(tmp_path)
+    x = mandar(a, "thor.png", foto())
+    a.mandar("c1", [x["id"]], 1)
+    a.fechar()
+    monkeypatch.setenv("ALICE_CONVERSA", "c1")
+    monkeypatch.setenv("ALICE_RESPOSTA", "r1")
+    srv = criar_servidor(tmp_path / "memoria.db")
+
+    async def corpo():
+        nomes = {t.name for t in await srv.list_tools()}
+        return nomes, await srv.call_tool("ler_arquivo", {"arquivo_id": x["id"]})
+
+    nomes, saida = asyncio.run(corpo())
+    nossas = {*ferramentas.LEITURA, *ferramentas.MUDAM}
+    assert nossas <= nomes
+    assert all(f"mcp__alice-memoria__{n}" in FERRAMENTAS_PERMITIDAS for n in nossas)
+    assert all(f"mcp__alice-memoria__{n}" in FRASES_MEMORIA for n in nossas)
+    conteudo = getattr(saida, "content", saida)
+    assert [c.type for c in conteudo] == ["text", "image"]

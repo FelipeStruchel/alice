@@ -143,7 +143,8 @@ class Pastas:
         p = self._conferir_caminho(caminho)
         n = sum(1 for _ in self._andar(p))
         ja = next((x for x in self.podem(conversa_id) if x["caminho"] == str(p)), None)
-        return {"caminho": str(p), "nome": p.name, "arquivos": n, "ja_pode": ja["id"] if ja else None}
+        return {"caminho": str(p), "nome": p.name, "arquivos": n, "ja_pode": ja["id"] if ja else None,
+                "alcance": ja["alcance"] if ja else None}  # fmt: skip
 
     def liberar(self, caminho: str, alcance: str, conversa_id: str | None) -> dict[str, Any]:
         p = self._conferir_caminho(caminho)

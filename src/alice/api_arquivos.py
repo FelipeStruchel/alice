@@ -249,7 +249,7 @@ def rotas_arquivos(app: FastAPI, nucleo: Nucleo) -> None:
     @no_pc.post("/pastas/olhar")
     def olhar(c: Caminho) -> dict[str, Any]:
         v = ps.olhar(c.caminho, c.conversa)
-        return {k: v[k] for k in ("nome", "arquivos", "ja_pode")}
+        return {k: v[k] for k in ("nome", "arquivos", "ja_pode", "alcance")}
 
     @no_pc.post("/pastas", status_code=201)
     def liberar(c: Liberar) -> dict[str, Any]:

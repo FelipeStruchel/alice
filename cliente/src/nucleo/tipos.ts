@@ -1,4 +1,5 @@
 /** Formatos que a alice-api devolve. O núcleo da Alice (Python) é a fonte da verdade. */
+import type { AnexosDaMensagem, ArquivoDoPedido, OrigemLembranca, TipoArquivo } from "./arquivos";
 import type { CartaoAlice, Lembrete } from "./lembretes";
 
 export type Conversa = {
@@ -16,9 +17,11 @@ export type Lembranca = {
   ocorreu_em: string;
   /** ele corrigiu: o texto já é o que vale */
   corrigida_em?: string | null;
+  /** veio de um arquivo ou de uma pasta do PC */
+  origem?: OrigemLembranca;
 };
 
-export type Mensagem = {
+export type Mensagem = AnexosDaMensagem & {
   id: number;
   papel: "felipe" | "alice";
   texto: string;
@@ -56,7 +59,12 @@ export type EventoResposta =
   | { tipo: "lembrancas"; itens: Lembranca[] }
   | { tipo: "texto"; texto: string }
   | { tipo: "cartoes"; itens: CartaoAlice[] }
-  | { tipo: "erro"; mensagem: string }
+  /** ela começou a fazer um arquivo: o nome chega antes de ele ficar pronto */
+  | { tipo: "montando"; nome: string; arquivo: TipoArquivo }
+  /** o que ela fez, leu e perguntou até agora; `trilha` e `mensagem_id` só no fim */
+  | { tipo: "arquivos"; anexos: AnexosDaMensagem; trilha?: string[]; mensagem_id?: number }
+  /** `arquivo`: o que ela não conseguiu ler */
+  | { tipo: "erro"; mensagem: string; arquivo?: string }
   /** o Felipe apertou Parar: nada foi gravado */
   | { tipo: "parada" }
   | { tipo: "fim" };
@@ -137,6 +145,8 @@ export type Pedido = {
   base_em: string | null;
   /** o que a Alice escreveu ([[ ]] = veio da memória) */
   texto_alice: string;
+  /** o arquivo que vai junto, como está agora no PC */
+  arquivo?: ArquivoDoPedido;
   /** o que vai sair (a versão dele, se editou) */
   texto: string;
   editado: boolean;

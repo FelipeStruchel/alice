@@ -4,8 +4,17 @@
  */
 
 import type { CartaoAlice } from "../lembretes";
+import { erroDaResposta, eventoDeArquivo } from "../sse";
 import type { EventoResposta, Lembranca } from "../tipos";
-import { detalheDoErro, ERRO_ENVIO, ERRO_GENERICO, ErroDaApi, type Metodo, type Transporte } from "../transporte";
+import {
+  codigoDoErro,
+  detalheDoErro,
+  ERRO_ENVIO,
+  ERRO_GENERICO,
+  ErroDaApi,
+  type Metodo,
+  type Transporte,
+} from "../transporte";
 import { b64d } from "./base64url";
 import { Abridor, EnvelopeInvalido, type Mensagem, selar } from "./envelope";
 import { assinarEntrada, Identidade, normalizarRelay, urlWs } from "./identidade";
@@ -321,7 +330,8 @@ export function transporteRelay(canal: Canal): Transporte {
         if (m.tipo !== "resposta") continue;
         const status = Number(m.corpo.status);
         if (status === 204) return null as T;
-        if (status >= 400) throw new ErroDaApi(detalheDoErro(m.corpo.corpo) ?? ERRO_GENERICO, status);
+        if (status >= 400)
+          throw new ErroDaApi(detalheDoErro(m.corpo.corpo) ?? ERRO_GENERICO, status, codigoDoErro(m.corpo.corpo));
         return m.corpo.corpo as T;
       }
       throw new Error(ERRO_GENERICO);
@@ -338,7 +348,8 @@ export function transporteRelay(canal: Canal): Transporte {
           else if (ev === "lembrancas") yield { tipo: "lembrancas", itens: (d.itens ?? []) as Lembranca[] };
           else if (ev === "texto") yield { tipo: "texto", texto: String(d.texto ?? "") };
           else if (ev === "cartoes") yield { tipo: "cartoes", itens: (d.itens ?? []) as CartaoAlice[] };
-          else if (ev === "erro") yield { tipo: "erro", mensagem: String(d.mensagem ?? "") };
+          else if (ev === "montando" || ev === "arquivos") yield eventoDeArquivo(ev, d);
+          else if (ev === "erro") yield erroDaResposta(d);
           else if (ev === "fim") yield { tipo: "fim" };
         } else if (m.tipo === "resposta") {
           const status = Number(m.corpo.status);
