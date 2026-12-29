@@ -68,15 +68,40 @@ export const ESTILO_DO_DESENHO =
   "html,body{margin:0;padding:0}body{font-family:'Instrument Sans',system-ui,sans-serif;color:#1B1F3B;line-height:1.45;font-size:16px}body>*{margin-left:auto;margin-right:auto}";
 
 /** O desenho como página fechada, para onde só existe uma janela sem JavaScript (celular). */
-export function paginaDoDesenho(d: DesenhoLimpo, largura: number, fontes = ""): string {
+export function paginaDoDesenho(d: DesenhoLimpo, largura: number, fontes = "", zoom = false): string {
   const corpo =
     d.formato === "svg" ? d.codigo.replace(/^<svg\b/i, '<svg style="display:block;width:100%;height:auto"') : d.codigo;
   return (
     '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">` +
-    `<meta name="viewport" content="width=${largura}, user-scalable=yes, maximum-scale=6">` +
+    `<meta name="viewport" content="width=${largura}, ${zoom ? "user-scalable=yes, maximum-scale=6" : "user-scalable=no"}">` +
     `<style>${fontes}${ESTILO_DO_DESENHO}</style></head><body>${corpo}</body></html>`
   );
+}
+
+/** Quanto de altura para cada um de largura. No SVG está escrito nele; na página, vale o que ela disse. */
+export function proporcaoDoDesenho(d: DesenhoLimpo | null, b: { largura: number; altura: number }): number {
+  if (d?.formato === "svg") {
+    const abre = /^\s*<svg\b[^>]*>/i.exec(d.codigo)?.[0] ?? "";
+    const [, , w, h] = atributo(abre, "viewBox")
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number);
+    if (w > 0 && h > 0) return h / w;
+    const [lw, lh] = [Number.parseFloat(atributo(abre, "width")), Number.parseFloat(atributo(abre, "height"))];
+    if (lw > 0 && lh > 0) return lh / lw;
+  }
+  return b.altura / b.largura;
+}
+
+/** A cor de fundo da primeira caixa de uma página, para o que sobrar em volta ter a mesma cor. */
+export function corDoDesenho(d: DesenhoLimpo): string | null {
+  if (d.formato !== "html") return null;
+  const estilo = /<(?:div|section|main|article|body)\b([^>]*)>/i.exec(d.codigo)?.[1] ?? "";
+  const m = /background(?:-color)?\s*:\s*(#[0-9a-f]{3,8}|rgba?\([^)]*\)|[a-z]+)\s*(?:;|$)/i.exec(
+    atributo(estilo, "style"),
+  );
+  return m && !/^(none|transparent|inherit|url)$/i.test(m[1]) ? m[1] : null;
 }
 
 /** "Planta da sala para a festa" e "planta da sala para a festa " são o mesmo desenho, em versões. */

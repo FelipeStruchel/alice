@@ -1,7 +1,7 @@
 /** O pé de uma peça e as versões de um desenho: o que muda com o dia em que ela respondeu. */
 import { chaveDoDesenho } from "./desenho";
 import { type Bloco, ler } from "./leitor";
-import type { Peca } from "./pecas";
+import { NOME, type Peca } from "./pecas";
 
 const fmtDia = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long" });
 const fmtHora = new Intl.DateTimeFormat("pt-BR", { hour: "numeric", minute: "2-digit" });
@@ -50,3 +50,11 @@ export function versoesDoDesenho(respostas: string[], b: Desenho): Desenho[] {
 /** "Planta da sala, versão 2" */
 export const nomeDaVersao = (titulo: string, n: number) =>
   n > 1 ? `${titulo.replace(/,?\s*vers[aã]o \d+$/i, "")}, versão ${n}` : titulo;
+
+/** O que ficou pela metade quando ele parou: "o gráfico ficar pronto". */
+export function oQueFaltou(bs: Bloco[] | null): string | null {
+  const u = bs?.[bs.length - 1];
+  if (!u || (u.t !== "peca" && u.t !== "desenho") || u.fechado) return null;
+  if (u.t === "desenho") return "o desenho ficar pronto";
+  return `${NOME[u.tipo]} ficar pront${u.tipo === "lado" || u.tipo === "tempo" ? "a" : "o"}`;
+}

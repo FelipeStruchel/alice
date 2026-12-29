@@ -45,6 +45,7 @@ export const fonte = {
   sansForte: "InstrumentSans-SemiBold",
   serif: "Newsreader",
   serifMedia: "Newsreader-Medium",
+  serifForte: "Newsreader-SemiBold",
   serifItalica: "Newsreader-Italic",
 } as const;
 
@@ -54,5 +55,6 @@ export const ARQUIVOS_DE_FONTE = {
   [fonte.sansForte]: require("../../assets/fontes/InstrumentSans-SemiBold.ttf"),
   [fonte.serif]: require("../../assets/fontes/Newsreader-Regular.ttf"),
   [fonte.serifMedia]: require("../../assets/fontes/Newsreader-Medium.ttf"),
+  [fonte.serifForte]: require("../../assets/fontes/Newsreader-SemiBold.ttf"),
   [fonte.serifItalica]: require("../../assets/fontes/Newsreader-Italic.ttf"),
 };

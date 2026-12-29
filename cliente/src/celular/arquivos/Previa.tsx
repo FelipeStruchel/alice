@@ -2,11 +2,23 @@
 import { useEffect, useRef, useState } from "react";
 import { FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { type AlvoPrevia, type Arquivo, comArtigo, detalheDoArquivo, type Previa, tipoPeloNome } from "../../nucleo";
+import {
+  type AlvoPrevia,
+  type Arquivo,
+  comArtigo,
+  detalheDoArquivo,
+  ehCsv,
+  ehPagina,
+  jeitoDoTexto,
+  type OQueMudou,
+  type Previa,
+  tipoPeloNome,
+} from "../../nucleo";
 import { Onda } from "../componentes/AoVivo";
 import { Btn, Desenho } from "../componentes/aprov";
 import { T } from "../componentes/base";
 import { cor, fonte } from "../tema";
+import { copiarTexto, lerTexto } from "./aparelho";
 import {
   type AcoesDoArquivo,
   type FotosDaMensagem,
@@ -15,6 +27,7 @@ import {
   useArquivos,
   versaoDo,
 } from "./contexto";
+import { DoisJeitos, LinhasQueMudaram, MioloDoTexto, PaginaDela } from "./DeTexto";
 import { TresPontos } from "./Menu";
 import { Papel, Tabela } from "./pecas";
 import { CartaoDaVinda, LinhaDoSalvo } from "./Situacao";
@@ -106,7 +119,7 @@ function Uma({
   miolo?: React.ReactNode;
   aoFechar: () => void;
 }) {
-  const { api, previa } = useArquivos();
+  const { api, previa, avisarQueMudou } = useArquivos();
   const ins = useSafeAreaInsets();
   const doNome = "nome" in alvo ? alvo.nome : "";
   const [d, setD] = useState<Dados | null>(conhecido ?? null);
@@ -115,6 +128,12 @@ function Uma({
   const [erro, setErro] = useState<string | null>(null);
   const [vez, setVez] = useState(0);
   const pagina = ("pagina" in alvo && alvo.pagina) || 1;
+  /** 0: formatado, página ou tabela. 1: o texto como está no arquivo. */
+  const [jeito, setJeito] = useState<0 | 1>(0);
+  const [original, setOriginal] = useState<Previa | null>(null);
+  const [vendoMudanca, setVendoMudanca] = useState("arquivo" in alvo && !!alvo.mudou);
+  const [m, setM] = useState<OQueMudou | null>(null);
+  const doId = "arquivo" in alvo ? alvo.arquivo : null;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `alvo` é fixo nesta montagem (tem key); `vez` tenta de novo
   useEffect(() => {
@@ -140,6 +159,33 @@ function Uma({
   }, [api, previa, vez]);
 
   const nome = d?.nome ?? doNome;
+  useEffect(() => {
+    if (vendoMudanca && doId && !m) api.oQueMudou(doId).then(setM, (e: Error) => setErro(e.message));
+  }, [api, vendoMudanca, doId, m]);
+  const csv = p?.tipo === "planilha" && ehCsv(nome) && doId !== null;
+  useEffect(() => {
+    if (csv && jeito && !original && doId)
+      api.previaDoArquivo(doId, { original: true }).then(setOriginal, (e: Error) => setErro(e.message));
+  }, [api, csv, jeito, original, doId]);
+  /** As próximas linhas entram embaixo das que já estão. */
+  const maisLinhas = (de: Previa, por: (p: Previa) => void) => async () => {
+    if (de.tipo !== "texto" || !doId) return;
+    const r = await api
+      .previaDoArquivo(doId, { pagina: Math.round((de.ate ?? 0) / 2000) + 1, original: csv || undefined })
+      .catch(() => null);
+    if (r?.tipo === "texto") por({ ...r, de: de.de, texto: `${de.texto.replace(/\n$/, "")}\n${r.texto}` });
+  };
+  const dela = p?.tipo === "texto" && !!p.texto && ehPagina(nome) && d?.autor === "alice" && !p.cortado;
+  const duas: [string, string] | null = vendoMudanca
+    ? null
+    : csv
+      ? ["Tabela", "Texto original"]
+      : dela
+        ? ["Página", "Código"]
+        : p?.tipo === "texto" && p.texto && jeitoDoTexto(nome) === "md"
+          ? ["Formatado", "Texto original"]
+          : null;
+  const texto = p?.tipo === "texto" ? p : jeito && original?.tipo === "texto" ? original : null;
   const daConversa = d && "arquivo" in alvo ? (d as Arquivo) : null;
   const acoes = useAcoesDoArquivo({
     id: "arquivo" in alvo ? alvo.arquivo : "",
@@ -159,12 +205,19 @@ function Uma({
           </T>
           {d && (
             <T numberOfLines={1} style={s.detalhe}>
-              {lugar ? nome : daConversa ? detalheDoArquivo(daConversa) : d.detalhe}
+              {vendoMudanca && m
+                ? `Versão ${m.versao} comparada com a versão ${m.anterior.versao}`
+                : lugar
+                  ? nome
+                  : daConversa
+                    ? detalheDoArquivo(daConversa)
+                    : d.detalhe}
             </T>
           )}
         </View>
         {daConversa && <TresPontos a={daConversa} acoes={acoes} />}
       </View>
+      {duas && <DoisJeitos nomes={duas} on={jeito} mudar={setJeito} />}
       <View style={{ flex: 1, backgroundColor: p?.tipo === "planilha" ? cor.branco : "#D9DBEA" }}>
         {erro !== null ? (
           <View style={s.meio}>
@@ -175,12 +228,24 @@ function Uma({
           </View>
         ) : miolo ? (
           miolo
-        ) : !p ? (
+        ) : vendoMudanca && m ? (
+          <LinhasQueMudaram m={m} />
+        ) : !p || vendoMudanca ? (
           <Abrindo t={d?.tipo ?? tipoPeloNome(nome).tipo ?? "pdf"} />
         ) : p.tipo === "pdf" ? (
           <Paginas alvo={alvo} versao={versaoDo(d ?? {})} nome={nome} primeira={p} />
         ) : p.tipo === "foto" ? (
           <Zoom uri={p.imagem} razao={p.altura / p.largura} alt={nome} />
+        ) : csv && jeito ? (
+          original?.tipo === "texto" && (
+            <MioloDoTexto nome={nome} p={original} original mais={maisLinhas(original, setOriginal)} />
+          )
+        ) : p.tipo === "texto" ? (
+          dela && !jeito ? (
+            <PaginaDela nome={nome} texto={p.texto} />
+          ) : (
+            <MioloDoTexto nome={nome} p={p} original={!!jeito} mais={doId ? maisLinhas(p, setP) : undefined} />
+          )
         ) : p.tipo === "planilha" ? (
           <Planilha p={p} aba={aba} irPara={setAba} />
         ) : (
@@ -189,13 +254,62 @@ function Uma({
           </ScrollView>
         )}
       </View>
-      {daConversa && <Pe a={daConversa} acoes={acoes} baixo={ins.bottom} />}
+      {daConversa && vendoMudanca && m ? (
+        <View style={[s.pe, { paddingBottom: Math.max(ins.bottom, 14) + 4, flexDirection: "row", gap: 8 }]}>
+          <Btn
+            rotulo={`Voltar para a versão ${m.anterior.versao}`}
+            style={s.metade}
+            onPress={() =>
+              api.voltarVersao(daConversa.id).then(
+                () => {
+                  avisarQueMudou();
+                  aoFechar();
+                },
+                (e: Error) => setErro(e.message),
+              )
+            }
+          />
+          <Btn rotulo="Ver o arquivo" tipo="secundario" style={s.metade} onPress={() => setVendoMudanca(false)} />
+        </View>
+      ) : (
+        daConversa && (
+          <Pe
+            a={daConversa}
+            acoes={acoes}
+            baixo={ins.bottom}
+            copiar={
+              texto?.texto
+                ? async () => copiarTexto(texto.cortado ? await lerTexto(await acoes.caminho()) : texto.texto)
+                : undefined
+            }
+          />
+        )
+      )}
     </View>
   );
 }
 
-function Pe({ a, acoes, baixo }: { a: Arquivo; acoes: AcoesDoArquivo; baixo: number }) {
+function Pe({
+  a,
+  acoes,
+  baixo,
+  copiar,
+}: {
+  a: Arquivo;
+  acoes: AcoesDoArquivo;
+  baixo: number;
+  /** um arquivo de texto: copiar vem antes de salvar, que fica nos três pontos */
+  copiar?: () => Promise<void>;
+}) {
   const st = acoes.situacao;
+  const [fez, setFez] = useState<"" | "sim" | "nao">("");
+  const levar = () =>
+    copiar?.()
+      .then(
+        () => setFez("sim"),
+        () => setFez("nao"),
+      )
+      .finally(() => setTimeout(() => setFez(""), 2000));
   return (
     <View style={[s.pe, { paddingBottom: Math.max(baixo, 14) + 4 }]}>
       <CartaoDaVinda a={a} acoes={acoes} />
@@ -203,7 +317,17 @@ function Pe({ a, acoes, baixo }: { a: Arquivo; acoes: AcoesDoArquivo; baixo: num
       {!acoes.grande && st?.tipo !== "trazendo" && (
         <View style={{ flexDirection: "row", gap: 8 }}>
           <Btn rotulo="Compartilhar" icone="compartilhar" style={s.metade} onPress={acoes.compartilhar} />
-          <Btn rotulo="Salvar no celular" tipo="secundario" style={s.metade} onPress={acoes.salvar} />
+          {copiar ? (
+            <Btn
+              rotulo={fez === "sim" ? "Copiado" : fez === "nao" ? "Não copiou" : "Copiar tudo"}
+              icone={fez === "sim" ? "check" : "copiar"}
+              tipo="secundario"
+              style={s.metade}
+              onPress={levar}
+            />
+          ) : (
+            <Btn rotulo="Salvar no celular" tipo="secundario" style={s.metade} onPress={acoes.salvar} />
+          )}
         </View>
       )}
     </View>

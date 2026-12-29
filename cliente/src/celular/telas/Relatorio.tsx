@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { pedacos } from "../../nucleo/marcado";
 import type { Relatorio as TipoRelatorio } from "../../nucleo/tipos";
 import { Botao, T } from "../componentes/base";
 import { EstadoDemanda, estilos as ef, quando, VoltarPara } from "../componentes/frentes";
@@ -9,6 +8,8 @@ import { Abaixo, Responder, Seta } from "../componentes/icones";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { cor, fonte } from "../tema";
+import { MensagemVisual } from "../visual/contexto";
+import { EmLinha, Formatado } from "../visual/Texto";
 
 function duracao(s: number): string {
   const min = Math.max(1, Math.round(s / 60));
@@ -24,16 +25,7 @@ function Paragrafo({ inicio, texto, serif }: { inicio: string; texto: string; se
   return (
     <T style={st}>
       <T style={[st, { fontFamily: serif ? fonte.serifMedia : fonte.sansForte }]}>{inicio}</T>{" "}
-      {pedacos(texto).map((p, i) =>
-        p.marcado ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
-          <T key={i} style={[st, ef.mem]}>
-            {p.texto}
-          </T>
-        ) : (
-          p.texto
-        ),
-      )}
+      <EmLinha texto={texto} sans={!serif} />
     </T>
   );
 }
@@ -48,6 +40,7 @@ export function Relatorio({ id, voltar }: { id: string; voltar: () => void }) {
   const [ajuste, setAjuste] = useState<string | null>(null);
   const [indo, setIndo] = useState(false);
   const baixo = useSafeAreaInsets().bottom;
+  const { width } = useWindowDimensions();
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
 
   useEffect(() => {
@@ -95,6 +88,11 @@ export function Relatorio({ id, voltar }: { id: string; voltar: () => void }) {
             {c.aconteceu ? <Paragrafo inicio="O que aconteceu:" texto={c.aconteceu} serif /> : null}
             {c.lembrar ? <Paragrafo inicio="O que lembrar:" texto={c.lembrar} /> : null}
             {c.aberto ? <Paragrafo inicio="O que ficou em aberto:" texto={c.aberto} /> : null}
+            {c.detalhes ? (
+              <MensagemVisual.Provider value={{ em: r.criado_em, largura: width - 40 }}>
+                <Formatado texto={c.detalhes} />
+              </MensagemVisual.Provider>
+            ) : null}
             {c.itens?.length ? (
               <View accessibilityRole="list">
                 {c.itens.map((it, i) => (

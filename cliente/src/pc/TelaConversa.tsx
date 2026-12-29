@@ -25,9 +25,9 @@ import {
   lembrancaLimpa,
   ler,
   type Mensagem,
-  NOME,
   notaDaOrigem,
   type OrigemLembranca,
+  oQueFaltou,
   pedacos,
   RespostaAoVivo,
   ROTULO_INICIAL,
@@ -986,14 +986,6 @@ const BlocoAlice = memo(function BlocoAlice({
     </div>
   );
 });
-
-/** O que ficou pela metade quando ele parou: "o gráfico ficar pronto". */
-function oQueFaltou(bs: ReturnType<typeof ler> | null): string | null {
-  const u = bs?.[bs.length - 1];
-  if (!u || (u.t !== "peca" && u.t !== "desenho") || u.fechado) return null;
-  if (u.t === "desenho") return "o desenho ficar pronto";
-  return `${NOME[u.tipo]} ficar pront${u.tipo === "lado" || u.tipo === "tempo" ? "a" : "o"}`;
-}
 
 const tentarPasta = (l: LeituraPasta, p?: AcoesDasPerguntas) => p?.dizer(`Tente ler a pasta ${l.pasta.nome} de novo.`);
 

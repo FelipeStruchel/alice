@@ -22,6 +22,7 @@ import {
   fraseDeUso,
   horaCurta,
   type LembrancaSabe,
+  lembrancaLimpa,
   NAO_USO_MAIS,
   type NomeDesenho,
   type PedidoEsquecer,
@@ -141,7 +142,7 @@ export function FolhaDaLembranca({
   const zap = l.de === "whatsapp";
   const titulo =
     modo === "ver"
-      ? textoSabe(l.texto)
+      ? lembrancaLimpa(l.texto)
       : modo === "corrigir"
         ? "Corrigir"
         : zap
@@ -559,7 +560,7 @@ function Esquecer({
           {`, ${quandoSabe(l.em, agora)}`}
         </T>
       )}
-      <T style={s.cita}>{textoSabe(l.texto)}</T>
+      <T style={s.cita}>{lembrancaLimpa(l.texto)}</T>
       <T style={s.texto}>{l.corrigida_em ? AS_DUAS_VERSOES : zap ? SO_A_MINHA_COPIA : NAO_USO_MAIS}</T>
       {parecidas.length > 0 && (
         <View style={s.parte}>
@@ -582,7 +583,7 @@ function Esquecer({
                 })
               }
             >
-              {resumir(textoSabe(p.texto))}
+              {resumir(lembrancaLimpa(p.texto))}
             </Marcar>
           ))}
         </View>

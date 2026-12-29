@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Image, type ImageStyle, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { type Arquivo, CORES_DA_FOLHA, colunasDeNumero, type Previa, type TipoArquivo } from "../../nucleo";
+import { type Arquivo, colunasDeNumero, coresDaFolha, type Previa, type TipoArquivo } from "../../nucleo";
 import { Desenho } from "../componentes/aprov";
 import { T } from "../componentes/base";
 import { cor, fonte } from "../tema";
@@ -10,7 +10,7 @@ import { useArquivos, versaoDo } from "./contexto";
 
 /** A folhinha com as letras do tipo. A cor diz o que é. */
 export function Folhinha({ tipo, selo, t = 34 }: { tipo: TipoArquivo; selo: string; t?: number }) {
-  const { fundo, letra } = CORES_DA_FOLHA[tipo];
+  const { fundo, letra } = coresDaFolha(tipo, selo);
   const alto = Math.round((t * 44) / 36);
   const corpo = (t / 36) * (selo.length > 3 ? 9.6 : 11);
   return (

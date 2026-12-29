@@ -40,6 +40,7 @@ type Valor = {
   previa: (alvo: AlvoPrevia, versao: string, o: PedidoDePrevia) => Promise<Previa>;
   apagar: (a: Pick<Arquivo, "id" | "nome">) => void;
   ouvirMudanca: (f: () => void) => () => void;
+  avisarQueMudou: () => void;
   /** a fila de envio, que continua valendo se a tela trocar no meio */
   novaFila: (conversa: () => Promise<string>) => FilaDeAnexos;
 };
@@ -154,8 +155,8 @@ export function ProvedorDeArquivos({ children }: { children: React.ReactNode }) 
   }, [mudou]);
 
   const valor = useMemo<Valor>(
-    () => ({ api, pcLigado, abrir, previa, apagar, ouvirMudanca, novaFila }),
-    [api, pcLigado, abrir, previa, apagar, ouvirMudanca, novaFila],
+    () => ({ api, pcLigado, abrir, previa, apagar, ouvirMudanca, avisarQueMudou: mudou, novaFila }),
+    [api, pcLigado, abrir, previa, apagar, ouvirMudanca, mudou, novaFila],
   );
   return (
     <Contexto.Provider value={valor}>
@@ -292,10 +293,16 @@ export function useAcoesDoArquivo(a: ParaAcoes) {
     situacao,
     /** acima disto o celular não abre; o cartão já diz */
     grande: a.tamanho > LIMITE_CELULAR,
-    async abrir(o?: { conhecido?: Arquivo; fotos?: FotosDaMensagem; pagina?: number | null }) {
+    async abrir(o?: { conhecido?: Arquivo; fotos?: FotosDaMensagem; pagina?: number | null; mudou?: boolean }) {
       if (!pcLigado && !(await temPrevia(a))) return setSituacao({ tipo: "sem_pc" });
       setSituacao((s) => (s?.tipo === "sem_pc" ? null : s));
-      abrir({ arquivo: a.id, pagina: o?.pagina }, o);
+      abrir({ arquivo: a.id, pagina: o?.pagina, mudou: o?.mudou }, o);
+    },
+    /** a cópia inteira neste celular, para copiar o texto todo */
+    async caminho(): Promise<string> {
+      const uri = await trazer(() => {});
+      if (!uri) throw new Error("não veio");
+      return uri;
     },
     compartilhar: mandarParaFora,
     salvar: guardarNoCelular,

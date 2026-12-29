@@ -8,7 +8,9 @@ import {
   avisoDaPasta,
   detalheDaPasta,
   detalheDoArquivo,
+  ehComando,
   type FilaDeAnexos,
+  FRASE_COMANDO_CELULAR,
   fraseApagado,
   fraseMontando,
   fraseMudou,
@@ -27,6 +29,7 @@ import { T } from "../componentes/base";
 import { Ligacao } from "../componentes/sabe";
 import { cor, fonte } from "../tema";
 import { useAcoesDoArquivo, useArquivos, useRetomar, versaoDo } from "./contexto";
+import { ComecoDoTexto } from "./DeTexto";
 import { MenuDoArquivo, TresPontos } from "./Menu";
 import { Andamento, Folhinha, ImagemDoArquivo, Papel, PastaDesenho, Tabela } from "./pecas";
 import { CartaoDaVinda, LinhaDoSalvo } from "./Situacao";
@@ -347,6 +350,7 @@ export function CartaoDela({ a, dizer }: { a: Arquivo; dizer?: (texto: string) =
   if (acoes.grande || (st && st.tipo !== "salvo" && st.tipo !== "sem_espaco"))
     return <CartaoDaVinda a={a} acoes={acoes} dizer={dizer} />;
   const anterior = a.anterior;
+  const comando = a.tipo === "texto" && ehComando(a.nome);
   return (
     <>
       <View accessibilityLabel={`Arquivo da Alice: ${a.nome}`} style={s.dela}>
@@ -355,7 +359,8 @@ export function CartaoDela({ a, dizer }: { a: Arquivo; dizer?: (texto: string) =
             <Tabela linhas={p.abas[0].linhas.slice(0, 6)} />
           </View>
         )}
-        {p && p.tipo !== "planilha" && (
+        {p?.tipo === "texto" && <ComecoDoTexto nome={a.nome} texto={p.texto} />}
+        {p && p.tipo !== "planilha" && p.tipo !== "texto" && (
           <View style={s.lado} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {"imagem" in p ? (
               <Image source={{ uri: p.imagem }} style={{ width: 290, height: (290 * p.altura) / p.largura }} />
@@ -379,12 +384,23 @@ export function CartaoDela({ a, dizer }: { a: Arquivo; dizer?: (texto: string) =
             </View>
             <TresPontos a={a} acoes={acoes} />
           </View>
-          {anterior && (
+          {comando && <T style={s.mudou}>{FRASE_COMANDO_CELULAR}</T>}
+          {anterior && a.tipo === "texto" && (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+              <T style={s.mudou}>{`Versão ${a.versao}.`}</T>
+              <Ligacao rotulo="Ver o que mudou" aoTocar={() => acoes.abrir({ conhecido: a, mudou: true })} />
+            </View>
+          )}
+          {anterior && a.tipo !== "texto" && (
             <Ligacao rotulo={`Ver a versão ${anterior.versao}`} aoTocar={() => abrir({ arquivo: anterior.id })} />
           )}
           {a.mudado_em && !a.sumiu && <T style={s.mudou}>{fraseMudou(a, new Date())}</T>}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            <Btn rotulo="Abrir" style={s.botao} onPress={() => acoes.abrir({ conhecido: a })} />
+            <Btn
+              rotulo={comando ? "Ver o texto" : "Abrir"}
+              style={s.botao}
+              onPress={() => acoes.abrir({ conhecido: a })}
+            />
             <Btn
               rotulo="Compartilhar"
               tipo="secundario"
