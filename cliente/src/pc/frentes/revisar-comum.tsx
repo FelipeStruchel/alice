@@ -3,7 +3,8 @@
  * na conversa: cores, inicial colorida, selo de status, ícones e o CSS próprio (frentes-revisar.css).
  */
 import { useLayoutEffect } from "react";
-import { type CorFrente, pedacos, type StatusDemanda } from "../../nucleo";
+import type { CorFrente, StatusDemanda } from "../../nucleo";
+import { EmLinha } from "../visual/Texto";
 
 /** Ordem das bolinhas na escolha de cor, como no design. */
 export const ORDEM_CORES: CorFrente[] = ["azul", "verde", "laranja", "rosa", "indigo"];
@@ -36,23 +37,8 @@ export function InicialRv({ cor, letra, tamanho }: { cor: CorFrente; letra: stri
   );
 }
 
-/** Texto com o que veio da memória ([[ ]]) marcado. */
-export function Marcado({ texto }: { texto: string }) {
-  return (
-    <>
-      {pedacos(texto).map((p, i) =>
-        p.marcado ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
-          <span key={i} className="mem">
-            {p.texto}
-          </span>
-        ) : (
-          p.texto
-        ),
-      )}
-    </>
-  );
-}
+/** Texto dela com o negrito, o código e o que veio da memória ([[ ]]) no lugar dos sinais. */
+export const Marcado = ({ texto }: { texto: string }) => <EmLinha texto={texto} />;
 
 const SELOS: Record<StatusDemanda, [string, string]> = {
   proposta: ["Proposta da Alice", "proposta"],

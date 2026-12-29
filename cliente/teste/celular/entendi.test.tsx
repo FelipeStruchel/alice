@@ -3,6 +3,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { OQueEuEntendiCelular } from "../../src/celular/componentes/OQueEuEntendi";
 import { ApiAlice, type CartaoEntendi, transporteLocal } from "../../src/nucleo";
 
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
 vi.mock("react-native-svg", () => {
   const Nada = () => null;
   return { default: Nada, Svg: Nada, Path: Nada, Circle: Nada, Rect: Nada };

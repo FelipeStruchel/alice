@@ -11,6 +11,7 @@ import {
 } from "../../../cliente/src/nucleo/arquivos";
 import { AnexosDaCaixa, folhinha } from "./anexos";
 import { type Cartao, CartaoNaCaixa } from "./cartao";
+import { formatada } from "./formatada";
 import { esc, ic, onda } from "./icones";
 import { pagina } from "./pagina";
 
@@ -43,6 +44,9 @@ let fechando: ReturnType<typeof setTimeout> | undefined;
 const FECHA_MS = 4000;
 /** O cartão já diz tudo. Uma resposta maior que isto fala de outra coisa também, e fica em cima dele. */
 const FALA_CURTA = 160;
+
+// A janela cresce com a resposta, até caber na tela; daí em diante, a resposta rola.
+document.documentElement.style.setProperty("--cabe", `${Math.round(Math.min(560, screen.availHeight / 2))}px`);
 
 function ajustar(): void {
   void pagina.tamanho(caixa.getBoundingClientRect().height + 40);
@@ -166,8 +170,7 @@ function resposta(final: boolean): void {
     )
     .join("");
   const feitos = (anexosDela.arquivos ?? []).filter((a) => a.estado === "pronto" || a.estado === "montando");
-  const limpo = texto.replace(/\[\[([^\]]*)\]\]/g, "$1");
-  corpo.innerHTML = `<div class="resposta">${linhas}<p class="texto">${esc(limpo)}</p>${feitos.map(arquivoDela).join("")}${
+  corpo.innerHTML = `<div class="resposta">${linhas}${formatada(texto, !final)}${feitos.map(arquivoDela).join("")}${
     final && conversa && !feitos.length
       ? `<div class="acoes"><button type="button" class="btn sec peq" id="continuar">Continuar na janela</button><span>Fica salva como conversa nova.</span></div>`
       : ""

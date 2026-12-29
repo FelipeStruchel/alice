@@ -2,7 +2,7 @@
 // arrastar, com os mesmos avisos da conversa. A fila de envio é a mesma do app (cliente/src/nucleo/arquivos.ts).
 import {
   type Anexo,
-  CORES_DA_FOLHA,
+  coresDaFolha,
   type Escolhido,
   FilaDeAnexos,
   FRASE_NAO_ABRI_PASTA,
@@ -24,7 +24,7 @@ export type PonteAnexos = {
 type Pedido = { caminho: string; nome: string; arquivos: number };
 
 export function folhinha(tipo: TipoArquivo, selo: string, t = 30): string {
-  const { fundo, letra } = CORES_DA_FOLHA[tipo];
+  const { fundo, letra } = coresDaFolha(tipo, selo);
   return `<svg width="${t}" height="${Math.round((t * 44) / 36)}" viewBox="0 0 36 44" aria-hidden="true"><path d="M4 0h20l12 12v28a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z" fill="${fundo}"/><path d="M24 0l12 12H27a3 3 0 0 1-3-3z" fill="${letra}" opacity=".35"/><text x="18" y="32" text-anchor="middle" font-size="${selo.length > 3 ? 9.6 : 11}" font-weight="700" fill="${letra}">${esc(selo)}</text></svg>`;
 }
 const PASTA =

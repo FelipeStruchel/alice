@@ -35,11 +35,12 @@ import { TelaCelulares, TelaParear } from "./TelaCelulares";
 import { TelaCofre } from "./TelaCofre";
 import { TelaComputador } from "./TelaComputador";
 import { TelaConectores, TelaGoogleAgenda } from "./TelaConectores";
-import { TelaConversa } from "./TelaConversa";
+import { ComSabe, TelaConversa } from "./TelaConversa";
 import { TelaEntrar, TelaNavegador, TelaPedidoNav } from "./TelaNavegador";
 import { TelaRegistros } from "./TelaRegistros";
 import { TelaTrechos } from "./TelaTrechos";
 import { TelaConversasZap, TelaWhatsApp } from "./TelaWhatsApp";
+import { conferirFotos, FotosPedidas } from "./visual/FotosPedidas";
 
 type Tela =
   | { tela: "conversa"; id: string | null; mensagem?: number; mensagens: Mensagem[]; visita: number }
@@ -167,6 +168,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
   return (
     <ProvedorDeDialogo>
       <ProvedorDeArquivos api={api} anunciar={anunciar}>
+        <FotosPedidas api={api} />
         <Lateral
           conversas={conversas}
           rota={rota}
@@ -273,20 +275,25 @@ export function AppPC({ api }: { api: ApiAlice }) {
             />
           )}
           {tela?.tela === "conversa" && (
-            <TelaConversa
-              key={tela.visita}
-              api={api}
-              id={tela.id}
-              mensagem={tela.mensagem}
-              mensagens={tela.mensagens}
-              conversas={conversas ?? []}
-              anunciar={anunciar}
-              aoCriar={(id) => definirRota({ tela: "conversa", id })}
-              aoEnviar={(e) => {
-                envio.current = e;
-              }}
-              aoResponder={carregarConversas}
-            />
+            <ComSabe.Provider value={comSabe}>
+              <TelaConversa
+                key={tela.visita}
+                api={api}
+                id={tela.id}
+                mensagem={tela.mensagem}
+                mensagens={tela.mensagens}
+                conversas={conversas ?? []}
+                anunciar={anunciar}
+                aoCriar={(id) => definirRota({ tela: "conversa", id })}
+                aoEnviar={(e) => {
+                  envio.current = e;
+                }}
+                aoResponder={() => {
+                  carregarConversas();
+                  conferirFotos();
+                }}
+              />
+            </ComSabe.Provider>
           )}
         </main>
         <div className="so-leitor" role="status" aria-live="polite" id="anuncio">

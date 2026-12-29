@@ -49,8 +49,12 @@ def mandar(a: Arquivos, nome: str, dados: bytes, conversa: str = "c1") -> dict:
         ("thor.png", foto(), "Foto"),
         ("carta.docx", docx(["Olá, Sr. Osvaldo."]), "Documento"),
         ("gastos.xlsx", xlsx([["Gasto", "Valor"], ["Luz", 212.1], ["Total", 212.1]]), "Planilha, 1 linha"),
-        ("receita.txt", b"2 ovos", "Texto"),
-        ("lista.csv", "item;preço\nbolo;80\nvela;5\n".encode(), "Planilha, 2 linhas"),
+        ("receita.txt", b"2 ovos", "Texto, 1 linha"),
+        ("anotacoes.md", b"# Oi", "Texto formatado"),
+        ("config.json", b'{\n"a": 1\n}', "JSON, 3 linhas"),
+        ("copia.bat", b"@echo off\r\ncopy a b\r\n", "Comandos do Windows, 2 linhas"),
+        ("notas.txt", b"", "Texto, vazio"),
+        ("lista.csv", "item;preço\nbolo;80\nvela;5\n".encode(), "CSV, 2 linhas"),
     ],
 )
 def test_guarda_cada_tipo_e_diz_o_que_e(arq, nome, dados, detalhe):

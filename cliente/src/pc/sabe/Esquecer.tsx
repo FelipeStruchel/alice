@@ -8,6 +8,7 @@ import {
   caixaDaConversa,
   diaSabe,
   type LembrancaSabe,
+  lembrancaLimpa,
   MUITAS,
   NAO_USO_MAIS,
   type PedidoEsquecer,
@@ -206,7 +207,7 @@ export function EsquecerUma({
                 })
               }
             >
-              {resumir(textoSabe(p.texto))}
+              {resumir(lembrancaLimpa(p.texto))}
             </Caixinha>
           ))}
         </section>
@@ -284,7 +285,7 @@ export function EsquecerVarias({
               </li>
             ) : (
               <li key={x.chave}>
-                {resumir(textoSabe(x.texto), 70)}
+                {resumir(lembrancaLimpa(x.texto), 70)}
                 <small>{`${ondeFoi(x)}, ${diaSabe(x.em, agora)}`}</small>
               </li>
             ),

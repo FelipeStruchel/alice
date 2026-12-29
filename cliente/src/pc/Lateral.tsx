@@ -17,6 +17,7 @@ import { useEstiloLembretes } from "./lembretes/comum";
 import { Ic, useEstiloAprovacoes } from "./pecas";
 import { emComputador, emFrentes, type Rota } from "./rotas";
 import { estadoDoNavegador, useEstiloNavegador } from "./TelaNavegador";
+import { useEstiloVisual } from "./visual/contexto";
 
 type Props = {
   conversas: Conversa[] | null;
@@ -75,6 +76,7 @@ export function Lateral({
   // Etapa 5: Aprovações e Conectores entram só com a fila ativa; sem ela a barra fica como a aprovada na etapa 2.
   const comFila = aprovacoes?.ativo === true;
   useEstiloAprovacoes(comFila);
+  useEstiloVisual((conversas?.length ?? 0) > 8); // com muitas conversas, a lista rola em vez de espremer
   const emConectores = ["conectores", "conector", "whatsapp", "conversasZap", "trechosZap"].includes(rota?.tela ?? "");
   // A página Conectores lista o WhatsApp e o Navegador junto com os plugins: o link sempre leva a ela.
   const hrefConectores = "#/conectores";

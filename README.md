@@ -338,8 +338,10 @@ Feito, na `main`:
 - **O que a Alice sabe**: a página com tudo o que ela guardou, no PC e no celular, com corrigir e esquecer de
   verdade.
 - **Arquivos na conversa**: mandar, ver, pedir de volta em PDF, planilha ou Word, mandar por WhatsApp com aprovação
-  e ler direto de uma pasta do PC ([docs/arquivos.md](docs/arquivos.md)). Contas e gráficos ficam para a caixa de rodar
-  código.
+  e ler direto de uma pasta do PC ([docs/arquivos.md](docs/arquivos.md)). Contas e gráficos dentro de um arquivo ficam
+  para a caixa de rodar código.
+- **Respostas visuais**: texto formatado, código, tabela, cartões, gráficos e desenho na conversa, salvos como foto, e
+  arquivos de texto com prévia e versões ([docs/respostas-visuais.md](docs/respostas-visuais.md)).
 - **Alice pensando**: etapas reais da resposta ao vivo, aviso de demora e Parar.
 - **Transcrição, só a avaliação**: Whisper local contra o Gemini em áudio em português; escolhido o
   `large-v3-turbo` local.

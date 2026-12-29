@@ -192,6 +192,7 @@ class Ferramentas:
             tipos.PDF: ("Montando o PDF", "Montou um PDF"),
             tipos.PLANILHA: ("Montando a planilha", "Montou uma planilha"),
             tipos.WORD: ("Montando o documento", "Montou um documento"),
+            tipos.TEXTO: ("Montando o arquivo", "Montou um arquivo"),
         }[tipo]
         if not self.conversa or not self.resposta:
             return {"ok": False, "erro": "só dá para montar arquivos numa conversa"}
@@ -381,6 +382,29 @@ class Ferramentas:
             return {"ok": False, "erro": _frase(e)}
         return propor_rascunho(self.pasta, contato, texto, por_que, arquivo=a)
 
+    def propor_visual(self, contato: str, titulo: str, texto: str = "", por_que: str = "") -> dict[str, Any]:
+        """O cartão, gráfico, tabela ou desenho vira foto na tela dela (é a tela que desenha), e só então o pedido
+        entra em Aprovações."""
+        from ..mcp_server import achar_contato
+
+        if not self.conversa or not self.resposta:
+            return {"ok": False, "erro": "só dá para fazer isso numa conversa"}
+        if not titulo.strip():
+            return {"ok": False, "erro": "diga o titulo do que mandar, igual ao que está na conversa"}
+        c = achar_contato(self.pasta, contato)
+        if "erro" in c:
+            return {"ok": False, **c}
+        self.arquivos.pedir_foto(self.conversa, titulo.strip(), "whatsapp", resposta=self.resposta, para=c["nome"],
+                                 texto=texto.strip()[:4000], por_que=por_que.strip()[:300])  # fmt: skip
+        return {
+            "ok": True,
+            "situacao": "vai para Aprovações como foto, e a conversa já mostra isso: não repita",
+        }
+
+    def so_em_texto(self, ligado: bool, sempre: bool) -> dict[str, Any]:
+        self.arquivos.por_so_texto("" if sempre and ligado else self.conversa, ligado)
+        return {"ok": True, "vale": "para sempre" if sempre and ligado else "nesta conversa"}
+
 
 def frase_leu(a: dict[str, Any], de: int, ate: int) -> str:
     total = a["info"].get("paginas") or 1
@@ -457,8 +481,32 @@ def registrar(srv: Any, pasta: Path, memoria: Memoria) -> Ferramentas:
         """Faz uma planilha. `abas`: [{"nome": "Por mês", "colunas": [{"nome": "Gasto"}, {"nome": "Dezembro", "tipo":
         "dinheiro", "somar": true}], "linhas": [["Luz", 212.1]]}]. `tipo` da coluna: texto, numero, dinheiro, data
         (AAAA-MM-DD) ou porcento (0.12 é 12%). `somar` põe a linha de total no fim: não escreva o total você. Gráfico
-        ainda não dá. `versao_de`: o id da planilha que ela pediu para mudar (mande tudo, já com a mudança)."""
+        dentro da planilha ainda não dá: faça na conversa. `versao_de`: o id da planilha que ela pediu para mudar (mande
+        tudo, já com a mudança)."""
         return f.montar(tipos.PLANILHA, nome, abas, titulo, versao_de)
+
+    @srv.tool()
+    def montar_arquivo_de_texto(nome: str, texto: str, versao_de: str = "") -> dict[str, Any]:
+        """Faz um arquivo de texto ou de código: .md (anotação com formatação), .txt (bilhete, lista simples), .csv,
+        .json, .html (página com o CSS dentro, sem script nem nada da internet), .py, .js, .bat, .sh e outros. Use
+        quando ela pedir um arquivo assim, ou quando o texto passar de 200 linhas. `nome`: com a extensão
+        ("receita-da-vo.md").
+        `texto`: o conteúdo inteiro, igual ao que vai no arquivo. `versao_de`: o id do que ela pediu para mudar (mande
+        tudo, já com a mudança). Um .bat, .sh ou .ps1 roda se ela der dois cliques: diga em uma frase o que ele faz."""
+        return f.montar(tipos.TEXTO, nome, texto, "", versao_de)
+
+    @srv.tool()
+    def propor_visual_no_whatsapp(contato: str, titulo: str, texto: str = "", por_que: str = "") -> dict[str, Any]:
+        """Deixa pronto em Aprovações, como foto, um cartão, gráfico, tabela, linha do tempo ou desenho desta conversa,
+        quando ela pedir para mandar a alguém ("manda esse gráfico para a Marina"). Nada é enviado sem o sim dela.
+        `titulo`: o mesmo título que está na conversa. `texto`: a mensagem que vai junto, em primeira pessoa."""
+        return f.propor_visual(contato, titulo, texto, por_que)
+
+    @srv.tool()
+    def responder_so_em_texto(ligado: bool = True, sempre: bool = False) -> dict[str, Any]:
+        """Quando ela pedir para você responder só em texto, sem cartões e gráficos. `sempre`: true só se ela disser que
+        é para todas as conversas. `ligado`: false quando ela quiser os cartões e gráficos de volta."""
+        return f.so_em_texto(ligado, sempre)
 
     @srv.tool()
     def propor_arquivo_no_whatsapp(contato: str, arquivo_id: str, texto: str, por_que: str = "") -> dict[str, Any]:
@@ -512,7 +560,10 @@ MUDAM = (
     "montar_pdf",
     "montar_documento",
     "montar_planilha",
+    "montar_arquivo_de_texto",
     "propor_arquivo_no_whatsapp",
+    "propor_visual_no_whatsapp",
+    "responder_so_em_texto",
     "pedir_pasta",
     "trazer_da_pasta",
     "oferecer_escolhas",

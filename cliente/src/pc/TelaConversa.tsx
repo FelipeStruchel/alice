@@ -1,4 +1,15 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  Fragment,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import {
   type AnexosDaMensagem,
@@ -22,9 +33,12 @@ import {
   type LeituraPasta,
   type Lembranca,
   type LembrancaSabe,
+  lembrancaLimpa,
+  ler,
   type Mensagem,
   notaDaOrigem,
   type OrigemLembranca,
+  oQueFaltou,
   pedacos,
   RespostaAoVivo,
   ROTULO_INICIAL,
@@ -36,6 +50,7 @@ import {
   type TipoArquivo,
   temMarca,
   textoSabe,
+  versoesDoDesenho,
 } from "../nucleo";
 import { AnexosNaCaixa, Clipe, Soltar, useCaixaDeArquivos } from "./arquivos/Caixa";
 import { type AcoesDasPerguntas, ArquivosDela, ArquivosDele, LeituraDaPasta, PerguntaDela } from "./arquivos/Cartoes";
@@ -51,6 +66,9 @@ import { Ic } from "./pecas";
 import { hashDaConversa, hashDeCorrigir } from "./rotas";
 import { useEstiloSabe } from "./sabe/comum";
 import { EsquecerUma } from "./sabe/Esquecer";
+import { type BlocoDesenho, type DaMensagem, MensagemVisual } from "./visual/contexto";
+import { CopiarResposta, ehSoFrase, Resposta } from "./visual/Texto";
+import { LinhaDaFoto, TextoDele, temForma } from "./visual/TextoDele";
 
 type Bloco =
   /** mid: id da mensagem no núcleo (as marcas de frentes usam); as novas ganham depois da resposta */
@@ -59,6 +77,8 @@ type Bloco =
       tipo: "alice";
       chave: number;
       mid?: number;
+      /** quando ela respondeu */
+      em?: string;
       texto: string;
       lembrancas: Lembranca[] | null;
       cursor: boolean;
@@ -130,6 +150,7 @@ export function TelaConversa(props: Props) {
             tipo: "alice",
             chave: chave(),
             mid: m.id,
+            em: m.em,
             texto: m.texto,
             lembrancas: m.lembrancas ?? null,
             cursor: false,
@@ -138,6 +159,7 @@ export function TelaConversa(props: Props) {
             arquivos: m.arquivos,
             leituras: m.leituras,
             perguntas: m.perguntas,
+            fotos: m.fotos,
           },
     ),
   );
@@ -187,9 +209,17 @@ export function TelaConversa(props: Props) {
   const caixa = useCaixaDeArquivos(api, garantirConversa, enviando);
   useAoMudarArquivos(() => {
     const conversa = cid.current;
-    if (!conversa || envio.current || !blocosRef.current.some(temAnexos)) return;
+    const espera = (b: Bloco) => temAnexos(b) || (b.tipo === "alice" && b.texto.includes("```"));
+    if (!conversa || envio.current || !blocosRef.current.some(espera)) return;
+    // a foto que o celular pediu entra numa resposta que não tinha arquivo nenhum
+    const comNovos = (b: Exclude<Bloco, { tipo: "erro" }>, ms: Mensagem[]) => {
+      const m = b.mid === undefined ? undefined : ms.find((x) => x.id === b.mid);
+      return (m?.arquivos?.length ?? 0) > (b.arquivos?.length ?? 0)
+        ? { ...b, arquivos: m?.arquivos }
+        : anexosNovos(b, ms);
+    };
     api.mensagens(conversa).then(
-      (ms) => setBlocos((bs) => bs.map((b) => (b.tipo === "erro" ? b : anexosNovos(b, ms)))),
+      (ms) => setBlocos((bs) => bs.map((b) => (b.tipo === "erro" ? b : comNovos(b, ms)))),
       () => {},
     );
   });
@@ -378,7 +408,15 @@ export function TelaConversa(props: Props) {
             pastas: anexos?.pastas,
           },
         ];
-    novos.push({ tipo: "alice", chave: k, texto: "", lembrancas: null, cursor: true, etapa: ROTULO_INICIAL });
+    novos.push({
+      tipo: "alice",
+      chave: k,
+      em: new Date().toISOString(),
+      texto: "",
+      lembrancas: null,
+      cursor: true,
+      etapa: ROTULO_INICIAL,
+    });
     flushSync(() => {
       setVazio(false);
       setBlocos((bs) => [...bs, ...novos]);
@@ -456,7 +494,9 @@ export function TelaConversa(props: Props) {
                 trilha,
                 parada: parou,
                 // parou ou deu erro: o que ela estava fazendo não ficou guardado
-                ...(parou || erro !== null ? { arquivos: undefined, leituras: undefined, perguntas: undefined } : {}),
+                ...(parou || erro !== null
+                  ? { arquivos: undefined, leituras: undefined, perguntas: undefined, fotos: undefined }
+                  : {}),
                 montando: parou ? b.montando : undefined,
               }
             : b,
@@ -506,6 +546,29 @@ export function TelaConversa(props: Props) {
       dizer: (t) => enviarRef.current(t),
     }),
     [api],
+  );
+  // O que as peças de uma resposta pedem à conversa: versões do desenho, a caixa de escrever e mandar por ele.
+  const daConversa = useMemo<DaConversa>(
+    () => ({
+      versoes: (b, k) => {
+        const bs = blocosRef.current;
+        const ate = bs.findIndex((x) => x.chave === k);
+        return versoesDoDesenho(
+          bs.slice(0, ate < 0 ? undefined : ate + 1).flatMap((x) => (x.tipo === "alice" ? [x.texto] : [])),
+          b,
+        );
+      },
+      escrever: (t) => {
+        const c = ta.current;
+        if (!c) return;
+        c.value = t;
+        c.style.height = "auto";
+        c.style.height = `${Math.min(c.scrollHeight, 220)}px`;
+        c.focus();
+      },
+      dizer: (t) => enviarRef.current(t),
+    }),
+    [],
   );
   const parar = useCallback(() => {
     if (cid.current) api.parar(cid.current).catch(() => {}); // já terminou: o fluxo fecha sozinho
@@ -683,6 +746,7 @@ export function TelaConversa(props: Props) {
                 abaixo={b.cursor ? undefined : abaixoDa(ultimaDele, b.cartoes)}
                 tentar={b.parada ? tentarDeNovo : undefined}
                 trocarArquivo={trocarArquivo}
+                conversa={daConversa}
                 // as perguntas dela só valem na última resposta
                 perguntas={b === blocos[blocos.length - 1] ? perguntas : undefined}
               />
@@ -777,6 +841,13 @@ const BlocoFelipe = memo(function BlocoFelipe({
   arquivos,
   pastas,
 }: { texto: string; apagada?: boolean } & AnexosDaMensagem) {
+  if (!apagada && texto && temForma(texto))
+    return (
+      <div className="msg-felipe vs-dele">
+        {(!!arquivos?.length || !!pastas?.length) && <ArquivosDele arquivos={arquivos} pastas={pastas} />}
+        <TextoDele texto={texto} />
+      </div>
+    );
   if (!arquivos?.length && !pastas?.length)
     return <div className="msg-felipe">{apagada ? <Apagada /> : <p>{texto}</p>}</div>;
   return (
@@ -787,7 +858,14 @@ const BlocoFelipe = memo(function BlocoFelipe({
   );
 });
 
-const temAnexos = (b: Bloco) => b.tipo !== "erro" && !!(b.arquivos?.length || b.pastas?.length || b.leituras?.length);
+const temAnexos = (b: Bloco) =>
+  b.tipo !== "erro" && !!(b.arquivos?.length || b.pastas?.length || b.leituras?.length || b.fotos?.length);
+
+type DaConversa = {
+  versoes: (b: BlocoDesenho, chave: number) => BlocoDesenho[];
+  escrever: (t: string) => void;
+  dizer: (t: string) => void;
+};
 
 const BlocoAlice = memo(function BlocoAlice({
   bloco,
@@ -797,6 +875,7 @@ const BlocoAlice = memo(function BlocoAlice({
   tentar,
   trocarArquivo,
   perguntas,
+  conversa,
 }: {
   bloco: Extract<Bloco, { tipo: "alice" }>;
   esquecidos: ReadonlySet<string>;
@@ -807,11 +886,35 @@ const BlocoAlice = memo(function BlocoAlice({
   tentar?: () => void;
   trocarArquivo: (a: Arquivo) => void;
   perguntas?: AcoesDasPerguntas;
+  conversa: DaConversa;
 }) {
-  const { texto, lembrancas, cursor, etapa, trilha, demorando, parada, arquivos, leituras, montando } = bloco;
+  const { texto, lembrancas, cursor, etapa, trilha, demorando, parada, arquivos, leituras, montando, fotos } = bloco;
   // Como no antigo: as notas aparecem se havia lembranças e o texto tem marca.
   const comNotas = !!lembrancas?.length && temMarca(texto);
-  const paragrafo = (
+  const formas = useMemo(() => {
+    const bs = ler(texto, cursor);
+    return ehSoFrase(bs) ? null : bs;
+  }, [texto, cursor]);
+  const { chave: k, em } = bloco;
+  const mensagem = useMemo<DaMensagem>(
+    () => ({
+      em,
+      chegando: cursor,
+      parada,
+      lembrancas,
+      temLink: /https?:\/\//.test(texto),
+      versoes: (b) => conversa.versoes(b, k),
+      escrever: conversa.escrever,
+      // desenhar de novo só vale enquanto ela não está respondendo
+      dizer: conversa.dizer,
+    }),
+    [em, cursor, parada, lembrancas, texto, conversa, k],
+  );
+  const paragrafo = formas ? (
+    <MensagemVisual.Provider value={mensagem}>
+      <Resposta bs={formas} texto={texto} cursor={cursor} copiavel />
+    </MensagemVisual.Provider>
+  ) : (
     <p className="alice-texto">
       {pedacos(texto).map((p, i) =>
         p.marcado ? (
@@ -826,10 +929,13 @@ const BlocoAlice = memo(function BlocoAlice({
       {cursor && <span className="cursor" aria-hidden="true" />}
     </p>
   );
+  const [perto, setPerto] = useState(false);
+  const faltou = parada && !montando?.length ? oQueFaltou(formas) : null;
   const viva = !!etapa && !texto;
   const fez = !!arquivos?.length || (!!montando?.length && !parada);
   const perguntou = (!cursor && perguntas && bloco.perguntas) || [];
-  const extras = viva || !!trilha?.length || !!parada || fez || !!leituras?.length || perguntou.length > 0;
+  const extras =
+    viva || !!trilha?.length || !!parada || fez || !!fotos?.length || !!leituras?.length || perguntou.length > 0;
   const corpo = viva ? (
     <div className="etapa-viva">
       <p role="status">
@@ -847,10 +953,17 @@ const BlocoAlice = memo(function BlocoAlice({
       {!viva && leituras?.map((l) => <LeituraDaPasta key={l.id} l={l} tentar={() => tentarPasta(l, perguntas)} />)}
       {corpo}
       {fez && <ArquivosDela arquivos={arquivos ?? []} montando={cursor ? montando : []} aoTrocar={trocarArquivo} />}
+      {!cursor && fotos?.map((f) => <LinhaDaFoto key={f.id} f={f} />)}
       {perguntas && perguntou.map((p) => <PerguntaDela key={p.id} p={p} acoes={perguntas} />)}
       {parada && (
         <div className="parada">
-          <span>{montando?.length ? fraseParouMontando(montando[0].tipo) : "Você parou a resposta aqui."}</span>
+          <span>
+            {montando?.length
+              ? fraseParouMontando(montando[0].tipo)
+              : faltou
+                ? `Você parou antes de ${faltou}.`
+                : "Você parou a resposta aqui."}
+          </span>
           {tentar && (
             <button className="btn sec" type="button" onClick={tentar}>
               Tentar de novo
@@ -862,7 +975,7 @@ const BlocoAlice = memo(function BlocoAlice({
     </div>
   ) : null;
   return (
-    <div className="alice">
+    <div className="alice" onPointerEnter={cursor || formas || !texto ? undefined : () => setPerto(true)}>
       {coluna ??
         (abaixo ? (
           <div className="rv-coluna">
@@ -872,6 +985,7 @@ const BlocoAlice = memo(function BlocoAlice({
         ) : (
           paragrafo
         ))}
+      {perto && !formas && !cursor && <CopiarResposta texto={texto} />}
       <div className="notas" hidden={!comNotas}>
         {lembrancas
           ?.slice(0, 4)
@@ -940,6 +1054,9 @@ function menosMovimento(): boolean {
   return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** Esta Alice tem a lista do que ela sabe? Sem ela, não há onde corrigir, e a nota fica como sempre foi. */
+export const ComSabe = createContext(true);
+
 function Nota({
   lembranca: l,
   esquecer,
@@ -949,32 +1066,29 @@ function Nota({
 }) {
   const [aberta, setAberta] = useState(false);
   const [falhas, setFalhas] = useState<string[]>([]);
-  if (l.origem)
-    return (
-      <NotaDoArquivo
-        l={l}
-        o={l.origem}
-        falhas={falhas}
-        esquecer={() => esquecer(l, (m) => setFalhas((f) => [...f, m]))}
-      />
-    );
+  const comSabe = useContext(ComSabe);
+  const frase = lembrancaLimpa(l.texto);
+  const aoEsquecer = () => esquecer(l, (m) => setFalhas((f) => [...f, m]));
+  if (l.origem) return <NotaDoArquivo l={l} o={l.origem} falhas={falhas} esquecer={aoEsquecer} />;
   return (
     <section className="nota" data-ep={l.episodio_id}>
       <div className="quando">{`Você contou em ${dia(l.ocorreu_em)}`}</div>
-      <p className="resumo">{resumir(textoSabe(l.texto))}</p>
-      <div>
-        {aberta ? (
-          <NotaAberta
-            l={l}
-            aoFechar={() => setAberta(false)}
-            aoEsquecer={() => esquecer(l, (m) => setFalhas((f) => [...f, m]))}
-          />
-        ) : (
+      <p className="resumo">{resumir(frase)}</p>
+      {aberta ? (
+        <NotaAberta l={l} aoFechar={() => setAberta(false)} aoEsquecer={aoEsquecer} />
+      ) : !comSabe ? (
+        <div>
           <button className="link-btn" type="button" aria-expanded="false" onClick={() => setAberta(true)}>
             Ver o que você disse
           </button>
-        )}
-      </div>
+        </div>
+      ) : (
+        <AcoesDaNota
+          l={l}
+          abrir={resumir(frase) === frase ? undefined : () => setAberta(true)}
+          aoEsquecer={aoEsquecer}
+        />
+      )}
       {falhas.map((m, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: avisos só crescem
         <p key={i} className="msg-form ruim" role="alert">
@@ -982,6 +1096,25 @@ function Nota({
         </p>
       ))}
     </section>
+  );
+}
+
+function AcoesDaNota({ l, abrir, aoEsquecer }: { l: Lembranca; abrir?: () => void; aoEsquecer: () => void }) {
+  useEstiloSabe();
+  return (
+    <div className="sb-nota-acoes">
+      {abrir && (
+        <button className="lb-link menor" type="button" aria-expanded="false" onClick={abrir}>
+          Ver o que você disse
+        </button>
+      )}
+      <a className="lb-link menor" href={hashDeCorrigir(l.episodio_id)}>
+        Corrigir
+      </a>
+      <button className="lb-link menor" type="button" onClick={aoEsquecer}>
+        Esquecer
+      </button>
+    </div>
   );
 }
 
@@ -1005,7 +1138,7 @@ function NotaDoArquivo({
   return (
     <section className="nota" data-ep={l.episodio_id}>
       <div className="quando">{n.quando}</div>
-      <p className="resumo">{resumir(textoSabe(l.texto))}</p>
+      <p className="resumo">{resumir(lembrancaLimpa(l.texto))}</p>
       {(o.tipo === "arquivo" || o.lidos.length > 0) && (
         <button className="link-btn" type="button" aria-expanded={aberta} onClick={() => setAberta((x) => !x)}>
           {aberta ? "Fechar" : n.ver}

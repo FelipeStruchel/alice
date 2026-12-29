@@ -32,3 +32,8 @@ body,
 #raiz {
   display: flex;
 }
+
+@font-face {
+  font-family: "Newsreader-SemiBold";
+  src: url("../../assets/fontes/Newsreader-SemiBold.ttf");
+}

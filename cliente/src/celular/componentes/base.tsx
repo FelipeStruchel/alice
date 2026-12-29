@@ -1,29 +1,9 @@
 import { Pressable, type PressableProps, StyleSheet, Text, type TextProps, View } from "react-native";
-import { pedacos } from "../../nucleo/marcado";
 import { cor, fonte } from "../tema";
 
 /** Texto com a fonte do design (o padrão do sistema não é a Instrument Sans). */
 export function T({ style, ...p }: TextProps) {
   return <Text {...p} style={[estilos.texto, style]} />;
-}
-
-/** Resposta da Alice: serifa, com os trechos que vieram da memória marcados em amarelo. */
-export function TextoMarcado({ texto, cursor }: { texto: string; cursor?: boolean }) {
-  return (
-    <T style={estilos.alice}>
-      {pedacos(texto).map((p, i) =>
-        p.marcado ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
-          <T key={i} style={[estilos.alice, estilos.mem]}>
-            {p.texto}
-          </T>
-        ) : (
-          p.texto
-        ),
-      )}
-      {cursor ? <T style={estilos.cursor}>▍</T> : null}
-    </T>
-  );
 }
 
 export function Botao({

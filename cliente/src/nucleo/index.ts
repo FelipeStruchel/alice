@@ -16,3 +16,4 @@ export { LeitorSse } from "./sse";
 export * from "./textos";
 export * from "./tipos";
 export * from "./transporte";
+export * from "./visual";

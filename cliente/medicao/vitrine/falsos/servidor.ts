@@ -5,6 +5,7 @@ import { cartao, daqui, lembrete, servidorDeLembretes } from "../../../teste/lem
 import { servidorDoSabe } from "../../../teste/sabeFalso";
 import { servidorComFila } from "../../../teste/servidorAprovacoes";
 import { pedidosDoNavegador } from "../../../teste/servidorNavegador";
+import { visualFalso } from "../../../teste/visualFalso";
 
 // Um QR de enfeite (25 × 25, com os três quadrados de canto), no lugar do 3 × 3 dos testes.
 function qrDeEnfeite(): string[] {
@@ -325,12 +326,14 @@ const resposta = (d: unknown) => new Response(JSON.stringify(d), { headers: { "C
 
 export const servidorDaUrl = () => {
   const q = new URLSearchParams(location.search);
-  return servidorPara(q.get("estado") ?? "conectado", {
+  const s = servidorPara(q.get("estado") ?? "conectado", {
     nav: q.get("nav"),
     agenda: q.get("agenda"),
     avisos: q.get("avisos"),
     sabe: q.get("sabe"),
   });
+  // ?visual=1 põe na lista uma conversa por quadro das respostas visuais (#/c/q-1, #/c/q-13)
+  return q.has("visual") ? visualFalso(s) : s;
 };
 
 /** ?nav= mostra a linha do Navegador em Conectores num estado (pronto, pedido, pedidos, extensao, parado, desligado). */

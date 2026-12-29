@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ApiAlice, Relatorio } from "../../nucleo";
+import { MensagemVisual } from "../visual/contexto";
+import { Formatado } from "../visual/Texto";
 import {
   Ajuste,
   Arquivo,
@@ -174,6 +176,14 @@ export function TelaRelatorio({ api, id, anunciar }: Props) {
           <p className="fr-rel-p-falta">
             <strong>Ficou em aberto:</strong> <Marcado texto={c.aberto} />
           </p>
+        )}
+
+        {c.detalhes && (
+          <section className="fr-secao-rel">
+            <MensagemVisual.Provider value={{ em: r.criado_em }}>
+              <Formatado texto={c.detalhes} />
+            </MensagemVisual.Provider>
+          </section>
         )}
 
         {itens.length > 0 && (

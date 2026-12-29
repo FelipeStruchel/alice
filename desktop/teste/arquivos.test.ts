@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ArquivosNoPc, daCaixa, nomeDaPasta, pedidoDoCaminho, podeAbrir, type Sistema } from "../src/main/arquivos";
 
 const BAIXADOS = join("/", "casa", "Baixados");
+const IMAGENS = join("/", "casa", "Imagens");
 
 describe("arquivos da conversa no computador", () => {
   let s: { [K in keyof Sistema]: Sistema[K] extends string ? string : ReturnType<typeof vi.fn> };
@@ -14,7 +15,10 @@ describe("arquivos da conversa no computador", () => {
       mostrar: vi.fn(),
       onde: vi.fn(async () => join(BAIXADOS, "lista.pdf")),
       copiar: vi.fn(),
+      gravar: vi.fn(),
       downloads: BAIXADOS,
+      imagens: IMAGENS,
+      documentos: join("/", "casa", "Documentos"),
     } as unknown as typeof s;
     a = new ArquivosNoPc(s as unknown as Sistema);
   });
@@ -46,6 +50,25 @@ describe("arquivos da conversa no computador", () => {
       false,
       false,
     ]);
+  });
+
+  it("salva a foto que a conversa fez, começando em Imagens, com um nome que serve em qualquer sistema", async () => {
+    s.onde.mockResolvedValue(join(IMAGENS, "Luz.png"));
+    const foto = { nome: "../Luz: 2026?.png", dados: Buffer.from("oi").toString("base64"), pasta: "imagens" };
+    const r = await a.salvarConteudo(foto);
+    expect(s.onde).toHaveBeenCalledWith(join(IMAGENS, "Luz 2026 .png"));
+    expect(s.gravar).toHaveBeenCalledWith(join(IMAGENS, "Luz.png"), Buffer.from("oi"));
+    expect(r).toEqual({ salvo: join(IMAGENS, "Luz.png"), onde: "Imagens", nome: "Luz.png" });
+    a.mostrarSalvo(r?.salvo);
+    expect(s.mostrar).toHaveBeenCalledTimes(1);
+    s.onde.mockResolvedValue(null);
+    expect(await a.salvarConteudo(foto)).toBeNull();
+    s.onde.mockResolvedValue(join("/", "proibida", "a.png"));
+    s.gravar.mockImplementation(() => {
+      throw new Error("sem permissão");
+    });
+    expect(await a.salvarConteudo(foto)).toEqual({});
+    expect(await a.salvarConteudo({ nome: "x" })).toEqual({});
   });
 
   it("salva onde ele escolher, começando em Downloads, e só mostra o que salvou", async () => {

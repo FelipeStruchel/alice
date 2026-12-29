@@ -22,6 +22,7 @@ from typing import Any
 
 from . import pessoa
 from .agendador import quando_curto
+from .formas import FORMAS
 from .frentes import Frentes, ler_json, palavras, sem_acento
 from .lembretes import no_meio
 from .llm import ProvedorLLM
@@ -41,6 +42,7 @@ Responda SÓ com um objeto JSON, sem texto antes nem depois:
  "o_que_falta": "o que depende da pessoa, ou 'Nada.'",
  "itens": [{"titulo": "...", "preco": "R$ ...", "onde": "onde viu e quando", "nota": "por que serve"}],
  "itens_nota": "de onde vieram os preços, se houver itens",
+ "detalhes": "a tabela, o cartão ou o gráfico do resultado, em markdown; vazio se as frases já bastam",
  "como_chegou": ["passo 1", "passo 2"],
  "pergunta": null}
 Se não der para seguir sem uma escolha dela, devolva só {"pergunta": {"texto": "...", "opcoes": ["A", "B"]}}."""
@@ -65,7 +67,12 @@ Senão, responda SÓ com um objeto JSON, sem texto antes nem depois:
  "o_que_falta": "o que depende da pessoa, ou 'Nada.'",
  "itens": [{"titulo": "...", "preco": "R$ ...", "onde": "onde viu e quando", "nota": "por que serve"}],
  "itens_nota": "de onde vieram os preços, se houver itens",
+ "detalhes": "a tabela, o cartão ou o gráfico do resultado, em markdown; vazio se as frases já bastam",
  "como_chegou": ["passo 1", "passo 2"]}"""
+
+_FORMAS = '\n\nNos campos de texto valem as formas abaixo; peça e tabela só em "detalhes".\n\n' + FORMAS
+SISTEMA_DEMANDA += _FORMAS
+SISTEMA_TAREFA += _FORMAS
 
 SISTEMA_RESUMO = """Você resume como está uma frente (um tema da vida da pessoa que você ajuda) em português do Brasil.
 

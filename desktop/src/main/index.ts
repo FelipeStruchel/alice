@@ -2,7 +2,7 @@
 // do sistema: a bandeja, as notificações, o atalho, ligar e desligar pela porta de controle, a janela das telas
 // conferidas e a atualização. A parte web pede essas coisas por uma lista fechada de comandos (preload.ts).
 import { execFile } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   app,
@@ -125,8 +125,28 @@ const noPc = new ArquivosNoPc({
     return r.canceled ? null : r.filePath || null;
   },
   copiar: (de, para) => copyFileSync(de, para),
+  gravar: (para, dados) => writeFileSync(para, dados),
   downloads: app.getPath("downloads"),
+  imagens: app.getPath("pictures"),
+  documentos: app.getPath("documents"),
 });
+
+/** A foto de um gráfico, tabela ou desenho que a janela acabou de fazer (png em base64). */
+async function copiarFoto(dados: unknown): Promise<{ erro?: string }> {
+  const img = nativeImage.createFromBuffer(Buffer.from(String(dados), "base64"));
+  return img.isEmpty() ? { erro: "imagem" } : copiarNativa(img);
+}
+async function copiarNativa(img: Electron.NativeImage): Promise<{ erro?: string }> {
+  const png = new Blob([new Uint8Array(img.toPNG())], { type: "image/png" });
+  await clipboard.write([new ClipboardItem({ "image/png": png })]);
+  return {};
+}
+
+/** Só endereço de site, e no navegador da pessoa. */
+function abrirSite(url: string): { action: "deny" } {
+  if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+  return { action: "deny" };
+}
 
 async function copiarImagem(alvo: unknown): Promise<{ erro?: string }> {
   const pedido = pedidoDoCaminho(alvo);
@@ -142,9 +162,7 @@ async function copiarImagem(alvo: unknown): Promise<{ erro?: string }> {
     if (p?.imagem) img = nativeImage.createFromDataURL(p.imagem);
   }
   if (img.isEmpty()) return { erro: "imagem" };
-  const png = new Blob([new Uint8Array(img.toPNG())], { type: "image/png" });
-  await clipboard.write([new ClipboardItem({ "image/png": png })]);
-  return {};
+  return copiarNativa(img);
 }
 
 async function escolherPastaParaLer(): Promise<string | null> {
@@ -432,10 +450,7 @@ function abrirJanela(hash = "#/", mesmoInstalando = false): void {
       webPreferences: preferencias("preload.js"),
     });
     janela.removeMenu();
-    janela.webContents.setWindowOpenHandler(({ url }) => {
-      if (url.startsWith("https://")) void shell.openExternal(url);
-      return { action: "deny" };
-    });
+    janela.webContents.setWindowOpenHandler(({ url }) => abrirSite(url));
     janela.webContents.on("will-navigate", (e, url) => {
       if (!url.startsWith(`${ORIGEM}/`) && !url.startsWith("file://")) e.preventDefault();
     });
@@ -518,6 +533,7 @@ function abrirPerguntar(): void {
       webPreferences: preferencias("preload-paginas.js"),
     });
     perguntar.on("blur", () => !caixaPresa && perguntar?.hide());
+    perguntar.webContents.setWindowOpenHandler(({ url }) => abrirSite(url));
     perguntar.on("closed", () => {
       perguntar = null;
     });
@@ -938,6 +954,8 @@ function comandos(): void {
   canal("app:arquivoSalvar", (alvo: unknown) => noPc.salvar(alvo));
   canal("app:arquivoMostrar", (alvo: unknown) => noPc.mostrar(alvo));
   canal("app:arquivoCopiar", (alvo: unknown) => copiarImagem(alvo));
+  canal("app:conteudoSalvar", (c: unknown) => noPc.salvarConteudo(c));
+  canal("app:conteudoCopiarImagem", (png: unknown) => copiarFoto(png));
   canal("app:mostrarSalvo", (caminho: unknown) => noPc.mostrarSalvo(caminho));
   canal("app:escolherPasta", () => escolherPastaParaLer());
   canal("app:abrirPastaLiberada", async (id: unknown) => {

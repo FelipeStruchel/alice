@@ -416,6 +416,33 @@ export const DESENHOS = {
   ],
   esquerda: [["path", { d: "M15 5l-7 7 7 7" }]],
   direita: [["path", { d: "M9 5l7 7-7 7" }]],
+  tela: [["path", { d: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" }]],
+  tabela: [
+    ["rect", { x: "4", y: "5", width: "16", height: "14", rx: "1.5" }],
+    ["path", { d: "M4 10h16M10 5v14" }],
+  ],
+  codigo: [["path", { d: "M8.5 7L4 12l4.5 5M15.5 7L20 12l-4.5 5M13.5 5l-3 14" }]],
+  lugar: [
+    ["path", { d: "M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" }],
+    ["circle", { cx: "12", cy: "10", r: "2.4" }],
+  ],
+  pessoa: [
+    ["circle", { cx: "12", cy: "8", r: "3.6" }],
+    ["path", { d: "M5 20c1-4 3.8-6 7-6s6 2 7 6" }],
+  ],
+  mochila: [
+    ["path", { d: "M6 10a6 6 0 0 1 12 0v10H6z" }],
+    ["path", { d: "M9.5 4.5V3h5v1.5M9 14h6v6" }],
+  ],
+  telefone: [
+    ["rect", { x: "7", y: "2.5", width: "10", height: "19", rx: "2.2" }],
+    ["path", { d: "M11 18.5h2" }],
+  ],
+  dinheiro: [
+    ["rect", { x: "3.5", y: "6.5", width: "17", height: "11", rx: "2" }],
+    ["circle", { cx: "12", cy: "12", r: "2.4" }],
+    ["path", { d: "M6.5 9.5v.1M17.5 14.4v.1" }],
+  ],
 } as const satisfies Record<string, readonly (readonly [string, Record<string, string>])[]>;
 
 export type NomeDesenho = keyof typeof DESENHOS;

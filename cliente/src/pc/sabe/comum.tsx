@@ -8,6 +8,7 @@ import {
   type FrenteSabe,
   ICONE_DA_ORIGEM,
   type LembrancaSabe,
+  lembrancaLimpa,
   type OpcoesSabe,
   opcoesDoFiltro,
   origemSabe,
@@ -15,7 +16,6 @@ import {
   realcar,
   SEM_FILTROS,
   temFiltro,
-  textoSabe,
   valorDoQuando,
 } from "../../nucleo";
 import { Inicial } from "../frentes/comum";
@@ -258,7 +258,7 @@ function Datas({ filtros, aoUsar }: { filtros: FiltrosSabe; aoUsar: (desde: stri
 
 /** O texto dela, com as palavras da busca acesas. */
 export function Texto({ texto, termo }: { texto: string; termo?: string }) {
-  const t = textoSabe(texto);
+  const t = lembrancaLimpa(texto);
   if (!termo) return <>{t}</>;
   return (
     <>

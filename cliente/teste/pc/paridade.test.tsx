@@ -36,6 +36,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/**
+ * Os botões da nota e o diálogo de esquecer ficam fora da comparação, porque dois designs aprovados em 28/12 os mudaram:
+ * "o que a Alice sabe" (quadro 11) e "respostas visuais" (quadro 2). São testados em sabe.test.tsx.
+ */
+function corpo(d: Document): string {
+  const c = d.body.cloneNode(true) as HTMLElement;
+  for (const x of c.querySelectorAll(".nota > div:last-child")) x.remove();
+  return canonico(c);
+}
+
 async function comparar(hash: string, cenario?: Cenario) {
   const antigo = abrirAntigo(hash);
   await assentar();
@@ -43,7 +53,7 @@ async function comparar(hash: string, cenario?: Cenario) {
     await cenario(antigo);
     await assentar();
   }
-  const esperado = canonico(antigo.document.body) + foco(antigo.document);
+  const esperado = corpo(antigo.document) + foco(antigo.document);
   antigo.fechar();
 
   const novo = await abrirNovo(hash);
@@ -51,7 +61,7 @@ async function comparar(hash: string, cenario?: Cenario) {
     await cenario(novo);
     await assentar();
   }
-  expect(canonico(novo.document.body) + foco(novo.document)).toBe(esperado);
+  expect(corpo(novo.document) + foco(novo.document)).toBe(esperado);
 }
 
 /** Onde está o foco (o teclado do Felipe cai no mesmo lugar nas duas versões). */
@@ -93,15 +103,6 @@ describe("PC novo gera o mesmo DOM que o aprovado", () => {
   it("conversa de ontem", () => comparar("#/c/c-ontem"));
   it("conversa que não existe volta para o início", () => comparar("#/c/nao-existe"));
   it("cofre com segredos e usos", () => comparar("#/cofre"));
-
-  // A nota aberta e o diálogo de esquecer saíram da comparação: o design "Alice: o que a Alice sabe" (quadro 11,
-  // aprovado em 28/12) mudou os dois de propósito. Eles são testados em sabe.test.tsx; fechada, a nota continua igual.
-  it("abre e fecha a nota", () =>
-    comparar("#/c/c-hoje", async (d) => {
-      botao(d, "Ver o que você disse").click();
-      await assentar(1);
-      botao(d, "Fechar").click();
-    }));
 
   it("sugestão vai para a caixa de escrever", () =>
     comparar("#/", (d) => {

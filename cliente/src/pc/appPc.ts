@@ -176,6 +176,14 @@ export type PonteApp = Partial<PonteConta> & {
   arquivoMostrar?(alvo: AlvoNoPc): Promise<{ erro?: "sumiu" }>;
   arquivoCopiar?(alvo: AlvoNoPc): Promise<{ erro?: string }>;
   mostrarSalvo?(salvo: string): Promise<void>;
+  /** Uma foto, um código ou uma planilha que esta janela acabou de fazer. As respostas são as de arquivoSalvar. */
+  conteudoSalvar?(c: {
+    nome: string;
+    /** em base64 */
+    dados: string;
+    pasta: "imagens" | "documentos";
+  }): Promise<{ salvo?: string; onde?: string; nome?: string } | null>;
+  conteudoCopiarImagem?(png: string): Promise<{ erro?: string }>;
   /** A pasta que ele escolheu para a Alice ler, ou null se desistiu. */
   escolherPasta?(): Promise<string | null>;
   abrirPastaLiberada?(id: string): Promise<{ erro?: "sumiu" }>;

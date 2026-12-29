@@ -42,6 +42,8 @@ contextBridge.exposeInMainWorld("aliceApp", {
   arquivoMostrar: chamar("app:arquivoMostrar"),
   arquivoCopiar: chamar("app:arquivoCopiar"),
   mostrarSalvo: chamar("app:mostrarSalvo"),
+  conteudoSalvar: chamar("app:conteudoSalvar"),
+  conteudoCopiarImagem: chamar("app:conteudoCopiarImagem"),
   escolherPasta: chamar("app:escolherPasta"),
   abrirPastaLiberada: chamar("app:abrirPastaLiberada"),
   abrirPrivacidade: chamar("app:abrirPrivacidade"),

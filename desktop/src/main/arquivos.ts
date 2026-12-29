@@ -1,5 +1,6 @@
 // Os arquivos da conversa no computador: abrir no programa padrão, salvar uma cópia, mostrar na pasta e copiar a
 // imagem. As telas mandam só o id (ou o nome dentro de uma pasta liberada); o caminho vem da Alice deste PC.
+import { Buffer } from "node:buffer";
 import { basename, dirname, extname, join } from "node:path";
 
 export type Alvo = { id: string } | { pasta: string; nome: string };
@@ -21,11 +22,25 @@ const ABREM = new Set(
 );
 export const podeAbrir = (caminho: string) => ABREM.has(extname(caminho).toLowerCase());
 
+/** Um nome que serve nos três sistemas, sem pasta no meio. */
+export function nomeLimpo(nome: unknown): string {
+  const s = String(nome ?? "")
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: são justamente os que o Windows não aceita
+    .replace(/[\u0000-\u001f<>:"/\\|?*]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[. ]+|[. ]+$/g, "")
+    .slice(0, 120);
+  return s || "arquivo";
+}
+
 /** O nome da pasta como ele a conhece: "Downloads", e não o caminho inteiro. */
 export function nomeDaPasta(arquivo: string, downloads: string): string {
   const pasta = dirname(arquivo);
   return pasta === downloads ? "Downloads" : basename(pasta) || pasta;
 }
+
+/** 100 MB em base64: o maior arquivo que a conversa aceita. */
+const MAIOR_CONTEUDO = 140_000_000;
 
 export type Sistema = {
   caminho(pedido: string): Promise<Caminho | null>;
@@ -34,7 +49,10 @@ export type Sistema = {
   /** pergunta onde salvar; null se ele desistiu */
   onde(sugestao: string): Promise<string | null>;
   copiar(de: string, para: string): void;
+  gravar(para: string, dados: Uint8Array): void;
   downloads: string;
+  imagens: string;
+  documentos: string;
 };
 
 /** As ações, sem o Electron, para dar para testar. */
@@ -42,6 +60,8 @@ export class ArquivosNoPc {
   /** o que saiu daqui e pode ser mostrado na pasta */
   private salvos = new Set<string>();
   private ultimaPasta: string;
+  /** onde ele guardou da última vez cada tipo de coisa que a conversa fez */
+  private escolhidas = new Map<string, string>();
 
   constructor(private readonly s: Sistema) {
     this.ultimaPasta = s.downloads;
@@ -80,6 +100,29 @@ export class ArquivosNoPc {
     }
     this.salvos.add(para);
     return { salvo: para, onde: nomeDaPasta(para, this.s.downloads) };
+  }
+
+  /** Uma foto, um código ou uma planilha feitos na própria janela. As respostas são as de `salvar`. */
+  async salvarConteudo(c: unknown): Promise<{ salvo?: string; onde?: string; nome?: string } | null> {
+    const { nome, dados, pasta } = (c ?? {}) as { nome?: unknown; dados?: unknown; pasta?: unknown };
+    if (typeof dados !== "string" || dados.length > MAIOR_CONTEUDO) return {};
+    const qual = pasta === "imagens" ? "imagens" : "documentos";
+    const para = await this.s.onde(join(this.escolhidas.get(qual) ?? this.s[qual], nomeLimpo(nome)));
+    if (!para) return null;
+    try {
+      this.s.gravar(para, Buffer.from(dados, "base64"));
+    } catch {
+      this.escolhidas.delete(qual);
+      return {};
+    }
+    this.escolhidas.set(qual, dirname(para));
+    this.salvos.add(para);
+    const onde = [this.s.imagens, this.s.documentos].includes(dirname(para))
+      ? dirname(para) === this.s.imagens
+        ? "Imagens"
+        : "Documentos"
+      : nomeDaPasta(para, this.s.downloads);
+    return { salvo: para, onde, nome: basename(para) };
   }
 
   mostrarSalvo(caminho: unknown): void {

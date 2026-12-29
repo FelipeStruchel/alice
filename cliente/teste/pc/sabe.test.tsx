@@ -289,15 +289,22 @@ describe("esquecer", () => {
 describe("nas outras telas", () => {
   const nota = lembranca({ id: "ep-1", conversa: { id: "c-hoje", titulo: "Vacina do Thor", mensagem_id: 1 } });
 
-  it("a margem da conversa ganha Corrigir, Esquecer e o caminho para a página", async () => {
+  it("a margem da conversa ganha Corrigir e Esquecer; a lembrança comprida abre inteira", async () => {
     const dados = dadosIniciais();
+    const [curta, comprida] = dados.mensagens["c-hoje"][1].lembrancas ?? [];
+    comprida.texto = `Marina ${"faz aniversário ".repeat(12)}em março.`;
     const base = servidorFalso(dados);
     const ep = dados.mensagens["c-hoje"][1].lembrancas?.[0].episodio_id as string;
     const s = abrir("#/c/c-hoje", { itens: [{ ...nota, id: ep }], outras: base });
-    fireEvent.click((await screen.findAllByRole("button", { name: "Ver o que você disse" }))[0]);
-    expect(screen.getByRole("link", { name: "Corrigir" })).toHaveAttribute("href", `#/sabe/l/${ep}/corrigir`);
+    const daCurta = within(
+      (await screen.findByText(curta.texto, { selector: ".resumo" })).closest("section") as HTMLElement,
+    );
+    expect(daCurta.queryByRole("button", { name: "Ver o que você disse" })).toBeNull();
+    expect(daCurta.getByRole("link", { name: "Corrigir" })).toHaveAttribute("href", `#/sabe/l/${ep}/corrigir`);
+    await clicar("Ver o que você disse");
+    expect(screen.getByText(`"${comprida.texto}"`)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver tudo o que a Alice sabe" })).toHaveAttribute("href", "#/sabe");
-    await clicar("Esquecer");
+    fireEvent.click(daCurta.getByRole("button", { name: "Esquecer" }));
     const d = await screen.findByRole("dialog", { name: "Esquecer isto?" });
     fireEvent.click(within(d).getByRole("checkbox", { name: /Apagar também a mensagem na conversa/ }));
     dados.mensagens["c-hoje"][0].apagada = true;

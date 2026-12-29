@@ -9,8 +9,21 @@ type Falso = {
   /** onde ele escolheu salvar; null: desistiu */
   onde: string | null;
   cabe: boolean;
+  /** o que a galeria responde, e se a foto sai */
+  galeria: "salva" | "negado" | "sem_espaco";
+  fotografa: boolean;
+  /** o que foi copiado: texto, e html quando tem */
+  copiado: { texto?: string; html?: string; foto?: string } | null;
 };
-export const falso: Falso = { escolhas: [], saiu: [], onde: "Documentos", cabe: true };
+export const falso: Falso = {
+  escolhas: [],
+  saiu: [],
+  onde: "Documentos",
+  cabe: true,
+  galeria: "salva",
+  fotografa: true,
+  copiado: null,
+};
 
 const arquivos = new Map<string, string>();
 const previas = new Map<string, Previa>();
@@ -43,7 +56,37 @@ export function esquecerCopia(id?: string) {
 export const cabe = (_tamanho: number) => falso.cabe;
 export const compartilhar = async (_uri: string, _mime: string, nome: string) =>
   void falso.saiu.push(`compartilhar ${nome}`);
+export const compartilharTexto = async (texto: string) => void falso.saiu.push(`compartilhar texto: ${texto}`);
 export async function salvar(_uri: string, nome: string, _mime: string) {
   if (falso.onde) falso.saiu.push(`salvar ${nome}`);
   return falso.onde;
 }
+
+export async function fotografar(vista: { current: unknown }): Promise<string> {
+  if (!falso.fotografa || !vista.current) throw new Error("não deu");
+  return "memoria:foto.png";
+}
+export const comNome = async (_uri: string, nome: string) => `memoria:${nome}`;
+export async function arquivoDeTexto(nome: string, texto: string) {
+  arquivos.set(nome, texto);
+  return `memoria:${nome}`;
+}
+export async function naGaleria(uri: string) {
+  if (falso.galeria === "salva") falso.saiu.push(`galeria ${uri.replace("memoria:", "")}`);
+  return falso.galeria;
+}
+export const lerTexto = async (uri: string) =>
+  [...arquivos].find(([k]) => k.endsWith(uri.replace("memoria:", "")))?.[1] ?? "";
+export const copiarFoto = async (uri: string) => {
+  falso.copiado = { foto: uri };
+};
+export const copiarTexto = async (texto: string) => {
+  falso.copiado = { texto };
+};
+export const copiarRico = async (html: string, texto: string) => {
+  falso.copiado = { html, texto };
+};
+export const abrirAjustes = () => void falso.saiu.push("ajustes");
+export const deixarVirar = () => () => {};
+export const ficarEmPe = () => {};
+export const letrasDoDesenho = async () => "";
