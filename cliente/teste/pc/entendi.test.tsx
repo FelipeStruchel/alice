@@ -123,6 +123,7 @@ describe("o que eu entendi", () => {
     expect(trazidos).toEqual([1]);
     fireEvent.click(screen.getByRole("button", { name: "Guardar os 2" }));
     expect(await screen.findByText("Guardei 2 lembranças, uma delas com a sua correção.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Ver/ }).getAttribute("href")).toBe("#/sabe?de=entendi");
     expect(pedidos.at(-1)).toEqual({
       caminho: "/api/entendi/l1/guardar",
       corpo: { itens: [{ id: "a" }, { id: "b", texto: "Você tem dentista na quinta, 24/12, às 16h." }] },

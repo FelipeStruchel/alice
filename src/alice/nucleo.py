@@ -31,12 +31,15 @@ from .navegador import ControleNavegador, Navegador
 from .redacao import redigir
 from .redator import Redator
 from .relevancia import citadas
-from .sintese import RespostaMemoria, Sintetizador
+from .sabe import Sabe
+from .sintese import RespostaMemoria, Sintetizador, quando
 from .sqlite_repo import RepositorioSQLite
 from .vetorial import ErroServico, ServicoVetorial, criar_servico
 from .whatsapp import WhatsApp, WorkerWhatsApp
 
 DIAS = ("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo")
+MENSAGENS_DO_HISTORICO = 40
+LETRAS_DO_HISTORICO = 12_000
 ESCOPO = "pessoal"
 ORIGEM = "conversa"
 
@@ -61,6 +64,10 @@ o que começou depois.
 Marcação: quando usar na resposta uma informação vinda de <memorias> ou do recall, envolva só \
 esse trecho com [[ e ]], por exemplo: O almoço é [[na casa da Marina, ao meio-dia]]. Não use [[ ]] \
 para mais nada.
+
+Correções: uma lembrança com "corrigida" na data é a versão que a pessoa escreveu para valer. Se outra \
+lembrança disser diferente, vale a corrigida. Às vezes vem um bloco <conversa_ate_aqui> com as mensagens \
+anteriores desta conversa: continue dela, sem comentar o bloco.
 
 Lembretes: "me lembra", "me avisa", "não me deixa esquecer" pedem um lembrete: use propor_lembrete, uma vez \
 para cada coisa, com o dia e a hora completos (a data de hoje vem no começo da mensagem). Nunca use a agenda \
@@ -195,6 +202,13 @@ class Nucleo:
                 acordar=self.trabalhador.acordar,
             )
         self.aprovacoes = aprovacoes
+        self.sabe = Sabe(self)  # a tela "O que a Alice sabe": listar, procurar, corrigir e esquecer
+        memoria.ao_mudar.append(self.largar_sessoes)
+        if frentes is not None:
+            frentes.raiz = memoria.repo.raiz
+            memoria.limpezas.append(frentes.esquecer_episodios)
+        if aprovacoes is not None:
+            memoria.limpezas.append(aprovacoes.esquecer_lembrancas)
         self.lembretes = lembretes
         self.cartoes: Cartoes | None = None
         # O painel de um conector que marca compromissos (Google Agenda) e está conectado, ou None. Ligado pela API.
@@ -270,12 +284,13 @@ class Nucleo:
         if ep is None:
             return ""
         if ep["origem"] == "conversa":
-            titulo = self.conversas.titulo_por_episodio(episodio_id)
+            titulo = self.conversas.titulo_por_episodio(self.memoria.repo.raiz(episodio_id))
             return f"Você contou na conversa {titulo}" if titulo else "Você contou numa conversa"
         if ep["origem"] == "whatsapp":
             return "Você escreveu no WhatsApp" if ep["autor"] == "felipe" else f"{ep['autor']} escreveu no WhatsApp"
         outra = self.fontes_de_origem.get(ep["origem"])
-        return outra(episodio_id) if outra else ""
+        # a versão corrigida tem outro id: a origem é a da primeira
+        return outra(self.memoria.repo.raiz(episodio_id)) if outra else ""
 
     def ligar_whatsapp(self, worker: WorkerWhatsApp, pasta: str | Path, *, em_segundo_plano=None) -> WhatsApp:  # noqa: ANN001
         """Liga o WhatsApp a este núcleo. O redator usa o provedor sem ferramentas (o da síntese)."""
@@ -378,6 +393,7 @@ class Nucleo:
         lembradas: list[dict],
         avisos: list[str] | None = None,
         fatos: list[FatoGrafo] | None = None,
+        historico: str = "",
         dica: str | None = None,
     ) -> str:
         agora = datetime.now().astimezone()
@@ -387,8 +403,10 @@ class Nucleo:
             partes.append(dica)
         if avisos:  # a resposta precisa saber que a busca veio limitada
             partes.append("[memória: " + "; ".join(avisos) + "]")
+        if historico:
+            partes.append(f"<conversa_ate_aqui>\n{historico}\n</conversa_ate_aqui>")
         if lembradas:
-            linhas = "\n".join(f"- ({_data(r['ocorreu_em'])}) {r['texto']}" for r in lembradas)
+            linhas = "\n".join(f"- ({quando(r)}) {r['texto']}" for r in lembradas)
             partes.append(f"<memorias>\n{linhas}\n</memorias>")
         if fatos:  # com validade: para estado atual vale o que começou depois
             linhas = "\n".join(f"- ({validade(f)}) {f.fato}" for f in fatos)
@@ -396,10 +414,50 @@ class Nucleo:
         partes.append(texto)
         return "\n\n".join(partes)
 
+    def historico(self, conversa_id: str, *, sem_a_ultima: bool = False) -> str:
+        """A conversa até aqui, para a sessão nova do modelo depois de esquecer ou corrigir algo. Vai só o que ainda
+        vale: a mensagem esquecida sai, a corrigida entra com a versão dele, e saem as respostas que falavam delas."""
+        repo = self.memoria.repo
+        usadas = self.conversas.lembrancas(conversa_id)
+        linhas: list[str] = []
+        msgs = self.conversas.mensagens(conversa_id)
+        pular_resposta = False
+        for m in msgs[:-1] if sem_a_ultima else msgs:
+            if m["papel"] == "alice" and pular_resposta:
+                continue
+            texto = m["texto"]
+            pular_resposta = m["apagada"]
+            if m["episodio_id"]:
+                vale = repo.versao_que_vale(m["episodio_id"])
+                ep = repo.obter_episodio(vale)
+                pular_resposta = pular_resposta or ep is None or vale != m["episodio_id"]
+                texto = ep["texto"] if ep else ""
+            if not texto:
+                continue
+            if any(repo.versao_que_vale(e) != e or repo.obter_episodio(e) is None for e in usadas.get(m["id"], [])):
+                continue
+            linhas.append(f"{'Pessoa' if m['papel'] == 'felipe' else 'Você'}: {texto}")
+        escolhidas: list[str] = []
+        total = 0
+        for linha in reversed(linhas[-MENSAGENS_DO_HISTORICO:]):
+            total += len(linha)
+            if escolhidas and total > LETRAS_DO_HISTORICO:
+                break
+            escolhidas.append(linha)
+        return "\n".join(reversed(escolhidas))
+
+    def largar_sessoes(self, desde: str) -> None:
+        """Depois de esquecer ou corrigir: o modelo não pode continuar lendo a versão antiga na sessão dele."""
+        velhas = self.conversas.recomecar_sessoes(desde)
+        apagar = getattr(self.llm, "apagar_sessoes", None)
+        if velhas and apagar is not None:
+            with contextlib.suppress(Exception):
+                apagar(velhas)
+
     def pode_reenviar(self, conversa_id: str) -> bool:
         """Só dá para tentar de novo se a última mensagem é do Felipe e ficou sem resposta."""
         msgs = self.conversas.mensagens(conversa_id)
-        return bool(msgs) and msgs[-1]["papel"] == "felipe"
+        return bool(msgs) and msgs[-1]["papel"] == "felipe" and not msgs[-1]["apagada"]
 
     def respondendo(self, conversa_id: str) -> bool:
         with self._parar_lock:
@@ -444,13 +502,16 @@ class Nucleo:
         else:
             # Nada que o Felipe digitar chega ao modelo, à memória ou ao log com valor do cofre ou segredo.
             seguro = redigir(self.cofre.mascarar(texto)).texto
+        recomecos = self.conversas.recomecos
+        historico = "" if conv["sessao_llm"] else self.historico(conversa_id, sem_a_ultima=reenviar)
         yield Evento("etapa", "Procurando na memória")
         achado = self.busca.buscar(seguro, excluir=frozenset([excluir]) if excluir else frozenset())
         lembradas = achado.itens
         # recall antes de gravar, para a mensagem nova não voltar como lembrança dela mesma
         dica = None
         if not reenviar:
-            primeira = self.ao_primeira_mensagem is not None and not self.conversas.listar()
+            # quem só trouxe o arquivo de outro assistente ainda não conversou com ela
+            primeira = self.ao_primeira_mensagem is not None and not self.conversas.ela_ja_respondeu()
             reg = self.memoria.registrar(seguro, origem=ORIGEM, escopo=ESCOPO, autor="felipe")
             mid = self.conversas.adicionar(conversa_id, "felipe", seguro, reg.id)
             if primeira and self.ao_primeira_mensagem is not None:
@@ -476,7 +537,7 @@ class Nucleo:
         usadas: list[dict] = []
         fechados = 0
         sessao = conv["sessao_llm"]
-        prompt = self._prompt(seguro, lembradas, achado.cobertura.avisos, self.fatos_do_grafo(seguro), dica)
+        prompt = self._prompt(seguro, lembradas, achado.cobertura.avisos, self.fatos_do_grafo(seguro), historico, dica)
         if cancelar.is_set():
             yield Evento("parada")
             return
@@ -512,7 +573,7 @@ class Nucleo:
                 if [r["episodio_id"] for r in final] != [r["episodio_id"] for r in usadas]:
                     usadas = final
                     yield _evento_lembrancas(usadas)
-                if ev.sessao_id:
+                if ev.sessao_id and self.conversas.recomecos == recomecos:  # senão, a sessão leu algo já esquecido
                     self.conversas.definir_sessao(conversa_id, ev.sessao_id)
                 mid = self.conversas.adicionar(conversa_id, "alice", "".join(resposta), trilha=trilha)
                 self.conversas.vincular_lembrancas(mid, [r["episodio_id"] for r in usadas])
@@ -582,7 +643,13 @@ class Nucleo:
                     msgs.append({**m, "chat": conv["titulo"] or "Conversa", "conversa_id": conv["id"]})
         msgs.sort(key=lambda m: m["em"], reverse=True)
         ligados = self.frentes.frentes_do_episodio(m["episodio_id"] for m in msgs)
-        soltos = [m for m in msgs if m["episodio_id"] not in ligados][:limite]
+        soltos = [m for m in msgs if m["episodio_id"] not in ligados]
+        repo = self.memoria.repo
+        vale = repo.obter_episodios([repo.versao_que_vale(m["episodio_id"]) for m in soltos])
+        # só o que continua na memória, com a versão que vale (o que ele esqueceu não vira sugestão)
+        soltos = [
+            {**m, "texto": ep["texto"]} for m in soltos if (ep := vale.get(repo.versao_que_vale(m["episodio_id"])))
+        ][:limite]
         return [
             {
                 "episodio_id": m["episodio_id"],

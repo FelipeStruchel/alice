@@ -497,7 +497,12 @@ class Entendimento:
             corrigido = " ".join(str(esc.get("texto") or "").split())[:500]
             texto = corrigido or item["texto"]
             eid = self._registrar(texto, f"entendi:{lid}:{item['id']}")
-            novas[eid] = {"origem": item["origem"], "trecho": item.get("trecho", "")}
+            novas[eid] = {
+                "origem": item["origem"],
+                "trecho": item.get("trecho", ""),
+                "leitura": lid,
+                "item": item["id"],
+            }
             guardadas += 1
             if corrigido and corrigido != item["texto"]:
                 corrigidas += 1
@@ -510,6 +515,25 @@ class Entendimento:
     def origem_da_lembranca(self, episodio_id: str) -> str:
         """Embaixo da lembrança na margem: "Da conversa com a Ana no WhatsApp"."""
         return (self._ler().lembrancas.get(episodio_id) or {}).get("origem", "")
+
+    def esquecer(self, episodio_ids: list[str], textos: Iterable[str] = ()) -> None:
+        """O que a pessoa esqueceu sai também daqui: a origem, o item do cartão e os trechos lidos que o citam."""
+        textos = [t for t in textos if t.strip()]
+        with self._lock:
+            e = self._ler()
+            sairam = [d for i in episodio_ids if (d := e.lembrancas.pop(i, None))]
+            itens = {(d.get("leitura"), d.get("item")) for d in sairam}
+            mudou = bool(sairam)
+            for leitura in e.leituras:
+                ficam = [i for i in leitura["itens"] if (leitura["id"], i["id"]) not in itens]
+                mudou = mudou or len(ficam) != len(leitura["itens"])
+                leitura["itens"] = ficam
+            for d in (*e.lembrancas.values(), *(i for x in e.leituras for i in x["itens"])):
+                if d.get("trecho") and any(t in d["trecho"] for t in textos):
+                    d["trecho"] = ""
+                    mudou = True
+            if mudou:
+                self._gravar(e)
 
     # a leitura em si
     def _ler_em_fundo(self, lid: str) -> None:

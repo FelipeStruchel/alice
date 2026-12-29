@@ -22,7 +22,7 @@ flowchart LR
 ## Como funciona
 
 - **Janelas, não mensagens.** Episódios da mesma conversa (origem + escopo) viram uma janela até um silêncio
-  de 30 minutos, 6 mil caracteres ou 40 episódios. Só janela fechada vai ao grafo. No spike da Ariadne o
+  de 30 minutos, 6 mil caracteres ou 40 episódios. Só janela fechada vai ao grafo. Numa medição anterior o
   Graphiti gastou ~60 vezes os tokens do texto; mandar mensagem por mensagem multiplicaria isso.
 - **Ordem do tempo.** As janelas vão em ordem cronológica, uma por vez. Se uma falha, a derivação para ali
   (para não pular a linha do tempo) e tenta de novo na próxima vez; a sobra da janela que quebrou é limpa.

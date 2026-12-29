@@ -14,6 +14,8 @@ export type Lembranca = {
   episodio_id: string;
   texto: string;
   ocorreu_em: string;
+  /** ele corrigiu: o texto já é o que vale */
+  corrigida_em?: string | null;
 };
 
 export type Mensagem = {
@@ -27,6 +29,8 @@ export type Mensagem = {
   trilha?: string[];
   /** o que ela deixou pronto nesta resposta e espera um clique dele */
   cartoes?: CartaoAlice[];
+  /** ele esqueceu isto e pediu para apagar na conversa também: o texto vem vazio */
+  apagada?: boolean;
 };
 
 export type Segredo = {

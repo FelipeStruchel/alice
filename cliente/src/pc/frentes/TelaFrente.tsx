@@ -8,18 +8,17 @@ import type {
   Demanda,
   DetalheFrente,
   Espera,
-  Lembranca,
   Lembrete,
   Relatorio,
   Tarefa,
 } from "../../nucleo";
-import { asHora, capitalizar, dia, quandoNaFrase } from "../../nucleo";
+import { asHora, capitalizar, quandoNaFrase } from "../../nucleo";
 import { avisarQueMudou, CampoTexto, hashDoLembrete, useEstiloLembretes } from "../lembretes/comum";
+import { hashDoSabe } from "../rotas";
 import {
   Arquivo,
   Balao,
   CabSecao,
-  Cerebro,
   Chave,
   cap,
   DialogoFrente,
@@ -50,7 +49,6 @@ type Dialogo =
   | { tipo: "editar" }
   | { tipo: "chat" }
   | { tipo: "agendar"; soLembrar: boolean }
-  | { tipo: "memoria" }
   | { tipo: "proposta"; demanda: Demanda }
   | null;
 
@@ -333,16 +331,12 @@ export function TelaFrente({ api, id, anunciar }: Props) {
             <section className="fr-caixa fr-lado">
               <h2>Na memória</h2>
               <p className="fr-lado-p">
-                {`${plural(f.memoria.lembrancas, "lembrança ligada", "lembranças ligadas")} a esta frente. `}
-                {f.status === "finalizada"
-                  ? "Com a frente finalizada, elas podem vir um pouco depois das ativas nas buscas."
-                  : "Enquanto ela estiver ativa, pesam normalmente nas buscas."}
+                {`${plural(f.memoria.lembrancas, "lembrança ligada", "lembranças ligadas")} a esta frente.`}
               </p>
               <div className="fr-lado-acao">
-                <button className="fr-link fr-link-lado" type="button" onClick={() => setDialogo({ tipo: "memoria" })}>
-                  <Cerebro />
-                  Ver o que a Alice lembra
-                </button>
+                <a className="fr-link fr-link-lado" href={hashDoSabe({ frente: f.id })}>
+                  Ver e corrigir
+                </a>
               </div>
             </section>
           </div>
@@ -389,9 +383,6 @@ export function TelaFrente({ api, id, anunciar }: Props) {
           agendar={(t) => api.agendar(f.id, t).then(recarregar)}
           anunciar={anunciar}
         />
-      )}
-      {dialogo?.tipo === "memoria" && (
-        <DialogoMemoria carregar={() => api.memoriaDaFrente(f.id)} aoFechar={() => setDialogo(null)} />
       )}
     </div>
   );
@@ -1146,30 +1137,6 @@ function DialogoAgendar({
           leitura={leitura}
         />
       </div>
-    </DialogoFrente>
-  );
-}
-
-function DialogoMemoria({ carregar, aoFechar }: { carregar: () => Promise<Lembranca[]>; aoFechar: () => void }) {
-  const [itens, setItens] = useState<Lembranca[] | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: carrega uma vez ao abrir
-  useEffect(() => {
-    carregar().then(setItens, (e) => setErro(mensagem(e)));
-  }, []);
-  return (
-    <DialogoFrente titulo="O que a Alice lembra desta frente" rotuloNao="Fechar" aoFechar={aoFechar} erro={erro}>
-      {itens && itens.length === 0 && <p className="texto">Nenhuma lembrança ligada ainda.</p>}
-      {itens && itens.length > 0 && (
-        <ul className="fr-memoria">
-          {itens.map((l) => (
-            <li key={l.episodio_id}>
-              <p>{l.texto}</p>
-              <span className="fr-lado-meta">{dia(l.ocorreu_em)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </DialogoFrente>
   );
 }

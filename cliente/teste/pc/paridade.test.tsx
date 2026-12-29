@@ -94,41 +94,13 @@ describe("PC novo gera o mesmo DOM que o aprovado", () => {
   it("conversa que não existe volta para o início", () => comparar("#/c/nao-existe"));
   it("cofre com segredos e usos", () => comparar("#/cofre"));
 
-  it("abre a nota (Ver o que você disse)", () =>
-    comparar("#/c/c-hoje", (d) => {
-      botao(d, "Ver o que você disse").click();
-    }));
-
+  // A nota aberta e o diálogo de esquecer saíram da comparação: o design "Alice: o que a Alice sabe" (quadro 11,
+  // aprovado em 28/12) mudou os dois de propósito. Eles são testados em sabe.test.tsx; fechada, a nota continua igual.
   it("abre e fecha a nota", () =>
     comparar("#/c/c-hoje", async (d) => {
       botao(d, "Ver o que você disse").click();
       await assentar(1);
       botao(d, "Fechar").click();
-    }));
-
-  it("diálogo de esquecer aberto", () =>
-    comparar("#/c/c-hoje", async (d) => {
-      botao(d, "Ver o que você disse").click();
-      await assentar(1);
-      botao(d, "Esquecer isto").click();
-    }));
-
-  it("esquecer some com a nota em todas as mensagens", () =>
-    comparar("#/c/c-hoje", async (d) => {
-      botao(d, "Ver o que você disse").click();
-      await assentar(1);
-      botao(d, "Esquecer isto").click();
-      await assentar(2);
-      botao(d, "Esquecer").click();
-    }));
-
-  it("manter fecha o diálogo sem esquecer", () =>
-    comparar("#/c/c-hoje", async (d) => {
-      botao(d, "Ver o que você disse").click();
-      await assentar(1);
-      botao(d, "Esquecer isto").click();
-      await assentar(2);
-      botao(d, "Manter").click();
     }));
 
   it("sugestão vai para a caixa de escrever", () =>

@@ -236,6 +236,8 @@ class Frentes:
         self._con.executescript(_ESQUEMA)
         self._agora = relogio
         self.fuso: tzinfo | None = fuso_padrao() if fuso == "sistema" else fuso  # type: ignore[assignment]
+        # O id que as frentes guardam é o do que foi dito primeiro; o núcleo diz qual é o de uma correção.
+        self.raiz: Callable[[str], str] = lambda episodio_id: episodio_id
         self._ouvintes: list[Callable[[str, str], None]] = []
         self._ao_agendar: list[Callable[[], None]] = []
         self._ao_finalizar: list[Callable[[str], None]] = []
@@ -420,6 +422,10 @@ class Frentes:
         ordem = "CASE status WHEN 'ativa' THEN 0 WHEN 'pausada' THEN 1 ELSE 2 END"
         rows = self._q(f"SELECT * FROM frente ORDER BY {ordem}, COALESCE(finalizada_em, atualizada_em) DESC")  # noqa: S608
         return [self._publica(r) for r in rows]
+
+    def listar_simples(self) -> list[dict[str, Any]]:
+        """Só o que as etiquetas mostram, sem contar nada."""
+        return [self._publica(r, contagens=False) for r in self._q("SELECT * FROM frente")]
 
     def detalhe(self, frente_id: str) -> dict[str, Any]:
         """Tudo que a tela de uma frente mostra, numa resposta só."""
@@ -758,7 +764,62 @@ class Frentes:
         return out
 
     def frentes_do_episodio(self, episodio_ids: Iterable[str]) -> dict[str, list[dict[str, str]]]:
-        ids = list(dict.fromkeys(episodio_ids))
+        pedidos = {i: self.raiz(i) for i in episodio_ids}  # uma correção está nas frentes do que ele corrigiu
+        achadas = self._frentes_das_raizes(dict.fromkeys(pedidos.values()))
+        return {i: achadas[r] for i, r in pedidos.items() if r in achadas}
+
+    def mapa_de_frentes(self) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+        """(episodio_id -> ids de frente, mensagem do WhatsApp -> ids de frente), de tudo o que está ligado."""
+        apps: dict[str, list[str]] = {}
+        for r in self._q("SELECT episodio_id, frente_id FROM trecho ORDER BY em"):
+            apps.setdefault(r[0], []).append(r[1])
+        zaps: dict[str, list[str]] = {}
+        for r in self._q("SELECT trecho, frente_id FROM trecho_frente ORDER BY criado_em"):
+            zaps.setdefault(r[0], []).append(r[1])
+        return apps, zaps
+
+    def relatorios_guardados(self) -> dict[str, dict[str, str]]:
+        """episodio_id -> o relatório guardado na memória: {id, titulo, frente_id}."""
+        return {
+            r[0]: {"id": r[1], "titulo": r[2], "frente_id": r[3]}
+            for r in self._q(
+                "SELECT guardado_episodio, id, titulo, frente_id FROM relatorio WHERE guardado_episodio IS NOT NULL"
+            )
+        }
+
+    def esquecer_episodios(self, episodio_ids: list[str]) -> None:
+        """O que ele esqueceu sai das frentes e dos trechos citados nas sugestões."""
+        ids = set(episodio_ids)
+        with self._lock:
+            for i in ids:
+                self._con.execute("DELETE FROM trecho WHERE episodio_id=?", (i,))
+                self._con.execute("UPDATE relatorio SET guardado_episodio=NULL WHERE guardado_episodio=?", (i,))
+            for r in self._con.execute("SELECT id, tipo, status, dados FROM sugestao").fetchall():
+                d = json.loads(r["dados"])
+                if r["tipo"] == "criar_frente":
+                    ficam = [t for t in d.get("trechos") or [] if t.get("episodio_id") not in ids]
+                    if len(ficam) == len(d.get("trechos") or []):
+                        continue
+                    d["trechos"] = ficam
+                else:
+                    ficam = [e for e in d.get("episodio_ids") or [] if e not in ids]
+                    if len(ficam) == len(d.get("episodio_ids") or []):
+                        continue
+                    pares = zip(d["episodio_ids"], d.get("mensagem_ids") or [], strict=False)
+                    d["mensagem_ids"] = [m for e, m in pares if e not in ids]
+                    d["episodio_ids"] = ficam
+                if ficam or r["status"] != "pendente":  # a que ele recusou continua lá, para não voltar sozinha
+                    self._con.execute(
+                        "UPDATE sugestao SET dados=? WHERE id=?", (json.dumps(d, ensure_ascii=False), r["id"])
+                    )
+                else:  # sem nenhum trecho, a sugestão não tem mais de onde vir
+                    self._con.execute("DELETE FROM sugestao WHERE id=?", (r["id"],))
+
+    def renomear_chat(self, conversa_id: str, de: str, para: str) -> None:
+        self._x("UPDATE chat SET titulo=? WHERE conversa_id=? AND titulo=?", (para, conversa_id, de))
+
+    def _frentes_das_raizes(self, episodio_ids: Iterable[str]) -> dict[str, list[dict[str, str]]]:
+        ids = list(episodio_ids)
         if not ids:
             return {}
         marcas = ",".join("?" * len(ids))

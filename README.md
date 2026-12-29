@@ -14,12 +14,15 @@ num SQLite local, e o modelo de linguagem é uma peça trocável.
 ## O que a torna diferente
 
 - **Memória auditável.** Cada coisa que você diz vira um episódio com id determinístico. As lembranças usadas
-  numa resposta aparecem na margem, e dá para abrir a fonte original de cada uma.
+  numa resposta aparecem na margem, e dá para abrir a fonte original de cada uma. Em "O que a Alice sabe" (PC e
+  celular) você vê tudo o que ela guardou, procura, filtra e corrige: a sua versão passa a valer, a antiga sai
+  da busca, das respostas e do grafo, e dá para voltar a ela.
 - **Lembra pelo sentido, não só pela palavra.** "Como se chama o meu cão?" acha "meu cachorro se chama
   Thor". A busca junta palavras (FTS5) e vetores por RRF e reordena com um reranker, num serviço de
   embedding local na GPU. Se o serviço cair, ela segue só por palavras e avisa.
-- **Esquecer é de verdade.** `esquecer` apaga o episódio e grava um tombstone, que impede que a mesma
-  informação volte numa reingestão.
+- **Esquecer é de verdade.** Apaga o episódio, a cópia da mensagem do WhatsApp e, se você marcar, a mensagem na
+  conversa, tira o que ela lembrava da sessão do modelo e grava um tombstone, que impede que a mesma mensagem
+  volte numa reingestão.
 - **Segredos nunca chegam ao modelo.** Senhas, tokens, cartões e códigos são redigidos (regex + entropia)
   antes de gravar ou enviar qualquer coisa ao modelo. O cofre guarda valores cifrados, com a chave fora do
   banco, e o modelo só enxerga que um segredo existe, nunca o valor.
@@ -83,6 +86,7 @@ flowchart LR
 | `alice.navegador` | Liga o [alice-navegador](https://github.com/FelipeStruchel/alice-navegador) à fila: cada ação que pede o seu sim e cada passo seu (login, código, desafio) vira um pedido, e a resposta volta pelo canal de controle dele. Login digitado no app passa direto para o navegador, sem ser gravado; senha pelo celular pede a digital. O `alice iniciar` sobe o navegador junto com `[navegador] ativo = true` e a `pasta` dele. |
 | `alice.frentes` / `alice.frentes_trabalho` / `alice.api_frentes` | Frentes num SQLite próprio (`frentes.db`): vínculo por trecho (episódio + mensagem), uma conversa alimentando várias frentes, estados ativa, pausada e finalizada, demandas, tarefas agendadas e relatórios. O trabalho em segundo plano roda as demandas pelo `ProvedorLLM`, reescreve o "Como está" e propõe frentes novas. Rotas em `/api/frentes`, repassadas também ao celular. |
 | `alice.agendador` | Agendador das tarefas agendadas: entende o "quando" escrito ("todo dia às 19h, até 23/12"), dispara na hora por um fio do próprio núcleo (sem cron nem nada do sistema), avisa o celular e põe uma rodada só de leitura na fila das frentes; decide o que fazer com o que se perdeu com a Alice desligada. Veja [docs/agendador.md](docs/agendador.md). |
+| `alice.sabe` / `alice.api_sabe` | O que a Alice sabe: a lista em páginas sem precisar de busca (WhatsApp junto por conversa e dia), filtros e contas, corrigir e voltar, e esquecer uma ou várias, em segundo plano quando são muitas. Rotas em `/api/sabe`, repassadas também ao celular. |
 | `alice.conversas` | Log das conversas que as telas mostram (a memória de longo prazo não depende dele) e o id da sessão do provedor. |
 | `alice_lancador` | O comando `alice` (`iniciar`, `status`, `parar`, `logs`, `rodar`, `supervisor`, `abrir`, `servico`, `runtimes`): sobe na ordem o que estiver configurado, espera cada parte responder e troca uma `alice-api` de código antigo pela atual. O `alice supervisor` fica de pé com uma porta de controle em `127.0.0.1` (com chave), que o app de PC usa para ligar, desligar, religar, ver registros e salvar a configuração ([docs/supervisor.md](docs/supervisor.md)). |
 | `alice_sistema` | O que muda entre Linux, Windows e Mac, num lugar só: a pasta `~/.alice`, arquivos só do seu usuário (modo 600 ou a permissão do Windows), processos (achar e parar com tudo o que abriram, pelo psutil) e o cofre do sistema. |
@@ -298,7 +302,7 @@ cd cliente && PYTHON=../.venv/bin/python npm run medir         # PC: pixels e de
 `npm run teste` inclui a paridade do PC: o frontend aprovado da etapa 2 (guardado em `cliente/teste/referencia`)
 e o novo rodam lado a lado, com o mesmo servidor falso, e o DOM e o foco têm que sair iguais em cada tela e
 depois de cada ação. `npm run medir` faz a prova no Chromium: captura as duas versões em 5 tamanhos de janela
-e 13 cenários e compara pixel a pixel, além de medir download, tempo de abrir, de responder e memória.
+e 9 cenários e compara pixel a pixel, além de medir download, tempo de abrir, de responder e memória.
 
 Os testes cobrem ids, redação (com segredos plantados que não podem sobreviver), memória e esquecimento,
 busca híbrida (com um serviço falso determinístico, inclusive fora do ar), síntese, avaliação, cofre,
@@ -330,6 +334,8 @@ Feito, na `main`:
   ([docs/conectores.md](docs/conectores.md)).
 - **Navegador**: o [alice-navegador](https://github.com/FelipeStruchel/alice-navegador) na fila do PC e do
   celular, com ações, login digitado no app e o painel de modo e níveis por site. Falta testar num PC.
+- **O que a Alice sabe**: a página com tudo o que ela guardou, no PC e no celular, com corrigir e esquecer de
+  verdade.
 - **Alice pensando**: etapas reais da resposta ao vivo, aviso de demora e Parar.
 - **Transcrição, só a avaliação**: Whisper local contra o Gemini em áudio em português; escolhido o
   `large-v3-turbo` local.

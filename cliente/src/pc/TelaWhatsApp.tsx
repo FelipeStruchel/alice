@@ -3,16 +3,21 @@ import { useCallback, useEffect, useState } from "react";
 import {
   type ApiAlice,
   type ConversaZap,
+  daConversa,
   diaMes,
   hora,
   nomesDasFrentes,
+  type PedidoEsquecer,
   quando,
   type ResumoWhatsApp,
+  SEM_FILTROS,
   segundosAte,
 } from "../nucleo";
 import { useConfirmar } from "./dialogo";
 import { Caixa, Ic, QrDeModulos, Selo, useEstiloAprovacoes } from "./pecas";
-import { hashDosTrechos } from "./rotas";
+import { hashDoSabe, hashDosTrechos } from "./rotas";
+import { useEstiloSabe } from "./sabe/comum";
+import { EsquecerVarias } from "./sabe/Esquecer";
 
 type Props = { api: ApiAlice; anunciar: (t: string) => void; aoMudar: () => void };
 
@@ -451,7 +456,8 @@ export function Chave({ ligada, rotulo, aoMudar }: { ligada: boolean; rotulo: st
 
 export function TelaConversasZap({ api, anunciar, id }: Props & { id: string | null }) {
   useEstiloAprovacoes();
-  const confirmar = useConfirmar();
+  useEstiloSabe();
+  const [esquecer, setEsquecer] = useState<{ c: ConversaZap; p: PedidoEsquecer } | null>(null);
   const [lista, setLista] = useState<ConversaZap[] | { erro: string } | null>(null);
   const [filtro, setFiltro] = useState<Filtro>("todas");
   const [busca, setBusca] = useState("");
@@ -504,22 +510,21 @@ export function TelaConversasZap({ api, anunciar, id }: Props & { id: string | n
       (!termo || c.nome.toLowerCase().includes(termo)),
   );
 
-  async function esquecer(c: ConversaZap) {
-    const sim = await confirmar({
-      titulo: `Esquecer ${plural(c.guardadas, "mensagem", "mensagens")} de ${c.nome}?`,
-      texto:
-        "Sai da memória de verdade e não volta numa nova leitura. A conversa continua ligada ou desligada como está.",
-      rotuloSim: "Esquecer",
-      rotuloNao: "Manter",
-    });
-    if (!sim) return;
-    try {
-      const r = await api.esquecerConversa(c.id);
-      anunciar(`${plural(r.esquecidas, "mensagem esquecida", "mensagens esquecidas")}.`);
-      await recarregar();
-    } catch (e) {
-      setAviso(erroDe(e));
-    }
+  /** A mesma pergunta de "O que a Alice sabe", para tudo o que está guardado desta conversa. */
+  async function perguntarEsquecer(c: ConversaZap) {
+    const filtro = { ...SEM_FILTROS, de: `whatsapp:${c.id}` };
+    const escolha = { tudo: true, vazias: true, filtro };
+    const nome = c.grupo && !/^grupo/i.test(c.nome) ? `Grupo ${c.nome}` : c.nome;
+    const previa = await api.previaSabe(escolha).catch(() => ({
+      total: c.guardadas,
+      resumo: [],
+      conversas: [],
+      whatsapp: c.guardadas,
+      corrigidas: 0,
+      de: null,
+      ate: null,
+    }));
+    setEsquecer({ c, p: { escolha, da: daConversa(nome), previa } });
   }
 
   return (
@@ -702,16 +707,33 @@ export function TelaConversasZap({ api, anunciar, id }: Props & { id: string | n
                 Desligar para de guardar daqui em diante. O que já está na memória fica até você esquecer.
               </p>
               {atual.guardadas > 0 && (
-                <div className="esquecer">
-                  <button type="button" className="btn texto-perigo" onClick={() => esquecer(atual)}>
-                    Esquecer as {plural(atual.guardadas, "mensagem guardada", "mensagens guardadas")}
-                  </button>
+                <div className="guardadas">
+                  <strong>{plural(atual.guardadas, "mensagem guardada", "mensagens guardadas")}</strong>
+                  <div>
+                    <a className="lb-link menor" href={hashDoSabe({ de: `whatsapp:${atual.id}` })}>
+                      Ver
+                    </a>
+                    <button type="button" className="lb-link menor perigo" onClick={() => perguntarEsquecer(atual)}>
+                      Esquecer todas
+                    </button>
+                  </div>
                 </div>
               )}
             </aside>
           )}
         </div>
       </div>
+      {esquecer && (
+        <EsquecerVarias
+          p={esquecer.p}
+          aoFechar={() => setEsquecer(null)}
+          esquecer={async () => {
+            const r = await api.esquecerConversa(esquecer.c.id);
+            anunciar(`${plural(r.esquecidas, "mensagem esquecida", "mensagens esquecidas")}.`);
+            await recarregar();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -16,6 +16,8 @@ import {
   textoVazia,
 } from "../nucleo";
 import { ponte } from "./appPc";
+import { Ic } from "./pecas";
+import { hashDoSabe } from "./rotas";
 
 export function useEstiloEntendi() {
   useEffect(() => {
@@ -143,7 +145,18 @@ export function OQueEuEntendi({ api, cartao: c, aoMudar, aoTrazer, anunciar }: P
   if (c.fase === "guardada")
     return (
       <p className="oe-guardei" role="status">
-        {textoGuardadas(c.guardadas, c.corrigidas)}
+        {c.guardadas > 0 && <Ic n="check" t={16} e="2" />}
+        <span>
+          {textoGuardadas(c.guardadas, c.corrigidas)}
+          {c.guardadas > 0 && (
+            <>
+              {" "}
+              <a href={hashDoSabe({ de: "entendi" })} aria-label="Ver o que guardei em O que a Alice sabe">
+                Ver
+              </a>
+            </>
+          )}
+        </span>
       </p>
     );
 

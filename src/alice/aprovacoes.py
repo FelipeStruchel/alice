@@ -308,6 +308,21 @@ class Aprovacoes:
         else:
             self.avisar("Um pedido espera a sua aprovação", resumo_pedido(p), f"aprovacoes/{p['id']}")
 
+    def esquecer_lembrancas(self, episodio_ids: list[str]) -> None:
+        """Os pedidos mostram o que ela usou da memória: o que ele esqueceu sai de lá também."""
+        ids = set(episodio_ids)
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT id, lembrancas FROM pedido WHERE lembrancas LIKE '%episodio_id%'"
+            ).fetchall()
+            for r in rows:
+                todas = json.loads(r[1] or "[]")
+                ficam = [x for x in todas if x.get("episodio_id") not in ids]
+                if len(ficam) != len(todas):
+                    self._con.execute(
+                        "UPDATE pedido SET lembrancas=? WHERE id=?", (json.dumps(ficam, ensure_ascii=False), r[0])
+                    )
+
     def nova_versao(self, pid: str, texto: str, lembrancas: list[dict[str, Any]], *, base_em: str | None = None):
         """A Alice reescreveu o rascunho (outra versão pedida por ele). Volta limpo: sem edição nem aviso de
         conversa que andou, porque a versão nova já leva em conta o que chegou."""

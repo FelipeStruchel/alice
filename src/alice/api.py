@@ -30,6 +30,7 @@ from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 from . import primeiros_passos
 from .api_frentes import rotas_frentes
 from .api_lembretes import rotas_lembretes
+from .api_sabe import rotas_sabe
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente
 from .cofre import TIPOS, SegredoInexistente
 from .convites import ConvitesDosConectores
@@ -180,7 +181,7 @@ class PrimeirosPassos(BaseModel):
 
 
 class NovoArquivoEntendi(BaseModel):
-    conversa: str = Field(min_length=1, max_length=64)
+    conversa: str | None = Field(default=None, min_length=1, max_length=64)  # sem ela, abre uma conversa nova
 
 
 class ArquivoEntendi(BaseModel):
@@ -210,6 +211,7 @@ class ConfigConversa(BaseModel):
     retencao_dias: int | None = None
 
 
+TRAZER = "Trazer o que outro assistente sabe"
 ARQUIVO_MAX_ENVIO = 2 * 1024 * 1024 * 1024  # a exportação de um assistente, enviada por um navegador deste PC
 
 # Header que o nó põe ao repassar um pedido de celular pareado (o celular não escolhe headers).
@@ -376,6 +378,15 @@ def criar_app(
     def nova_conversa():
         return nucleo.conversas.criar()
 
+    def _com_correcao(x: dict[str, Any]) -> dict[str, Any]:
+        """A nota ao lado da resposta mostra o que vale hoje: a que ele corrigiu aparece com a versão dele."""
+        repo = nucleo.memoria.repo
+        vale = repo.versao_que_vale(x["episodio_id"])
+        ep = repo.obter_episodios([vale]).get(vale)
+        if ep is None or not ep["corrigido_em"]:
+            return x
+        return {**x, "episodio_id": vale, "texto": ep["texto"], "corrigida_em": ep["corrigido_em"]}
+
     @app.get("/api/conversas/{cid}/mensagens")
     def mensagens(cid: str):
         if nucleo.conversas.obter(cid) is None:
@@ -392,7 +403,7 @@ def criar_app(
                 if ep:
                     ligadas.append({"episodio_id": eid, "texto": ep["texto"], "ocorreu_em": ep["ocorreu_em"]})
             # respostas antigas ficaram ligadas a tudo que a busca trouxe: mostra só o que o texto citou
-            m["lembrancas"] = citadas(m["texto"], ligadas)
+            m["lembrancas"] = [_com_correcao(x) for x in citadas(m["texto"], ligadas)]
             m["cartoes"] = cartoes.get(m["id"], [])
         return msgs
 
@@ -475,6 +486,7 @@ def criar_app(
     # --- frentes (ver api_frentes) ------------------------------------------------------------
     rotas_frentes(app, nucleo)
     rotas_lembretes(app, nucleo)
+    rotas_sabe(app, nucleo)
 
     # --- cofre: a API nunca devolve valor ------------------------------------------------
     @app.get("/api/cofre")
@@ -840,9 +852,14 @@ def criar_app(
     def entendi_novo_arquivo(corpo: NovoArquivoEntendi, request: Request):
         if request.headers.get(CABECALHO_APARELHO):
             raise HTTPException(403, "trazer de outro assistente é só no PC")
-        if nucleo.conversas.obter(corpo.conversa) is None:
+        e = _entendi()
+        conversa = corpo.conversa
+        if conversa is None:  # de "O que a Alice sabe": o pedido vira a primeira mensagem, e a conversa fica na lista
+            conversa = nucleo.conversas.criar()["id"]
+            nucleo.conversas.adicionar(conversa, "felipe", TRAZER)
+        elif nucleo.conversas.obter(conversa) is None:
             raise HTTPException(404, "conversa não existe")
-        return _entendi().novo_arquivo(corpo.conversa)
+        return e.novo_arquivo(conversa)
 
     @app.post("/api/entendi/{lid}/arquivo")
     def entendi_ler_arquivo(lid: str, corpo: ArquivoEntendi, request: Request):
@@ -1069,6 +1086,12 @@ def montar_entendimento(nucleo: Nucleo, conectores: list[Any], pasta: Path) -> E
     )
     nucleo.ao_primeira_mensagem = e.primeiro_dia
     nucleo.fontes_de_origem["entendi"] = e.origem_da_lembranca
+
+    def esquecer(ids: list[str]) -> None:
+        eps = [nucleo.memoria.repo.obter_episodio(i) for i in ids]
+        e.esquecer(ids, [ep["texto"] for ep in eps if ep])
+
+    nucleo.memoria.limpezas.append(esquecer)
     return e
 
 

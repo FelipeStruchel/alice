@@ -354,6 +354,23 @@ export const DESENHOS = {
     ["circle", { cx: "12", cy: "13", r: "7" }],
     ["path", { d: "M12 9.5V13l2.3 1.6M4 5.5L7 3M20 5.5L17 3" }],
   ],
+  livro: [
+    ["path", { d: "M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5z" }],
+    ["path", { d: "M12 6.5V19.5" }],
+  ],
+  zap: [
+    ["path", { d: "M4.5 19.5l1.2-3.7A8 8 0 1 1 8.6 18.5z" }],
+    ["path", { d: "M9.2 9.2c0 3 2.6 5.6 5.6 5.6l1-1.6-2-1-1 .8c-.9-.4-1.5-1-1.9-1.9l.8-1-1-2z" }],
+  ],
+  rel: [
+    ["path", { d: "M7 3h7l4 4v14H7z" }],
+    ["path", { d: "M14 3v4h4M10 12h5M10 16h5" }],
+  ],
+  up: [["path", { d: "M6 15l6-6 6 6" }]],
+  arquivo: [
+    ["path", { d: "M7 3h7l4 4v14H7z" }],
+    ["path", { d: "M14 3v4h4" }],
+  ],
 } as const satisfies Record<string, readonly (readonly [string, Record<string, string>])[]>;
 
 export type NomeDesenho = keyof typeof DESENHOS;
