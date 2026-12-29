@@ -34,7 +34,7 @@ class ProvedorRoteiro:
     """FALHA: erro sem texto. PAUSA: começa a responder e espera /teste/soltar. O resto: resposta com marcas."""
 
     def conversar(
-        self, prompt: str, *, sistema: str, sessao_id: str | None = None, cancelar: object = None
+        self, prompt: str, *, sistema: str, sessao_id: str | None = None, cancelar: object = None, **_: object
     ) -> Iterator[Evento]:
         pedido = prompt.rsplit("\n\n", 1)[-1]
         if "FALHA" in pedido:
