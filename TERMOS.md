@@ -3,7 +3,7 @@
 > Versão publicada: https://alice.afrescodigital.com.br/termos. Este arquivo repete o texto da página
 > (`site/termos.html`); quando um mudar, o outro muda junto no mesmo PR.
 
-Última atualização: 19 de dezembro de 2026
+Última atualização: 29 de dezembro de 2026
 
 **Em resumo**
 
@@ -24,7 +24,7 @@ Partes de terceiros que vêm junto, como bibliotecas, seguem as próprias licen�
 
 ## Conta no servidor
 
-O servidor em alice.afrescodigital.com.br aceita contas só por convite. A conta é para uso pessoal: não compartilhe o seu convite nem o acesso dos seus aparelhos.
+No servidor em alice.afrescodigital.com.br, quem cuida da Alice aprova as contas uma a uma. O pedido pode demorar ou não ser aceito. A conta é para uso pessoal: não compartilhe o acesso a ela nem aos seus aparelhos.
 
 O servidor é oferecido sem custo e sem garantia de que vai ficar no ar o tempo todo. A conta pode ser suspensa se for usada para abuso, ataque ao servidor ou algo ilegal. Se o servidor for desligado de vez, avisamos pelo app com pelo menos 30 dias de antecedência sempre que possível. A Alice continua funcionando no seu computador sem o servidor, só sem o acesso pelo celular.
 
