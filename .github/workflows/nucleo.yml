@@ -7,6 +7,9 @@
 #
 # Roda só com a tag nucleo-vX.Y.Z empurrada por quem tem escrita no repositório (nunca num PR, então um fork nunca
 # vê o segredo) e nunca mostra o conteúdo do segredo: o GitHub o esconde nos registros, e nenhum passo o imprime.
+#
+# Antes de publicar, espera o "pytest nativo (macos-latest)" do commit da tag ficar verde
+# (scripts/conferir_teste_mac.py): ele não barra o merge na main, mas toda versão sai com ele verde.
 name: núcleo oficial
 
 on:
@@ -21,7 +24,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  teste-do-mac:
+    name: o teste do Mac passou neste commit
+    if: github.repository == 'FelipeStruchel/alice'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Esperar o "pytest nativo (macos-latest)" verde
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/conferir_teste_mac.py
+
   montar:
+    needs: teste-do-mac
     name: montar e publicar o núcleo oficial
     if: github.repository == 'FelipeStruchel/alice'
     runs-on: ubuntu-24.04

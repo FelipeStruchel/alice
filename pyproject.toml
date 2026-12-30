@@ -1,6 +1,6 @@
 [project]
 name = "alice"
-version = "0.1.1"
+version = "0.1.2"
 description = "Alice: assistente pessoal de IA com memória auditável, cofre de segredos e modelo trocável."
 requires-python = ">=3.11"
 license = {text = "PolyForm-Noncommercial-1.0.0"}
