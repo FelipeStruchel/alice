@@ -243,6 +243,11 @@ class Livro:
         r = self._q("SELECT conversa, celular FROM origem WHERE chave=?", (chave,))
         return {"conversa": r[0][0], "celular": bool(r[0][1])} if r else None
 
+    def contar(self, pedido: str, estado: str) -> bool:
+        """True só na primeira vez: a conversa fica sabendo uma vez de cada desfecho."""
+        return bool(self._x("INSERT OR IGNORE INTO origem VALUES (?,?,0,?)",
+                            (f"contado:{pedido}:{estado}", "", iso(self.agora()))))  # fmt: skip
+
     def _varrer(self) -> None:
         agora = self.agora()
         self._x("DELETE FROM acao WHERE em < ?", (iso(agora - GUARDA),))

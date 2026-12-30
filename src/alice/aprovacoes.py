@@ -233,6 +233,26 @@ class Aprovacoes:
             ).fetchall()
         return [self._linha(r) for r in rows]  # type: ignore[misc]
 
+    def pedidos_desde(self, conversa: str, desde: str) -> list[str]:
+        """Os de ferramenta que o portão já criou ligados à conversa, na ordem em que nasceram."""
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT id FROM pedido WHERE tipo='ferramenta' AND conversa_origem=? AND criado_em >= ? ORDER BY rowid",
+                (conversa, desde),
+            ).fetchall()
+        return [r[0] for r in rows]
+
+    def da_origem(self, conversa: str, estados: tuple[str, ...]) -> list[dict[str, Any]]:
+        """Os pedidos que nasceram nesta conversa com a Alice e já foram resolvidos nos últimos 7 dias."""
+        q = ",".join("?" * len(estados))
+        with self._lock:
+            rows = self._con.execute(
+                f"SELECT * FROM pedido WHERE conversa_origem=? AND atualizado_em >= ? AND estado IN ({q})"  # noqa: S608
+                " ORDER BY atualizado_em, rowid",
+                (conversa, _iso(self.agora() - timedelta(days=7)), *estados),
+            ).fetchall()
+        return [self._linha(r) for r in rows]  # type: ignore[misc]
+
     def por_envio(self, envio_id: str) -> dict[str, Any] | None:
         with self._lock:
             return self._linha(self._con.execute("SELECT * FROM pedido WHERE envio_id=?", (envio_id,)).fetchone())
@@ -547,7 +567,11 @@ class Aprovacoes:
         if p["estado"] != PENDENTE:
             return p
         extra: dict[str, Any] = {"dados": {**(p["dados"] or {}), **dados}} if dados else {}
-        return self._gravar(pid, estado=estado, nota=nota, resolvido_em=_iso(self.agora()), **extra)
+        p = self._gravar(pid, estado=estado, nota=nota, resolvido_em=_iso(self.agora()), **extra)
+        if estado == FEITA and self.ao_fazer is not None:
+            with contextlib.suppress(Exception):
+                self.ao_fazer(p)
+        return p
 
     def por_dado(self, tipo: str, chave: str, valor: str) -> dict[str, Any] | None:
         """O pedido de um tipo com ``dados[chave] == valor`` (o id do pedido no navegador, por exemplo)."""
@@ -787,7 +811,9 @@ def no_cartao(p: dict[str, Any]) -> dict[str, Any]:
     }.get(p["estado"], "")  # fmt: skip
     return {
         "id": p["id"],
-        "titulo": f"{nome} para {p['destino']}" if nome and p["destino"] else "Pedido da Alice",
+        "titulo": f"{nome} para {p['destino']}"
+        if nome and p["destino"]
+        else str((p["dados"] or {}).get("acao") or "Pedido da Alice"),
         "texto": resumo_pedido(p),
         "estado": p["estado"],
         "fim": fim,
