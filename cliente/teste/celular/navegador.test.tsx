@@ -41,6 +41,8 @@ vi.mock("expo-secure-store", () => ({
 vi.mock("expo-local-authentication", () => ({
   hasHardwareAsync: async () => true,
   isEnrolledAsync: async () => true,
+  getEnrolledLevelAsync: async () => 3,
+  SecurityLevel: { NONE: 0 },
   authenticateAsync: (o: unknown) => autenticar(o),
 }));
 const copiar = vi.fn(async (_: string) => true);
@@ -85,11 +87,10 @@ describe("navegador no celular", () => {
   it("login: senha com a digital, depois o código", async () => {
     servidor.preencherVai("proximo_passo");
     await abrirFila();
-    fireEvent.click(screen.getByRole("button", { name: "Preencher" }));
     expect(await screen.findByText(/Sua senha vai para/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("E-mail ou celular"), { target: { value: "felipe@exemplo.com" } });
+    fireEvent.change(screen.getByLabelText("E-mail ou usuário"), { target: { value: "felipe@exemplo.com" } });
     fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "segredo-123" } });
-    fireEvent.click(screen.getByRole("button", { name: "Preencher com a digital" }));
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
     expect(await screen.findByText("Código de verificação")).toBeInTheDocument();
     expect(autenticar).toHaveBeenCalled();
     const envio = servidor.feitos.find((f) => f.caminho === "/api/aprovacoes/a-login/navegador/preencher");
@@ -114,9 +115,8 @@ describe("navegador no celular", () => {
   it("aba mudou de site: não preenchi nada", async () => {
     servidor.preencherVai("dominio_mudou");
     await abrirFila();
-    fireEvent.click(screen.getByRole("button", { name: "Preencher" }));
     fireEvent.change(await screen.findByLabelText("Senha"), { target: { value: "segredo-123" } });
-    fireEvent.click(screen.getByRole("button", { name: "Preencher com a digital" }));
+    fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
     expect(await screen.findByText("Não preenchi nada")).toBeInTheDocument();
     expect(screen.getByText(/amazon-conta-segura.net/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tentar no endereço oficial" })).toBeInTheDocument();

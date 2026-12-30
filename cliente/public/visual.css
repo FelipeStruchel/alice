@@ -268,3 +268,5 @@ dialog.vs-maior::backdrop{background:rgba(27,31,59,.55)}
 
 /* com muitas conversas, a lista da barra lateral rola em vez de espremer as linhas */
 .lista>a,.lista>h2{flex:none}
+/* o que foi tirado da mensagem dele por segurança */
+.vs-escondido{background:#ECEDF6;border-radius:6px;padding:2px 8px;color:var(--nevoa);font-size:15px}

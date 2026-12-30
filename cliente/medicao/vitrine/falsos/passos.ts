@@ -1,6 +1,6 @@
 // ?passos=Aprovações|Recusadas: toca, em ordem, no primeiro botão, aba ou link com cada um desses nomes,
 // para a vitrine abrir direto numa tela ou estado (o celular não tem rotas na URL).
-const ALVOS = 'button, a, [role="button"], [role="tab"], [role="link"]';
+const ALVOS = 'button, a, [role="button"], [role="tab"], [role="link"], [role="radio"], [role="menuitem"]';
 
 function achar(raiz: ParentNode, nome: string): HTMLElement | null {
   const todos = [...raiz.querySelectorAll<HTMLElement>(ALVOS)].map((el) => ({

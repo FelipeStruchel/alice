@@ -111,7 +111,7 @@ describe.skipIf(!PYTHON)("app pelo relay, ponta a ponta", () => {
     const ap = await pareando;
     expect((await banca.esperar("pareado")).pareado).toBe(ap.dispositivoId);
     const { api } = await abrir(ap);
-    expect((await api.segredos()).map((s) => s.nome).sort()).toEqual(["github", "openai"]);
+    expect((await api.cofre()).itens.map((s) => s.nome).sort()).toEqual(["github", "openai"]);
   }, 60000);
 
   it("recusar no PC cancela o pareamento", async () => {
