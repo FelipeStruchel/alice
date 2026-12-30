@@ -14,10 +14,14 @@ import { ProvedorDeConversas } from "./conversas/contexto";
 import { EditarAcao } from "./ferramentas/EditarAcao";
 import { HistoricoCel } from "./ferramentas/Historico";
 import { SemPerguntar } from "./ferramentas/SemPerguntar";
+import { Cofre } from "./guardados/Cofre";
+import { Dados } from "./guardados/Dados";
+import { ItemDoCofre } from "./guardados/Item";
+import { NotaDeDados } from "./guardados/NotaAberta";
+import { useAvisosDoCofre } from "./guardados/vencimentos";
 import { ProvedorDeLembretes, useLembretes } from "./lembretes";
 import { Aprovacoes } from "./telas/Aprovacoes";
 import { Avisos } from "./telas/Avisos";
-import { Cofre } from "./telas/Cofre";
 import { ConectorAgenda, Conectores } from "./telas/Conectores";
 import { type ArquivosDaPrimeira, Conversa } from "./telas/Conversa";
 import { Conversas } from "./telas/Conversas";
@@ -32,7 +36,6 @@ import { AtualizacaoNavegadorCel, LigarNavegadorCel } from "./telas/NavegadorPec
 import { NovaConversa } from "./telas/NovaConversa";
 import { NovaDemanda } from "./telas/NovaDemanda";
 import { NovaFrente } from "./telas/NovaFrente";
-import { NovoSegredo } from "./telas/NovoSegredo";
 import { Parear } from "./telas/Parear";
 import { ProcurarConversa } from "./telas/ProcurarConversa";
 import { Relatorio } from "./telas/Relatorio";
@@ -60,8 +63,10 @@ type Tela =
   | { nome: "mais" }
   | { nome: "avisos"; lembrete?: string; chave: number }
   | { nome: "sabe"; busca?: string }
+  | { nome: "dados"; busca?: string; chave: number }
+  | { nome: "nota"; id: string }
   | { nome: "cofre" }
-  | { nome: "novoSegredo" }
+  | { nome: "itemCofre"; id: string; trocar?: boolean; chave: number }
   | { nome: "aprovacoes" }
   | { nome: "editar"; pedido: Pedido }
   | { nome: "historico" }
@@ -95,7 +100,6 @@ const RAIZ: Record<Aba, Tela> = {
 const SEM_ABAS: Tela["nome"][] = [
   "conversa",
   "procurar",
-  "novoSegredo",
   "editar",
   "pedidoNav",
   "demanda",
@@ -139,7 +143,6 @@ function Navegacao() {
     aprovacoes: [RAIZ.aprovacoes],
     mais: [RAIZ.mais],
   });
-  const [cofreVersao, setCofreVersao] = useState(0);
   const [filaVersao, setFilaVersao] = useState(0);
   const [escolhendo, setEscolhendo] = useState(false);
   const [resumo, setResumo] = useState<ResumoAprovacoes | null>(null);
@@ -156,6 +159,7 @@ function Navegacao() {
     const t = setInterval(carregarResumo, 20000);
     return () => clearInterval(t);
   }, [pcLigado, carregarResumo]);
+  useAvisosDoCofre(pareado?.api, pcLigado, !!lembretes.avisaAqui && !!lembretes.permissao?.avisar);
 
   const pilha = pilhas[aba];
   const atual = pilha[pilha.length - 1];
@@ -187,6 +191,12 @@ function Navegacao() {
       if ("relatorio" in t) {
         setPilhas((p) => ({ ...p, frentes: [RAIZ.frentes, { nome: "relatorio", id: t.relatorio }] }));
         setAba("frentes");
+        return;
+      }
+      if ("cofre" in t) {
+        const item: Tela = { nome: "itemCofre", id: t.cofre, trocar: true, chave: chave++ };
+        setPilhas((p) => ({ ...p, mais: [RAIZ.mais, { nome: "cofre" }, item] }));
+        setAba("mais");
         return;
       }
       if (t.acao === "abrir") return abrirAvisos(t.lembrete);
@@ -229,6 +239,8 @@ function Navegacao() {
     else if (p === "agenda") ir({ nome: "conectores" });
     else if (p === "frente") setAba("frentes");
   };
+
+  const irParaItem = (id: string) => ir({ nome: "itemCofre", id, chave: chave++ });
 
   let tela: React.ReactNode;
   switch (atual.nome) {
@@ -292,6 +304,8 @@ function Navegacao() {
           mensagem={atual.mensagem}
           abrirConversa={conversaDaFrente}
           abrirCofre={() => ir({ nome: "cofre" })}
+          abrirItem={irParaItem}
+          abrirDado={(id) => ir({ nome: "nota", id })}
           achar={atual.achar}
           voltar={() => {
             // a seta leva à lista de conversas, como no design; quem veio da busca volta para ela
@@ -336,12 +350,21 @@ function Navegacao() {
             ir(zap?.configurado ? { nome: "conversasZap" } : { nome: "conectores" });
           }}
           abrirCofre={() => ir({ nome: "cofre" })}
+          verDados={(busca) => trocar({ nome: "dados", busca, chave: chave++ })}
           aoEscolher={setEscolhendo}
         />
       );
       break;
     case "avisos":
-      tela = <Avisos key={atual.chave} voltar={voltar} abrirConversa={conversaDaFrente} destaque={atual.lembrete} />;
+      tela = (
+        <Avisos
+          key={atual.chave}
+          voltar={voltar}
+          abrirConversa={conversaDaFrente}
+          abrirItem={irParaItem}
+          destaque={atual.lembrete}
+        />
+      );
       break;
     case "aprovacoes":
       tela = (
@@ -430,7 +453,43 @@ function Navegacao() {
       );
       break;
     case "cofre":
-      tela = <Cofre voltar={voltar} novo={() => ir({ nome: "novoSegredo" })} recarregar={cofreVersao} />;
+      tela = <Cofre voltar={voltar} abrir={irParaItem} />;
+      break;
+    case "itemCofre":
+      tela = (
+        <ItemDoCofre
+          key={atual.chave}
+          id={atual.id}
+          trocar={atual.trocar}
+          volta={pilha[pilha.length - 2]?.nome === "cofre" ? "Cofre" : "Voltar"}
+          voltar={voltar}
+          abrirNota={(id) => trocar({ nome: "nota", id })}
+          abrirDados={() => trocar({ nome: "dados", chave: chave++ })}
+        />
+      );
+      break;
+    case "dados":
+      tela = (
+        <Dados
+          key={atual.chave}
+          procurar={atual.busca}
+          voltar={voltar}
+          verLembrancas={(busca) => trocar({ nome: "sabe", busca })}
+          abrirItem={irParaItem}
+          abrirNota={(id) => ir({ nome: "nota", id })}
+        />
+      );
+      break;
+    case "nota":
+      tela = (
+        <NotaDeDados
+          key={atual.id}
+          id={atual.id}
+          voltar={voltar}
+          abrirItem={(id) => trocar({ nome: "itemCofre", id, chave: chave++ })}
+          abrirConversa={conversaDaFrente}
+        />
+      );
       break;
     case "conectores":
       tela = (
@@ -460,17 +519,6 @@ function Navegacao() {
       break;
     case "conector":
       tela = <ConectorAgenda nome={atual.conector} voltar={voltar} />;
-      break;
-    case "novoSegredo":
-      tela = (
-        <NovoSegredo
-          cancelar={voltar}
-          pronto={() => {
-            setCofreVersao((v) => v + 1);
-            voltar();
-          }}
-        />
-      );
       break;
     case "frentes":
       tela = (

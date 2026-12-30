@@ -2,6 +2,7 @@
 import { Pressable, type PressableProps, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { DESENHOS, type NomeDesenho } from "../../nucleo/desenhos";
+import { pedacosDoCofre } from "../../nucleo/guardados";
 import { pedacosDoWhatsapp } from "../../nucleo/marcado";
 import { cor, fonte } from "../tema";
 import { estilos as base, T } from "./base";
@@ -92,22 +93,32 @@ export function Citacao({ nome, hora, texto }: { nome: string; hora: string; tex
 function DoWhatsapp({ texto }: { texto: string }) {
   return (
     <T style={base.alice}>
-      {pedacosDoWhatsapp(texto).map((p, i) => (
-        <Text
+      {pedacosDoCofre(texto).map((x, j) =>
+        x.cofre ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
-          key={i}
-          style={[
-            p.marcado && base.mem,
-            p.forte && { fontFamily: fonte.serifForte },
-            p.italico && { fontFamily: fonte.serifItalica },
-          ]}
-        >
-          {p.texto}
-        </Text>
-      ))}
+          <Text key={j} style={e.doCofre}>{`\u00A0${x.texto}\u00A0`}</Text>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
+          <Marcado key={j} texto={x.texto} />
+        ),
+      )}
     </T>
   );
 }
+const Marcado = ({ texto }: { texto: string }) =>
+  pedacosDoWhatsapp(texto).map((p, i) => (
+    <Text
+      // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
+      key={i}
+      style={[
+        p.marcado && base.mem,
+        p.forte && { fontFamily: fonte.serifForte },
+        p.italico && { fontFamily: fonte.serifItalica },
+      ]}
+    >
+      {p.texto}
+    </Text>
+  ));
 
 export function Rascunho({ texto, apagado }: { texto: string; apagado?: boolean }) {
   return (
@@ -212,6 +223,7 @@ export const e = StyleSheet.create({
   citacaoQuem: { fontSize: 12, fontFamily: fonte.sansForte, color: cor.nevoa },
   citacaoTexto: { fontSize: 14, lineHeight: 20 },
   rascunho: { borderLeftWidth: 3, borderLeftColor: cor.linha, paddingLeft: 12 },
+  doCofre: { fontFamily: fonte.sansMedia, fontSize: 14, color: cor.apoio, backgroundColor: cor.ladoClaro },
   rascunhoTexto: { fontFamily: fonte.serif, fontSize: 17, lineHeight: 26 },
   pilula: {
     flexDirection: "row",

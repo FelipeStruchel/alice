@@ -6,6 +6,7 @@ import {
   agrupar,
   comparar,
   dadosFerramenta,
+  dadosSegredo,
   FRASE_ARQUIVO_SUMIU,
   filtrar,
   filtroDeFrentes,
@@ -17,6 +18,7 @@ import {
   type Pedido,
   rotuloDoPedido,
   semMarcas,
+  temDoCofre,
 } from "../../nucleo";
 import { ArquivoNoPedido } from "../arquivos/NoPedido";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
@@ -27,6 +29,8 @@ import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { AcaoNaFila } from "../ferramentas/AcaoNaFila";
 import { FolhaDaAcao } from "../ferramentas/FolhaDaAcao";
+import { Etiqueta as EtiquetaDaFila } from "../ferramentas/pecas";
+import { ComoVaiChegar, PedidoDeSegredo } from "../guardados/Pedido";
 import { cor, fonte } from "../tema";
 import { CartaoConvite } from "./Convite";
 import { CartaoNavegador } from "./Navegador";
@@ -215,7 +219,18 @@ export function Aprovacoes({ editar, abrirNav, abrirConvite, abrirConector, aoMu
                     />
                   </View>
                 ) : p.tipo === "navegador" && p.aba === "pendentes" ? (
-                  <CartaoNavegador key={`${p.id}-${p.atualizado_em}`} p={p} abrir={() => abrirNav(p)} fazer={fazer} />
+                  <CartaoNavegador
+                    key={`${p.id}-${p.atualizado_em}`}
+                    p={p}
+                    abrir={() => abrirNav(p)}
+                    seguir={abrirNav}
+                    fazer={fazer}
+                  />
+                ) : dadosSegredo(p) && p.aba === "pendentes" ? (
+                  <View key={`${p.id}-${p.atualizado_em}`} style={s.artigo}>
+                    <EtiquetaDaFila icone="lock" rotulo={rotuloDoPedido(p)} meta={metaDoPedido(p, new Date(), true)} />
+                    <PedidoDeSegredo p={p} api={api} pcLigado={pcLigado} fazer={fazer} />
+                  </View>
                 ) : p.tipo === "convite" ? (
                   <CartaoConvite
                     key={`${p.id}-${p.atualizado_em}`}
@@ -308,6 +323,7 @@ function Cartao({
           )}
           {p.responde && <Citacao nome={p.responde.nome} hora={hora(p.responde.em)} texto={p.responde.texto} />}
           <Rascunho texto={p.texto} apagado={!!p.desatualizado} />
+          {temDoCofre(p.texto) && !p.desatualizado && <ComoVaiChegar p={p} api={api} />}
           {arq && <ArquivoNoPedido a={arq} />}
           {arq && !arq.existe ? (
             <>
@@ -473,6 +489,14 @@ const s = StyleSheet.create({
   segTextoAtivo: { fontFamily: fonte.sansForte, color: cor.tinta },
   fichas: { flexGrow: 0, marginTop: 12 },
   fichasMiolo: { gap: 8 },
+  artigo: {
+    marginTop: -12,
+    paddingTop: 18,
+    paddingBottom: 20,
+    gap: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: cor.linha,
+  },
   linhaBotoes: { flexDirection: "row", gap: 8 },
   paragrafo: { fontSize: 15, lineHeight: 22 },
   metas: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },

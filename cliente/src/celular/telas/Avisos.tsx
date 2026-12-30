@@ -44,6 +44,7 @@ import {
 } from "../componentes/lembretes";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
+import { AvisosDoCofre } from "../guardados/Avisos";
 import { useLembretes } from "../lembretes";
 import { cor, fonte, tom } from "../tema";
 
@@ -59,9 +60,11 @@ type Aberta =
 export function Avisos({
   voltar,
   abrirConversa,
+  abrirItem,
   destaque,
 }: {
   voltar: () => void;
+  abrirItem: (id: string) => void;
   abrirConversa: (id: string, titulo: string) => void;
   /** o lembrete do aviso em que ele tocou: chega aberto */
   destaque?: string;
@@ -276,6 +279,7 @@ export function Avisos({
             </View>
           </View>
         ))}
+        <AvisosDoCofre abrirItem={abrirItem} />
         {feitos.length > 0 && (
           <View>
             <Pressable

@@ -15,7 +15,12 @@ import {
   diaMes,
   ehLogin,
   hora,
+  type LoginsDoCofre,
+  loginNoSite,
+  metaDoPedido,
   type Pedido,
+  pareceGolpe,
+  porQuePede,
   type ResumoNavegador,
   rotuloNav,
   siteCurto,
@@ -26,6 +31,8 @@ import { T } from "../componentes/base";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
 import { confirmarComDigital } from "../digital";
+import { Etiqueta as EtiquetaDaFila, Resumo } from "../ferramentas/pecas";
+import { EntrarNoSite } from "../guardados/Entrar";
 import { cor, fonte } from "../tema";
 
 type Pareado = Extract<ReturnType<typeof useConexao>, { fase: "pareado" }>;
@@ -42,16 +49,37 @@ const erroDe = (x: unknown) => (x as Error).message || "Algo deu errado. Tente d
 export function CartaoNavegador({
   p,
   abrir,
+  seguir,
   fazer,
 }: {
   p: Pedido;
   abrir: () => void;
+  /** o site pediu mais um passo, ou trocou de endereço: a tela do pedido diz o que houve */
+  seguir: (p: Pedido) => void;
   fazer: (a: () => Promise<unknown>) => Promise<void>;
 }) {
   const { api } = usarApi();
   const d = dadosNav(p);
   if (!d) return null;
   const recusar = () => fazer(() => api.recusar(p.id, ""));
+  if (loginNoSite(d))
+    return (
+      <View style={s.artigo}>
+        <EtiquetaDaFila
+          icone={pareceGolpe(d) ? "alert" : "globe"}
+          rotulo={rotuloNav(d)}
+          meta={metaDoPedido(p, new Date(), true)}
+        />
+        <Entrar
+          p={p}
+          d={d}
+          recusar={recusar}
+          aoResultado={(r) =>
+            r.desfecho === "entrou" || r.desfecho === "preenchido" ? fazer(async () => {}) : seguir(proximoDe(r))
+          }
+        />
+      </View>
+    );
   const login = ehLogin(d);
   const passo = d.pedido === "hand_off" && !login;
   return (
@@ -222,6 +250,21 @@ export function PedidoNavegador({ p: inicial, voltar, pronto }: { p: Pedido; vol
   } else if (p.estado !== "pendente") {
     corpo = <T style={s.lide}>{p.nota ?? "Este pedido já foi resolvido."}</T>;
     rodape = <Btn rotulo="Voltar" tipo="secundario" onPress={voltar} />;
+  } else if (loginNoSite(d)) {
+    corpo = (
+      <Entrar
+        p={p}
+        d={d}
+        recusar={recusar}
+        aoResultado={(r) => {
+          if (r.desfecho === "dominio_mudou" || r.desfecho === "proximo_passo") setP(proximoDe(r));
+          else pronto();
+        }}
+      />
+    );
+    titulo = "Entrar na sua conta";
+    icone = pareceGolpe(d) ? "alert" : "globe";
+    meta = metaDoPedido(p, new Date(), true);
   } else if (ehLogin(d)) {
     return (
       <FormLoginCel
@@ -309,6 +352,39 @@ export function PedidoNavegador({ p: inicial, voltar, pronto }: { p: Pedido; vol
         <View style={s.rodape}>{rodape}</View>
       </ScrollView>
     </Tela>
+  );
+}
+
+type Desfecho = { desfecho: string; pedido: Pedido; proximo: Pedido | null };
+const proximoDe = (r: Desfecho) => (r.desfecho === "proximo_passo" && r.proximo ? r.proximo : r.pedido);
+
+/** Com um login do cofre ou digitando agora, na fila ou na tela do pedido. */
+function Entrar({
+  p,
+  d,
+  recusar,
+  aoResultado,
+}: {
+  p: Pedido;
+  d: DadosNavegador;
+  recusar: () => void;
+  aoResultado: (r: Desfecho) => void;
+}) {
+  const { api } = usarApi();
+  const porque = porQuePede(d);
+  return (
+    <>
+      <Resumo texto={porque || `Entrar na sua conta em **${d.dominio}**.`} />
+      <EntrarNoSite
+        api={api}
+        p={p}
+        d={d as DadosNavegador & LoginsDoCofre}
+        dominio={<DominioOk d={d} />}
+        foto={<FotoAba p={p} d={d} />}
+        aoResponder={aoResultado}
+        aoRecusar={recusar}
+      />
+    </>
   );
 }
 
@@ -535,7 +611,7 @@ export function NavegadorCel({ voltar, abrirPedido }: { voltar: () => void; abri
     }
   };
 
-  const nav = r && r.instalado ? r : null;
+  const nav = r?.instalado ? r : null;
   const ext = nav?.modo === "extensao";
   return (
     <Tela>
@@ -643,6 +719,14 @@ export function NavegadorCel({ voltar, abrirPedido }: { voltar: () => void; abri
 }
 
 const s = StyleSheet.create({
+  artigo: {
+    marginTop: -12,
+    paddingTop: 18,
+    paddingBottom: 20,
+    gap: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: cor.linha,
+  },
   miolo: { paddingTop: 12, paddingHorizontal: 20, gap: 12 },
   h1: { fontFamily: fonte.serif, fontSize: 30, lineHeight: 34.5, letterSpacing: -0.3 },
   lide: { fontSize: 15, lineHeight: 23, color: cor.apoio },

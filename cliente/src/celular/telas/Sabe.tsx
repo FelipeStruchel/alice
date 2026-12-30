@@ -60,6 +60,7 @@ import {
 } from "../componentes/sabe";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
+import { AbasSabe } from "../guardados/Dados";
 import { cor, fonte } from "../tema";
 
 type Props = {
@@ -70,6 +71,7 @@ type Props = {
   novaConversa: () => void;
   escolherConversas: () => void;
   abrirCofre: () => void;
+  verDados: (busca?: string) => void;
   /** escolhendo várias, a barra de baixo toma o lugar das abas */
   aoEscolher: (escolhendo: boolean) => void;
 };
@@ -81,6 +83,7 @@ export function TelaSabe({
   novaConversa,
   escolherConversas,
   abrirCofre,
+  verDados,
   aoEscolher,
 }: Props) {
   const conexao = useConexao();
@@ -134,6 +137,7 @@ export function TelaSabe({
     return (
       <Tela>
         <Topo voltar={voltar} />
+        <Abas verDados={verDados} />
         <View style={e.corpo}>
           <View style={e.desligado} accessibilityRole="alert">
             <T style={{ color: cor.branco, fontFamily: fonte.sansForte }}>O PC de casa está desligado</T>
@@ -181,6 +185,7 @@ export function TelaSabe({
                 : undefined
           }
         />
+        {!selecionando && <Abas verDados={verDados} />}
         {!vazio && (
           <View style={{ paddingHorizontal: 16, marginTop: 14 }}>
             <Procurar valor={s.busca} aoMudar={s.procurar} />
@@ -302,6 +307,12 @@ function Topo({ voltar, acao }: { voltar?: () => void; acao?: { rotulo: string; 
     </View>
   );
 }
+
+const Abas = ({ verDados }: { verDados: () => void }) => (
+  <View style={{ paddingHorizontal: 20 }}>
+    <AbasSabe qual="lembrancas" aoMudar={() => verDados()} />
+  </View>
+);
 
 function Procurar({
   valor,

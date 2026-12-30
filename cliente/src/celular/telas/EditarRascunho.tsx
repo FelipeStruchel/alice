@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { hora, type Pedido, semMarcas } from "../../nucleo";
+import { avisoAoEditar, deEditado, hora, type Pedido, paraEditar, semMarcas } from "../../nucleo";
 import { ArquivoNoPedido } from "../arquivos/NoPedido";
 import { Btn, Citacao, e, Voltar } from "../componentes/aprov";
 import { T } from "../componentes/base";
@@ -16,7 +16,9 @@ export function EditarRascunho({ p, voltar, pronto }: { p: Pedido; voltar: () =>
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
   const { api } = conexao;
   const baixo = useSafeAreaInsets().bottom;
-  const [texto, setTexto] = useState(semMarcas(p.texto));
+  const original = semMarcas(p.texto);
+  const [texto, setTexto] = useState(paraEditar(original));
+  const final = deEditado(texto.trim(), original);
   const [verOriginal, setVerOriginal] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export function EditarRascunho({ p, voltar, pronto }: { p: Pedido; voltar: () =>
             style={s.editor}
             textAlignVertical="top"
           />
-          <T style={e.pequeno}>A Alice guarda a sua versão, não a dela.</T>
+          <T style={e.pequeno}>{avisoAoEditar(texto, original) ?? "A Alice guarda a sua versão, não a dela."}</T>
         </View>
         {p.arquivo && <ArquivoNoPedido a={p.arquivo} />}
         <View style={s.original}>
@@ -60,7 +62,7 @@ export function EditarRascunho({ p, voltar, pronto }: { p: Pedido; voltar: () =>
           >
             <T style={s.originalRotulo}>Ver o que a Alice tinha escrito</T>
           </Pressable>
-          {verOriginal && <T style={s.originalTexto}>{semMarcas(p.texto_alice)}</T>}
+          {verOriginal && <T style={s.originalTexto}>{paraEditar(semMarcas(p.texto_alice))}</T>}
         </View>
         {erro && <T style={[e.pequeno, { color: cor.apagar }]}>{erro}</T>}
         <View style={{ marginTop: "auto", gap: 4 }}>
@@ -75,13 +77,13 @@ export function EditarRascunho({ p, voltar, pronto }: { p: Pedido; voltar: () =>
       </ScrollView>
       {confirmando && (
         <FolhaDigital
-          c={{ pedido: p, texto: texto.trim() }}
+          c={{ pedido: p, texto: final }}
           aoFechar={() => setConfirmando(false)}
           confirmar={async (com) => {
             setConfirmando(false);
             try {
               await api.aprovar(p.id, {
-                texto: texto.trim(),
+                texto: final,
                 mesmo_assim: !!p.desatualizado,
                 confirmado_com: com,
                 ...(p.arquivo ? { arquivo_visto: p.arquivo.sha256 } : {}),

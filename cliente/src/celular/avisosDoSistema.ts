@@ -7,12 +7,13 @@
  */
 import * as Avisos from "expo-notifications";
 import { Linking, Platform } from "react-native";
-import type { AvisoMarcado, OpcaoAdiar } from "../nucleo";
+import type { AvisoMarcado, OpcaoAdiar, VencimentoMarcado } from "../nucleo";
 
 const CANAL = "lembretes";
 const CATEGORIA = "lembrete";
 const RELATORIO = "relatorio";
 const PREFIXO = "lembrete|";
+const PREFIXO_DO_COFRE = "cofre|";
 
 export type Toque = {
   acao: "abrir" | "feito" | OpcaoAdiar;
@@ -22,6 +23,7 @@ export type Toque = {
   aviso: string;
 };
 export type ToqueNoRelatorio = { relatorio: string };
+export type ToqueNoCofre = { cofre: string };
 
 let pronto: Promise<void> | null = null;
 /** Uma vez por abertura do app: o canal do Android, os botões e mostrar o aviso mesmo com a Alice aberta. */
@@ -112,9 +114,29 @@ export async function marcarAvisos(avisos: AvisoMarcado[], esperando: ReadonlySe
   }
 }
 
+/** O que vence no cofre, no mesmo canal dos lembretes. */
+export async function marcarAvisosDoCofre(vencem: VencimentoMarcado[]): Promise<void> {
+  const querem = new Map(vencem.map((v) => [v.id, v]));
+  for (const n of await Avisos.getAllScheduledNotificationsAsync())
+    if (n.identifier.startsWith(PREFIXO_DO_COFRE) && !querem.delete(n.identifier))
+      await Avisos.cancelScheduledNotificationAsync(n.identifier);
+  if (querem.size) await prepararAvisos();
+  for (const v of querem.values())
+    await Avisos.scheduleNotificationAsync({
+      identifier: v.id,
+      content: { title: v.titulo, body: v.texto, data: { cofre: v.item }, sound: "default" },
+      trigger: {
+        type: Avisos.SchedulableTriggerInputTypes.DATE,
+        date: new Date(v.em),
+        ...(Platform.OS === "android" ? { channelId: CANAL } : {}),
+      },
+    });
+}
+
 /** Desligou os avisos aqui, ou despareou: nada mais toca neste celular. */
 export async function desmarcarAvisos(): Promise<void> {
   await marcarAvisos([], new Set());
+  await marcarAvisosDoCofre([]);
 }
 
 export const tirarDaTela = (aviso: string) => Avisos.dismissNotificationAsync(aviso);
@@ -129,7 +151,7 @@ export async function avisarRelatorio(titulo: string, texto: string, relatorio: 
 }
 
 /** Cada toque num aviso, inclusive o que abriu o app. */
-export function aoTocarNoAviso(f: (t: Toque | ToqueNoRelatorio) => void): () => void {
+export function aoTocarNoAviso(f: (t: Toque | ToqueNoRelatorio | ToqueNoCofre) => void): () => void {
   let ultimo = "";
   const tratar = (r: Avisos.NotificationResponse | null) => {
     if (!r) return;
@@ -139,8 +161,9 @@ export function aoTocarNoAviso(f: (t: Toque | ToqueNoRelatorio) => void): () => 
     if (marca === ultimo) return;
     ultimo = marca;
     Avisos.clearLastNotificationResponse();
-    const d = r.notification.request.content.data as Partial<Toque & ToqueNoRelatorio>;
+    const d = r.notification.request.content.data as Partial<Toque & ToqueNoRelatorio & ToqueNoCofre>;
     if (d.relatorio) f({ relatorio: d.relatorio });
+    else if (d.cofre) f({ cofre: d.cofre });
     else if (d.lembrete && d.ocorrencia) {
       const acao = (["feito", "1h", "amanha"] as const).find((a) => a === r.actionIdentifier) ?? "abrir";
       f({ acao, lembrete: d.lembrete, ocorrencia: d.ocorrencia, aviso });
