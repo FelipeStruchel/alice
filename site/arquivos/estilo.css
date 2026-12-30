@@ -1,4 +1,4 @@
-/* Páginas públicas da Alice (início, privacidade, termos). Desenho aprovado em 19/12/2026, canvas
+/* Páginas públicas da Alice (início, baixar, privacidade, termos). Desenho aprovado em 19/12/2026, canvas
    "Alice: páginas do site". As fontes são servidas daqui mesmo, sem chamar o Google Fonts, para nenhuma
    visita passar o IP a outra empresa (licença SIL OFL 1.1, ao lado em fontes/). */
 @font-face{font-family:'Instrument Sans';font-style:normal;font-weight:400;font-display:swap;src:url(fontes/instrument-sans-400.woff2) format('woff2')}
@@ -10,3 +10,14 @@ body{margin:0;background:#F4F4FA}
 a:focus-visible,button:focus-visible{outline:3px solid #3438D1;outline-offset:2px}
 .t{border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #DCDDEA;border-radius:12px;background:#fff}
 .t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+/* Página inicial e /baixar: o que muda com o tamanho da tela, com o sistema de quem visita e com o clique. */
+.titulo{font-size:52px}
+@media (max-width:600px){.titulo{font-size:40px}}
+.painel{flex:1 1 460px}
+.painel.largo{flex:2 1 560px}
+summary::-webkit-details-marker{display:none}
+details[open]>summary>svg{transform:rotate(90deg)}
+#painel h2:focus{outline:none}
+.celular .so-computador{display:none!important}
+.celular .instalador{padding-bottom:20px!important}
+.celular .instalador>div{padding-bottom:0!important}

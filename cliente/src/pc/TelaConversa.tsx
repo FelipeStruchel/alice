@@ -4,6 +4,7 @@ import {
   memo,
   useCallback,
   useContext,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -12,9 +13,11 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import {
+  type Achados,
   type AnexosDaMensagem,
   type ApiAlice,
   type Arquivo,
+  acharNaConversa,
   anexosNovos,
   type CartaoAlice,
   type CartaoEntendi,
@@ -35,11 +38,15 @@ import {
   type LembrancaSabe,
   lembrancaLimpa,
   ler,
+  type Marcacao,
   type Mensagem,
+  marcarBlocos,
+  NADA_ACHADO,
   notaDaOrigem,
   type OrigemLembranca,
   oQueFaltou,
   pedacos,
+  plano,
   RespostaAoVivo,
   ROTULO_INICIAL,
   resumir,
@@ -56,6 +63,7 @@ import { AnexosNaCaixa, Clipe, Soltar, useCaixaDeArquivos } from "./arquivos/Cai
 import { type AcoesDasPerguntas, ArquivosDela, ArquivosDele, LeituraDaPasta, PerguntaDela } from "./arquivos/Cartoes";
 import { useAoMudarArquivos, useArquivos } from "./arquivos/contexto";
 import { useEstiloArquivos } from "./arquivos/pecas";
+import { FaixaDeAchar, NomeNoAlto } from "./conversas/NaConversa";
 import { EtiquetasAlimenta, ExtrasDaResposta, type FrentesDoBloco, SugestaoDeMover } from "./frentes/conversa-frentes";
 import { useEstiloRevisar } from "./frentes/revisar-comum";
 import { Calendario, Onda } from "./icones";
@@ -66,9 +74,9 @@ import { Ic } from "./pecas";
 import { hashDaConversa, hashDeCorrigir } from "./rotas";
 import { useEstiloSabe } from "./sabe/comum";
 import { EsquecerUma } from "./sabe/Esquecer";
-import { type BlocoDesenho, type DaMensagem, MensagemVisual } from "./visual/contexto";
-import { CopiarResposta, ehSoFrase, Resposta } from "./visual/Texto";
-import { LinhaDaFoto, TextoDele, temForma } from "./visual/TextoDele";
+import { Achando, type BlocoDesenho, type DaMensagem, MensagemVisual } from "./visual/contexto";
+import { CopiarResposta, ehSoFrase, Fios, Resposta } from "./visual/Texto";
+import { LinhaDaFoto, SoFrase, TextoDele, temForma } from "./visual/TextoDele";
 
 type Bloco =
   /** mid: id da mensagem no núcleo (as marcas de frentes usam); as novas ganham depois da resposta */
@@ -102,15 +110,22 @@ type Props = {
   id: string | null;
   /** quem veio de "Abrir a conversa": ela abre nesta mensagem, e não no fim */
   mensagem?: number;
+  /** quem veio da busca: as palavras que ele procurou */
+  achar?: string;
   mensagens: Mensagem[];
-  conversas: Conversa[];
+  /** null: a lista ainda não abriu */
+  conversas: Conversa[] | null;
   anunciar: (t: string) => void;
   /** a conversa nova ganhou id no primeiro envio */
   aoCriar: (id: string) => void;
-  /** true enquanto a Alice responde: a casca não troca de tela no meio */
-  aoEnviar: (enviando: boolean) => void;
+  /** a conversa em que a Alice está respondendo, ou null: a casca não troca de tela no meio */
+  aoEnviar: (respondendo: string | null) => void;
   aoResponder: () => void;
 };
+
+const semEspacos = (t: string) => t.replace(/[\s[\]]+/g, "");
+const mesmoTexto = (bs: ReturnType<typeof ler>, texto: string) =>
+  semEspacos(bs.map((b) => (b.t === "p" ? plano(b.c) : "")).join("")) === semEspacos(texto);
 
 let proximaChave = 1;
 const chave = () => proximaChave++;
@@ -129,11 +144,10 @@ export function TelaConversa(props: Props) {
   // Tudo que o frontend antigo calculava uma vez ao montar a tela.
   const [saud] = useState(() => saudacao(new Date().getHours()));
   const [hoje] = useState(() => diaDaSemana(new Date()));
-  const [titulo, setTitulo] = useState(() => {
-    if (!id || !mensagens.length) return "Nova conversa";
-    const c = conversas.find((x) => x.id === id);
-    return c?.titulo || mensagens[0].texto.slice(0, 60);
-  });
+  /** o nome até a lista trazer a conversa */
+  const [titulo, setTitulo] = useState(() =>
+    !id || !mensagens.length ? "Nova conversa" : mensagens[0].texto.slice(0, 60),
+  );
   const [blocos, setBlocos] = useState<Bloco[]>(() =>
     mensagens.map((m) =>
       m.papel === "felipe"
@@ -166,7 +180,7 @@ export function TelaConversa(props: Props) {
   const [vazio, setVazio] = useState(!mensagens.length);
   // Primeiros passos no topo de toda conversa nova; a primeira de todas abre com a pergunta do primeiro dia.
   const [nova] = useState(id === null && !mensagens.length);
-  const [primeira] = useState(id === null && !mensagens.length && conversas.length === 0);
+  const [primeira] = useState(id === null && !mensagens.length && conversas?.length === 0);
   const [nome, setNome] = useState("");
   useEffect(() => {
     api.primeirosPassos().then(
@@ -335,6 +349,48 @@ export function TelaConversa(props: Props) {
     }
   }, [api]);
 
+  // ---- procurar nesta conversa: a faixa abre com Ctrl F, pelo menu, ou já aberta por quem veio da busca
+  const [achar, setAchar] = useState<{ q: string; atual: number; daBusca: boolean } | null>(() =>
+    props.achar ? { q: props.achar, atual: 0, daBusca: true } : null,
+  );
+  const procurada = useDeferredValue(achar?.q ?? "");
+  const daBusca = achar?.daBusca === true;
+  const achados = useMemo<Achados>(
+    () =>
+      procurada.trim()
+        ? acharNaConversa(
+            blocos.flatMap((b) =>
+              b.tipo === "erro" || (b.tipo === "felipe" && b.apagada)
+                ? []
+                : [{ chave: b.chave, papel: b.tipo, texto: b.texto }],
+            ),
+            procurada,
+            daBusca,
+          )
+        : NADA_ACHADO,
+    [blocos, procurada, daBusca],
+  );
+  const atual = achar && achados.total ? Math.min(achar.atual, achados.total - 1) : -1;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: palavras novas também levam ao trecho
+  useEffect(() => {
+    if (atual >= 0) fio.current?.querySelector(`[data-acha="${atual}"]`)?.scrollIntoView?.({ block: "center" });
+  }, [atual, procurada]);
+  const procurarNela = useCallback(() => {
+    setAchar((a) => a ?? { q: "", atual: 0, daBusca: false });
+    document.getElementById("achar-na-conversa")?.focus();
+  }, []);
+  useEffect(() => {
+    if (vazio) return;
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "f" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      procurarNela();
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [vazio, procurarNela]);
+
   const carregarRef = useRef(carregarFrentes);
   carregarRef.current = carregarFrentes;
   const recarregarFrentes = useCallback(() => {
@@ -363,12 +419,14 @@ export function TelaConversa(props: Props) {
       // ao montar, cada bloco é um filho do fio, na mesma ordem
       const i = props.mensagem === undefined ? -1 : blocos.findIndex((b) => "mid" in b && b.mid === props.mensagem);
       const alvo = i < 0 ? null : fio.current?.firstElementChild?.children[i];
-      if (alvo) alvo.scrollIntoView?.({ block: "center" });
+      const trecho = i < 0 ? undefined : achados.em.get(blocos[i].chave);
+      if (trecho) setAchar((a) => a && { ...a, atual: trecho.inicio });
+      if (alvo) (alvo.querySelector("[data-acha]") ?? alvo).scrollIntoView?.({ block: "center" });
       else {
         noFim();
         grudarNoFim();
       }
-      ta.current?.focus();
+      if (!props.achar) ta.current?.focus();
     });
     return () => cancelAnimationFrame(raf);
   }, []);
@@ -426,7 +484,7 @@ export function TelaConversa(props: Props) {
     noFim();
     anunciar("A Alice está pensando.");
     envio.current = true;
-    props.aoEnviar(true);
+    props.aoEnviar(conversa);
     // Linha viva, etapas e texto suave: um quadro por frame enquanto algo muda (ver nucleo/aoVivo).
     const ao = new RespostaAoVivo(performance.now(), !menosMovimento());
     let desenhado = "";
@@ -475,7 +533,7 @@ export function TelaConversa(props: Props) {
     ao.evento({ tipo: "fim" }, performance.now());
     cancelAnimationFrame(quadro);
     envio.current = false;
-    props.aoEnviar(false);
+    props.aoEnviar(null);
     const final = ao.completo;
     const trilha = [...ao.trilha];
     const blocoErro: Bloco | null =
@@ -598,8 +656,6 @@ export function TelaConversa(props: Props) {
     // já esqueceu: se esta leitura falhar, a conversa se acerta quando ele abrir de novo
     const ms = await api.mensagens(cid.current).catch(() => []);
     setBlocos((bs) => comApagadas(bs, ms));
-    const c = (await api.conversas().catch(() => [])).find((x) => x.id === cid.current);
-    if (c) setTitulo(c.titulo || "Conversa");
   }
 
   // ---- frentes (nada disto aparece quando a alice-api não tem frentes)
@@ -656,11 +712,16 @@ export function TelaConversa(props: Props) {
   const comLugar = new Set(blocos.flatMap((b) => (b.tipo === "felipe" && b.mid !== undefined ? [b.mid] : [])));
   const noFimDoFio = cartoes.filter((c) => c.depois_de === null || !comLugar.has(c.depois_de));
 
+  const conversa = conversas?.find((c) => c.id === conversaAtual);
   let ultimaDele: number | undefined;
   return (
-    <>
+    <Achando.Provider value={atual}>
       <header className={comEtiquetas ? "cab-conversa rv-com-frentes" : "cab-conversa"} hidden={vazio && !primeira}>
-        <h1>{titulo}</h1>
+        {conversa ? (
+          <NomeNoAlto conversa={conversa} provisorio={titulo} procurarNela={procurarNela} />
+        ) : (
+          <h1>{titulo}</h1>
+        )}
         <span>{hoje}</span>
         {comEtiquetas && fc && conversaAtual && (
           <EtiquetasAlimenta
@@ -673,6 +734,20 @@ export function TelaConversa(props: Props) {
           />
         )}
       </header>
+      {achar && (
+        <FaixaDeAchar
+          q={achar.q}
+          mudar={(q) => setAchar((a) => a && { ...a, q, atual: 0 })}
+          total={achados.total}
+          atual={atual}
+          irPara={(n) => setAchar((a) => a && { ...a, atual: n })}
+          daBusca={achar.daBusca}
+          aoFechar={() => {
+            setAchar(null);
+            ta.current?.focus();
+          }}
+        />
+      )}
       <div className="vazio" hidden={!vazio || primeira}>
         <div className="vazio-miolo">
           {nova && !primeira && <PrimeirosPassos api={api} />}
@@ -723,6 +798,7 @@ export function TelaConversa(props: Props) {
                   apagada={b.apagada}
                   arquivos={b.arquivos}
                   pastas={b.pastas}
+                  achou={achados.em.get(b.chave)}
                 />
               );
             }
@@ -747,6 +823,7 @@ export function TelaConversa(props: Props) {
                 tentar={b.parada ? tentarDeNovo : undefined}
                 trocarArquivo={trocarArquivo}
                 conversa={daConversa}
+                achou={achados.em.get(b.chave)}
                 // as perguntas dela só valem na última resposta
                 perguntas={b === blocos[blocos.length - 1] ? perguntas : undefined}
               />
@@ -831,7 +908,7 @@ export function TelaConversa(props: Props) {
       {paraEsquecer && (
         <EsquecerUma api={api} l={paraEsquecer} esquecer={esquecer} aoFechar={() => setParaEsquecer(null)} />
       )}
-    </>
+    </Achando.Provider>
   );
 }
 
@@ -840,20 +917,21 @@ const BlocoFelipe = memo(function BlocoFelipe({
   apagada,
   arquivos,
   pastas,
-}: { texto: string; apagada?: boolean } & AnexosDaMensagem) {
+  achou,
+}: { texto: string; apagada?: boolean; achou?: Marcacao } & AnexosDaMensagem) {
   if (!apagada && texto && temForma(texto))
     return (
       <div className="msg-felipe vs-dele">
         {(!!arquivos?.length || !!pastas?.length) && <ArquivosDele arquivos={arquivos} pastas={pastas} />}
-        <TextoDele texto={texto} />
+        <TextoDele texto={texto} achou={achou} />
       </div>
     );
-  if (!arquivos?.length && !pastas?.length)
-    return <div className="msg-felipe">{apagada ? <Apagada /> : <p>{texto}</p>}</div>;
+  const frase = <p>{achou ? <SoFrase texto={texto} achou={achou} /> : texto}</p>;
+  if (!arquivos?.length && !pastas?.length) return <div className="msg-felipe">{apagada ? <Apagada /> : frase}</div>;
   return (
     <div className="msg-felipe aq">
       <ArquivosDele arquivos={arquivos} pastas={pastas} />
-      {apagada ? <Apagada /> : texto && <p>{texto}</p>}
+      {apagada ? <Apagada /> : texto && frase}
     </div>
   );
 });
@@ -876,6 +954,7 @@ const BlocoAlice = memo(function BlocoAlice({
   trocarArquivo,
   perguntas,
   conversa,
+  achou,
 }: {
   bloco: Extract<Bloco, { tipo: "alice" }>;
   esquecidos: ReadonlySet<string>;
@@ -887,14 +966,19 @@ const BlocoAlice = memo(function BlocoAlice({
   trocarArquivo: (a: Arquivo) => void;
   perguntas?: AcoesDasPerguntas;
   conversa: DaConversa;
+  /** o que a busca achou nesta resposta */
+  achou?: Marcacao;
 }) {
   const { texto, lembrancas, cursor, etapa, trilha, demorando, parada, arquivos, leituras, montando, fotos } = bloco;
   // Como no antigo: as notas aparecem se havia lembranças e o texto tem marca.
   const comNotas = !!lembrancas?.length && temMarca(texto);
-  const formas = useMemo(() => {
-    const bs = ler(texto, cursor);
-    return ehSoFrase(bs) ? null : bs;
-  }, [texto, cursor]);
+  const { formas, frase } = useMemo(() => {
+    const lidos = ler(texto, cursor);
+    const bs = achou ? marcarBlocos(lidos, achou) : lidos;
+    // o começo de uma tabela fica guardado enquanto não se sabe o que é: aí a frase não é tudo o que chegou
+    const so = ehSoFrase(lidos) && mesmoTexto(lidos, texto);
+    return { formas: so ? null : bs, frase: so && achou && bs[0]?.t === "p" ? bs[0].c : null };
+  }, [texto, cursor, achou]);
   const { chave: k, em } = bloco;
   const mensagem = useMemo<DaMensagem>(
     () => ({
@@ -916,15 +1000,19 @@ const BlocoAlice = memo(function BlocoAlice({
     </MensagemVisual.Provider>
   ) : (
     <p className="alice-texto">
-      {pedacos(texto).map((p, i) =>
-        p.marcado ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
-          <span key={i} className="mem">
-            {p.texto}
-          </span>
-        ) : (
-          p.texto
-        ),
+      {frase ? (
+        <Fios c={frase} />
+      ) : (
+        pedacos(texto).map((p, i) =>
+          p.marcado ? (
+            // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
+            <span key={i} className="mem">
+              {p.texto}
+            </span>
+          ) : (
+            p.texto
+          ),
+        )
       )}
       {cursor && <span className="cursor" aria-hidden="true" />}
     </p>

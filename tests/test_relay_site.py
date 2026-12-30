@@ -14,11 +14,12 @@ from alice_relay.acessos import SemIpNoLog
 from alice_relay.app import criar_app
 from alice_relay.banco import Banco
 from alice_relay.config import Config
+from alice_relay.downloads import SISTEMAS
 from alice_relay.push import PushFalso
 
 RAIZ = Path(__file__).resolve().parents[1]
 SITE = RAIZ / "site"
-PAGINAS = {"/": "index.html", "/privacidade": "privacidade.html", "/termos": "termos.html"}
+PAGINAS = {"/": "index.html", "/baixar": "baixar.html", "/privacidade": "privacidade.html", "/termos": "termos.html"}
 
 
 def _cliente(tmp_path, **cfg) -> tuple[TestClient, Banco]:
@@ -35,7 +36,7 @@ def com_site(tmp_path):
     banco.fechar()
 
 
-def test_as_tres_paginas_saem_com_os_cabecalhos_de_seguranca(com_site):
+def test_as_paginas_saem_com_os_cabecalhos_de_seguranca(com_site):
     cliente, _ = com_site
     for rota, arquivo in PAGINAS.items():
         r = cliente.get(rota)
@@ -43,11 +44,17 @@ def test_as_tres_paginas_saem_com_os_cabecalhos_de_seguranca(com_site):
         assert r.headers["content-type"].startswith("text/html")
         assert "default-src 'none'" in r.headers["content-security-policy"]
         assert r.headers["x-content-type-options"] == "nosniff"
-        assert r.content == (SITE / arquivo).read_bytes()
+        assert "script-src 'self';" in r.headers["content-security-policy"]
+        if arquivo in ("privacidade.html", "termos.html"):
+            assert r.text == (SITE / arquivo).read_text(encoding="utf-8")
     assert cliente.head("/privacidade").status_code == 200
     css = cliente.get("/arquivos/estilo.css")
     assert css.status_code == 200 and "@font-face" in css.text
-    assert cliente.get("/arquivos/fontes/newsreader.woff2").status_code == 200
+    assert css.headers["cache-control"] == "public, max-age=300"
+    fonte = cliente.get("/arquivos/fontes/newsreader.woff2")
+    assert fonte.status_code == 200 and fonte.headers["cache-control"] == "public, max-age=86400"
+    script = cliente.get("/arquivos/baixar.js")
+    assert script.status_code == 200 and "javascript" in script.headers["content-type"]
     assert cliente.get("/arquivos/../index.html").status_code == 404
     assert cliente.get("/v1/saude").json()["ok"] is True
 
@@ -159,12 +166,20 @@ def test_paginas_publicadas_sem_rascunho_e_sem_nada_de_fora_alem_de_links():
     for arquivo in PAGINAS.values():
         t = _texto(arquivo)
         assert "rascunho" not in t.lower(), arquivo
-        assert ".dc.html" not in t and "{{" not in t, arquivo
+        assert ".dc.html" not in t and "[versão]" not in t, arquivo
         assert "fonts.googleapis" not in t, arquivo
         # tudo o que a página carrega sozinha (estilo, ícone, imagem) vem do próprio servidor
         for alvo in re.findall(r'<(?:link|img|script)[^>]+(?:href|src)="([^"]+)"', t):
             assert alvo.startswith("/arquivos/"), (arquivo, alvo)
-        assert "<script" not in t, arquivo
+        # o único script é o que escolhe o botão do sistema, e nada roda de dentro do HTML (a CSP não deixa)
+        scripts = re.findall(r"<script\b.*?</script>", t, flags=re.S)
+        escolhe = '<script type="module" src="/arquivos/baixar.js?v=1"></script>'
+        assert scripts == ([escolhe] if arquivo in ("index.html", "baixar.html") else []), arquivo
+        assert not re.search(r"<[^>]+\son[a-z]+=", t), arquivo
+
+
+def destino_do_download(ancora: str) -> bool:
+    return ancora.removeprefix("baixar-") in SISTEMAS
 
 
 def test_links_internos_e_ancoras_existem():
@@ -174,7 +189,13 @@ def test_links_internos_e_ancoras_existem():
             if alvo.startswith("http"):
                 assert alvo.startswith("https://"), alvo
                 continue
+            if alvo.startswith("/download/{{"):
+                continue  # o servidor põe o nome do instalador (test_relay_downloads.py)
             caminho, _, ancora = alvo.partition("#")
+            caminho = caminho.partition("?")[0]
+            if ancora.startswith("baixar-"):  # começa o download: é o baixar.js que lê, sem âncora na página
+                assert destino_do_download(ancora) and caminho == "/baixar", alvo
+                continue
             destino = arquivo if not caminho else PAGINAS.get(caminho)
             if caminho.startswith("/arquivos/"):
                 assert (SITE / caminho.lstrip("/")).is_file(), alvo

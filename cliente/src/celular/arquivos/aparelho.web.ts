@@ -53,6 +53,11 @@ export const guardarPrevia = (id: string, chave: string, p: Previa) => void prev
 export function esquecerCopia(id?: string) {
   for (const m of [arquivos, previas]) for (const k of m.keys()) if (!id || k.startsWith(`${id}/`)) m.delete(k);
 }
+export const guardados = new Map<string, Uint8Array>();
+export const escreverGuardado = (nome: string, dados: Uint8Array) => void guardados.set(nome, dados);
+export const lerGuardado = async (nome: string) => guardados.get(nome) ?? null;
+export const apagarGuardado = (nome?: string) => (nome ? void guardados.delete(nome) : guardados.clear());
+
 export const cabe = (_tamanho: number) => falso.cabe;
 export const compartilhar = async (_uri: string, _mime: string, nome: string) =>
   void falso.saiu.push(`compartilhar ${nome}`);

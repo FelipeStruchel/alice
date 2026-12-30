@@ -42,13 +42,15 @@ type Props = {
   /** quem chega pela nota de uma conversa: a lembrança, aberta ou já para corrigir */
   lembranca: string | null;
   corrigir: boolean;
+  /** as palavras que ele já procurou nas conversas */
+  procurar?: string;
   /** uma conversa nova nasceu daqui: a barra lateral lê a lista de novo */
   aoCriarConversa: () => void;
 };
 
-export function TelaSabe({ api, anunciar, filtros, lembranca, corrigir, aoCriarConversa }: Props) {
+export function TelaSabe({ api, anunciar, filtros, lembranca, corrigir, procurar, aoCriarConversa }: Props) {
   useEstiloSabe();
-  const s = useSabe(api, { filtros, com: lembranca }, anunciar);
+  const s = useSabe(api, { filtros, com: lembranca, busca: procurar }, anunciar);
   const [agora, setAgora] = useState(() => new Date());
   const [aberta, setAberta] = useState<string | null>(corrigir ? null : lembranca);
   const [editando, setEditando] = useState<string | null>(corrigir ? lembranca : null);

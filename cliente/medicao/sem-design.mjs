@@ -431,6 +431,358 @@ await tela(
   NO_DIA,
 );
 
+// ---------- Buscar, renomear e fixar conversas (canvas de mesmo nome, aprovado em 28/12), no relógio dos quadros ----------
+const ALTO = { width: 1360, height: 1262 };
+const pcProcurar = (texto) => async (g) => {
+  await botao(g, /^Procurar conversa/);
+  if (texto) await g.getByRole("combobox").fill(texto);
+};
+const noNome = async (g) => {
+  await g.locator(".cab-conversa h1").dblclick();
+  await g.getByRole("textbox", { name: "Nome da conversa" }).waitFor();
+};
+const menuDa = async (g, nome) => {
+  await g.getByRole("link", { name: nome }).hover();
+  await botao(g, `Mais ações: ${nome}`);
+};
+const itemDoMenu = (g, nome) => g.getByRole("menuitem", { name: nome }).click();
+const escreverDevagar = async (g) => {
+  await g.getByLabel("Mensagem para a Alice").fill("e o que mais?");
+  await botao(g, "Enviar");
+  await g.getByRole("button", { name: "Parar" }).waitFor();
+};
+// nome: [estado, endereço, passos, tamanho]; o número é o do quadro
+const CONVERSAS_PC = {
+  "1-lista": ["lista", "#/c/thor", null, ALTO],
+  "2-procurar": ["lista", "#/c/thor", pcProcurar("ração")],
+  "3-achou": ["lista", `#/c/thor/m/0?achar=${p("ração")}`, async (g) => g.locator("mark.agora").waitFor()],
+  "4-ultimas": ["lista", "#/c/thor", pcProcurar("")],
+  "4-nada": ["lista", "#/c/thor", pcProcurar("encanamento")],
+  "4-demorou": ["buscademora", "#/c/thor", pcProcurar("ração")],
+  "4-falhou": ["buscafalha", "#/c/thor", pcProcurar("ração")],
+  "4-frente": ["lista", "#/c/thor", pcProcurar("casa")],
+  "4-respondendo": [
+    "respondendo",
+    "#/c/thor",
+    async (g) => {
+      await escreverDevagar(g);
+      await pcProcurar("banho")(g);
+      await g.getByRole("option").first().click();
+      await g.getByText("assim que eu terminar esta resposta").waitFor();
+    },
+  ],
+  "4-nenhum-trecho": [
+    "lista",
+    "#/c/thor",
+    async (g) => {
+      await g.keyboard.press("Control+f");
+      await g.locator("#achar-na-conversa").fill("frango assado");
+    },
+  ],
+  "5-menu": ["lista", "#/c/thor", (g) => menuDa(g, "Vazamento na pia")],
+  "6-na-barra": [
+    "lista",
+    "#/c/thor",
+    async (g) => {
+      await menuDa(g, "Vazamento na pia");
+      await itemDoMenu(g, "Renomear");
+    },
+  ],
+  "6-no-alto": ["lista", "#/c/thor", noNome],
+  "6-pensando": [
+    "pensando",
+    "#/c/thor",
+    async (g) => {
+      await noNome(g);
+      await botao(g, "Pedir um nome para a Alice");
+    },
+  ],
+  "6-chegou": [
+    "lista",
+    "#/c/thor",
+    async (g) => {
+      await noNome(g);
+      await botao(g, "Pedir um nome para a Alice");
+      await g.getByRole("button", { name: "Pedir outro" }).waitFor();
+    },
+  ],
+  "6-salvo": [
+    "lista",
+    "#/c/pia",
+    async (g) => {
+      await noNome(g);
+      await g.getByRole("textbox", { name: "Nome da conversa" }).fill("Encanador da mãe");
+      await botao(g, "Salvar");
+      await g.getByText("Agora ela se chama").first().waitFor();
+    },
+  ],
+  "6-vazio": [
+    "lista",
+    "#/c/thor",
+    async (g) => {
+      await noNome(g);
+      await g.getByRole("textbox", { name: "Nome da conversa" }).fill("");
+    },
+  ],
+  "6-nao-salvou": [
+    "naosalva",
+    "#/c/pia",
+    async (g) => {
+      await noNome(g);
+      await g.getByRole("textbox", { name: "Nome da conversa" }).fill("Pia");
+      await botao(g, "Salvar");
+      await g.getByText("Não consegui salvar o nome").waitFor();
+    },
+  ],
+  "6-sem-ideia": [
+    "naosalva",
+    "#/c/pia",
+    async (g) => {
+      await noNome(g);
+      await botao(g, "Pedir um nome para a Alice");
+      await g.getByText("Não consegui pensar em um nome").waitFor();
+    },
+  ],
+  "7-nome-dela": ["lista", "#/c/pia", async (g) => nomeDela(g)],
+  "8-fixou": [
+    "lista",
+    "#/c/thor",
+    async (g) => {
+      await menuDa(g, "Vazamento na pia");
+      await itemDoMenu(g, "Fixar no alto");
+      await g.getByText("Fixei Vazamento na pia.").first().waitFor();
+    },
+  ],
+  "8-menu-fixada": ["lista", "#/c/thor", (g) => menuDa(g, "Convidados da festa")],
+  "8-nao-fixou": [
+    "naofixa",
+    "#/c/thor",
+    async (g) => {
+      await menuDa(g, "Vazamento na pia");
+      await itemDoMenu(g, "Fixar no alto");
+      await g.getByText("Não consegui fixar agora.").first().waitFor();
+    },
+  ],
+  "8-mais-de-cinco": ["muitas", "#/c/thor", null, ALTO],
+  "8-nenhuma": ["semfixadas", "#/c/thor"],
+  "9-primeira-vez": ["vazia", "#/"],
+  "9-abrindo": ["abrindo", "#/"],
+  "9-nao-abriu": ["naoabre", "#/"],
+  "9-longos": ["longos", "#/c/longo"],
+  "9-estreita": ["lista", "#/c/thor", null, { width: 700, height: 900 }],
+  "10-ligar": [
+    "lista",
+    "#/frentes/f-natal",
+    async (g) => {
+      await botao(g, "Ligar outro chat");
+      await g.locator("dialog input[role=combobox]").fill("pint");
+      await g.locator("dialog [role=option]").first().waitFor();
+    },
+  ],
+  "10-menu-do-alto": ["lista", "#/c/thor", (g) => botao(g, "Mais ações desta conversa")],
+  // sem quadro: a barra lateral enquanto ela responde
+  "sem-quadro-espera": [
+    "respondendo",
+    "#/c/thor",
+    async (g) => {
+      await escreverDevagar(g);
+      await g.getByRole("link", { name: "Contas da casa" }).click();
+      await g.getByText("assim que eu terminar esta resposta").waitFor();
+    },
+  ],
+};
+/** O nome que a Alice dá, chegando com ele na conversa. */
+const nomeDela = async (g) => {
+  const mudar = (x) =>
+    g.evaluate(
+      (y) =>
+        Object.assign(
+          conversasFalsas.conversas.find((c) => c.id === "pia"),
+          y,
+        ),
+      x,
+    );
+  await mudar({ titulo: "oi, preciso ver um negócio do vazamento que apareceu", nome_de: "comeco", nomeando: true });
+  await g.getByLabel("Mensagem para a Alice").fill("quero sim");
+  await botao(g, "Enviar");
+  await g.waitForTimeout(1500);
+  await mudar({ titulo: "Vazamento na pia", nome_de: "alice", nomeando: false });
+  await g.getByText(/^Dei (este|o) nome/).waitFor();
+};
+const segurarO = async (g, nome) => {
+  const l = g.getByRole("button", { name: nome }).first();
+  const { x, y } = await l.boundingBox();
+  await g.mouse.move(x + 60, y + 18);
+  await g.mouse.down();
+  await g.waitForTimeout(500);
+  await g.mouse.up();
+  await g.waitForTimeout(500);
+};
+const celProcurar = (texto) => async (g) => {
+  await tocar(g, "Procurar conversa");
+  if (texto) await g.getByRole("textbox", { name: "Procurar conversa" }).fill(texto);
+};
+const semPc = (g) => g.evaluate(() => ligarPc(false));
+const abrirNoCel = (nome) => async (g) => {
+  await tocar(g, nome);
+  await g.getByRole("button", { name: "Mais ações desta conversa" }).waitFor();
+};
+const celRenomear = async (g) => {
+  await segurarO(g, /^Vazamento na pia/);
+  await tocar(g, "Renomear");
+  await g.waitForTimeout(400);
+};
+const CONVERSAS_CEL = {
+  "11-lista": ["lista"],
+  "12-procurar": ["lista", celProcurar("ração")],
+  "13-achou": [
+    "lista",
+    async (g) => {
+      await celProcurar("ração")(g);
+      await g.getByRole("button", { name: /^Consulta do Thor/ }).click();
+      await g.getByText("1 de 3").waitFor();
+    },
+  ],
+  "14-acoes": ["lista", (g) => segurarO(g, /^Vazamento na pia/)],
+  "15-nome-dela": [
+    "lista",
+    async (g) => {
+      await abrirNoCel(/^Vazamento na pia/)(g);
+      await nomeDela(g);
+    },
+  ],
+  "16-renomear": ["lista", celRenomear],
+  "17-sem-pc": [
+    "lista",
+    async (g) => {
+      await semPc(g);
+      await celProcurar("thor")(g);
+    },
+  ],
+  "18-primeira-vez": ["vazia"],
+  "18-abrindo": ["abrindo"],
+  "18-nao-abriu": ["naoabre"],
+  "18-lista-sem-pc": ["lista", semPc],
+  "18-ultimas": ["lista", celProcurar("")],
+  "18-nada": ["lista", celProcurar("encanamento")],
+  "18-nada-sem-pc": [
+    "lista",
+    async (g) => {
+      await semPc(g);
+      await celProcurar("encanamento")(g);
+    },
+  ],
+  "18-nao-procurou": ["buscafalha", celProcurar("ração")],
+  "18-mais-de-cinco": ["muitas"],
+  "18-fixou": [
+    "lista",
+    async (g) => {
+      await segurarO(g, /^Vazamento na pia/);
+      await tocar(g, /^Fixar no alto/);
+      await g.getByText("Fixei Vazamento na pia.").waitFor();
+      await g.waitForTimeout(400);
+    },
+  ],
+  "18-fixada": ["lista", (g) => segurarO(g, /^Convidados da festa/)],
+  "18-tres-pontos": [
+    "lista",
+    async (g) => {
+      await abrirNoCel(/^Consulta do Thor/)(g);
+      await tocar(g, "Mais ações desta conversa");
+      await g.waitForTimeout(400);
+    },
+  ],
+  "18-acoes-sem-pc": [
+    "lista",
+    async (g) => {
+      await semPc(g);
+      await segurarO(g, /^Vazamento na pia/);
+    },
+  ],
+  "18-pensando": [
+    "pensando",
+    async (g) => {
+      await celRenomear(g);
+      await tocar(g, "Pedir um nome para a Alice");
+    },
+  ],
+  "18-chegou": [
+    "lista",
+    async (g) => {
+      await celRenomear(g);
+      await tocar(g, "Pedir um nome para a Alice");
+      await g.getByText("Pedir outro").waitFor();
+    },
+  ],
+  "18-nao-salvou": [
+    "naosalva",
+    async (g) => {
+      await celRenomear(g);
+      await g.getByRole("textbox", { name: "Nome da conversa" }).fill("Pia");
+      await semPc(g);
+      await tocar(g, "Salvar");
+      await g.getByText("o PC de casa desligou").waitFor();
+    },
+  ],
+  "18-salvou": [
+    "lista",
+    async (g) => {
+      await celRenomear(g);
+      await g.getByRole("textbox", { name: "Nome da conversa" }).fill("Encanador da mãe");
+      await tocar(g, "Salvar");
+      await g.getByText("Nome trocado.").waitFor();
+      await g.waitForTimeout(400);
+    },
+  ],
+  // sem quadro: uma conversa que não está guardada neste celular
+  "sem-quadro-falta": [
+    "lista",
+    async (g) => {
+      await semPc(g);
+      await tocar(g, /^Lista do mercado/);
+      await g.getByText("ainda não está neste celular").waitFor();
+    },
+  ],
+  "sem-quadro-arrastar": [
+    "lista",
+    async (g) => {
+      const { x, y } = await g.getByRole("button", { name: /^Contas da casa/ }).boundingBox();
+      await g.mouse.move(x + 60, y + 18);
+      await g.mouse.down();
+      await g.waitForTimeout(500);
+      await g.mouse.move(x + 60, y + 34, { steps: 4 });
+      await g.mouse.move(x + 60, y + 56, { steps: 4 });
+    },
+  ],
+};
+const NA_NOITE = { em: "2026-12-28T19:02:00-03:00" };
+for (const [nome, [estado, onde, passos, tamanho = { width: 1360, height: 1110 }]] of Object.entries(CONVERSAS_PC))
+  await tela(
+    `conversas-pc-${nome}`,
+    tamanho,
+    async (page) => {
+      await page.goto(vit(`pc.html?conversas=${estado}${onde}`));
+      await page.locator("main").waitFor();
+      await page.waitForTimeout(500);
+      await passos?.(page);
+      await page.waitForTimeout(900); // a busca espera ele parar de digitar
+    },
+    NA_NOITE,
+  );
+for (const [nome, [estado, passos]] of Object.entries(CONVERSAS_CEL))
+  await tela(
+    `conversas-cel-${nome}`,
+    CEL,
+    async (page) => {
+      await page.goto(vit(`celular.html?conversas=${estado}&passos=${p("Conversas")}`));
+      await page.getByRole("heading", { name: "Conversas" }).waitFor();
+      await page.waitForTimeout(600);
+      await passos?.(page);
+      await page.waitForTimeout(700);
+    },
+    NA_NOITE,
+  );
+
 // ---------- Arquivos na conversa (canvas de mesmo nome, 1 a 25 e 30 a 34, aprovados em 28/12), com o núcleo de verdade ----------
 const ids = await (await fetch(`${com}/teste/frentes`)).json();
 const titulos = await (await fetch(`${com}/api/conversas`)).json();

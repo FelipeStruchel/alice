@@ -1,7 +1,7 @@
 import { type AbaAprovacoes, type FiltrosSabe, SEM_FILTROS } from "../nucleo";
 
 /**
- * As rotas do PC moram no hash, como no frontend antigo: #/, #/c/<id> (e #/c/<id>/m/<mensagem>, aberta nela), #/cofre, #/celulares, #/celulares/parear,
+ * As rotas do PC moram no hash, como no frontend antigo: #/, #/c/<id> (e #/c/<id>/m/<mensagem>, aberta nela, com ?achar=<palavras> quando veio da busca), #/cofre, #/celulares, #/celulares/parear,
  * e as da etapa 5: #/aprovacoes(/aprovadas|/recusadas), #/aprovacoes/p/<id>, #/whatsapp, #/whatsapp/conversas(/<id>),
  * #/whatsapp/conversas/<id>/frentes/<frente> (os trechos de uma conversa numa frente), as do navegador:
  * #/aprovacoes/n/<id> (detalhe de uma ação), #/navegador e #/navegador/entrar/<id>,
@@ -13,8 +13,9 @@ import { type AbaAprovacoes, type FiltrosSabe, SEM_FILTROS } from "../nucleo";
  * #/computador/ajustes(/conta|/memoria|/avancado|/pedidos) e #/computador/atualizacao (o que mudou na versão nova).
  */
 export type Rota =
-  | { tela: "conversa"; id: string | null; mensagem?: number }
-  | { tela: "sabe"; filtros: FiltrosSabe; lembranca: string | null; corrigir: boolean }
+  | { tela: "conversa"; id: string | null; mensagem?: number; achar?: string }
+  /** `procurar`: as palavras que vieram da busca de conversas */
+  | { tela: "sabe"; filtros: FiltrosSabe; lembranca: string | null; corrigir: boolean; procurar?: string }
   | { tela: "cofre" }
   | { tela: "celulares" }
   | { tela: "parear" }
@@ -68,15 +69,30 @@ export function lerRota(hash: string): Rota {
   if (h === "/conectores/navegador/atualizacao") return { tela: "atualizacaoNav" };
   if (h === "/conectores/navegador/chrome") return { tela: "chromeNav" };
   if (h.startsWith("/conectores/")) return { tela: "conector", nome: decodeURIComponent(h.slice(12)) };
-  const cm = /^\/c\/([^/]+)\/m\/(\d+)$/.exec(h);
-  if (cm) return { tela: "conversa", id: decodeURIComponent(cm[1]), mensagem: Number(cm[2]) };
+  const cm = /^\/c\/([^/]+)\/m\/(\d+)(?:\?(.*))?$/.exec(h);
+  if (cm) {
+    const achar = new URLSearchParams(cm[3] ?? "").get("achar");
+    return {
+      tela: "conversa",
+      id: decodeURIComponent(cm[1]),
+      mensagem: Number(cm[2]),
+      ...(achar ? { achar } : {}),
+    };
+  }
   if (h.startsWith("/c/")) return { tela: "conversa", id: decodeURIComponent(h.slice(3)) };
   const sb = /^\/sabe(?:\/l\/([^/?]+)(\/corrigir)?)?(?:\?(.*))?$/.exec(h);
   if (sb) {
     const q = new URLSearchParams(sb[3] ?? "");
     const filtros = { ...SEM_FILTROS };
     for (const k of Object.keys(filtros) as (keyof FiltrosSabe)[]) filtros[k] = q.get(k) ?? "";
-    return { tela: "sabe", filtros, lembranca: sb[1] ? decodeURIComponent(sb[1]) : null, corrigir: !!sb[2] };
+    const procurar = q.get("procurar");
+    return {
+      tela: "sabe",
+      filtros,
+      lembranca: sb[1] ? decodeURIComponent(sb[1]) : null,
+      corrigir: !!sb[2],
+      ...(procurar ? { procurar } : {}),
+    };
   }
   if (h === "/tarefas") return { tela: "tarefas" };
   if (h === "/avisos") return { tela: "avisos", id: null };
@@ -114,9 +130,9 @@ export const hashDaConversa = (id: string | null) => (id ? `#/c/${id}` : "#/");
 export const emComputador = (r: Rota | null) =>
   !!r && ["computador", "registros", "ajustes", "atualizacao"].includes(r.tela);
 
-/** O que a Alice sabe, já com um filtro ligado ou com uma lembrança aberta para corrigir. */
-export const hashDoSabe = (f: Partial<FiltrosSabe> = {}) => {
-  const q = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
+/** O que a Alice sabe, já com um filtro ligado, procurando algo ou com uma lembrança aberta para corrigir. */
+export const hashDoSabe = (f: Partial<FiltrosSabe> = {}, procurar = "") => {
+  const q = new URLSearchParams(Object.entries({ ...f, procurar }).filter(([, v]) => v)).toString();
   return q ? `#/sabe?${q}` : "#/sabe";
 };
 export const hashDeCorrigir = (id: string) => `#/sabe/l/${encodeURIComponent(id)}/corrigir`;

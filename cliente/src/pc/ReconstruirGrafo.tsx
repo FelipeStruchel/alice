@@ -184,7 +184,10 @@ export function ReconstruirGrafo() {
           strokeLinejoin="round"
           aria-hidden="true"
         >
-          <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" />
+          <circle cx="6" cy="7" r="2.3" />
+          <circle cx="18" cy="6" r="2.3" />
+          <circle cx="12" cy="17" r="2.3" />
+          <path d="M8 8l3 7M16.5 7.8L13 15M8.3 6.8l7.4-.6" />
         </svg>
         <div className="aj-texto">
           <span className="aj-rotulo">Reconstruir o grafo</span>

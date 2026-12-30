@@ -6,6 +6,7 @@ import { servidorDoSabe } from "../../../teste/sabeFalso";
 import { servidorComFila } from "../../../teste/servidorAprovacoes";
 import { pedidosDoNavegador } from "../../../teste/servidorNavegador";
 import { visualFalso } from "../../../teste/visualFalso";
+import { conversasDaVitrine } from "./conversas";
 
 // Um QR de enfeite (25 × 25, com os três quadrados de canto), no lugar do 3 × 3 dos testes.
 function qrDeEnfeite(): string[] {
@@ -333,7 +334,9 @@ export const servidorDaUrl = () => {
     sabe: q.get("sabe"),
   });
   // ?visual=1 põe na lista uma conversa por quadro das respostas visuais (#/c/q-1, #/c/q-13)
-  return q.has("visual") ? visualFalso(s) : s;
+  if (q.has("visual")) return visualFalso(s);
+  const conversas = q.get("conversas");
+  return conversas ? conversasDaVitrine(conversas, s) : s;
 };
 
 /** ?nav= mostra a linha do Navegador em Conectores num estado (pronto, pedido, pedidos, extensao, parado, desligado). */

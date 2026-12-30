@@ -12,8 +12,8 @@ function abrir(hash: string, buscar: (u: string, i?: RequestInit) => Promise<Res
     container: document.getElementById("app") as HTMLElement,
   });
 }
-const botao = (name: string | RegExp) => screen.findByRole("button", { name });
-const clicar = async (name: string | RegExp) => fireEvent.click(await botao(name));
+const botao = (name: string | RegExp, onde = document.body) => within(onde).findByRole("button", { name });
+const clicar = async (name: string | RegExp, onde?: HTMLElement) => fireEvent.click(await botao(name, onde));
 
 describe("cartão da conversa", () => {
   it("nada é criado sem o clique; criado vira uma linha com Desfazer e Ver em Avisos", async () => {
@@ -163,7 +163,7 @@ describe("Avisos", () => {
   it("Desfazer que não dá certo diz na barra; se o lembrete já mudou de novo, o botão sai", async () => {
     const s = servidorDeLembretes([lembrete()]);
     abrir("#/avisos", s.buscar);
-    await clicar(/^Mais ações/);
+    await clicar(/^Mais ações/, screen.getByRole("main"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Apagar" }));
     await screen.findByRole("button", { name: "Desfazer" });
     s.estado.falhar = true;
@@ -179,7 +179,7 @@ describe("Avisos", () => {
   it("editar só o texto não mexe na hora; apagar deixa Desfazer", async () => {
     const s = servidorDeLembretes([lembrete({ repete: true, repete_texto: "Toda segunda" })]);
     abrir("#/avisos", s.buscar);
-    await clicar(/^Mais ações/);
+    await clicar(/^Mais ações/, screen.getByRole("main"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Editar" }));
     const form = screen.getByRole("form", { name: "Editar: Pagar o boleto da internet" });
     expect(within(form).getByText(/^Vale para todas as próximas vezes/)).toBeInTheDocument();
@@ -187,7 +187,7 @@ describe("Avisos", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Salvar" }));
     expect(await screen.findByText("Pagar a internet")).toBeInTheDocument();
     expect(s.pedidos[0]).toEqual({ rota: "PATCH /api/lembretes/l1", corpo: { titulo: "Pagar a internet" } });
-    await clicar(/^Mais ações/);
+    await clicar(/^Mais ações/, screen.getByRole("main"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Apagar" }));
     expect(
       (await screen.findAllByText("Lembrete apagado, com todas as próximas vezes: pagar a internet.")).length,

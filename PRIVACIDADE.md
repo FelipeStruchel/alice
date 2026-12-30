@@ -39,12 +39,16 @@ O que o servidor guarda:
 
 | Dado | Para quê | Por quanto tempo |
 |---|---|---|
-| Nome da conta e data de criação | Saber de quem são os aparelhos | Até você pedir para apagar a conta |
+| Conta: nome, e-mail, se você entra com o Google ou com código, datas de criação e de uso | Saber de quem são os aparelhos e deixar você entrar de novo | Até você pedir para apagar a conta |
+| Pedido de acesso: nome e sistema do computador em que você entrou, e a resposta | Aprovar ou recusar cada conta nova | Até você pedir para apagar a conta |
+| Tentativa de entrar: nome, e-mail, computador e o código, guardado só como resumo (hash) | Conferir que é você | Até 3 horas, depois é apagada |
 | Computadores e celulares pareados: o nome que você deu, a chave pública de cada um, quando foi criado e quando apareceu pela última vez | Entregar cada pacote só ao aparelho certo e deixar você revogar um aparelho perdido | Até você revogar o aparelho ou apagar a conta |
 | Código para notificações do celular | Avisar o celular quando algo espera você | Até você revogar o aparelho ou desinstalar o app |
 | Pacotes cifrados para um aparelho desligado | Entregar quando o aparelho voltar | Até 10 minutos, depois são apagados |
 | Convites, guardados só como resumo (hash) | Criar uma conta nova | Até o convite ser usado ou vencer |
 | Registros de acesso: endereço IP, horário e endereço pedido | Segurança e limitar tentativas erradas de pareamento | 90 dias, depois são apagados |
+
+Se você entra com o Google, o servidor recebe dele só o seu nome, o seu e-mail e o número que identifica a sua conta. Se entra com um código por e-mail, a mensagem sai por um serviço de e-mail, hoje o Gmail, que vê o seu endereço e o código.
 
 As notificações passam pelo serviço de notificações da Expo, que usa o da Apple ou do Google para chegar ao celular. O texto vai cifrado e o próprio celular decifra antes de mostrar. Se não conseguir, aparece só um aviso genérico.
 
@@ -67,7 +71,7 @@ Serviços que só recebem dados quando você liga:
 
 Quando você conecta o Google Agenda, a Alice pede uma única permissão, a de ver, criar, alterar e apagar eventos nas agendas que você possui (calendar.events.owned). Ela usa essa permissão para responder o que você tem na agenda, criar eventos que você pede e mandar convites a outras pessoas, sempre depois da sua aprovação.
 
-A Alice não acessa o seu e-mail, os seus contatos, os seus arquivos nem as agendas de outras pessoas compartilhadas com você. O acesso fica no cofre do seu computador. Não existe servidor da Alice que guarde dados da sua conta Google.
+A Alice não acessa o seu e-mail, os seus contatos, os seus arquivos nem as agendas de outras pessoas compartilhadas com você. O acesso fica no cofre do seu computador. Nada da sua agenda fica no servidor da Alice. Se você também usa o Google para entrar na sua conta da Alice, o servidor guarda só o seu nome, o seu e-mail e o número que identifica a sua conta Google.
 
 Quando você pergunta sobre a sua agenda, os eventos lidos entram na conversa enviada ao modelo de linguagem que você escolheu, só para responder a você. A Alice não vende, não aluga e não usa dados do Google para anúncios nem para treinar modelos.
 

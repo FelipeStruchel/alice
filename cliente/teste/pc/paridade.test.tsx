@@ -37,12 +37,14 @@ afterEach(() => {
 });
 
 /**
- * Os botões da nota e o diálogo de esquecer ficam fora da comparação, porque dois designs aprovados em 28/12 os mudaram:
- * "o que a Alice sabe" (quadro 11) e "respostas visuais" (quadro 2). São testados em sabe.test.tsx.
+ * Ficam fora da comparação, porque designs aprovados em 28/12 mudaram: os botões da nota e o diálogo de esquecer ("o que
+ * a Alice sabe", quadro 11, e "respostas visuais", quadro 2, testados em sabe.test.tsx); a lista de conversas e o nome no
+ * alto dela ("buscar, renomear e fixar conversas", quadros 1, 5 e 9, testados em conversas.test.tsx).
  */
 function corpo(d: Document): string {
   const c = d.body.cloneNode(true) as HTMLElement;
-  for (const x of c.querySelectorAll(".nota > div:last-child")) x.remove();
+  const mudaram = ".nota > div:last-child, nav.lista, .cv-barra, .cv-estreito, .cab-conversa h1, .cv-alto";
+  for (const x of c.querySelectorAll(mudaram)) x.remove();
   return canonico(c);
 }
 

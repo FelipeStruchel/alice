@@ -8,7 +8,9 @@ Rotas:
 - ``/v1/entrar/...``, ``/v1/conta`` e ``/v1/pedidos``: contas com Google ou código por e-mail (``entrar.py``)
 - ``WS /v1/conexao``: nó ou aparelho já conhecido entra respondendo a um desafio assinado
 - ``WS /v1/pareamento``: aparelho ainda sem identidade, durante o pareamento
-- ``GET /``, ``/privacidade``, ``/termos`` e ``/arquivos/...``: páginas públicas, só se ``site`` estiver configurado
+- ``GET /``, ``/baixar``, ``/privacidade``, ``/termos`` e ``/arquivos/...``: páginas públicas, só se ``site`` estiver
+  configurado
+- ``GET /download/...``: os instaladores do app de PC e os ``latest*.yml``, só se ``downloads`` estiver configurado
 
 O relay confere quem é quem e para onde cada envelope pode ir, mas não abre envelope nenhum.
 """
@@ -28,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Header, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from nacl.utils import random
 from pydantic import BaseModel, Field
@@ -38,8 +40,8 @@ from alice_ponte.envelope import EnvelopeInvalido, cabecalho
 from alice_ponte.identidade import verificar_entrada, verificar_registro
 from alice_ponte.pareamento import PareamentoInvalido, id_valido, normalizar_codigo, novo_codigo
 
+from . import downloads, entrar
 from . import email as envio_de_email
-from . import entrar
 from .acessos import RegistroDeAcessos
 from .banco import Banco
 from .config import Config
@@ -51,10 +53,12 @@ TAMANHO_QUADRO = 1024 * 1024
 FAXINA_REGISTROS_S = 3600  # de quanto em quanto tempo os registros de acesso vencidos são apagados
 
 PAGINAS = {"/": "index.html", "/privacidade": "privacidade.html", "/termos": "termos.html"}
-# As páginas não rodam script nem chamam nada de fora: as fontes e o ícone vêm de /arquivos.
+PAGINA_BAIXAR = "baixar.html"  # opcional: uma pasta própria de páginas pode não ter
+# As páginas não chamam nada de fora: as fontes, o ícone e o único script (/arquivos/baixar.js, que escolhe o botão do
+# sistema de quem visita) vêm daqui, e sem conexão nenhuma depois de abrir.
 CABECALHOS_PAGINA = {
     "Content-Security-Policy": (
-        "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; "
+        "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; script-src 'self'; "
         "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     ),
     "X-Content-Type-Options": "nosniff",
@@ -258,8 +262,11 @@ def criar_app(
     app.add_middleware(RegistroDeAcessos, banco=banco)
     r = Roteador(cfg, banco, enviador)
     app.state.roteador = r
+    pasta_downloads = Path(cfg.downloads) if cfg.downloads else None
     if cfg.site:
-        _paginas(app, Path(cfg.site))
+        _paginas(app, Path(cfg.site), pasta_downloads)
+    if pasta_downloads:
+        app.mount("/download", _Downloads(directory=pasta_downloads, check_dir=False), name="download")
     if cfg.telas:
         _telas(app, Path(cfg.telas), cfg.telas_chaves)
 
@@ -569,27 +576,49 @@ def criar_app(
 
 
 class _Arquivos(StaticFiles):
-    """CSS, fontes e ícone das páginas, com cache longo (os nomes não mudam entre versões à toa)."""
+    """CSS, script, fontes e ícone das páginas. As fontes têm cache longo; o estilo e o script, o mesmo das páginas,
+    para uma versão nova do site não abrir com metade da antiga."""
 
     def file_response(self, *args: Any, **kwargs: Any):
         resposta = super().file_response(*args, **kwargs)
-        resposta.headers["Cache-Control"] = "public, max-age=86400"
+        curto = str(args[0]).endswith((".css", ".js"))
+        resposta.headers["Cache-Control"] = f"public, max-age={300 if curto else 86400}"
         resposta.headers["X-Content-Type-Options"] = "nosniff"
         return resposta
 
 
-def _paginas(app: FastAPI, pasta: Path) -> None:
+class _Downloads(StaticFiles):
+    """Os arquivos de um release do app de PC. O nome de cada instalador traz a versão, então ele não muda; os
+    ``latest*.yml`` mudam a cada versão e nunca saem do cache sem conferir."""
+
+    def lookup_path(self, path: str):
+        return super().lookup_path(path) if downloads.PUBLICO.fullmatch(path) else ("", None)
+
+    def file_response(self, *args: Any, **kwargs: Any):
+        resposta = super().file_response(*args, **kwargs)
+        nome = Path(args[0]).name
+        fixo = nome.startswith("Alice-")
+        resposta.headers["Cache-Control"] = "public, max-age=31536000, immutable" if fixo else "no-cache"
+        resposta.headers["X-Content-Type-Options"] = "nosniff"
+        if fixo:
+            resposta.headers["Content-Disposition"] = f'attachment; filename="{nome}"'
+        return resposta
+
+
+def _paginas(app: FastAPI, pasta: Path, pasta_downloads: Path | None) -> None:
     faltando = [nome for nome in PAGINAS.values() if not (pasta / nome).is_file()]
     if faltando or not (pasta / "arquivos").is_dir():
         raise ValueError(f"site = {pasta}: faltam {', '.join(faltando) or 'arquivos/'}")
 
     def rota(arquivo: Path):
         def pagina():
-            return FileResponse(arquivo, media_type="text/html; charset=utf-8", headers=CABECALHOS_PAGINA)
+            texto = downloads.preencher(arquivo.read_text(encoding="utf-8"), downloads.instaladores(pasta_downloads))
+            return HTMLResponse(texto, headers=CABECALHOS_PAGINA)
 
         return pagina
 
-    for caminho, nome in PAGINAS.items():
+    paginas = PAGINAS | ({"/baixar": PAGINA_BAIXAR} if (pasta / PAGINA_BAIXAR).is_file() else {})
+    for caminho, nome in paginas.items():
         app.add_api_route(caminho, rota(pasta / nome), methods=["GET", "HEAD"], include_in_schema=False)
     app.mount("/arquivos", _Arquivos(directory=pasta / "arquivos"), name="arquivos")
 

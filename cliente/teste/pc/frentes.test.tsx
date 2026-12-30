@@ -63,7 +63,6 @@ describe("frentes no PC", () => {
     await esperar();
     expect(screen.queryByRole("navigation", { name: "Áreas" })).toBeNull();
     expect(document.getElementById("link-frentes")).toBeNull();
-    expect(document.head.querySelector('link[data-estilo="frentes"]')).toBeNull();
     r.unmount();
   });
 

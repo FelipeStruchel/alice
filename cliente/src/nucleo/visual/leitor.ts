@@ -8,7 +8,10 @@ import { lerTabela, type Tabela } from "./tabela";
 export type Fio =
   | { t: "texto"; v: string }
   | { t: "forte" | "italico" | "mem"; c: Fio[] }
-  | { t: "cod"; v: string }
+  /** `c`: o mesmo texto com o que a busca achou separado */
+  | { t: "cod"; v: string; c?: Fio[] }
+  /** o que a busca achou, numerado na conversa inteira (ver `../achar`) */
+  | { t: "acha"; v: string; n: number }
   /** `cru`: o texto do link é o próprio endereço. `engana`: o texto diz um site e o link abre outro. */
   | { t: "link"; c: Fio[]; href: string; site: string; cru?: boolean; engana?: string }
   | { t: "quebra" };
@@ -16,16 +19,19 @@ export type Fio =
 export type ItemDeLista = { c: Fio[]; feito?: boolean; blocos: Bloco[] };
 export type TipoPeca = "cartao" | "grafico" | "lado" | "tempo";
 
+/** `acha`: a busca achou algo dentro desta caixa. */
+type Caixa = { acha?: number };
+
 export type Bloco =
   | { t: "p"; c: Fio[] }
   | { t: "titulo"; n: 1 | 2 | 3; c: Fio[] }
   | { t: "lista"; ordenada: boolean; inicio: number; itens: ItemDeLista[] }
   | { t: "citacao"; blocos: Bloco[] }
-  | { t: "codigo"; lang: string; nome: string; codigo: string; fechado: boolean }
+  | ({ t: "codigo"; lang: string; nome: string; codigo: string; fechado: boolean } & Caixa)
   | { t: "tabela"; tabela: Tabela; fechado: boolean }
   /** `bruto` é o JSON que ela mandou; quem confere e faz as contas é `lerPeca`. */
-  | { t: "peca"; tipo: TipoPeca; titulo: string; bruto: string; fechado: boolean }
-  | {
+  | ({ t: "peca"; tipo: TipoPeca; titulo: string; bruto: string; fechado: boolean } & Caixa)
+  | ({
       t: "desenho";
       titulo: string;
       palavras: string;
@@ -33,7 +39,7 @@ export type Bloco =
       altura: number;
       codigo: string;
       fechado: boolean;
-    };
+    } & Caixa);
 
 const PECAS: Record<string, TipoPeca | "desenho"> = {
   cartao: "cartao",
@@ -476,7 +482,7 @@ const encurtar = (href: string) => {
 
 /** Só as palavras, sem nenhuma marca. */
 export function plano(c: Fio[]): string {
-  return c.map((f) => (f.t === "texto" || f.t === "cod" ? f.v : f.t === "quebra" ? "\n" : plano(f.c))).join("");
+  return c.map((f) => (f.t === "quebra" ? "\n" : "v" in f ? f.v : plano(f.c))).join("");
 }
 
 /** Os links que dizem um site e abrem outro, para o aviso logo abaixo do parágrafo. */
@@ -508,7 +514,7 @@ function emLinha(b: Bloco): string {
 }
 
 export type ParteDele =
-  { t: "texto"; texto: string; c: { cod: boolean; v: string }[] } | Extract<Bloco, { t: "codigo" }>;
+  { t: "texto"; texto: string; c: { cod: boolean; v: string; acha?: number }[] } | Extract<Bloco, { t: "codigo" }>;
 /** A mensagem dele: os blocos de três crases saem do balão, uma crase vira código, e o resto fica como ele digitou. */
 export function partesDaMensagem(t: string): ParteDele[] {
   const r: ParteDele[] = [];

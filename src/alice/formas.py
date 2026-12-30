@@ -120,6 +120,55 @@ def limpar(texto: str) -> str:
     return _ITALICO.sub(r"\1", s).strip()
 
 
+def _palavras_da_peca(corpo: str) -> str:
+    """Tudo o que está escrito numa peça (rótulos, datas e notas), sem os nomes dos campos."""
+    try:
+        dados = json.loads(corpo)
+    except ValueError:
+        return corpo
+    achadas: list[str] = []
+
+    def andar(v: object) -> None:
+        if isinstance(v, str):
+            achadas.append(v)
+        elif isinstance(v, dict):
+            for x in v.values():
+                andar(x)
+        elif isinstance(v, list):
+            for x in v:
+                andar(x)
+
+    andar(dados)
+    return " ".join(achadas)
+
+
+def partes_do_texto(texto: str, *, dele: bool = False) -> list[tuple[bool, str]]:
+    """As palavras de uma mensagem como aparecem na tela, na ordem: (é uma caixa?, texto). Cada linha é uma parte; o que
+    fica dentro de uma caixa (código, cartão, desenho) é uma parte só. O que ele escreveu (`dele`) fica como digitou."""
+    out: list[tuple[bool, str]] = []
+
+    def linhas(trecho: str) -> None:
+        for linha in trecho.splitlines():
+            if not _SEPARA.match(linha) and (limpa := " ".join(linha.split()) if dele else limpar(linha)):
+                out.append((False, limpa))
+
+    fim = 0
+    for m in _CAIXA.finditer(texto):
+        linhas(texto[fim : m.start()])
+        fim, tipo = m.end(), m[2].lower()
+        if tipo == "desenho" and not dele:
+            a = dict(re.findall(r'(\w+)="([^"]*)"', m[3]))
+            dentro = f"{a.get('titulo', '')} {a.get('palavras', '')}"
+        elif tipo in _PECAS and not dele:
+            dentro = _palavras_da_peca(m[4])
+        else:
+            dentro = f"{m[3]} {m[4]}"
+        if dentro.strip():
+            out.append((True, dentro.strip()))
+    linhas(texto[fim:])
+    return out
+
+
 def titulo_de(texto: str) -> str:
     """O nome que a conversa ganha da primeira mensagem dela."""
     return limpar(texto)[:60].strip()

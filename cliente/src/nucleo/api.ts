@@ -43,10 +43,12 @@ import type {
   ListaAprovacoes,
   ListaFrentes,
   Mensagem,
+  MudancaDaConversa,
   PareamentoCelular,
   Pedido,
   Relatorio,
   RespostaPreencher,
+  ResultadoDaBusca,
   ResumoAprovacoes,
   ResumoCelulares,
   ResumoNavegador,
@@ -77,7 +79,15 @@ export class ApiAlice {
   constructor(private readonly t: Transporte) {}
 
   // conversas
-  conversas = () => this.t.pedir<Conversa[]>("GET", "/api/conversas");
+  /** `limite`: quantas além das fixadas, que vêm sempre todas. */
+  conversas = (limite?: number) =>
+    this.t.pedir<Conversa[]>("GET", `/api/conversas${limite ? `?limite=${limite}` : ""}`);
+  umaConversa = (id: string) => this.t.pedir<Conversa>("GET", `/api/conversas/${e(id)}`);
+  procurarConversas = (q: string) => this.t.pedir<ResultadoDaBusca>("GET", `/api/conversas/buscar${consulta({ q })}`);
+  mudarConversa = (id: string, m: MudancaDaConversa) => this.t.pedir<Conversa>("PATCH", `/api/conversas/${e(id)}`, m);
+  /** Um nome dado pela Alice, sem salvar. `menos`: os que ele já viu. */
+  pedirNome = (id: string, menos: string[] = []) =>
+    this.t.pedir<{ nome: string }>("POST", `/api/conversas/${e(id)}/nome`, { menos });
   novaConversa = () => this.t.pedir<Conversa>("POST", "/api/conversas");
   mensagens = (id: string) => this.t.pedir<Mensagem[]>("GET", `/api/conversas/${id}/mensagens`);
   /** `arquivos` e `pastas`: os ids do que ele anexou; com eles o texto pode ir vazio. */

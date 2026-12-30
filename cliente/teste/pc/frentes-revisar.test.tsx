@@ -4,8 +4,10 @@
  * com os exemplos do design.
  */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useConversas } from "../../src/comum/useConversas";
 import { ApiAlice, type FrentesDaConversa, transporteLocal } from "../../src/nucleo";
 import { ProvedorDeArquivos } from "../../src/pc/arquivos/contexto";
+import { ProvedorDeConversas } from "../../src/pc/conversas/contexto";
 import { ProvedorDeDialogo } from "../../src/pc/dialogo";
 import { TelaFinalizar } from "../../src/pc/frentes/TelaFinalizar";
 import { TelaSugestao } from "../../src/pc/frentes/TelaSugestao";
@@ -270,20 +272,32 @@ function exemploDaConversa(): FrentesDaConversa {
   };
 }
 
+function ComConversas({ api, children }: { api: ApiAlice; children: React.ReactNode }) {
+  const controle = { current: null };
+  const outros = { respondendo: null, irPara: () => {}, lista: useConversas(api), controle };
+  return (
+    <ProvedorDeConversas api={api} anunciar={anunciar} {...outros}>
+      {children}
+    </ProvedorDeConversas>
+  );
+}
+
 function abrirConversa(api: ApiAlice, d: Dados) {
   return render(
     <ProvedorDeDialogo>
       <ProvedorDeArquivos api={api} anunciar={anunciar}>
-        <TelaConversa
-          api={api}
-          id="c-hoje"
-          mensagens={d.mensagens["c-hoje"]}
-          conversas={d.conversas}
-          anunciar={anunciar}
-          aoCriar={() => {}}
-          aoEnviar={() => {}}
-          aoResponder={() => {}}
-        />
+        <ComConversas api={api}>
+          <TelaConversa
+            api={api}
+            id="c-hoje"
+            mensagens={d.mensagens["c-hoje"]}
+            conversas={d.conversas}
+            anunciar={anunciar}
+            aoCriar={() => {}}
+            aoEnviar={() => {}}
+            aoResponder={() => {}}
+          />
+        </ComConversas>
       </ProvedorDeArquivos>
     </ProvedorDeDialogo>,
   );

@@ -1,13 +1,21 @@
 /** O que ele escreve, no celular: fica como digitou. Só as crases ganham forma, e uma mensagem enorme encolhe. */
-import { useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { type FotoDaMensagem, fraseDaFoto, partesDaMensagem } from "../../nucleo";
+import {
+  type FotoDaMensagem,
+  fraseDaFoto,
+  type Marcacao,
+  marcarDele,
+  type ParteDele,
+  partesDaMensagem,
+} from "../../nucleo";
 import { Desenho } from "../componentes/aprov";
 import { T } from "../componentes/base";
 import { cor } from "../tema";
 import { CaixaDeCodigo } from "./Codigo";
-import { MONO } from "./contexto";
+import { Achando, MONO } from "./contexto";
 import { Link } from "./Tabela";
+import { Acha, CaixaAchada } from "./Texto";
 
 const LINHAS = 12;
 const LETRAS_POR_LINHA = 34;
@@ -16,14 +24,30 @@ const comprida = (t: string) =>
 
 export const temForma = (t: string) => t.includes("`") || comprida(t);
 
-export function TextoDele({ texto, balao }: { texto: string; balao: object }) {
+type Pedacos = Extract<ParteDele, { t: "texto" }>["c"];
+
+function usePartes(texto: string, achou?: Marcacao) {
+  return useMemo(() => {
+    const ps = partesDaMensagem(texto);
+    return achou ? marcarDele(ps, achou) : ps;
+  }, [texto, achou]);
+}
+
+/** Uma mensagem curta dele, com o que a busca achou. */
+export function SoFrase({ texto, achou }: { texto: string; achou: Marcacao }) {
+  return usePartes(texto, achou).map((p) => (p.t === "texto" ? <Miolo key="frase" fios={p.c} /> : null));
+}
+
+export function TextoDele({ texto, balao, achou }: { texto: string; balao: object; achou?: Marcacao }) {
   return (
     <View style={s.tudo}>
-      {partesDaMensagem(texto).map((p, i) =>
+      {usePartes(texto, achou).map((p, i) =>
         p.t === "codigo" ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: partes na ordem da mensagem
           <View key={i} style={s.codigo}>
-            <CaixaDeCodigo b={p} soCopiar />
+            <CaixaAchada n={p.acha}>
+              <CaixaDeCodigo b={p} soCopiar />
+            </CaixaAchada>
           </View>
         ) : (
           // biome-ignore lint/suspicious/noArrayIndexKey: partes na ordem da mensagem
@@ -34,23 +58,31 @@ export function TextoDele({ texto, balao }: { texto: string; balao: object }) {
   );
 }
 
-function Balao({ fios, longo, style }: { fios: { cod: boolean; v: string }[]; longo: boolean; style: object }) {
-  const [aberto, setAberto] = useState(false);
+function Miolo({ fios }: { fios: Pedacos }) {
+  return fios.map((f, i) => {
+    // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
+    const v = f.acha === undefined ? f.v : <Acha key={i} n={f.acha} v={f.v} />;
+    if (!f.cod) return v;
+    return (
+      // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
+      <Text key={i} style={s.cod}>
+        {v}
+      </Text>
+    );
+  });
+}
+
+function Balao({ fios, longo, style }: { fios: Pedacos; longo: boolean; style: object }) {
+  const [abriu, setAberto] = useState(false);
+  // procurando, a mensagem comprida abre: o trecho pode estar no fim dela
+  const achando = useContext(Achando) !== null && fios.some((f) => f.acha !== undefined);
+  const aberto = abriu || achando;
   return (
     <View style={style}>
       <T style={s.texto} numberOfLines={longo && !aberto ? LINHAS : undefined}>
-        {fios.map((f, i) =>
-          f.cod ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
-            <Text key={i} style={s.cod}>
-              {f.v}
-            </Text>
-          ) : (
-            f.v
-          ),
-        )}
+        <Miolo fios={fios} />
       </T>
-      {longo && (
+      {longo && !achando && (
         <Link
           rotulo={aberto ? "Mostrar menos" : "Mostrar tudo"}
           icone={aberto ? "up" : "down"}

@@ -88,7 +88,7 @@ flowchart LR
 | `alice.agendador` | Agendador das tarefas agendadas: entende o "quando" escrito ("todo dia às 19h, até 23/12"), dispara na hora por um fio do próprio núcleo (sem cron nem nada do sistema), avisa o celular e põe uma rodada só de leitura na fila das frentes; decide o que fazer com o que se perdeu com a Alice desligada. Veja [docs/agendador.md](docs/agendador.md). |
 | `alice.sabe` / `alice.api_sabe` | O que a Alice sabe: a lista em páginas sem precisar de busca (WhatsApp junto por conversa e dia), filtros e contas, corrigir e voltar, e esquecer uma ou várias, em segundo plano quando são muitas. Rotas em `/api/sabe`, repassadas também ao celular. |
 | `alice.arquivos` / `alice.api_arquivos` | Arquivos na conversa: recebe em pedaços com retomada (PC e celular), lê foto, PDF, planilha, Word e texto, monta PDF, planilha e documento, guarda versões e de qual arquivo veio cada lembrança, e lê só as pastas do PC que você liberou. Veja [docs/arquivos.md](docs/arquivos.md). |
-| `alice.conversas` | Log das conversas que as telas mostram (a memória de longo prazo não depende dele) e o id da sessão do provedor. |
+| `alice.conversas` / `alice.achar` / `alice.nomes` | Log das conversas que as telas mostram (a memória de longo prazo não depende dele) e o id da sessão do provedor. Procura por palavras (FTS5), nomes (seus ou dados pela Alice, uma vez) e fixadas. Veja [docs/conversas.md](docs/conversas.md). |
 | `alice_lancador` | O comando `alice` (`iniciar`, `status`, `parar`, `logs`, `rodar`, `supervisor`, `abrir`, `servico`, `runtimes`): sobe na ordem o que estiver configurado, espera cada parte responder e troca uma `alice-api` de código antigo pela atual. O `alice supervisor` fica de pé com uma porta de controle em `127.0.0.1` (com chave), que o app de PC usa para ligar, desligar, religar, ver registros e salvar a configuração ([docs/supervisor.md](docs/supervisor.md)). |
 | `alice_sistema` | O que muda entre Linux, Windows e Mac, num lugar só: a pasta `~/.alice`, arquivos só do seu usuário (modo 600 ou a permissão do Windows), processos (achar e parar com tudo o que abriram, pelo psutil) e o cofre do sistema. |
 | `alice_ponte` | Protocolo compartilhado: identidades (Ed25519 + X25519), envelope `crypto_box`, pareamento por QR ou código curto com 6 dígitos de conferência. Veja [docs/protocolo.md](docs/protocolo.md). |
@@ -107,8 +107,8 @@ flowchart LR
 A Alice roda direto no Linux, no Windows e no Mac, nativa em cada um, para o seu usuário e sem pedir administrador. O
 instalador põe tudo em `~/.alice` (no Windows, `C:\Users\<você>\.alice`): o uv e o Python em `runtimes/`, o
 núcleo em `nucleo/` e o Node em `runtimes/node`. Nada entra no PATH, no registro nem em pastas do sistema, e cada
-download tem versão e hash fixos. Desinstalar é apagar a pasta. O app de PC (etapa 7c) vai chamar o mesmo
-instalador; pela linha de comando ele é o modo avançado.
+download tem versão e hash fixos. Desinstalar é apagar a pasta. O app de PC chama o mesmo
+instalador, e se baixa em https://alice.afrescodigital.com.br/baixar; pela linha de comando ele é o modo avançado.
 
 ```bash
 sh instalar/instalar.sh            # Linux e Mac (a main do GitHub; passe uma pasta para instalar uma cópia local)
@@ -342,6 +342,8 @@ Feito, na `main`:
   para a caixa de rodar código.
 - **Respostas visuais**: texto formatado, código, tabela, cartões, gráficos e desenho na conversa, salvos como foto, e
   arquivos de texto com prévia e versões ([docs/respostas-visuais.md](docs/respostas-visuais.md)).
+- **Buscar, renomear e fixar conversas**: busca por palavras que abre no trecho, nome dado por você ou pela Alice, e as
+  fixadas no alto, no PC e no celular ([docs/conversas.md](docs/conversas.md)).
 - **Alice pensando**: etapas reais da resposta ao vivo, aviso de demora e Parar.
 - **Transcrição, só a avaliação**: Whisper local contra o Gemini em áudio em português; escolhido o
   `large-v3-turbo` local.
