@@ -59,35 +59,37 @@ def test_conversa_inexistente(ctx):
     assert c.post("/api/conversas/nada/mensagens", json={"texto": "oi"}).status_code == 404
 
 
+def _segredo(nome="openai", valor=VALOR, tipo="chave"):
+    return {"tipo": tipo, "nome": nome, "campos": [{"nome": "Chave", "valor": valor}]}
+
+
 def test_cofre_pela_ui_nunca_devolve_valor(ctx):
     c, n, tmp = ctx
-    r = c.post("/api/cofre", json={"nome": "openai", "valor": VALOR, "descricao": "pessoal", "tipo": "chave_api"})
-    assert r.status_code == 201 and VALOR not in r.text
-    assert VALOR not in c.get("/api/cofre").text and VALOR not in c.get("/api/cofre/historico").text
-    assert n.cofre.usar("openai", quem="nucleo", motivo="t") == VALOR
-    assert c.get("/api/cofre/historico", params={"nome": "openai"}).json()[0]["quem"] == "nucleo"
-    assert c.put("/api/cofre/openai/valor", json={"valor": "outro-valor-9"}).status_code == 200
-    assert c.delete("/api/cofre/openai").status_code == 204
-    assert c.delete("/api/cofre/openai").status_code == 404
+    r = c.post("/api/cofre", json=_segredo())
+    assert r.status_code == 201 and VALOR not in r.text and VALOR not in c.get("/api/cofre").text
+    url = f"/api/cofre/itens/{r.json()['id']}"
+    assert n.cofre.itens.entregar(r.json()["id"], quem="nucleo", aprovado=True) == VALOR
+    assert c.get(url).json()["usos"][0]["quem"] == "nucleo"
+    assert c.post(f"{url}/valor", json={"valor": "outro-valor-9"}).status_code == 200
+    assert c.delete(url).status_code == 204
+    assert c.delete(url).status_code == 404
 
 
 def test_erro_de_validacao_nao_ecoa_o_valor(ctx):
     c, _, _ = ctx
-    r = c.post("/api/cofre", json={"nome": "", "valor": VALOR})
-    assert r.status_code == 422 and VALOR not in r.text
-
-
-def test_cofre_tipo_invalido_nao_ecoa_valor(ctx):
-    c, _, _ = ctx
-    r = c.post("/api/cofre", json={"nome": "x", "valor": VALOR, "tipo": "inventado"})
-    assert r.status_code == 400 and VALOR not in r.text
+    for corpo in (_segredo(nome=""), _segredo(tipo="inventado"), _segredo(valor="")):
+        r = c.post("/api/cofre", json=corpo | {"serve": VALOR * 40})
+        assert r.status_code == 422 and VALOR not in r.text
 
 
 def test_nao_existe_rota_que_leia_o_valor(ctx):
     c, _, _ = ctx
-    c.post("/api/cofre", json={"nome": "k", "valor": VALOR})
-    for caminho in ("/api/cofre/k", "/api/cofre/k/valor", "/api/cofre/k/usar"):
-        assert VALOR not in c.get(caminho).text
+    iid = c.post("/api/cofre", json=_segredo()).json()["id"]
+    for caminho in (iid, f"itens/{iid}", f"itens/{iid}/valor", f"itens/{iid}/usar"):
+        assert VALOR not in c.get(f"/api/cofre/{caminho}").text
+    for caminho in ("mostrar", "deixar-ler"):
+        corpo = {"mesmo_assim": True, "confirmado_com": "pin"}
+        assert VALOR not in c.post(f"/api/cofre/itens/{iid}/{caminho}", json=corpo).text
 
 
 def test_host_estranho_e_bloqueado(ctx):

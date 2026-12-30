@@ -70,11 +70,17 @@ def achar(itens: Itens, nome: str, campo: str) -> tuple[dict[str, Any], str]:
     return i, c
 
 
+def _chave(o_que: str, quem: str, item: str, campo: str, onde: str) -> str:
+    return "|".join([o_que, quem, item, normal(campo), onde])
+
+
 class Segredos:
     """Os pedidos do tipo "segredo". Criar, qualquer processo cria; resolver é da alice-api, com o clique dele."""
 
-    def __init__(self, itens: Itens, fila: Aprovacoes):
-        self.itens, self.fila = itens, fila
+    def __init__(self, itens: Itens | None, fila: Aprovacoes):
+        """``itens``: None em quem só pede (o processo do modelo, que não abre o cofre)."""
+        self.itens: Itens = itens  # type: ignore[assignment]
+        self.fila = fila
         # um conector voltou a ter a chave (ou ganhou outra): quem cuida da ligação fecha a antiga
         self.ao_mudar_chave: Callable[[str], None] = lambda _quem: None
         self.frente_de: Callable[[str], dict[str, str] | None] = lambda _conversa: None
@@ -85,8 +91,8 @@ class Segredos:
     def pedir(self, o_que: str, quem: str, titulo: str, resumo: str, *, conversa: str = "", **d: Any) -> dict[str, Any]:
         """``o_que``: campo, campo_falta, login, chave (liberar), falta (ainda não está no cofre) ou venceu. Não repete
         um pedido igual que ainda espera."""
-        chave = "|".join([o_que, quem, str(d.get("item_id") or normal(d.get("nome", ""))), normal(d.get("campo", "")),
-                          str(d.get("onde") or "")])  # fmt: skip
+        chave = _chave(o_que, quem, str(d.get("item_id") or normal(d.get("nome", ""))), d.get("campo", ""),
+                       str(d.get("onde") or ""))  # fmt: skip
         if (ja := self.fila.por_dado("segredo", "chave_do_pedido", chave)) is not None and ja["estado"] == PENDENTE:
             return ja
         return self.fila.criar(
@@ -245,7 +251,7 @@ class Segredos:
     # --- um campo num site ------------------------------------------------------------------------------
     def preencher(
         self, args: dict[str, Any], *, host: Callable[[], str], conversa: str, ao_usar: Callable[[str, str], None],
-        espera: float = ESPERA, dormir: Callable[[float], None] = time.sleep,
+        espera: float | None = None, dormir: Callable[[float], None] = time.sleep,
     ) -> dict[str, Any]:  # fmt: skip
         """Os argumentos com os valores no lugar. Levanta ``Esperando`` quando falta o sim."""
         onde = host()
@@ -262,9 +268,9 @@ class Segredos:
                 if e.item is None or not e.campo:
                     raise
                 item, c = e.item, e.campo
-                pedido = self.pedir_campo_que_falta(item, c, onde, para, conversa)
+                pedido = self._ja_escreveu(item, c, onde) or self.pedir_campo_que_falta(item, c, onde, para, conversa)
             usos.append((item, c, nome_do_lugar(nome, campo), pedido))
-        limite = time.monotonic() + espera
+        limite = time.monotonic() + (ESPERA if espera is None else espera)
         for n, (item, c, lugar, pedido) in enumerate(list(usos)):
             while pedido is not None and pedido["estado"] == PENDENTE and time.monotonic() < limite:
                 dormir(1)
@@ -294,6 +300,12 @@ class Segredos:
             return valores.get((n, normal(campo))) or next(v for (a, _), v in valores.items() if a == n)
 
         return trocar(args, por)
+
+    def _ja_escreveu(self, item: dict[str, Any], campo: str, onde: str) -> dict[str, Any] | None:
+        """O "usar só agora" que chegou depois de ela desistir de esperar: vale na próxima tentativa, uma vez."""
+        p = self.fila.por_dado("segredo", "chave_do_pedido", _chave("campo_falta", NAVEGADOR, item["id"], campo, onde))
+        eid = ((p or {}).get("dados") or {}).get("escondido")
+        return p if p is not None and p["estado"] == FEITA and eid and self.itens.escondido(eid) else None
 
     # --- numa mensagem -------------------------------------------------------------------------------------
     def completar(self, texto: str, *, para: str = "") -> str:

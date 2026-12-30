@@ -13,14 +13,25 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from ..aprovacoes import Aprovacoes
 from ..arquivos.deposito import Arquivos, agora, novo_id
 from ..cofre_itens import CHAVE, DADO, LOGIN, NOTA, JaExiste, normal
 from ..redacao import redigir
 from .dados import Dados, JaTem, uma_linha
+from .pedidos import Segredos
 
 LEITURA = ("consultar_dados", "ver_cofre")
-MUDAM = ("guardar_dado", "sugerir_nota", "completar_nota", "propor_dado_de_outra_pessoa", "oferecer_escrever_dado",
-         "pedir_para_o_cofre", "mostrar_do_cofre", "guardar_o_escondido")  # fmt: skip
+MUDAM = (
+    "pedir_login",
+    "guardar_dado",
+    "sugerir_nota",
+    "completar_nota",
+    "propor_dado_de_outra_pessoa",
+    "oferecer_escrever_dado",
+    "pedir_para_o_cofre",
+    "mostrar_do_cofre",
+    "guardar_o_escondido",
+)
 
 
 def cofre_sem_abrir(pasta: Path) -> list[dict[str, Any]]:
@@ -223,6 +234,23 @@ class DeGuardados:
         return {"ok": True, "situacao": "aparece um cartão para ela colar o valor direto no cofre. Diga que é para "
                 "colar ali, assim não fica na conversa."}  # fmt: skip
 
+    def pedir_login(self, nome: str, para: str) -> dict[str, Any]:
+        i = next((i for i in cofre_sem_abrir(self.pasta) if i["norma"] == normal(nome)), None)
+        if i is None or i["tipo"] != LOGIN or not i["site"]:
+            return {"ok": False, "erro": "não há um login com esse nome no cofre; abra o site e use hand_off"}
+        fila = Aprovacoes(self.pasta / "aprovacoes.db", None)
+        try:
+            p = Segredos(None, fila).pedir_login(i, uma_linha(para, 120), self.conversa)
+        finally:
+            fila.fechar()
+        return {
+            "ok": True,
+            "situacao": "precisa_aprovacao",
+            "pedido": p["id"],
+            "mensagem": "Espera o sim dela em "
+            "Aprovações. Depois do sim, abra o site e use hand_off com tipo login: o navegador entra sozinho.",
+        }
+
     def mostrar(self, nome: str, campo: str) -> dict[str, Any]:
         itens = cofre_sem_abrir(self.pasta)
         i = next((i for i in itens if i["norma"] == normal(nome)), None)
@@ -313,6 +341,13 @@ def registrar(srv: Any, pasta: Path) -> DeGuardados:
         direto no cofre. Nunca peça o valor na conversa. `tipo`: login (precisa do `site`), chave, dado (precisa do
         `campo`, como "CPF") ou nota."""
         return f.pedir_para_o_cofre(tipo, nome, campo, pasta, site)
+
+    @srv.tool()
+    def pedir_login(nome: str, para: str) -> dict[str, Any]:
+        """Antes de abrir um site em que vai precisar entrar mais de uma vez (uma tarefa que se repete, uma
+        frente): pede para usar um login do cofre por um tempo. `nome`: o do login, em ver_cofre. `para`: em poucas
+        palavras ("para renovar 2 livros"). Para entrar uma vez só, não precisa: use hand_off na página de login."""
+        return f.pedir_login(nome, para)
 
     @srv.tool()
     def mostrar_do_cofre(nome: str, campo: str = "") -> dict[str, Any]:

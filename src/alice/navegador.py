@@ -239,8 +239,8 @@ class Navegador:
                 "handoff": p.get("handoff"),
                 "aba": p.get("aba"),
                 "dominio": p.get("dominio"),
-                "url": p.get("url"),
-                "titulo": p.get("titulo"),
+                "url": self._sem_segredo(p.get("url")),
+                "titulo": self._sem_segredo(p.get("titulo")),
                 "elemento": self._sem_segredo(p.get("elemento")),
                 "efeito": self._sem_segredo(p.get("efeito")),
                 "motivo": self._sem_segredo(p.get("motivo")),
@@ -259,9 +259,9 @@ class Navegador:
             sozinho = None if confirmacao else self._login_sem_perguntar(p, dados)
             item = self.fila.criar(
                 "navegador",
-                texto=p.get("efeito") or "",
+                texto=self._sem_segredo(p.get("efeito")) or "",
                 destino=p.get("dominio") or "",
-                por_que=p.get("motivo") or "",
+                por_que=self._sem_segredo(p.get("motivo")) or "",
                 dados=dados,
                 # confirmação vence junto com a do navegador; passo dele (login, desafio) espera o que for
                 vence_em=p.get("vence") if confirmacao else None,

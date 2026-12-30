@@ -247,7 +247,11 @@ def test_pc_offline_guarda_cifrado_e_entrega_quando_volta(relay, nucleo, tmp_pat
         ap = await _parear_qr(e)
         async with Canal(ap) as canal:
             assert not canal.no_online
-            pedido = canal.pedir("POST", "/api/cofre", {"nome": "banco", "valor": SEGREDO, "tipo": "senha"})
+            pedido = canal.pedir(
+                "POST",
+                "/api/cofre",
+                {"tipo": "chave", "nome": "banco", "campos": [{"nome": "Chave", "valor": SEGREDO}]},
+            )
             primeiro = await anext(pedido)
             assert primeiro["t"] == "guardado"
             # o relay só tem o envelope fechado
@@ -260,7 +264,7 @@ def test_pc_offline_guarda_cifrado_e_entrega_quando_volta(relay, nucleo, tmp_pat
             await pedido.aclose()
 
     asyncio.run(corpo())
-    assert [s["nome"] for s in nucleo.cofre.listar()] == ["banco"]
+    assert [s["nome"] for s in nucleo.cofre.itens.listar()] == ["banco"]
 
 
 def test_push_vai_cifrada_quando_o_celular_esta_fora(relay, nucleo, tmp_path):

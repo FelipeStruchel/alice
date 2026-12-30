@@ -30,12 +30,12 @@ from alice_no.painel import PainelCelulares, PainelIndisponivel, modulos_do_qr
 from . import primeiros_passos
 from .api_arquivos import e_celular, rotas_arquivos
 from .api_frentes import rotas_frentes
+from .api_guardados import Liberar, rotas_guardados
 from .api_lembretes import rotas_lembretes
 from .api_portao import PeloPortao, rotas_portao
 from .api_sabe import rotas_sabe
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente, arquivo_do_pedido
 from .arquivos import tipos as tipos_de_arquivo
-from .cofre import TIPOS, SegredoInexistente
 from .conversas import LETRAS_DO_NOME
 from .convites import ConvitesDosConectores
 from .entendi import Entendimento, LeituraInexistente, fontes_do_whatsapp, fontes_dos_conectores
@@ -103,23 +103,6 @@ def ler_token(arquivo: str | None) -> str | None:
 _HOST_LOCAL = re.compile(r"^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
 
 
-class NovoSegredo(BaseModel):
-    nome: str = Field(min_length=1, max_length=80)
-    valor: str = Field(min_length=1, max_length=20000)
-    descricao: str = Field(default="", max_length=300)
-    tipo: str = "outro"
-    validade: str | None = None
-
-
-class NovoValor(BaseModel):
-    valor: str = Field(min_length=1, max_length=20000)
-
-
-class EdicaoSegredo(BaseModel):
-    descricao: str | None = Field(default=None, max_length=300)
-    validade: str | None = None
-
-
 class Decisao(BaseModel):
     motivo: str = Field(default="", max_length=300)
 
@@ -185,6 +168,11 @@ class FrentesDoTrecho(BaseModel):
     nova: str | None = Field(default=None, min_length=1, max_length=60)
 
 
+class GuardarLogin(BaseModel):
+    nome: str = Field(min_length=1, max_length=80)
+    pasta_id: str | None = Field(default=None, max_length=40)
+
+
 class Preencher(BaseModel):
     """Login digitado no app. Os valores passam de passagem para o navegador; nunca são gravados."""
 
@@ -192,7 +180,18 @@ class Preencher(BaseModel):
     senha: str | None = Field(default=None, max_length=512)
     codigo: str | None = Field(default=None, max_length=64)
     enviar: bool = True
+    # do cofre: o login escolhido, "não perguntar mais" neste site, guardar o que ele digitou, trocar a senha que mudou
+    item: str = Field(default="", max_length=40)
+    nao_perguntar: bool = False
+    guardar: GuardarLogin | None = None
+    atualizar: bool = False
     confirmado_com: Literal["digital", "pin"] | None = None
+
+
+class ComoVaiChegar(BaseModel):
+    texto: str | None = Field(default=None, max_length=8000)
+    confirmado_com: Literal["digital", "pin"] | None = None
+    mesmo_assim: bool = False
 
 
 class EntrarNoSite(BaseModel):
@@ -384,7 +383,7 @@ def criar_app(
     # --- saúde -------------------------------------------------------------------------
     @app.get("/api/saude")
     def saude():
-        return {"ok": True, "episodios": nucleo.memoria.repo.contar_episodios(), "tipos_segredo": TIPOS}
+        return {"ok": True, "episodios": nucleo.memoria.repo.contar_episodios()}
 
     @app.get("/api/grafo/gasto")
     def grafo_gasto():
@@ -535,6 +534,8 @@ def criar_app(
             nucleo.lembretes.esquecer_conversa(cid)
         if nucleo.arquivos is not None:
             nucleo.arquivos.esquecer_conversa(cid)
+        if nucleo.guardados is not None:
+            nucleo.guardados.dados.conversa_apagada(cid)
 
     @app.post("/api/conversas/{cid}/mensagens")
     def enviar(cid: str, corpo: Mensagem, request: Request):
@@ -617,43 +618,8 @@ def criar_app(
     rotas_lembretes(app, nucleo)
     rotas_sabe(app, nucleo)
     rotas_arquivos(app, nucleo)
-
-    # --- cofre: a API nunca devolve valor ------------------------------------------------
-    @app.get("/api/cofre")
-    def cofre_listar():
-        return nucleo.cofre.listar()
-
-    @app.get("/api/cofre/historico")
-    def cofre_historico(nome: str | None = None):
-        return nucleo.cofre.historico(nome)
-
-    @app.post("/api/cofre", status_code=201)
-    def cofre_cadastrar(s: NovoSegredo):
-        try:
-            return nucleo.cofre.cadastrar(s.nome, s.valor, descricao=s.descricao, tipo=s.tipo, validade=s.validade)
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from e
-
-    @app.put("/api/cofre/{nome}/valor")
-    def cofre_rotacionar(nome: str, v: NovoValor):
-        try:
-            return nucleo.cofre.rotacionar(nome, v.valor)
-        except SegredoInexistente:
-            raise HTTPException(404, "segredo não existe") from None
-
-    @app.patch("/api/cofre/{nome}")
-    def cofre_editar(nome: str, e: EdicaoSegredo):
-        try:
-            return nucleo.cofre.editar(nome, descricao=e.descricao, validade=e.validade)
-        except SegredoInexistente:
-            raise HTTPException(404, "segredo não existe") from None
-
-    @app.delete("/api/cofre/{nome}", status_code=204)
-    def cofre_apagar(nome: str):
-        try:
-            nucleo.cofre.apagar(nome)
-        except SegredoInexistente:
-            raise HTTPException(404, "segredo não existe") from None
+    if nucleo.guardados is not None:
+        rotas_guardados(app, nucleo)
 
     # --- celulares (só daqui do PC: o nó não repassa estas rotas aos aparelhos) -------------
     def _indisponivel(e: PainelIndisponivel) -> JSONResponse:
@@ -719,7 +685,7 @@ def criar_app(
     def _enriquecer(p: dict[str, Any]) -> dict[str, Any]:
         fr = nucleo.frentes
         ids = fr.do_trecho(p["trecho"]) if fr and p["trecho"] else list((p["dados"] or {}).get("frentes", []))
-        if fr and not ids and p["tipo"] == "convite" and p["conversa_origem"]:
+        if fr and not ids and p["tipo"] in ("convite", "segredo") and p["conversa_origem"]:
             ids = [f["id"] for f in fr.frentes_do_chat(p["conversa_origem"])]  # a frente da conversa em que pediu
         p["frentes"] = [{"id": i, "nome": n} for i, n in zip(ids, fr.nomes(ids), strict=False)] if fr else []
         p["conversa_origem"] = nucleo.conversa_do_pedido(p)
@@ -728,6 +694,8 @@ def criar_app(
         if p["tipo"] == "ferramenta" and pelo_portao is not None:
             p |= pelo_portao.do_pedido(p)
             p["pediu"] = nucleo.o_que_ele_pediu(p) if conv else None
+        if p["tipo"] == "navegador" and nucleo.navegador is not None:
+            p |= nucleo.navegador.logins_para(p)
         if arq := arquivo_do_pedido(p):
             atual = nucleo.aprovacoes.arquivo_atual(arq["id"]) if nucleo.aprovacoes else None
             campos = ("id", "nome", "tipo", "selo", "detalhe", "tamanho", "sha256", "mudado_em", "paginas")
@@ -822,6 +790,32 @@ def criar_app(
                 arquivo_visto=corpo.arquivo_visto,
             )
         )
+
+    @app.post("/api/aprovacoes/{pid}/liberar")
+    def aprovacoes_liberar(pid: str, corpo: Liberar, request: Request):
+        """O sim num pedido de segredo: por quanto tempo e, se faltava, o valor (que vai direto para o cofre)."""
+        if nucleo.segredos is None:
+            raise HTTPException(404, "pedido não existe")
+        segredos = nucleo.segredos
+        return _acao(lambda: segredos.resolver(pid, corpo.model_dump(), _origem(request, corpo.confirmado_com)))
+
+    @app.post("/api/aprovacoes/{pid}/como-vai-chegar")
+    def aprovacoes_como_vai_chegar(pid: str, corpo: ComoVaiChegar, request: Request):
+        """A mensagem com o valor do cofre no lugar, só para ele ver. Pede a digital ou a senha."""
+        p = _fila().obter(pid)
+        if p is None or p["tipo"] != "mensagem" or nucleo.guardados is None:
+            raise HTTPException(404, "pedido não existe")
+        nucleo.guardados.confirmar(
+            "mostrar a mensagem com o que vem do cofre",
+            chave=f"mensagem:{pid}",
+            celular=e_celular(request),
+            com=corpo.confirmado_com,
+            mesmo_assim=corpo.mesmo_assim,
+        )
+        try:
+            return {"texto": _fila().completar(corpo.texto if corpo.texto is not None else p["texto"])}
+        except Conflito as e:
+            raise HTTPException(409, str(e)) from None
 
     @app.post("/api/aprovacoes/{pid}/previa")
     def aprovacoes_previa(pid: str, corpo: Previa):
@@ -990,10 +984,25 @@ def criar_app(
         origem = _origem(request, corpo.confirmado_com)
         valores = {k: v for k in ("usuario", "senha", "codigo") if (v := getattr(corpo, k))}
         # senha digitada no celular pede a digital, como mensagem em nome dele
-        if origem.onde == "celular" and "senha" in valores and origem.confirmado_com not in ("digital", "pin"):
+        if (
+            origem.onde == "celular"
+            and ("senha" in valores or corpo.item)
+            and origem.confirmado_com not in ("digital", "pin")
+        ):
             raise HTTPException(403, "confirme com a digital ou o PIN do celular")
         try:
-            r = _no_navegador(lambda: nav.preencher(pid, valores, enviar=corpo.enviar, onde=origem.onde))
+            r = _no_navegador(
+                lambda: nav.preencher(
+                    pid,
+                    valores,
+                    enviar=corpo.enviar,
+                    onde=origem.onde,
+                    item=corpo.item,
+                    nao_perguntar=corpo.nao_perguntar,
+                    guardar=corpo.guardar.model_dump() if corpo.guardar else None,
+                    atualizar=corpo.atualizar,
+                )
+            )
         except PedidoInexistente:
             raise HTTPException(404, "pedido não existe") from None
         except Conflito as e:
@@ -1006,6 +1015,7 @@ def criar_app(
             "desfecho": r["desfecho"],
             "pedido": _enriquecer(r["pedido"]),
             "proximo": _enriquecer(r["proximo"]) if r["proximo"] else None,
+            "guardou": r.get("guardou"),
         }
 
     @app.post("/api/aprovacoes/{pid}/navegador/janela")

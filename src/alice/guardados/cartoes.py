@@ -10,12 +10,14 @@ from __future__ import annotations
 import contextlib
 import json
 import re
+import sqlite3
 import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from alice_sistema import presenca
 
+from ..aprovacoes import PENDENTE
 from ..arquivos.deposito import Problema, agora, novo_id
 from ..cofre_itens import CHAVE, DADO, LOGIN, NOTA, ItemInexistente, JaExiste, normal, padrao_de
 from ..redacao import redigir
@@ -162,6 +164,18 @@ class Guardados:
             "SELECT id FROM pergunta WHERE resposta=? AND tipo='escondido' AND resolvida IS NULL", (resposta,)
         ):
             self._mudar(q["id"], None, pediu=False)
+        self._chaves_vencidas(conversa, resposta)
+
+    def _chaves_vencidas(self, conversa: str, resposta: str) -> None:
+        """Um conector parou porque a chave venceu: o botão Trocar a chave fica embaixo da resposta."""
+        if self.n.aprovacoes is None or self.n.arquivos is None:
+            return
+        ja = {json.loads(r["dados"])["pedido"] for r in self.n.arquivos.q(
+            "SELECT dados FROM pergunta WHERE conversa_id=? AND tipo='cofre_trocar'", (conversa,))}  # fmt: skip
+        for p in self.n.aprovacoes.da_origem(conversa, (PENDENTE,)):
+            d = p["dados"] or {}
+            if p["tipo"] == "segredo" and d.get("o_que") == "venceu" and p["id"] not in ja:
+                self._cartao(conversa, resposta, "cofre_trocar", pedido=p["id"], item=d["item_id"], nome=d["nome"])
 
     def agir(self, qid: str, acao: str, c: dict[str, Any], *, conversa_ok: bool = True) -> dict[str, Any]:
         """Um clique num cartão. Devolve o cartão como ficou e os que nasceram dele."""
@@ -345,6 +359,7 @@ class Guardados:
 
     def _ja_sabia__esquecer(self, q: dict[str, Any], d: dict[str, Any], c: dict[str, Any]) -> None:
         self.n.sabe.esquecer_mensagens(d["episodios"])
+        self._sem_rastro()
         self._mudar(q["id"], "esquecida")
 
     def _ja_sabia__nao(self, q: dict[str, Any], d: dict[str, Any], c: dict[str, Any]) -> None:
@@ -367,6 +382,7 @@ class Guardados:
         if esquecer and contou:
             self.n.sabe.esquecer_mensagens([m["episodio_id"] for m in contou])
         self.n.largar_sessoes("")  # o modelo pode ter lido o valor em qualquer conversa
+        self._sem_rastro()
         return r
 
     def _tirar_dos_cartoes(self, valores: list[str]) -> None:
@@ -389,12 +405,21 @@ class Guardados:
             if (depois := sem(antes)) != antes:
                 a.x("UPDATE pergunta SET dados=? WHERE id=?", (json.dumps(depois, ensure_ascii=False), r["id"]))
 
+    def _sem_rastro(self) -> None:
+        """O SQLite deixa o texto antigo no arquivo -wal até juntar; aqui ele junta e esvazia na hora."""
+        for nome in ("dados.db", "arquivos.db", "conversas.db", "memoria.db"):
+            db = self.dados.pasta / nome
+            if db.exists():
+                with contextlib.suppress(sqlite3.Error), contextlib.closing(sqlite3.connect(db, timeout=2)) as con:
+                    con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
     def proteger_nota(self, nid: str) -> dict[str, Any]:
         n = self.dados.nota(nid)
         item = self.itens.guardar(NOTA, n["nome"], [("", n["texto"])])
         self.dados.apagar_nota(nid)
         self._tirar_dos_cartoes([li for x in n["texto"].splitlines() if len(li := x.strip()) >= 8])
         self.n.largar_sessoes("")
+        self._sem_rastro()
         return item
 
     def deixar_ler(self, iid: str, campo: str = "") -> dict[str, Any]:

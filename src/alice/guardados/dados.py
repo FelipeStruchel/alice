@@ -79,6 +79,7 @@ class Dados:
     def __init__(self, pasta: str | Path, *, relogio: Callable[[], datetime] | None = None):
         pasta = Path(pasta)
         pasta.mkdir(parents=True, exist_ok=True)
+        self.pasta = pasta
         db = pasta / "dados.db"
         self._lock = threading.RLock()
         self._con = sqlite3.connect(str(db), check_same_thread=False, isolation_level=None, timeout=15)

@@ -245,6 +245,7 @@ def olhar(
         "veio_de": veio,
         "segredos": [s["nome"] for s in segredos],
         "chaves": segredos,
+        "testar": _texto(b.get("testar"), 60),
         "fonte": guardado,
         "marca": marca,
         "execucao": b.get("execucao") or {},
@@ -376,6 +377,7 @@ def _conector(r: dict[str, Any]) -> Conector:
         "acoes": {f["nome"]: {"titulo": f["titulo"]} for f in r["ferramentas"]},
         "execucao": ex,
         "segredos": r.get("chaves") or [],
+        "testar": r.get("testar") or "",
         "instrucoes": aviso,
     }
     return Conector(r["id"], r["titulo"], r["descricao"], {"_meta": {META: {"alice": alice}}}, fora=True)

@@ -121,6 +121,24 @@ class Portao:
                 return p
         return None
 
+    def testar(self, cid: str) -> str | None:
+        """Depois de trocar a chave: o conector abre e, se disse qual ferramenta de leitura serve de teste, ela
+        responde? Devolve a frase do que não deu, ou None."""
+        c = self.conectores.get(cid)
+        if c is None:
+            return None
+        ferramenta = str(c.alice.get("testar") or "")
+        frase = f"{c.titulo} não aceitou esta chave. Confira se copiou inteira."
+        try:
+            lig = self.ligacao(cid)
+            if ferramenta and c.oferece(ferramenta) and _erro_no_resultado(lig.chamar(ferramenta, {})) is not None:
+                return frase
+        except ConectorCaiu:
+            return frase
+        except PrecisaConectar as e:
+            return str(e)
+        return None
+
     # --- conectores ------------------------------------------------------------------------------------------
     def conector(self, cid: str) -> Conector:
         c = self.conectores.get(cid)

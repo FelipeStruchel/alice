@@ -234,7 +234,7 @@ class Itens:
         if not r["vence_em"]:
             return {"vence_em": None, "dias": None, "situacao": "ok"}
         dias = (date.fromisoformat(r["vence_em"]) - _hoje(self.agora())).days
-        situacao = "venceu" if dias < 0 else "vence_logo" if dias <= AVISA_ANTES else "ok"
+        situacao = "venceu" if dias <= 0 else "vence_logo" if dias <= AVISA_ANTES else "ok"
         return {"vence_em": r["vence_em"], "dias": dias, "situacao": situacao}
 
     def _publico(self, r: sqlite3.Row) -> dict[str, Any]:
@@ -495,12 +495,13 @@ class Itens:
         out = [r for r in rows if not r["tirada_em"] and not self._vale(r)]
         return [self._concessao(r) for r in out if (r["quem"], r["campo"], r["onde"]) not in valem][:3]
 
-    def tirar(self, cid: str) -> dict[str, Any]:
+    def tirar(self, cid: str) -> tuple[dict[str, Any], str]:
+        """Vale na hora. Devolve o item e quem perdeu o acesso."""
         r = self._q("SELECT * FROM concessao WHERE id=?", (cid,))
         if not r:
             raise ItemInexistente(cid)
         self._x("UPDATE concessao SET tirada_em=? WHERE id=? AND tirada_em IS NULL", (self._iso(), cid))
-        return self.obter(r[0]["item_id"])
+        return self.obter(r[0]["item_id"]), r[0]["quem"]
 
     def valendo(self, iid: str, *, quem: str, campo: str = "", onde: str = "") -> dict[str, Any] | None:
         """A liberação que permite este uso agora, ou None."""
@@ -550,10 +551,25 @@ class Itens:
             v = self._validade(r)
             fase = {"venceu": "venceu", "vence_logo": "logo"}.get(v["situacao"], "")
             marca = f"{fase}:{r['vence_em']}"
+            if self._adiado(r):
+                continue
             if fase and r["avisado"] != marca:
                 self._x("UPDATE item SET avisado=? WHERE id=?", (marca, r["id"]))
                 out.append({**self._publico(r), "fase": fase})
         return out
+
+    def _adiado(self, r: sqlite3.Row) -> bool:
+        return r["avisado"].startswith("ate:") and _hoje(self.agora()).isoformat() < r["avisado"][4:]
+
+    def adiar(self, iid: str) -> None:
+        """ "Amanhã": não aparece hoje, e amanhã avisa de novo."""
+        self._linha(iid)
+        amanha = (_hoje(self.agora()) + timedelta(days=1)).isoformat()
+        self._x("UPDATE item SET avisado=? WHERE id=?", (f"ate:{amanha}", iid))
+
+    def vencendo(self) -> list[dict[str, Any]]:
+        rows = self._q("SELECT * FROM item WHERE vence_em IS NOT NULL ORDER BY vence_em")
+        return [self._publico(r) for r in rows if self._validade(r)["situacao"] != "ok" and not self._adiado(r)]
 
     # --- o que ele colou na conversa ------------------------------------------------------------------
     def esconder(self, conversa: str, tipo: str, valor: str, *, pediu: bool = False) -> str:
@@ -599,6 +615,24 @@ class Itens:
         for r in self._q("SELECT valor FROM escondido"):
             out.append(("escondido", self._abre(r["valor"])))
         return out
+
+
+def frase_da_validade(i: dict[str, Any]) -> tuple[str, str]:
+    """O aviso de um item que vence logo ou venceu: ("A senha de Conta de luz vence em 7 dias", "Troque no site...")."""
+    o_que = {LOGIN: "A senha de ", CHAVE: ""}.get(i["tipo"], "")
+    if i["situacao"] == "venceu":
+        titulo = f"{o_que}{i['nome']} venceu"
+    else:
+        titulo = f"{o_que}{i['nome']} vence " + ({1: "amanhã"}.get(i["dias"]) or f"em {i['dias']} dias")
+    if i["tipo"] == LOGIN:
+        quem = "para a Alice continuar entrando" if i["quem"] else "para não perder o acesso"
+        return titulo, f"Troque no site e depois aqui, {quem}."
+    if i["tipo"] == CHAVE:
+        usa = " e ".join(dict.fromkeys(q["quem_titulo"] for q in i["quem"]))
+        return titulo, f"{usa} só volta a responder com a chave nova." if usa and i["situacao"] == "venceu" else (
+            f"Troque a chave para {usa} não parar." if usa else "Troque a chave no cofre."
+        )
+    return titulo, "Confira se ainda vale e mude no cofre."
 
 
 class NaoFuncionou(ValueError):

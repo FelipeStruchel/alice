@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import pessoa
 from .agendador import Agendador
-from .aprovacoes import Aprovacoes, no_cartao
+from .aprovacoes import FEITA, PENDENTE, Aprovacoes, no_cartao
 from .arquivos import ArquivoInexistente, Arquivos, Pastas, Problema, leitura, tipos
 from .arquivos.ferramentas import AVISO, PAGINAS_POR_VEZ, frase_leu, juntar, sem_fechar
 from .arquivos.pastas import PastaInexistente
@@ -23,6 +23,7 @@ from .assinatura import Assinador
 from .busca import Busca, corte_relativo_do_ambiente, palavras_chave  # noqa: F401 (palavras_chave: compatibilidade)
 from .cartoes import Cartoes
 from .cofre import Cofre, SegredoInexistente
+from .cofre_itens import frase_da_validade
 from .conversas import LETRAS_DO_NOME, Conversas
 from .formas import FORMAS, SO_TEXTO, limpar
 from .frentes import FrenteInexistente, Frentes, pedido_de_demanda
@@ -180,6 +181,11 @@ def _fator_finalizada() -> float:
     return v if 0 < v <= 1 else 1.0
 
 
+def hora_de_avisar() -> bool:
+    """O cofre não avisa de madrugada: só depois das 9 da manhã daqui."""
+    return datetime.now().astimezone().hour >= 9
+
+
 def _evento_lembrancas(itens: list[dict]) -> Evento:
     return Evento(
         "lembrancas",
@@ -304,7 +310,7 @@ class Nucleo:
         if aprovacoes is not None:  # usar o que está no cofre sempre passa pela fila
             self.segredos = Segredos(cofre.itens, aprovacoes)
             self.segredos.frente_de = self._frente_da_conversa
-            self.segredos.ao_mudar_chave = self._chave_mudou
+            self.segredos.ao_mudar_chave = self.chave_mudou
             aprovacoes.completar = self.segredos.completar
             if portao is not None:
                 portao.segredos = self.segredos
@@ -319,6 +325,8 @@ class Nucleo:
         self.agenda_conectada: Callable[[], object | None] = lambda: None
         if lembretes is not None:
             self._ligar_lembretes(lembretes)
+        if self.agendador is not None:
+            self.agendador.a_cada_volta.append(self.avisar_do_cofre)
         self.whatsapp: WhatsApp | None = None
         self.navegador: Navegador | None = None
         # Primeiro dia (D2): na primeira mensagem da primeira conversa, quem cuida do "O que eu entendi" começa a
@@ -374,10 +382,33 @@ class Nucleo:
         f = self.frentes.frentes_do_chat(conversa) if self.frentes is not None and conversa else []
         return {"id": f[0]["id"], "nome": f[0]["nome"]} if f else None
 
-    def _chave_mudou(self, quem: str) -> None:
+    def chave_mudou(self, quem: str) -> None:
         """Um conector ganhou, perdeu ou trocou a chave: a próxima chamada abre o programa dele de novo."""
         if self.portao is not None and quem.startswith("conector:"):
             self.portao.soltar(quem.removeprefix("conector:"))
+
+    def testar_chave(self, quem: str) -> str | None:
+        """O motivo, se o conector que usa a chave não funciona com ela. Só quem diz como se testa é testado."""
+        if self.portao is None or not quem.startswith("conector:"):
+            return None
+        return self.portao.testar(quem.removeprefix("conector:"))
+
+    def encerrar_trocas(self, item_id: str) -> None:
+        """Ele trocou a senha ou a chave na tela do cofre: o pedido que esperava por isso não precisa mais dele."""
+        if self.aprovacoes is None:
+            return
+        for p in self.aprovacoes.listar_estado(PENDENTE):
+            d = p["dados"] or {}
+            if p["tipo"] == "segredo" and d.get("o_que") == "venceu" and d.get("item_id") == item_id:
+                self.aprovacoes.encerrar(p["id"], FEITA, "Você trocou no cofre.")
+
+    def avisar_do_cofre(self) -> None:
+        """Sete dias antes e no dia em que vence, de manhã. Uma vez cada."""
+        if self.aprovacoes is None or not hora_de_avisar():
+            return
+        for i in self.cofre.itens.para_avisar():
+            titulo, texto = frase_da_validade(i)
+            self.aprovacoes.avisar(titulo, texto, f"cofre/{i['id']}", "cofre", i["id"])
 
     def _contar_do_login(self, pedido: dict, linha: str, guardou: dict | None) -> None:
         """Embaixo da resposta em curso: "Entrou com o login Conta de luz, do cofre", e o login que foi guardado."""

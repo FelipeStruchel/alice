@@ -17,10 +17,10 @@ import httpx
 
 _METODOS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
 _SEG = r"[^/?#\\]+"
-_ACOES_PEDIDO = r"aprovar|recusar|reabrir|tentar|cancelar|previa|outra-versao|frentes"
+_ACOES_PEDIDO = r"aprovar|recusar|reabrir|tentar|cancelar|previa|outra-versao|frentes|liberar|como-vai-chegar"
 # /api/celulares (parear e revogar) e /api/avisos ficam de fora: só o próprio PC usa.
 _ROTAS = re.compile(
-    rf"^/api/(saude|conversas(/{_SEG}(/mensagens|/parar|/nome)?)?|memoria(/perguntar|/{_SEG})?|cofre(/historico|/{_SEG}(/valor)?)?"
+    rf"^/api/(saude|conversas(/{_SEG}(/mensagens|/parar|/nome)?)?|memoria(/perguntar|/{_SEG})?"
     rf"|aprovacoes(/resumo|/{_SEG}(/({_ACOES_PEDIDO}|navegador/(imagem|preencher|janela)))?)?"
     # navegador: o celular vê, para, retoma e entra num site; mudar modo e níveis por site fica no PC. Da peça,
     # o celular liga, tenta, atualiza ou fica na versão e escolhe o Edge; desligar, desinstalar e voltar de
@@ -39,6 +39,10 @@ _ROTAS = re.compile(
     # foto de um cartão ou desenho: pedir para o PC fazer, ou fazer aqui a que vai para Aprovações
     rf"|planilha|fotos(/{_SEG}/(pegar|pronta|falhou))?"
     rf"|pastas(/{_SEG}/(arquivo|previa|trazer))?|perguntas/{_SEG}"
+    # cofre, dados e notas: o mesmo do PC. Um valor só sai depois da digital do celular, e vai cifrado
+    rf"|cofre(/(avisos|mover|itens/{_SEG}(/(valor|adiar|mostrar|deixar-ler))?|liberacoes/{_SEG}|pastas(/{_SEG})?))?"
+    rf"|dados(/(grupo|{_SEG}(/proteger)?))?|notas(/{_SEG}(/(proteger|versoes/{_SEG}))?)?"
+    rf"|sugestoes(/{_SEG}/(guardar|dispensar|desfazer))?|guardados/{_SEG}/{_SEG}"
     # o que ela faz sem perguntar e tudo o que ela fez: o celular vê, tira a permissão e desfaz
     rf"|portao/(regras(/{_SEG}(/voltar)?)?|padrao|historico|acoes/{_SEG}/(desfazer|parar))"
     # conectores: o celular vê, muda o aviso e desconecta; conectar, aprovar convite e ligar um de fora do catálogo
