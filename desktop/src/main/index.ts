@@ -383,6 +383,11 @@ function notificar(bruta: Notificacao): void {
 async function executar(acao: string, abrir = "#/", lembrete?: AlvoLembrete): Promise<void> {
   menuJanela?.hide();
   if (acao.startsWith("lembrete-")) return lembrete ? resolverLembrete(acao, lembrete) : abrirJanela(abrir);
+  if (acao.startsWith("cofre-amanha:")) {
+    const id = encodeURIComponent(acao.slice("cofre-amanha:".length));
+    await api(`/api/cofre/itens/${id}/adiar`, { method: "POST" }).catch(() => abrirJanela(abrir));
+    return;
+  }
   if (acao.startsWith("tentar:")) {
     for (const nome of acao.slice(7).split(",")) await sup.parte(nome, "tentar").catch(() => {});
     return void lerEstado();

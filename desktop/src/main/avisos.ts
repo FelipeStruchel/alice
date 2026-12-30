@@ -70,6 +70,15 @@ export function deAviso(a: AvisoApi, pedido: PedidoApi | null): Notificacao | nu
     const botoes = [{ acao: "abrir", rotulo: "Ver em Avisos" }];
     return { id, tipo: "lembrete", titulo: a.titulo, texto: a.texto, abrir, botoes, fixa: true };
   }
+  if (a.tipo === "cofre" && a.ref) {
+    // o que vence no cofre: trocar já ou deixar para amanhã
+    const troca = /\b(troque|nova)\b/i.test(a.texto);
+    const botoes = [
+      { acao: "abrir", rotulo: troca ? "Trocar agora" : "Abrir" },
+      { acao: `cofre-amanha:${a.ref}`, rotulo: "Amanhã" },
+    ];
+    return { id, tipo: "lembrete", titulo: a.titulo, texto: a.texto, abrir: troca ? `${abrir}/trocar` : abrir, botoes };
+  }
   const pronto = /^frentes\/[^/]+\/relatorios\/([^/]+)$/.exec(a.caminho);
   if (pronto)
     return {
