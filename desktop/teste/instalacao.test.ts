@@ -55,7 +55,71 @@ const supFalso = {
   estado: async () => ({}) as never,
 };
 
+/** A porta de controle como ela responde de verdade: o que foi escolhido, o que está chegando e o que é recusado. */
+function supDePecas(o: { recusa?: string; semCatalogo?: boolean } = {}) {
+  const peca = (id: string) => ({ id, instalada: false, trabalhando: null as string | null, erro: "" });
+  const e = { jeito: null as string | null, ligado: true, busca: peca("busca"), grafo: peca("grafo") };
+  const pedidos: string[] = [];
+  const dados = () =>
+    structuredClone({
+      busca: { jeito: e.jeito, peca: o.semCatalogo ? null : e.busca },
+      grafo: { ligado: e.ligado, peca: o.semCatalogo ? null : e.grafo },
+    }) as never;
+  const sup = {
+    ...supFalso,
+    garantir: async () => !!pedidos.push("garantir"),
+    memoria: async () => dados(),
+    memoriaBusca: async (jeito: string) => {
+      pedidos.push(`busca ${jeito}`);
+      e.jeito = jeito;
+      return dados();
+    },
+    memoriaGrafo: async (p: { ligado?: boolean }) => {
+      e.ligado = !!p.ligado;
+      return dados();
+    },
+    instalarPeca: async (id: string) => {
+      pedidos.push(`instalar ${id}`);
+      const p = id === "busca" ? e.busca : e.grafo;
+      if (p.trabalhando) throw new Error(`${id} já está em instalar`);
+      if (o.recusa === id) throw new Error("catálogo indisponível");
+      p.trabalhando = "instalar";
+      return dados();
+    },
+  };
+  return { sup, pedidos };
+}
+
 describe("primeira instalação", () => {
+  it("Busca neste PC: grava a escolha e põe a busca e o grafo para baixar", async () => {
+    const { sup, pedidos } = supDePecas();
+    const i = new Instalacao(pasta(), "/inst", () => {}, sup, undefined, "linux");
+    await i.escolher("pc", undefined, true);
+    expect(pedidos).toEqual(["garantir", "busca pc", "instalar busca", "instalar grafo"]);
+    expect(i.estado.memoria?.busca).toMatchObject({ jeito: "pc", peca: { trabalhando: "instalar" } });
+    expect(i.estado.memoria?.grafo.peca?.trabalhando).toBe("instalar");
+    // Voltar e continuar de novo não pede outra vez o que já está baixando
+    await i.escolher("pc", undefined, true);
+    expect(pedidos.filter((p) => p.startsWith("instalar"))).toHaveLength(2);
+  });
+
+  it("uma peça que não começa não segura a outra, e a tela recebe o que ficou", async () => {
+    const { sup, pedidos } = supDePecas({ recusa: "busca" });
+    const i = new Instalacao(pasta(), "/inst", () => {}, sup, undefined, "linux");
+    await expect(i.escolher("pc", undefined, true)).rejects.toThrow("catálogo indisponível");
+    expect(pedidos).toContain("instalar grafo");
+    expect(i.estado.memoria?.busca.jeito).toBe("pc");
+    expect(i.estado.memoria?.grafo.peca?.trabalhando).toBe("instalar");
+  });
+
+  it("sem catálogo, a escolha fica gravada para a tela dizer que não achou a peça", async () => {
+    const { sup, pedidos } = supDePecas({ semCatalogo: true });
+    const i = new Instalacao(pasta(), "/inst", () => {}, sup, undefined, "linux");
+    await i.escolher("pc", undefined, true);
+    expect(pedidos.some((p) => p.startsWith("instalar"))).toBe(false);
+    expect(i.estado.memoria?.busca).toEqual({ jeito: "pc", peca: null });
+  });
+
   it("o nome sugerido é o primeiro nome do sistema, quando existe", () => {
     expect(primeiroNome("Felipe Grego Struchel,,,")).toBe("Felipe");
     expect(primeiroNome("")).toBe("");

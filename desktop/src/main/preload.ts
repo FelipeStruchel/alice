@@ -71,6 +71,16 @@ contextBridge.exposeInMainWorld("aliceApp", {
   reconstrucao: chamar("app:reconstrucao"),
   estimativaGrafo: chamar("app:estimativaGrafo"),
   reconstruir: chamar("app:reconstruir"),
+  nucleo: chamar("app:nucleo"),
+  nucleoProcurar: chamar("app:nucleoProcurar"),
+  nucleoAtualizar: chamar("app:nucleoAtualizar"),
+  nucleoFicar: chamar("app:nucleoFicar"),
+  versoesSozinha: chamar("app:versoesSozinha"),
+  aoNucleo: (f: (e: unknown) => void) => {
+    const h = (_: unknown, e: unknown) => f(e);
+    ipcRenderer.on("alice:nucleo", h);
+    return () => ipcRenderer.removeListener("alice:nucleo", h);
+  },
   voce: chamar("app:voce"),
   mudarVoce: chamar("app:mudarVoce"),
   conta: chamar("conta:dados"),

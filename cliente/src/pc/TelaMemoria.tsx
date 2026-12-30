@@ -454,8 +454,10 @@ function SecaoBusca({
   const med = b.medicao;
   const rec = med?.recomendacao;
   const placa = med?.perfil.aceleracao === "nvidia" || med?.perfil.aceleracao === "apple";
-  const jeito = b.jeito ?? (b.peca?.instalada ? "pc" : "palavras");
   const pecaB = b.peca;
+  // "Neste PC" vale com a peça instalada ou chegando; sem ela, a Alice acha por palavras e dá para escolher de novo.
+  const temPc = !!pecaB && (pecaB.instalada || (b.jeito === "pc" && !!pecaB.trabalhando));
+  const jeito = b.jeito && b.jeito !== "pc" ? b.jeito : temPc ? "pc" : "palavras";
   const [erro, setErro] = useState("");
   const quer = useRef(false); // escolheu "Neste PC" sem a peça: escolhe quando a instalação terminar
   useEffect(() => {
@@ -649,11 +651,13 @@ export function Janela({
   children,
   rodape,
   aoFechar,
+  rotuloFechar = "Cancelar",
 }: {
   titulo: string;
   children: React.ReactNode;
-  rodape: React.ReactNode;
+  rodape?: React.ReactNode;
   aoFechar: () => void;
+  rotuloFechar?: string;
 }) {
   const dlg = useRef<HTMLDialogElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: abre uma vez só, como ./dialogo.tsx
@@ -676,7 +680,7 @@ export function Janela({
       <div className="mem-janela-corpo">{children}</div>
       <div className="mem-janela-rodape">
         <button type="button" className="btn-pc" onClick={() => (dlg.current?.open ? dlg.current.close() : aoFechar())}>
-          Cancelar
+          {rotuloFechar}
         </button>
         {rodape}
       </div>

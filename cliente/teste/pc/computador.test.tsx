@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it } from "vitest";
 import { ApiAlice, transporteLocal } from "../../src/nucleo";
 import { AppPC } from "../../src/pc/App";
-import type { EstadoAlice, Parte, Peca, PonteApp } from "../../src/pc/appPc";
+import type { EstadoAlice, EstadoNucleo, Parte, Peca, PonteApp } from "../../src/pc/appPc";
 import { HTML_CORPO } from "../ambiente";
 
 const json = (d: unknown, status = 200) =>
@@ -342,5 +342,123 @@ describe("app de PC: Este computador, Registros e Ajustes", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Salvar e reiniciar" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Salvar e reiniciar" }));
     await waitFor(() => expect(chamadas).toContain("salvar"));
+  });
+});
+
+describe("Versões do núcleo e das peças (Ajustes > Modo avançado, aprovado em 29/12/2026)", () => {
+  afterEach(() => {
+    cleanup();
+    delete (globalThis as { aliceApp?: PonteApp }).aliceApp;
+  });
+
+  function comNucleo(pecas: Peca[], nucleo: EstadoNucleo, sozinho = true) {
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.open = false;
+      this.dispatchEvent(new Event("close"));
+    };
+    const r = ponteFalsa(estado("ligada", [parte("api", "funcionando")]), pecas);
+    let n = nucleo;
+    let soz = sozinho;
+    let lista = pecas;
+    Object.assign(r.p, {
+      config: async () => ({ texto: "", arquivo: "" }),
+      conferirConfig: async () => ({ erros: [] }),
+      nucleo: async () => n,
+      nucleoAtualizar: async () => {
+        r.chamadas.push("nucleo atualizar");
+        n = { ...n, trabalhando: { para: n.nova?.versao ?? "" } };
+        return n;
+      },
+      nucleoFicar: async () => {
+        r.chamadas.push("nucleo ficar");
+        n = { ...n, nova: null };
+        return n;
+      },
+      ajustes: async () => ({ atualizarSozinha: true, nucleoSozinho: soz, abrirComSistema: true }),
+      versoesSozinha: async (sim: boolean) => {
+        r.chamadas.push(`sozinha ${sim}`);
+        soz = sim;
+        lista = lista.map((x) => ({ ...x, atualizar_sozinha: sim }));
+        return { nucleoSozinho: sim, pecas: lista, catalogo_erro: "" };
+      },
+      pecas: async () => ({ pecas: lista, catalogo_erro: "" }),
+    });
+    return r;
+  }
+
+  const NUCLEO: EstadoNucleo = { versao: "0.1.1", nova: null, trabalhando: null, erro: null };
+  const EM_DIA: Peca = { ...BUSCA, atualizacao: null, atualizar_sozinha: true };
+  const GRAFO: Peca = { ...EM_DIA, id: "grafo", titulo: "Memória em grafo", versao: "5.26.35" };
+
+  it("a linha diz as versões; a janela mostra cada uma em dia e a chave ligada", async () => {
+    const { p } = comNucleo([EM_DIA, GRAFO], NUCLEO);
+    abrir("#/computador/ajustes/avancado", p);
+    expect(await screen.findByText("App 0.9.2, núcleo 0.1.1 e 2 peças. Tudo em dia.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ver" }));
+    const janela = await screen.findByRole("dialog");
+    expect(within(janela).getByText("Versão 5.26.35 (Neo4j)")).toBeTruthy();
+    expect(within(janela).getAllByText("Em dia")).toHaveLength(4);
+    expect(within(janela).getByRole("switch", { name: /Atualizar sozinha/ })).toBeChecked();
+    expect(within(janela).getByText(/Correções entram sozinhas, quando a Alice está parada/)).toBeTruthy();
+    expect(within(janela).queryByText(/Para atualizar, abra/)).toBeNull();
+    expect(within(janela).getByRole("button", { name: "Fechar" })).toBeTruthy();
+  });
+
+  it("com a chave desligada, as versões novas esperam o sim e o núcleo atualiza em Este computador", async () => {
+    const nova = { versao: "0.1.2", url: "https://github.com/x", espera_voce: "" };
+    const comNova: Peca = { ...EM_DIA, atualizacao: { para: "1.0.1", espera_voce: "" } };
+    const { p, chamadas } = comNucleo([comNova], { ...NUCLEO, nova });
+    abrir("#/computador/ajustes/avancado", p);
+    expect(await screen.findByText(/Tudo em dia\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ver" }));
+    const janela = await screen.findByRole("dialog");
+    expect(within(janela).getByText("0.1.2 entra sozinha")).toBeTruthy();
+    fireEvent.click(within(janela).getByRole("switch", { name: /Atualizar sozinha/ }));
+    expect(await within(janela).findByText("0.1.2 espera o seu sim")).toBeTruthy();
+    expect(within(janela).getByText("1.0.1 espera o seu sim")).toBeTruthy();
+    expect(within(janela).getByText(/Nada atualiza sem o seu sim/)).toBeTruthy();
+    expect(within(janela).getByRole("link", { name: "Este computador" })).toHaveAttribute("href", "#/computador");
+    expect(chamadas).toContain("sozinha false");
+    expect(await screen.findByText(/2 versões novas esperam o seu sim\./)).toBeTruthy();
+    cleanup();
+    abrir("#/computador", p);
+    const alice = await linha("Alice");
+    expect(await within(alice).findByText(/A versão 0\.1\.2 espera o seu sim\./)).toBeTruthy();
+    fireEvent.click(within(alice).getByRole("button", { name: "Atualizar" }));
+    expect(await within(alice).findByText(/Atualizando para a versão 0\.1\.2/)).toBeTruthy();
+    expect(chamadas).toContain("nucleo atualizar");
+  });
+
+  it("andando, não deu e a Alice desligada", async () => {
+    const nova = { versao: "0.1.2", url: "https://github.com/x", espera_voce: "traz mais que correções" };
+    const erro: Peca = {
+      ...EM_DIA,
+      titulo: "Navegador da Alice",
+      id: "navegador",
+      atualizacao: { para: "1.2.1", espera_voce: "" },
+      erro: "sem rede",
+    };
+    const { p } = comNucleo([erro], { ...NUCLEO, nova, trabalhando: { para: "0.1.2" } });
+    abrir("#/computador/ajustes/avancado", p);
+    await screen.findByText(/núcleo 0\.1\.1/);
+    fireEvent.click(screen.getByRole("button", { name: "Ver" }));
+    const janela = await screen.findByRole("dialog");
+    expect(within(janela).getByText("Atualizando para 0.1.2...")).toBeTruthy();
+    expect(within(janela).getByText("Não atualizou para 1.2.1. O erro está em Registros.")).toBeTruthy();
+    cleanup();
+    const desligada = comNucleo([], NUCLEO);
+    Object.assign(desligada.p, {
+      pecas: async () => {
+        throw new Error("o supervisor da Alice não está rodando");
+      },
+    });
+    abrir("#/computador/ajustes/avancado", desligada.p);
+    expect(
+      await screen.findByText("App 0.9.2. Precisa da Alice ligada para mostrar o núcleo e as peças."),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ver" })).toBeDisabled();
   });
 });
