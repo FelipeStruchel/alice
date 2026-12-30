@@ -171,7 +171,7 @@ def partes_do_texto(texto: str, *, dele: bool = False) -> list[tuple[bool, str]]
 
 def titulo_de(texto: str) -> str:
     """O nome que a conversa ganha da primeira mensagem dela."""
-    return limpar(texto)[:60].strip()
+    return re.sub(r"\s*\[REDIGIDO:[^\]]*\]", "…", limpar(texto))[:60].strip()
 
 
 # ------------------------------------------------------------------ WhatsApp
