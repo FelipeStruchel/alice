@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS acao(
 CREATE INDEX IF NOT EXISTS acao_em ON acao(em);
 CREATE INDEX IF NOT EXISTS acao_chave ON acao(resposta, chave);
 CREATE INDEX IF NOT EXISTS acao_pedido ON acao(pedido);
+CREATE TABLE IF NOT EXISTS origem(        -- de qual conversa veio um pedido que nasceu fora daqui (o navegador)
+  chave TEXT PRIMARY KEY, conversa TEXT NOT NULL, celular INTEGER NOT NULL DEFAULT 0, em TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS conector(
   id TEXT PRIMARY KEY, falhas INTEGER NOT NULL DEFAULT 0, caiu_em TEXT, ultima_em TEXT, desligado_em TEXT,
   motivo TEXT NOT NULL DEFAULT '');
@@ -234,9 +236,17 @@ class Livro:
             raise AcaoInexistente(aid)
         return self.acao(aid)
 
+    def veio_de(self, chave: str, conversa: str, celular: bool) -> None:
+        self._x("INSERT OR IGNORE INTO origem VALUES (?,?,?,?)", (chave, conversa, int(celular), iso(self.agora())))
+
+    def origem(self, chave: str) -> dict[str, Any] | None:
+        r = self._q("SELECT conversa, celular FROM origem WHERE chave=?", (chave,))
+        return {"conversa": r[0][0], "celular": bool(r[0][1])} if r else None
+
     def _varrer(self) -> None:
         agora = self.agora()
         self._x("DELETE FROM acao WHERE em < ?", (iso(agora - GUARDA),))
+        self._x("DELETE FROM origem WHERE em < ?", (iso(agora - GUARDA),))
         self._x("UPDATE acao SET desfazer=NULL WHERE desfazer IS NOT NULL AND desfazer_ate < ?", (iso(agora),))
 
     def acao(self, aid: str) -> dict[str, Any]:

@@ -27,6 +27,7 @@ from typing import Any
 
 from ..aprovacoes import Aprovacoes, Conflito
 from ..conectores import Conector
+from . import navegador
 from .jeito import Feito, Jeito, JeitoDoManifesto, PrecisaConectar, Preparo, resultado_de
 from .ligacao import Alvo, ConectorCaiu, Ligacao
 from .livro import BARRADO, DESFEITO, EM_PARTE, FAZENDO, FEITO, NAO_DEU, AcaoInexistente, Livro
@@ -272,7 +273,21 @@ class Portao:
         if texto:
             deu = not getattr(r, "is_error", False) and not _erro_no_resultado(r)
             self._anotar_leitura(c, ferramenta, texto, ctx, d, estado=FEITO if deu else NAO_DEU, sub=sub)
+        if c.id == navegador.ID:
+            self._do_navegador(c, ferramenta, args, r, ctx, d)
         return "resultado", r
+
+    def _do_navegador(
+        self, c: Conector, ferramenta: str, args: dict[str, Any], r: Any, ctx: Contexto, d: Decisao
+    ) -> None:
+        """Guarda de qual conversa veio o pedido que o navegador vai pôr em Aprovações, e o site que ele abriu."""
+        dados = resultado_de(r)
+        if not isinstance(dados, dict):
+            return
+        if dados.get("status") in ("needs_confirmation", "aguardando_usuario") and dados.get("id") and ctx.conversa:
+            self.livro.veio_de(f"{navegador.ID}:{dados['id']}", ctx.conversa, ctx.celular)
+        elif dados.get("status") == "ok" and (site := navegador.site_de(ferramenta, args)):
+            self._anotar_leitura(c, "tab_open", f"Abriu {site}", ctx, d)
 
     def _anotar_leitura(self, c: Conector, ferramenta: str, texto: str, ctx: Contexto, d: Decisao, **k: Any) -> None:
         self.livro.anotar(

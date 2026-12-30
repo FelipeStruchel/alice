@@ -35,6 +35,8 @@ class Conector:
     titulo: str
     descricao: str
     manifesto: dict[str, Any]
+    # o endereço do servidor dele, quando não sai do manifesto (o navegador, que já está ligado numa porta)
+    alvo_proprio: Callable[[Any], Any] | None = None
     fora: bool = False  # ligado por ele, de fora do catálogo: ninguém conferiu, tudo pergunta (``portao.fora``)
 
     @property
@@ -61,6 +63,11 @@ class Conector:
 
     def ferramentas_qualificadas(self) -> list[str]:
         return [f"mcp__{self.id}__{f}" for f in self.ferramentas]
+
+    @property
+    def sem_ninguem(self) -> bool:
+        """Se entra nas tarefas agendadas."""
+        return self.alice.get("rotinas") != "nunca"
 
     @property
     def confirma_sozinho(self) -> frozenset[str]:
@@ -111,6 +118,8 @@ class Conector:
         """Onde está o servidor MCP dele, para o portão abrir. Só caminhos, nunca segredos."""
         from .portao.ligacao import Alvo
 
+        if self.alvo_proprio is not None:
+            return self.alvo_proprio(base)
         ex = self.alice.get("execucao") or {}
         if self.fora:
             if ex.get("url"):

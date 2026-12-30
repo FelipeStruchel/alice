@@ -16,6 +16,7 @@ from alice.aprovacoes import Aprovacoes, ConfirmacaoNecessaria, Conflito, Origem
 from alice.assinatura import Assinador
 from alice.cofre import Cofre
 from alice.conectores import META, de_manifesto
+from alice.llm.claude_cli import ClaudeCLI
 from alice.portao import casa, fora
 from alice.portao.jeito import Feito, JeitoDoManifesto, Preparo
 from alice.portao.ligacao import Alvo, ConectorCaiu, Ligacao
@@ -606,3 +607,49 @@ def test_o_livro_e_so_do_usuario(mundo):
 def test_criar_sem_conector_ligado(tmp_path):
     s = criar(tmp_path, "sumiu", CONVERSA)
     assert "não está mais ligado" in s.chamar("x", {}).content[0].text
+
+
+# ------------------------------------------------------------------------------------------- o navegador
+
+
+@pytest.fixture
+def navegador_ligado(tmp_path, monkeypatch):
+    nav = tmp_path / "nav"
+    nav.mkdir()
+    (nav / "mcp.token").write_text("t" * 40, encoding="utf-8")
+    monkeypatch.setenv("ALICE_NAV_CONFIG", str(nav))
+    monkeypatch.setenv("ALICE_NAV_MCP_HTTP", "40123")
+    from alice.portao.navegador import conector
+
+    return conector()
+
+
+def test_navegador_entra_na_conversa_e_nao_nas_tarefas(tmp_path, navegador_ligado):
+    c = navegador_ligado
+    alvo = c.alvo(tmp_path)
+    assert alvo.url == "http://127.0.0.1:40123/mcp" and alvo.cabecalhos["Authorization"] == "Bearer " + "t" * 40
+    assert "t" * 40 not in json.dumps(c.servidor_mcp(tmp_path)) + json.dumps(c.manifesto)
+    assert ClaudeCLI(pasta=tmp_path, conectores=[c], so_leitura=True).conectores == []
+    assert "mcp__navegador__click" in ClaudeCLI(pasta=tmp_path, conectores=[c]).montar_comando("s", None, tmp_path)
+
+
+def test_sem_o_navegador_neste_computador(tmp_path, monkeypatch):
+    from alice.portao.navegador import conector
+
+    monkeypatch.setenv("ALICE_NAV_CONFIG", str(tmp_path / "nada"))
+    assert conector() is None
+
+
+def test_navegador_guarda_a_conversa_do_pedido_e_o_site_aberto(mundo, navegador_ligado):
+    lig = LigacaoFalsa({
+        "tab_open": {"status": "ok"}, "snapshot": {"status": "ok"},
+        "click": {"status": "needs_confirmation", "id": "p1"},
+    })  # fmt: skip
+    p = Portao(mundo.pasta, {"navegador": navegador_ligado}, mundo.livro, mundo.fila, ligar=lambda _c: lig)
+    p.passar("navegador", "tab_open", {"url": "https://www.luz.example/conta?token=abc"}, CONVERSA)
+    p.passar("navegador", "snapshot", {"aba": "t1"}, CONVERSA)
+    p.passar("navegador", "click", {"aba": "t1", "ref": "e1"}, Contexto(conversa="c1", resposta="r1", celular=True))
+    assert [i["texto"] for i in mundo.livro.historico()["itens"]] == ["Abriu luz.example"]
+    assert mundo.livro.origem("navegador:p1") == {"conversa": "c1", "celular": True}
+    # numa tarefa agendada, nem um clique
+    assert p.decidir("navegador", "click", None, Contexto(sem_ninguem=True)).o_que == BARRA

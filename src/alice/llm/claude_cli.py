@@ -222,7 +222,8 @@ class ClaudeCLI:
     @property
     def conectores(self) -> list[Conector]:
         c = self._conectores
-        return list(c() if callable(c) else c or [])
+        todos = list(c() if callable(c) else c or [])
+        return [x for x in todos if x.sem_ninguem] if self.so_leitura else todos
 
     def _mcp_config(self, contexto: dict[str, str] | None = None) -> str:
         if not self.memoria:
