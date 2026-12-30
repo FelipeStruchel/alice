@@ -7,6 +7,9 @@ name: App de PC (versão)
 #
 # Num PR que mexe neste workflow ou no electron-builder.yml, monta os três instaladores com uma chave de telas
 # descartável e não publica nada: o segredo das telas só entra com a tag, empurrada por quem tem escrita.
+#
+# Na tag, o release só sai com o "pytest nativo (macos-latest)" do commit verde (scripts/conferir_teste_mac.py):
+# ele não barra o merge na main, mas toda versão sai com ele verde.
 
 on:
   push:
@@ -23,6 +26,23 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  teste-do-mac:
+    name: o teste do Mac passou neste commit
+    if: github.repository == 'FelipeStruchel/alice' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Esperar o "pytest nativo (macos-latest)" verde
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/conferir_teste_mac.py
+
   telas:
     name: telas assinadas
     if: github.repository == 'FelipeStruchel/alice'
@@ -136,7 +156,7 @@ jobs:
   publicar:
     name: publicar o release
     if: github.event_name == 'push'
-    needs: empacotar
+    needs: [empacotar, teste-do-mac]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

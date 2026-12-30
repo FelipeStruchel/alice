@@ -1,7 +1,7 @@
 {
   "name": "alice-pc",
   "productName": "Alice",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Alice para PC: a bandeja, as notificações e a janela da Alice.",
   "private": true,
   "license": "SEE LICENSE IN ../LICENSE.md",

@@ -47,5 +47,8 @@ a Alice ligada (roda no CI do Linux).
 3. O workflow "App de PC (versão)" monta as telas assinadas com a chave oficial, os instaladores dos três
    sistemas (Windows NSIS por usuário, Mac com chip Apple em dmg e zip, Linux em AppImage) e publica tudo no
    release `pc-v<versão>`, com os `latest*.yml`, os `.blockmap` e o `SHA256SUMS.txt`.
+   O release só sai com o "pytest nativo (macos-latest)" verde no commit da tag: o workflow espera até cerca
+   de duas horas e para se ele falhar. Se o GitHub cancelar o teste do Mac, rode o job de novo nos Testes daquele
+   commit. O mesmo vale para a tag `nucleo-vX.Y.Z` do núcleo.
 4. Para a atualização sozinha e a página de downloads, os arquivos do release vão para `/download/` no site: na
    VPS, `sh deploy/relay/atualizar-downloads.sh PASTA` ([deploy/relay/README.md](../deploy/relay/README.md)).
