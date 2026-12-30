@@ -8,6 +8,7 @@ import json
 import shutil
 import sys
 import tarfile
+import threading
 import time
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from alice_pecas import medicao
 from alice_pecas.estado import Estado
 from alice_pecas.instalador import ErroInstalacao, Instalador, motivo_para_esperar, sha256
 from alice_pecas.supervisor import Supervisor, porta_livre
+from alice_sistema import arquivos
 
 # Um servidor mínimo que cumpre a parte de saúde de um contrato: /saude com o token da peça.
 SERVIDOR = r"""
@@ -550,3 +552,44 @@ def test_manifesto_do_whatsapp_vale_para_a_alice(tmp_path):
     assert mf.escolher(list(m.pacotes), "linux-arm64") is not None  # JavaScript puro: serve em qualquer sistema
     with pytest.raises(SystemExit):
         mod.manifesto("whatsapp-v0.3.0", "exemplo/alice", pacote)
+
+
+def test_grava_o_estado_enquanto_outra_parte_le(tmp_path):
+    """No Windows, trocar um arquivo que alguém está lendo dá "acesso negado": com a tela perguntando o progresso,
+    uma peça de 3,5 GB baixava inteira e se perdia na hora de anotar que chegou."""
+    est = Estado(tmp_path)
+    est.escolher_busca("palavras")
+    abriu = threading.Event()
+
+    def ler_devagar():
+        with est.arquivo.open(encoding="utf-8") as f:
+            abriu.set()
+            time.sleep(0.4)
+            f.read()
+
+    leitor = threading.Thread(target=ler_devagar)
+    leitor.start()
+    abriu.wait(5)
+    est.escolher_busca("pc")
+    leitor.join()
+    assert est.busca()["jeito"] == "pc"
+
+
+def test_insiste_so_no_windows_e_so_por_um_tempo(tmp_path, monkeypatch):
+    novo, alvo = tmp_path / "novo", tmp_path / "alvo"
+    tentativas = []
+
+    def negar(*_a):
+        tentativas.append(1)
+        raise PermissionError(13, "acesso negado")
+
+    monkeypatch.setattr(arquivos.os, "replace", negar)
+    monkeypatch.setattr(arquivos, "_ESPERA_WINDOWS_S", 0.1)
+    monkeypatch.setattr(arquivos, "WINDOWS", False)
+    with pytest.raises(PermissionError):
+        arquivos.trocar(novo, alvo)
+    assert len(tentativas) == 1
+    monkeypatch.setattr(arquivos, "WINDOWS", True)
+    with pytest.raises(PermissionError):
+        arquivos.trocar(novo, alvo)
+    assert len(tentativas) > 2
