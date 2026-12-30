@@ -11,6 +11,9 @@ import { aoTocarNoAviso, tirarDaTela } from "./avisosDoSistema";
 import { type Aba, Abas } from "./componentes/Abas";
 import { ProvedorDeConexao, useConexao } from "./conexao";
 import { ProvedorDeConversas } from "./conversas/contexto";
+import { EditarAcao } from "./ferramentas/EditarAcao";
+import { HistoricoCel } from "./ferramentas/Historico";
+import { SemPerguntar } from "./ferramentas/SemPerguntar";
 import { ProvedorDeLembretes, useLembretes } from "./lembretes";
 import { Aprovacoes } from "./telas/Aprovacoes";
 import { Avisos } from "./telas/Avisos";
@@ -61,6 +64,8 @@ type Tela =
   | { nome: "novoSegredo" }
   | { nome: "aprovacoes" }
   | { nome: "editar"; pedido: Pedido }
+  | { nome: "historico" }
+  | { nome: "semPerguntar" }
   | { nome: "pedidoNav"; pedido: Pedido; chave: number }
   | { nome: "pedidoConvite"; pedido: Pedido; chave: number }
   | { nome: "navegador" }
@@ -344,24 +349,31 @@ function Navegacao() {
           editar={(p) => ir({ nome: "editar", pedido: p })}
           abrirNav={(p) => ir({ nome: "pedidoNav", pedido: p, chave: chave++ })}
           abrirConvite={(p) => ir({ nome: "pedidoConvite", pedido: p, chave: chave++ })}
-          abrirConector={(n) => ir({ nome: "conector", conector: n })}
+          abrirConector={(n) => ir(n ? { nome: "conector", conector: n } : { nome: "conectores" })}
           aoMudar={carregarResumo}
           recarregar={filaVersao}
         />
       );
       break;
-    case "editar":
-      tela = (
-        <EditarRascunho
-          p={atual.pedido}
-          voltar={voltar}
-          pronto={() => {
-            setFilaVersao((v) => v + 1);
-            carregarResumo();
-            voltar();
-          }}
-        />
-      );
+    case "editar": {
+      const pronto = () => {
+        setFilaVersao((v) => v + 1);
+        carregarResumo();
+        voltar();
+      };
+      tela =
+        atual.pedido.tipo === "ferramenta" ? (
+          <EditarAcao p={atual.pedido} voltar={voltar} pronto={pronto} />
+        ) : (
+          <EditarRascunho p={atual.pedido} voltar={voltar} pronto={pronto} />
+        );
+      break;
+    }
+    case "historico":
+      tela = <HistoricoCel voltar={voltar} />;
+      break;
+    case "semPerguntar":
+      tela = <SemPerguntar voltar={voltar} />;
       break;
     case "pedidoNav":
       tela = (
@@ -425,6 +437,8 @@ function Navegacao() {
         <Conectores
           voltar={voltar}
           abrir={(n) => ir({ nome: "conector", conector: n })}
+          abrirHistorico={() => ir({ nome: "historico" })}
+          abrirSemPerguntar={() => ir({ nome: "semPerguntar" })}
           abrirWhatsApp={() => ir({ nome: "whatsapp" })}
           abrirNavegador={() => ir({ nome: "navegador" })}
           abrirPedido={(p) => ir({ nome: "pedidoNav", pedido: p, chave: chave++ })}

@@ -8,6 +8,7 @@ export * from "./conversas";
 export * from "./desenhos";
 export * from "./entendi";
 export * from "./erros";
+export * from "./ferramentas";
 export * from "./formatos";
 export * from "./lembretes";
 export * from "./lembretesSemPc";

@@ -17,7 +17,7 @@ import httpx
 
 _METODOS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
 _SEG = r"[^/?#\\]+"
-_ACOES_PEDIDO = r"aprovar|recusar|reabrir|tentar|cancelar|outra-versao|frentes"
+_ACOES_PEDIDO = r"aprovar|recusar|reabrir|tentar|cancelar|previa|outra-versao|frentes"
 # /api/celulares (parear e revogar) e /api/avisos ficam de fora: só o próprio PC usa.
 _ROTAS = re.compile(
     rf"^/api/(saude|conversas(/{_SEG}(/mensagens|/parar|/nome)?)?|memoria(/perguntar|/{_SEG})?|cofre(/historico|/{_SEG}(/valor)?)?"
@@ -39,8 +39,11 @@ _ROTAS = re.compile(
     # foto de um cartão ou desenho: pedir para o PC fazer, ou fazer aqui a que vai para Aprovações
     rf"|planilha|fotos(/{_SEG}/(pegar|pronta|falhou))?"
     rf"|pastas(/{_SEG}/(arquivo|previa|trazer))?|perguntas/{_SEG}"
-    # conectores: o celular vê, muda o aviso e desconecta; conectar e aprovar convite ficam no PC
-    rf"|conectores(/{_SEG}(/preferencias)?)?)$"
+    # o que ela faz sem perguntar e tudo o que ela fez: o celular vê, tira a permissão e desfaz
+    rf"|portao/(regras(/{_SEG}(/voltar)?)?|padrao|historico|acoes/{_SEG}/(desfazer|parar))"
+    # conectores: o celular vê, muda o aviso e desconecta; conectar, aprovar convite e ligar um de fora do catálogo
+    # ficam no PC
+    rf"|conectores-fora|conectores(/{_SEG}(/(preferencias|ligar-de-novo))?)?)$"
 )
 CABECALHO_APARELHO = "X-Alice-Aparelho"
 _CONVERSA_SSE = re.compile(rf"^/api/conversas/{_SEG}/mensagens$")

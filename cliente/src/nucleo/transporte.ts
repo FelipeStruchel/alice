@@ -24,6 +24,8 @@ export class ErroDaApi extends Error {
     readonly status: number,
     /** qual foi, quando o núcleo diz ("tipo", "tamanho", "senha") */
     readonly codigo?: string,
+    /** o resto do que o núcleo contou do erro, quando ele manda mais do que uma frase */
+    readonly dados?: unknown,
   ) {
     super(mensagem);
   }
@@ -50,7 +52,8 @@ export function transporteLocal(base = "", buscar: Fetch = (u, i) => fetch(u, i)
       } catch {
         /* sem corpo */
       }
-      if (!r.ok) throw new ErroDaApi(detalheDoErro(dados) ?? ERRO_GENERICO, r.status, codigoDoErro(dados));
+      if (!r.ok)
+        throw new ErroDaApi(detalheDoErro(dados) ?? ERRO_GENERICO, r.status, codigoDoErro(dados), maisDoErro(dados));
       return dados as T;
     },
 
@@ -81,11 +84,19 @@ export function transporteLocal(base = "", buscar: Fetch = (u, i) => fetch(u, i)
 export function detalheDoErro(dados: unknown): string | null {
   if (!dados || typeof dados !== "object") return null;
   const d = dados as { detail?: unknown; detalhes?: unknown; erro?: unknown };
+  const mais = maisDoErro(dados) as { erro?: unknown } | undefined;
+  if (typeof mais?.erro === "string") return mais.erro;
   const det = d.detail || (Array.isArray(d.detalhes) ? d.detalhes.join("; ") : d.detalhes) || d.erro;
   return typeof det === "string" ? det : null;
 }
 
 export function codigoDoErro(dados: unknown): string | undefined {
-  const c = (dados as { codigo?: unknown } | null)?.codigo;
+  const c = ((maisDoErro(dados) ?? dados) as { codigo?: unknown } | null)?.codigo;
   return typeof c === "string" ? c : undefined;
+}
+
+/** O `detail` quando ele é um objeto ({codigo, erro, …}), e não a lista de campos errados do FastAPI. */
+function maisDoErro(dados: unknown): unknown {
+  const d = (dados as { detail?: unknown } | null)?.detail;
+  return d && typeof d === "object" && !Array.isArray(d) ? d : undefined;
 }

@@ -53,14 +53,20 @@ class ProvedorIndisponivel(RuntimeError):
     pass
 
 
+def _ligados() -> list:
+    from ..conexoes import pasta_alice
+    from ..portao import conectores_ligados
+
+    return conectores_ligados(pasta_alice())
+
+
 def criar_provedor(nome: str | None = None) -> ProvedorLLM:
     """Escolhe o adaptador por configuração: ALICE_LLM (padrão: claude-cli)."""
     nome = nome or os.environ.get("ALICE_LLM", "claude-cli")
     if nome == "claude-cli":
-        from ..conectores import carregar
         from .claude_cli import ClaudeCLI
 
-        return ClaudeCLI(conectores=carregar())
+        return ClaudeCLI(conectores=_ligados)
     if nome == "falso":  # só para testes (máquina limpa no CI): responde um texto fixo, sem rede nem custo
         from .falso import ProvedorFalso
 
@@ -93,10 +99,9 @@ def criar_provedor_leitura(nome: str | None = None) -> ProvedorLLM:
     rascunho na fila de aprovação). Mesmo adaptador de ALICE_LLM."""
     nome = nome or os.environ.get("ALICE_LLM", "claude-cli")
     if nome == "claude-cli":
-        from ..conectores import carregar
         from .claude_cli import ClaudeCLI
 
-        return ClaudeCLI(conectores=carregar(), so_leitura=True)
+        return ClaudeCLI(conectores=_ligados, so_leitura=True)
     if nome == "falso":
         from .falso import ProvedorFalso
 

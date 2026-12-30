@@ -2,21 +2,30 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import {
   type ApiAlice,
   type Conector,
+  type ConectorFora,
   dadosNav,
   dia,
+  diaRelativo,
   type EstadoPecaNav,
   estadoDaPeca,
+  frasesDaQueda,
   horaDe,
+  horaSemZero,
   MB,
   type PecaNavegador,
   type Pedido,
+  type QuedaConector,
   type ResumoNavegador,
   type ResumoWhatsApp,
+  resumoDasRegras,
   siteCurto,
   tituloDaAcao,
+  type VistoDeFora,
   versaoCurta,
 } from "../nucleo";
 import { useConfirmar } from "./dialogo";
+import { CaiuEParou, DialogoDeFora, ligarDeNovo, ligarOlhado, pegarOlhado } from "./ferramentas/DeFora";
+import { useEstiloFerramentas } from "./ferramentas/pecas";
 import { Confere, Escudo, IconeGoogle, Info, Olho, Pessoas, Voltar } from "./icones";
 import { Barra, useEstiloPecaNavegador, usePecaNavegador } from "./NavegadorPeca";
 import { Ic } from "./pecas";
@@ -262,19 +271,35 @@ function linhaDaPeca(p: EstadoPecaNav, cancelar: () => void): Omit<LinhaLigada, 
 export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
   useEstiloConectores();
   useEstiloPecaNavegador();
+  useEstiloFerramentas();
   const [lista, setLista] = useState<Conector[] | { erro: string } | null>(null);
   const [zap, setZap] = useState<ResumoWhatsApp | null>(null);
   const [nav, setNav] = useState<ResumoNavegador | null>(null);
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const { peca, agir } = usePecaNavegador(api, nav);
+  const [liberadas, setLiberadas] = useState<number | null>(null);
+  const [deFora, setDeFora] = useState<ConectorFora[]>([]);
+  const [visto, setVisto] = useState<VistoDeFora | null>(null);
 
-  useEffect(() => {
+  const lerPlugins = useCallback(() => {
     api.conectores().then(
       (l) => {
         setLista(l);
         aoAtualizar(l);
       },
       (e) => setLista({ erro: (e as Error).message }),
+    );
+    api.conectoresDeFora().then(setDeFora, () => setDeFora([]));
+  }, [api, aoAtualizar]);
+
+  useEffect(() => {
+    setVisto(pegarOlhado()); // veio de "Adicionar um conector": o que ele oferece abre por cima
+  }, []);
+  useEffect(() => {
+    lerPlugins();
+    api.regrasDela().then(
+      (r) => setLiberadas(r.regras.length),
+      () => setLiberadas(null),
     );
     // WhatsApp e Navegador entram na lista quando existem neste PC; sem eles, a lista fica só com os plugins.
     api.whatsapp().then(setZap, () => setZap(null));
@@ -283,7 +308,35 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
       (l) => setPedidos(l.itens),
       () => setPedidos([]),
     );
-  }, [api, aoAtualizar]);
+  }, [api, lerPlugins]);
+
+  // um conector que caiu volta sozinho: a linha acompanha
+  const caido = (Array.isArray(lista) ? lista : []).some((c) => c.queda) || deFora.some((c) => c.queda);
+  useEffect(() => {
+    if (!caido) return;
+    const t = setInterval(lerPlugins, 5000);
+    return () => clearInterval(t);
+  }, [caido, lerPlugins]);
+
+  /** A linha de um conector que caiu: religando sozinho ou desligado por falha. */
+  const comQueda = (id: string, q: QuedaConector, abrir: string): Pick<LinhaLigada, "sub" | "estado" | "acoes"> => ({
+    sub: frasesDaQueda(q).linha,
+    estado: { tom: q.desligado ? "bad" : "andando", texto: frasesDaQueda(q).estado },
+    acoes: q.desligado ? (
+      <button
+        className="btn sec pequeno"
+        type="button"
+        onClick={async () => {
+          await ligarDeNovo(api, id, anunciar);
+          lerPlugins();
+        }}
+      >
+        Ligar de novo
+      </button>
+    ) : (
+      <a href={abrir}>Abrir</a>
+    ),
+  });
 
   async function conectar(c: Conector) {
     const aba = abrirAba();
@@ -345,6 +398,7 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
         sub: c.conta ? `Sua conta Google · ${c.conta}` : "Sua conta Google",
         estado: { tom: "ok", texto: "Conectado" },
         acoes: <a href={`#/conectores/${c.nome}`}>Abrir</a>,
+        ...(c.queda ? comQueda(c.nome, c.queda, `#/conectores/${c.nome}`) : {}),
       });
     else if (c.situacao === "reconectar")
       ligados.push({
@@ -360,17 +414,64 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
         ),
       });
   }
+  for (const c of deFora) {
+    const abrir = `#/conectores/fora/${encodeURIComponent(c.id)}`;
+    ligados.push({
+      chave: `fora-${c.id}`,
+      marca: { letra: c.titulo.slice(0, 1).toUpperCase(), cor: "cinza" },
+      titulo: c.titulo,
+      sub: "Fora do catálogo. Sempre pergunta.",
+      estado: { tom: "ok", texto: "Pronto" },
+      acoes: <a href={abrir}>Abrir</a>,
+      ...(c.queda ? comQueda(c.id, c.queda, abrir) : {}),
+      ...(c.mudou
+        ? {
+            sub: "Os arquivos dele mudaram. Parei de usar até você conferir de novo.",
+            estado: { tom: "warn" as Tom, texto: "Mudou" },
+            acoes: <a href={abrir}>Conferir</a>,
+          }
+        : {}),
+    });
+  }
   const disponiveis = plugins.filter((c) => c.situacao === "desconectado");
   const navDisponivel = estPeca?.qual === "disponivel" && peca ? { e: estPeca, p: peca } : null;
   const nDisponiveis = disponiveis.length + (navDisponivel ? 1 : 0);
 
   return (
-    <div className="pagina">
+    <div className="pagina fe">
       <div className="pagina-conectores larga">
         <h1>Conectores</h1>
         <p className="lide">
-          O que a Alice alcança fora da conversa. Tudo roda neste computador, e cada acesso fica guardado no cofre.
+          O que a Alice alcança fora da conversa. Você liga, desliga e escolhe o que cada um pode fazer.
         </p>
+        {liberadas !== null && (
+          <div className="fe-atalhos">
+            <a href="#/conectores/regras">
+              <span className="marca">
+                <Ic n="shield" t={21} e="1.9" />
+              </span>
+              <span className="txt">
+                <span className="t">O que ela faz sem perguntar</span>
+                <span className="s">{resumoDasRegras(liberadas)}</span>
+              </span>
+              <span className="seta">
+                <Ic n="direita" t={18} e="2" />
+              </span>
+            </a>
+            <a href="#/conectores/historico">
+              <span className="marca">
+                <Ic n="historico" t={21} e="1.9" />
+              </span>
+              <span className="txt">
+                <span className="t">Tudo o que a Alice fez</span>
+                <span className="s">Cada ação, quando foi e quem pediu.</span>
+              </span>
+              <span className="seta">
+                <Ic n="direita" t={18} e="2" />
+              </span>
+            </a>
+          </div>
+        )}
         {lista && "erro" in lista && <p className="msg-form ruim">{`Não consegui abrir: ${lista.erro}`}</p>}
         {ligados.length > 0 && (
           <section className="secao-con" aria-label="Ligados">
@@ -402,7 +503,7 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
           <section className="secao-con" aria-label="Disponíveis">
             <div className="cab-secao">
               <h2>Disponíveis</h2>
-              <span>{nDisponiveis}</span>
+              <span>{`${nDisponiveis} no catálogo`}</span>
             </div>
             <div className="disponiveis">
               {navDisponivel && (
@@ -449,7 +550,31 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
             </div>
           </section>
         )}
+        {liberadas !== null && (
+          <div className="fe-pe">
+            {peca?.conferido_em && (
+              <span className="conferido">
+                <Ic n="shield" t={16} e="2" />
+                {`Catálogo da Alice, conferido ${diaRelativo(peca.conferido_em)} às ${horaSemZero(peca.conferido_em)}.`}
+              </span>
+            )}
+            <a className="fe-link" href="#/conectores/adicionar">
+              Adicionar um conector fora do catálogo
+            </a>
+          </div>
+        )}
       </div>
+      {visto && (
+        <DialogoDeFora
+          v={visto}
+          aoFechar={() => setVisto(null)}
+          aoLigar={() => {
+            const v = visto;
+            setVisto(null);
+            ligarOlhado(api, v, anunciar);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -466,6 +591,7 @@ function Marca({ m, pequena = false }: { m: Letra; pequena?: boolean }) {
 
 export function TelaGoogleAgenda({ api, anunciar, aoAtualizar, nome }: Props & { nome: string }) {
   useEstiloConectores();
+  useEstiloFerramentas();
   const confirmar = useConfirmar();
   const [c, setC] = useState<Conector | { erro: string } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -672,6 +798,15 @@ export function TelaGoogleAgenda({ api, anunciar, aoAtualizar, nome }: Props & {
             : "A Alice marca compromissos na sua agenda e sabe o que você já tem marcado."}
         </p>
         {situacao}
+        {c.queda?.desligado && !aguardando && !falhou && (
+          <div className="fe-painel" style={{ marginTop: 28 }}>
+            <span className="ponto-estado bad">
+              <i aria-hidden="true" />
+              Desligado por falha
+            </span>
+            <CaiuEParou api={api} anunciar={anunciar} id={nome} queda={c.queda} aoLigar={recarregar} />
+          </div>
+        )}
         {aviso && (
           <p className="msg-form ruim" role="status">
             {aviso}

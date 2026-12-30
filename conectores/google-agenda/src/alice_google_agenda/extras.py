@@ -43,6 +43,12 @@ class Extras:
     def conta(self, access_token: str) -> str:
         return conta_com_token(self.conexoes.http, access_token)
 
+    def jeito(self) -> Any:
+        """Como a Alice diz, confere e desfaz o que muda na agenda."""
+        from .jeito import JeitoAgenda
+
+        return JeitoAgenda(self)
+
     def guardar(self, ev: NovoEvento) -> None:
         corpo_do_evento(ev, Preferencias())  # pedido inválido não é guardado: o erro volta na hora
         self.pendentes_db.guardar(asdict(ev))

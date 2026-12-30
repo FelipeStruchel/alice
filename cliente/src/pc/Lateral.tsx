@@ -14,7 +14,7 @@ import { Camadas, useEstiloFrentes } from "./frentes/comum";
 import { Cadeado, Celular, Computador, Logo, Tomada } from "./icones";
 import { useEstiloLembretes } from "./lembretes/comum";
 import { Ic, useEstiloAprovacoes } from "./pecas";
-import { emComputador, emFrentes, type Rota } from "./rotas";
+import { emComputador, emConectores, emFrentes, type Rota } from "./rotas";
 import { estadoDoNavegador, useEstiloNavegador } from "./TelaNavegador";
 
 type Props = {
@@ -71,7 +71,6 @@ export function Lateral({
   // Etapa 5: Aprovações e Conectores entram só com a fila ativa; sem ela a barra fica como a aprovada na etapa 2.
   const comFila = aprovacoes?.ativo === true;
   useEstiloAprovacoes(comFila);
-  const emConectores = ["conectores", "conector", "whatsapp", "conversasZap", "trechosZap"].includes(rota?.tela ?? "");
   // A página Conectores lista o WhatsApp e o Navegador junto com os plugins: o link sempre leva a ela.
   const hrefConectores = "#/conectores";
   const comNavegador = navegador?.instalado === true;
@@ -101,7 +100,7 @@ export function Lateral({
           avisos={avisos}
           sabe={sabe}
           hrefConectores={hrefConectores}
-          emConectores={emConectores}
+          emConectores={emConectores(rota)}
         />
       )}
       <BarraDeConversas aberta={rota?.tela === "conversa" ? rota.id : null} />
@@ -111,7 +110,7 @@ export function Lateral({
           Cofre de segredos
         </a>
         {(comConectores || comNavegador) && !comFila && (
-          <a href="#/conectores" id="link-conectores" aria-current={emConectores ? "page" : undefined}>
+          <a href="#/conectores" id="link-conectores" aria-current={emConectores(rota) ? "page" : undefined}>
             <Tomada />
             Conectores
           </a>

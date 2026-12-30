@@ -1,4 +1,4 @@
-import { type AbaAprovacoes, type FiltrosSabe, SEM_FILTROS } from "../nucleo";
+import { type AbaAprovacoes, FILTROS_HISTORICO, type FiltroHistorico, type FiltrosSabe, SEM_FILTROS } from "../nucleo";
 
 /**
  * As rotas do PC moram no hash, como no frontend antigo: #/, #/c/<id> (e #/c/<id>/m/<mensagem>, aberta nela, com ?achar=<palavras> quando veio da busca), #/cofre, #/celulares, #/celulares/parear,
@@ -6,7 +6,8 @@ import { type AbaAprovacoes, type FiltrosSabe, SEM_FILTROS } from "../nucleo";
  * #/whatsapp/conversas/<id>/frentes/<frente> (os trechos de uma conversa numa frente), as do navegador:
  * #/aprovacoes/n/<id> (detalhe de uma ação), #/navegador e #/navegador/entrar/<id>,
  * as dos conectores: #/conectores e #/conectores/<nome> (e #/conectores/navegador(/atualizacao|/chrome), o navegador
- * como peça), e as das frentes: #/frentes, #/frentes/<id>,
+ * como peça), as das ferramentas: #/conectores/regras (o que ela faz sem perguntar), #/conectores/historico(?conector=…&
+ * filtro=…), #/conectores/adicionar e #/conectores/fora/<id>, e as das frentes: #/frentes, #/frentes/<id>,
  * #/frentes/relatorios/<id>, #/frentes/nova, #/frentes/sugestoes/<id> e #/frentes/<id>/finalizar, e a das
  * tarefas agendadas de todas as frentes: #/tarefas, a dos lembretes: #/avisos(/<id>, com ele aceso), a de "O que a Alice sabe":
  * #/sabe(?de=…&quem=…&frente=…), #/sabe/l/<lembrança>(/corrigir), e as do app de PC: #/computador, #/computador/registros(/<parte>)
@@ -37,6 +38,10 @@ export type Rota =
   | { tela: "entrar"; id: string }
   | { tela: "conectores" }
   | { tela: "conector"; nome: string }
+  | { tela: "regrasDela" }
+  | { tela: "historicoDela"; conector: string; filtro: FiltroHistorico }
+  | { tela: "adicionarConector" }
+  | { tela: "conectorDeFora"; id: string }
   | { tela: "ligarNav" }
   | { tela: "atualizacaoNav" }
   | { tela: "chromeNav" }
@@ -68,6 +73,19 @@ export function lerRota(hash: string): Rota {
   if (h === "/conectores/navegador") return { tela: "ligarNav" };
   if (h === "/conectores/navegador/atualizacao") return { tela: "atualizacaoNav" };
   if (h === "/conectores/navegador/chrome") return { tela: "chromeNav" };
+  if (h === "/conectores/regras") return { tela: "regrasDela" };
+  if (h === "/conectores/adicionar") return { tela: "adicionarConector" };
+  if (h.startsWith("/conectores/fora/")) return { tela: "conectorDeFora", id: decodeURIComponent(h.slice(17)) };
+  const hd = /^\/conectores\/historico(?:\?(.*))?$/.exec(h);
+  if (hd) {
+    const q = new URLSearchParams(hd[1] ?? "");
+    const f = q.get("filtro");
+    return {
+      tela: "historicoDela",
+      conector: q.get("conector") ?? "",
+      filtro: FILTROS_HISTORICO.find((x) => x.chave === f)?.chave ?? "tudo",
+    };
+  }
   if (h.startsWith("/conectores/")) return { tela: "conector", nome: decodeURIComponent(h.slice(12)) };
   const cm = /^\/c\/([^/]+)\/m\/(\d+)(?:\?(.*))?$/.exec(h);
   if (cm) {
@@ -125,6 +143,21 @@ export const emFrentes = (r: Rota | null) =>
   !!r && ["frentes", "frente", "relatorio", "nova-frente", "sugestao", "finalizar"].includes(r.tela);
 
 export const hashDaConversa = (id: string | null) => (id ? `#/c/${id}` : "#/");
+
+/** Conectores e o que mora dentro dele (o link da barra lateral fica marcado). */
+export const emConectores = (r: Rota | null) =>
+  !!r &&
+  [
+    "conectores",
+    "conector",
+    "whatsapp",
+    "conversasZap",
+    "trechosZap",
+    "regrasDela",
+    "historicoDela",
+    "adicionarConector",
+    "conectorDeFora",
+  ].includes(r.tela);
 
 /** Telas do app de PC (o link Este computador da barra lateral fica marcado). */
 export const emComputador = (r: Rota | null) =>

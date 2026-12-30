@@ -216,7 +216,8 @@ def test_frontend_real_nao_usa_recursos_externos():
     arquivos += [a for a in sorted((cliente / "src").rglob("*.ts*")) if not any(f in a.parents for f in fora)]
     arquivos += [cliente / "index.web.tsx"]
     for arq in arquivos:
-        texto = arq.read_text(encoding="utf-8")
+        # a dica do campo "Endereço" do conector de fora é texto, não recurso
+        texto = arq.read_text(encoding="utf-8").replace('placeholder="https://"', "")
         assert "http://" not in texto.replace("http://www.w3.org", "") and "https://" not in texto, arq
 
 

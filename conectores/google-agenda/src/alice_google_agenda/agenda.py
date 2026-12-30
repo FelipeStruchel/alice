@@ -139,7 +139,7 @@ def resumo_evento(e: dict[str, Any]) -> dict[str, Any]:
         "titulo": e.get("summary", "(sem título)"),
         "inicio": ini.get("dateTime") or ini.get("date"),
         "fim": fim.get("dateTime") or fim.get("date"),
-        "dia_inteiro": "date" in ini,
+        "dia_inteiro": bool(ini.get("date")),
         "local": e.get("location", ""),
         "convidados": [a.get("email") for a in e.get("attendees", []) if not a.get("self")],
         "link": e.get("htmlLink", ""),
@@ -209,6 +209,48 @@ class Agenda:
         # Sem convidados, ninguém recebe e-mail.
         corpo = corpo_do_evento(ev, self.prefs)
         e = self._pedir("POST", f"/calendars/{self._cal()}/events", params={"sendUpdates": "none"}, json=corpo)
+        return resumo_evento(e)
+
+    def _caminho(self, evento_id: str) -> str:
+        return f"/calendars/{self._cal()}/events/{quote(evento_id, safe='')}"
+
+    def mudar(
+        self,
+        evento_id: str,
+        *,
+        titulo: str | None = None,
+        inicio: str | None = None,
+        fim: str | None = None,
+        local: str | None = None,
+    ) -> dict[str, Any]:
+        """Só o que veio muda. Com outras pessoas no evento, o Google avisa elas (o portão sempre pergunta antes)."""
+        atual = self.obter(evento_id)
+        a = resumo_evento(atual)
+        corpo: dict[str, Any] = {}
+        if titulo is not None and titulo.strip():
+            corpo["summary"] = titulo.strip()[:300]
+        if local is not None:
+            corpo["location"] = local[:300]
+        if inicio or fim:
+            novo = corpo_do_evento(NovoEvento(a["titulo"], inicio or a["inicio"], fim or a["fim"]), self.prefs)
+            # trocar entre hora marcada e dia inteiro pede para apagar o outro campo
+            corpo["start"] = {"date": None, "dateTime": None, **novo["start"]}
+            corpo["end"] = {"date": None, "dateTime": None, **novo["end"]}
+        if not corpo:
+            raise PedidoInvalido("diga o que muda no evento")
+        avisa = "all" if a["convidados"] else "none"
+        e = self._pedir("PATCH", self._caminho(evento_id), params={"sendUpdates": avisa}, json=corpo)
+        return resumo_evento(e)
+
+    def apagar(self, evento_id: str) -> dict[str, Any]:
+        a = resumo_evento(self.obter(evento_id))
+        avisa = "all" if a["convidados"] else "none"
+        self._pedir("DELETE", self._caminho(evento_id), params={"sendUpdates": avisa})
+        return a
+
+    def voltar(self, evento_id: str) -> dict[str, Any]:
+        """O evento apagado volta da lixeira do Google Agenda, com tudo o que tinha."""
+        e = self._pedir("PATCH", self._caminho(evento_id), params={"sendUpdates": "none"}, json={"status": "confirmed"})
         return resumo_evento(e)
 
     def choques(self, evento: dict[str, Any]) -> list[dict[str, Any]]:

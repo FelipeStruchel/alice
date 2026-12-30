@@ -94,7 +94,9 @@ def _parece_segredo(tok: str) -> bool:
     return classes >= 3 and _entropia(tok) >= 4.0
 
 
-def redigir(texto: str) -> Redacao:
+def redigir(texto: str, *, entropia: bool = True) -> Redacao:
+    """`entropia=False`: só os formatos conhecidos. Serve ao que volta de uma ferramenta, em que um código comprido
+    costuma ser o id de um evento ou de um arquivo, que a próxima chamada precisa."""
     tipos: list[str] = []
 
     def sub_grupo(regex: re.Pattern[str], tipo: str, grupo: int, s: str) -> str:
@@ -137,5 +139,6 @@ def redigir(texto: str) -> Redacao:
             return _marca("alta_entropia")
         return m.group(0)
 
-    texto = _TOKEN_ENTROPIA.sub(alta_entropia, texto)
+    if entropia:
+        texto = _TOKEN_ENTROPIA.sub(alta_entropia, texto)
     return Redacao(texto=texto, contagem=len(tipos), tipos=tuple(tipos))

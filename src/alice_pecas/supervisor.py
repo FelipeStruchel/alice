@@ -267,6 +267,8 @@ class Supervisor:
             _, n = por_tipo["navegador"]
             amb["ALICE_NAV_CONFIG"] = str(self.estado.pasta_dados(por_tipo["navegador"][0].id))
             amb["ALICE_NAV_CONTROLE"] = str(n["portas"].get("controle", n["portas"]["porta"]))
+            if "mcp" in n["portas"]:  # as ferramentas dele, que o portão oferece à conversa
+                amb["ALICE_NAV_MCP_HTTP"] = str(n["portas"]["mcp"])
         if "whatsapp" in por_tipo:
             _, z = por_tipo["whatsapp"]
             amb["ALICE_WHATSAPP"] = f"http://127.0.0.1:{z['portas']['porta']}"

@@ -29,7 +29,7 @@ def _m(cid="teste", **ferramentas):
     }
 
 
-def test_so_o_que_o_portao_deixaria_passar_chega_ao_modelo():
+def test_o_manifesto_diz_o_que_o_modelo_pode_pedir():
     m = _m(
         ler="leitura",
         anotar="escrita_local",
@@ -40,7 +40,11 @@ def test_so_o_que_o_portao_deixaria_passar_chega_ao_modelo():
         convidar="age_fora",
     )
     m["_meta"][META]["alice"]["confirmacao_no_conector"] = ["convidar"]
-    assert de_manifesto(m).ferramentas == ("ler", "anotar", "evento", "convidar")
+    c = de_manifesto(m)
+    assert c.ferramentas == ("ler", "anotar", "evento", "enviar", "pagar", "estranho", "convidar")
+    assert c.confirma_sozinho == {"convidar"}
+    assert c.risco("estranho") == "age_fora"  # risco que ninguém conhece vale o mais alto
+    assert c.oferece("ler") and not c.oferece("ferramenta_nova")
 
 
 def test_manifesto_sem_bloco_alice_e_recusado():
@@ -67,7 +71,12 @@ def test_conector_quebrado_e_pulado(capsys):
 
 def test_servidor_mcp_sem_segredos(tmp_path):
     srv = de_manifesto(_m()).servidor_mcp(tmp_path)
-    assert srv == {"command": sys.executable, "args": ["-m", "conector_teste"], "env": {"ALICE_HOME": str(tmp_path)}}
+    # o modelo abre o portão, nunca o conector
+    assert srv == {
+        "command": sys.executable,
+        "args": ["-m", "alice.portao.servidor", "--conector", "teste"],
+        "env": {"ALICE_HOME": str(tmp_path)},
+    }
 
 
 def test_config_com_padrao_e_validacao(tmp_path):
@@ -88,7 +97,13 @@ def test_manifesto_do_google_agenda_segue_o_catalogo():
     assert len(json.dumps(m["_meta"]).encode()) <= 4096  # limite do registro do MCP para _meta
     c = de_manifesto(m)
     assert c.id == "google-agenda" and c.login["provedor"] == "google"
-    assert c.ferramentas == ("listar_eventos", "criar_evento", "convidar_pessoas")
+    assert c.ferramentas == (
+        "listar_eventos",
+        "criar_evento",
+        "mudar_evento",
+        "apagar_evento",
+        "convidar_pessoas",
+    )
 
 
 def test_claude_cli_recebe_o_conector(tmp_path, monkeypatch):
@@ -98,7 +113,7 @@ def test_claude_cli_recebe_o_conector(tmp_path, monkeypatch):
     cmd = cli.montar_comando("SISTEMA", None, tmp_path)
     cfg = json.loads(Path(cmd[cmd.index("--mcp-config") + 1]).read_text(encoding="utf-8"))
     assert set(cfg["mcpServers"]) == {"alice-memoria", "google-agenda"}
-    assert cfg["mcpServers"]["google-agenda"]["args"] == ["-m", "alice_google_agenda.servidor"]
+    assert cfg["mcpServers"]["google-agenda"]["args"][-1] == "google-agenda"
     permitidas = cmd[cmd.index("--allowedTools") + 1 : cmd.index("--permission-mode")]
     assert {"mcp__google-agenda__criar_evento", "mcp__google-agenda__convidar_pessoas"} <= set(permitidas)
     sistema = Path(cmd[cmd.index("--system-prompt-file") + 1]).read_text(encoding="utf-8")

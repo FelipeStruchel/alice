@@ -10,6 +10,18 @@ import type {
   ResumoArquivos,
 } from "./arquivos";
 import type { CartaoEntendi } from "./entendi";
+import type {
+  AcaoDela,
+  BuscaHistorico,
+  CampoDaAcao,
+  ConectorFora,
+  Historico,
+  LigandoFora,
+  ModoPadrao,
+  QuedaConector,
+  RegrasDela,
+  VistoDeFora,
+} from "./ferramentas";
 import type { AcaoLembrete, CartaoAlice, Lembrete, ListaLembretes, MudancaCartao, OpcaoAdiar } from "./lembretes";
 import type { AcaoPecaNavegador, PecaNavegador } from "./navegadorPeca";
 import type {
@@ -260,8 +272,20 @@ export class ApiAlice {
   /** `arquivo_visto`: o hash do arquivo que a tela mostrou; se ele mudou de novo, o núcleo recusa. */
   aprovar = (
     id: string,
-    o: { texto?: string; mesmo_assim?: boolean; confirmado_com?: "digital" | "pin"; arquivo_visto?: string } = {},
+    o: { texto?: string; mesmo_assim?: boolean; confirmado_com?: "digital" | "pin"; arquivo_visto?: string } & {
+      /** ação de ferramenta: o que ele editou, "Não perguntar mais" e a marca do que a tela mostrou */
+      campos?: Record<string, string>;
+      nao_perguntar?: boolean;
+      visto?: string;
+    } = {},
   ) => this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/aprovar`, o);
+  /** Como a ação fica com o que ele está editando. Não grava nada. */
+  previaDaAcao = (id: string, campos: Record<string, string>) =>
+    this.t.pedir<{ resumo: string; curto: string; aviso: string; campos: CampoDaAcao[] }>(
+      "POST",
+      `/api/aprovacoes/${encodeURIComponent(id)}/previa`,
+      { campos },
+    );
   recusar = (id: string, motivo = "") =>
     this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/recusar`, { motivo });
   reabrir = (id: string) => this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/reabrir`);
@@ -410,6 +434,28 @@ export class ApiAlice {
     this.t.pedir<null>("DELETE", `/api/conectores/${encodeURIComponent(nome)}/conexao`);
   desconectar = (nome: string) =>
     this.t.pedir<{ google_confirmou: boolean }>("DELETE", `/api/conectores/${encodeURIComponent(nome)}`);
+  // o que ela faz sem perguntar, tudo o que ela fez e os conectores fora do catálogo (ligar um deles é só no PC)
+  regrasDela = () => this.t.pedir<RegrasDela>("GET", "/api/portao/regras");
+  tirarRegra = (id: string) => this.t.pedir<RegrasDela>("DELETE", `/api/portao/regras/${e(id)}`);
+  voltarRegra = (id: string) => this.t.pedir<RegrasDela>("POST", `/api/portao/regras/${e(id)}/voltar`);
+  mudarPadrao = (chave: string, modo: ModoPadrao) =>
+    this.t.pedir<RegrasDela>("PUT", "/api/portao/padrao", { chave, modo });
+  historicoDela = (b: BuscaHistorico = {}) => this.t.pedir<Historico>("GET", `/api/portao/historico${busca(b)}`);
+  desfazerAcao = (id: string) => this.t.pedir<AcaoDela>("POST", `/api/portao/acoes/${e(id)}/desfazer`);
+  pararAcao = (id: string) => this.t.pedir<{ parou: boolean }>("POST", `/api/portao/acoes/${e(id)}/parar`);
+  ligarDeNovo = (nome: string) =>
+    this.t.pedir<{ ligou: boolean; motivo: string; queda: QuedaConector | null }>(
+      "POST",
+      `/api/conectores/${e(nome)}/ligar-de-novo`,
+    );
+  conectoresDeFora = () => this.t.pedir<ConectorFora[]>("GET", "/api/conectores-fora");
+  olharDeFora = (fonte: { pasta: string } | { url: string }) =>
+    this.t.pedir<VistoDeFora>("POST", "/api/conectores-fora/olhar", fonte);
+  ligarDeFora = (id: string, marca: string) =>
+    this.t.pedir<LigandoFora>("POST", "/api/conectores-fora/ligar", { id, marca });
+  ligandoDeFora = () => this.t.pedir<LigandoFora>("GET", "/api/conectores-fora/ligando");
+  conferirDeFora = (id: string) => this.t.pedir<VistoDeFora>("POST", `/api/conectores-fora/${e(id)}/conferir`);
+  desligarDeFora = (id: string) => this.t.pedir<null>("DELETE", `/api/conectores-fora/${e(id)}`);
   preferenciasConector = (nome: string, p: { lembrete_minutos: number }) =>
     this.t.pedir<Conector>("PUT", `/api/conectores/${encodeURIComponent(nome)}/preferencias`, p);
 }

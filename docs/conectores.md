@@ -4,6 +4,9 @@ Um conector deixa a Alice usar um serviço de fora, como o Google Agenda. Segue 
 "Alice: conectores e módulos" (19/12/2026): cada conector é um servidor MCP com o manifesto do catálogo, o login
 é o do próprio serviço (escolher a conta e aceitar) e os tokens ficam só no cofre do PC.
 
+Tudo o que um conector faz passa pelo portão: quem decide se pode, quem pergunta e o que fica no histórico está em
+[portao.md](portao.md), com o que um conector novo precisa declarar.
+
 O primeiro é o [Google Agenda](../conectores/google-agenda).
 
 ## Google Agenda
@@ -12,6 +15,8 @@ O primeiro é o [Google Agenda](../conectores/google-agenda).
 | --- | --- |
 | Criar evento só seu | Na hora, sem perguntar (`escrita_conta`). Entra com aviso no celular (padrão 30 min antes) e ninguém recebe e-mail. |
 | Ver os seus eventos | Para responder "o que tenho amanhã?" e não marcar nada em cima de outra coisa (`leitura`). |
+| Mudar um evento | Espera o seu sim em Aprovações, onde dá para editar antes. Se o evento é só seu, dá para marcar "Não perguntar mais". Volta atrás por 30 dias. |
+| Apagar um evento | Sempre espera o seu sim. Dá para trazer de volta por 30 dias se o evento era só seu. |
 | Convidar outra pessoa | Nunca sozinha (`age_fora`): vira um pedido que espera o seu sim e vence em 24 h. |
 | Agenda fora do ar | O pedido de evento fica guardado e é marcado sozinho quando você conectar de novo. |
 

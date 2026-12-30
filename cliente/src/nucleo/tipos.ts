@@ -1,5 +1,6 @@
 /** Formatos que a alice-api devolve. O núcleo da Alice (Python) é a fonte da verdade. */
 import type { AnexosDaMensagem, ArquivoDoPedido, OrigemLembranca, TipoArquivo } from "./arquivos";
+import type { AcaoDoPedido, QuedaConector, SituacaoFerramenta } from "./ferramentas";
 import type { CartaoAlice, Lembrete } from "./lembretes";
 
 export type Conversa = {
@@ -188,6 +189,10 @@ export type Pedido = {
   falha: string | null;
   entrega: "enviada" | "entregue" | "lida" | null;
   frentes: FrenteDoPedido[];
+  /** ação de ferramenta: como está o conector, o que aconteceu depois do sim e o que ele pediu na conversa */
+  situacao?: SituacaoFerramenta;
+  acao?: AcaoDoPedido | null;
+  pediu?: string | null;
 };
 
 export type ListaAprovacoes = { itens: Pedido[]; frentes: FrenteDaFila[]; pendentes: number; resolvidas_hoje: number };
@@ -505,6 +510,7 @@ export type Conector = {
   atividade: { em: string; texto: string }[];
   pendentes: { id: string; resumo: string; vence_em: string }[];
   conexao: ConexaoConector;
+  queda?: QuedaConector | null;
 };
 
 // --- convite da agenda na fila ---------------------------------------------------------------

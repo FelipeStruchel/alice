@@ -20,6 +20,9 @@ import { type Conversas, ProvedorDeConversas } from "./conversas/contexto";
 import { lembrarQueAbriu } from "./conversas/Procurar";
 import { ProvedorDeDialogo } from "./dialogo";
 import { TelaFaltaChrome } from "./FaltaChrome";
+import { TelaAdicionar, TelaDeFora } from "./ferramentas/DeFora";
+import { TelaHistorico } from "./ferramentas/Historico";
+import { TelaRegras } from "./ferramentas/Regras";
 import { TelaFinalizar } from "./frentes/TelaFinalizar";
 import { TelaFrente } from "./frentes/TelaFrente";
 import { TelaFrentes } from "./frentes/TelaFrentes";
@@ -293,6 +296,20 @@ export function AppPC({ api }: { api: ApiAlice }) {
             )}
             {tela?.tela === "conectores" && (
               <TelaConectores key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setConectores} />
+            )}
+            {tela?.tela === "regrasDela" && <TelaRegras key={tela.visita} api={api} anunciar={anunciar} />}
+            {tela?.tela === "historicoDela" && (
+              <TelaHistorico
+                key={tela.visita}
+                api={api}
+                anunciar={anunciar}
+                conector={tela.conector}
+                filtro={tela.filtro}
+              />
+            )}
+            {tela?.tela === "adicionarConector" && <TelaAdicionar key={tela.visita} api={api} anunciar={anunciar} />}
+            {tela?.tela === "conectorDeFora" && (
+              <TelaDeFora key={tela.visita} api={api} anunciar={anunciar} id={tela.id} />
             )}
             {tela?.tela === "ligarNav" && <TelaLigarNavegador key={tela.visita} api={api} anunciar={anunciar} />}
             {tela?.tela === "chromeNav" && <TelaFaltaChrome key={tela.visita} api={api} anunciar={anunciar} />}

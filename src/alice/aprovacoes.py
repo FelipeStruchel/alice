@@ -135,6 +135,9 @@ def _dt(iso: str | None) -> datetime | None:
 
 
 class Aprovacoes:
+    # O que um executor devolve quando a ação continua em segundo plano: o pedido fica aprovado até ``terminou``.
+    EM_ANDAMENTO = object()
+
     def __init__(
         self,
         db: str | Path,
@@ -167,6 +170,8 @@ class Aprovacoes:
         self.arquivo_atual: Callable[[str], dict[str, Any] | None] = lambda _aid: None
         # Avisado quando ele recusa um pedido de um tipo (o navegador desiste da ação do lado de lá).
         self.ao_recusar: dict[str, Callable[[dict[str, Any]], None]] = {}
+        # Avisado depois de cada pedido feito (ou que não deu), para o histórico do que a Alice fez.
+        self.ao_fazer: Callable[[dict[str, Any]], None] | None = None
 
     # --- leitura -------------------------------------------------------------------------
     def _linha(self, r: sqlite3.Row | None) -> dict[str, Any] | None:
@@ -225,6 +230,26 @@ class Aprovacoes:
             rows = self._con.execute(
                 f"SELECT * FROM pedido WHERE conversa_ext=? AND estado IN ({q}) ORDER BY criado_em",  # noqa: S608
                 (conversa_ext, *estados),
+            ).fetchall()
+        return [self._linha(r) for r in rows]  # type: ignore[misc]
+
+    def pedidos_desde(self, conversa: str, desde: str) -> list[str]:
+        """Os de ferramenta que o portão já criou ligados à conversa, na ordem em que nasceram."""
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT id FROM pedido WHERE tipo='ferramenta' AND conversa_origem=? AND criado_em >= ? ORDER BY rowid",
+                (conversa, desde),
+            ).fetchall()
+        return [r[0] for r in rows]
+
+    def da_origem(self, conversa: str, estados: tuple[str, ...]) -> list[dict[str, Any]]:
+        """Os pedidos que nasceram nesta conversa com a Alice e já foram resolvidos nos últimos 7 dias."""
+        q = ",".join("?" * len(estados))
+        with self._lock:
+            rows = self._con.execute(
+                f"SELECT * FROM pedido WHERE conversa_origem=? AND atualizado_em >= ? AND estado IN ({q})"  # noqa: S608
+                " ORDER BY atualizado_em, rowid",
+                (conversa, _iso(self.agora() - timedelta(days=7)), *estados),
             ).fetchall()
         return [self._linha(r) for r in rows]  # type: ignore[misc]
 
@@ -424,6 +449,13 @@ class Aprovacoes:
         return self._executar(p)
 
     def _executar(self, p: dict[str, Any]) -> dict[str, Any]:
+        p = self._fazer(p)
+        if self.ao_fazer is not None:
+            with contextlib.suppress(Exception):  # o histórico nunca atrapalha o que já foi feito
+                self.ao_fazer(p)
+        return p
+
+    def _fazer(self, p: dict[str, Any]) -> dict[str, Any]:
         if p["tipo"] != "mensagem":
             try:
                 extra = self.executores[p["tipo"]](p)
@@ -444,6 +476,8 @@ class Aprovacoes:
                         expira_em=None,
                     )
                 return self._gravar(p["id"], estado=FALHOU, falha=str(e) or "não deu certo")
+            if extra is self.EM_ANDAMENTO:
+                return self._exigir(p["id"])
             campos: dict[str, Any] = {}
             if isinstance(extra, dict) or p["tipo"] in VOLTAM_A_PENDENTE:
                 dados = {**(p["dados"] or {}), **(extra if isinstance(extra, dict) else {})}
@@ -460,6 +494,16 @@ class Aprovacoes:
             p["id"], estado=ENVIADA, envio_id=envio_id, entrega="enviada", falha=None, resolvido_em=_iso(self.agora())
         )
 
+    def terminou(self, pid: str, feito: dict[str, Any] | None, erro: str | None) -> dict[str, Any]:
+        """A ação que tinha ficado em segundo plano acabou."""
+        p = self._exigir(pid)
+        if p["estado"] != APROVADA:
+            return p
+        if erro or feito is None:
+            return self._gravar(pid, estado=FALHOU, falha=erro or "não deu certo")
+        dados = {**(p["dados"] or {}), **feito}
+        return self._gravar(pid, estado=FEITA, resolvido_em=_iso(self.agora()), dados=dados, falha=None)
+
     def tentar(self, pid: str) -> dict[str, Any]:
         """Tenta de novo um envio que falhou, enquanto a aprovação vale."""
         p = self._exigir(pid)
@@ -474,8 +518,9 @@ class Aprovacoes:
         return self._executar(p)
 
     def tentar_parados(self) -> list[dict[str, Any]]:
-        """O WhatsApp voltou: tenta sair com o que foi aprovado e ainda vale."""
-        return [self.tentar(p["id"]) for p in self.listar_estado(FALHOU) if self._vale(p) and p["tipo"] != "navegador"]
+        """O WhatsApp voltou: tenta sair com o que foi aprovado e ainda vale. Só mensagem: o resto não esperava por
+        ele, e repetir sozinho uma ação que falhou pode fazê-la duas vezes."""
+        return [self.tentar(p["id"]) for p in self.listar_estado(FALHOU) if self._vale(p) and p["tipo"] == "mensagem"]
 
     def listar_estado(self, estado: str) -> list[dict[str, Any]]:
         with self._lock:
@@ -490,10 +535,14 @@ class Aprovacoes:
         p = self._exigir(pid)
         if p["estado"] not in (APROVADA, FALHOU):
             raise Conflito("não há envio esperando para cancelar")
+        if p["tipo"] != "mensagem" and p["estado"] == APROVADA:
+            raise Conflito("isto já está sendo feito")
         return self._gravar(
             pid,
             estado=RECUSADA,
-            nota="Você cancelou o envio antes de a mensagem sair. Nada foi enviado.",
+            nota="Você cancelou o envio antes de a mensagem sair. Nada foi enviado."
+            if p["tipo"] == "mensagem"
+            else "Não deu certo, e você deixou assim.",
             aprovacao=None,
             resolvido_em=_iso(self.agora()),
         )
@@ -518,7 +567,11 @@ class Aprovacoes:
         if p["estado"] != PENDENTE:
             return p
         extra: dict[str, Any] = {"dados": {**(p["dados"] or {}), **dados}} if dados else {}
-        return self._gravar(pid, estado=estado, nota=nota, resolvido_em=_iso(self.agora()), **extra)
+        p = self._gravar(pid, estado=estado, nota=nota, resolvido_em=_iso(self.agora()), **extra)
+        if estado == FEITA and self.ao_fazer is not None:
+            with contextlib.suppress(Exception):
+                self.ao_fazer(p)
+        return p
 
     def por_dado(self, tipo: str, chave: str, valor: str) -> dict[str, Any] | None:
         """O pedido de um tipo com ``dados[chave] == valor`` (o id do pedido no navegador, por exemplo)."""
@@ -564,6 +617,22 @@ class Aprovacoes:
             campos["dados"] = {**(p["dados"] or {}), **dados}
             campos["editado"] = 1
         return self._gravar(pid, **campos) if campos else p
+
+    def atualizar_dados(
+        self, pid: str, dados: dict[str, Any], *, texto: str | None = None, editado: bool = False,
+        resolvido: bool = False,
+    ) -> dict[str, Any]:  # fmt: skip
+        """O portão acerta o que o pedido mostra (mudou depois do pedido, foi editado por ele). ``resolvido``: só junta
+        dados a um pedido que já saiu de Pendentes."""
+        p = self._exigir(pid)
+        if p["estado"] != PENDENTE and not resolvido:
+            raise Conflito("este pedido já foi resolvido")
+        campos: dict[str, Any] = {"dados": {**(p["dados"] or {}), **dados}}
+        if texto is not None:
+            campos["texto"] = texto
+        if editado:
+            campos["editado"] = 1
+        return self._gravar(pid, **campos)
 
     # --- o que vem do WhatsApp ------------------------------------------------------------
     def conversa_andou(self, conversa_ext: str, *, nome: str, em: str, texto: str | None) -> list[str]:
@@ -633,9 +702,13 @@ class Aprovacoes:
             estado=PENDENTE,
             aprovacao=None,
             expira_em=None,
-            nota="A aprovação venceu antes de a mensagem sair. Aprove de novo se ainda fizer sentido.",
+            nota="A aprovação venceu antes de a mensagem sair. Aprove de novo se ainda fizer sentido."
+            if p["tipo"] == "mensagem"
+            else "O seu sim venceu antes de dar certo. Aprove de novo se ainda fizer sentido.",
             vence_em=_iso(self.agora() + self.vencimento),
         )
+        if p["tipo"] != "mensagem":
+            return
         self.avisar(
             f"A mensagem para {p['destino']} não saiu",
             "A aprovação venceu antes de o WhatsApp voltar. Ela voltou para a sua fila.",
@@ -660,7 +733,8 @@ class Aprovacoes:
                 )
         for estado in (APROVADA, FALHOU):
             for p in self.listar_estado(estado):
-                if not self._vale(p):
+                # ferramenta: a que está sendo feita continua, e a que não deu espera ele decidir
+                if not self._vale(p) and p["tipo"] != "ferramenta":
                     self._reabrir_vencida(p)
 
     # --- avisos para o celular -------------------------------------------------------------
@@ -737,7 +811,9 @@ def no_cartao(p: dict[str, Any]) -> dict[str, Any]:
     }.get(p["estado"], "")  # fmt: skip
     return {
         "id": p["id"],
-        "titulo": f"{nome} para {p['destino']}" if nome and p["destino"] else "Pedido da Alice",
+        "titulo": f"{nome} para {p['destino']}"
+        if nome and p["destino"]
+        else str((p["dados"] or {}).get("acao") or "Pedido da Alice"),
         "texto": resumo_pedido(p),
         "estado": p["estado"],
         "fim": fim,
