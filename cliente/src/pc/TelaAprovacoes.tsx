@@ -350,6 +350,20 @@ function Recebida({ p }: { p: Pedido }) {
   );
 }
 
+/** "Você pediu na conversa Vazamento na pia", com o nome de hoje e o caminho até ela. */
+function DeOndeVeio({ p }: { p: Pedido }) {
+  if (p.origem === "pedido" && p.conversa_origem && p.conversa_origem_titulo)
+    return (
+      <>
+        {"Você pediu na conversa "}
+        <a className="lb-link menor" href={`#/c/${encodeURIComponent(p.conversa_origem)}`}>
+          {p.conversa_origem_titulo}
+        </a>
+      </>
+    );
+  return <>{origemDoPedido(p)}</>;
+}
+
 function DeMemoria({ p }: { p: Pedido }) {
   const l = p.lembrancas?.[0];
   if (!l || !p.texto.includes("[[")) return null;
@@ -481,7 +495,11 @@ function Pendente({ p, api, acoes, aoEditar, semVerConversa }: PropsPedido) {
   return (
     <>
       {/* Como no design: com a conversa andando, o aviso amarelo é o contexto e as linhas de origem saem. */}
-      {origem && !p.desatualizado && <Origem icone={p.origem === "pedido" ? "chat" : "info"}>{origem}</Origem>}
+      {origem && !p.desatualizado && (
+        <Origem icone="info">
+          <DeOndeVeio p={p} />
+        </Origem>
+      )}
       {p.trecho && p.frentes.length > 0 && !p.desatualizado && (
         <Origem icone="frentes">
           {`Este trecho da conversa entrou na frente ${nomesDasFrentes(p.frentes.map((f) => f.nome))}.`}
@@ -919,11 +937,13 @@ export function TelaProposta({ id, ...props }: Props & { id: string }) {
             <section>
               <h2>Por que agora</h2>
               <p className="p">
-                {p.origem === "pedido"
-                  ? origemDoPedido(p)
-                  : p.responde
-                    ? `${p.responde.nome} fez uma pergunta direta às ${hora(p.responde.em)} e você ainda não respondeu. A Alice só sugere resposta em conversa ligada com “Sugerir respostas” ativo.`
-                    : origemDoPedido(p)}
+                {p.origem === "pedido" ? (
+                  <DeOndeVeio p={p} />
+                ) : p.responde ? (
+                  `${p.responde.nome} fez uma pergunta direta às ${hora(p.responde.em)} e você ainda não respondeu. A Alice só sugere resposta em conversa ligada com “Sugerir respostas” ativo.`
+                ) : (
+                  origemDoPedido(p)
+                )}
               </p>
             </section>
             {!!p.lembrancas?.length && (

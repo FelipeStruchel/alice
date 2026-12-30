@@ -1,8 +1,10 @@
+export * from "./achar";
 export * from "./aoVivo";
 export { ApiAlice, type CoberturaBusca, type GastoGrafo } from "./api";
 export * from "./aprovacoes";
 export * from "./arquivos";
 export { transporteDaConfiguracao } from "./configuracao";
+export * from "./conversas";
 export * from "./desenhos";
 export * from "./entendi";
 export * from "./erros";

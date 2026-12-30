@@ -9,7 +9,29 @@ export type Conversa = {
   atualizada_em: string;
   /** texto da mensagem mais recente */
   ultima?: string | null;
+  /** no alto da lista, na ordem dele */
+  fixada?: boolean;
+  /** de quem é o nome: o começo da primeira mensagem, a Alice (uma vez) ou ele. Ausente num núcleo de antes disso. */
+  nome_de?: NomeDe;
+  /** ela está pensando num nome para esta conversa */
+  nomeando?: boolean;
+  /** quantas mensagens ele mandou apagar */
+  apagadas?: number;
+  frentes?: FrenteDaConversa[];
 };
+export type NomeDe = "comeco" | "alice" | "dele";
+export type FrenteDaConversa = Pick<Frente, "id" | "nome" | "inicial" | "cor">;
+
+/** Uma conversa que a busca achou. */
+export type ConversaAchada = Conversa & {
+  /** o pedaço em que as palavras aparecem; null: só no nome, ou numa frente */
+  trecho: { mensagem_id: number; papel: "felipe" | "alice"; texto: string } | null;
+  vezes: number;
+  /** as palavras só estão no nome desta frente */
+  pela_frente: string | null;
+};
+export type ResultadoDaBusca = { total: number; itens: ConversaAchada[] };
+export type MudancaDaConversa = { titulo?: string; nome_de?: NomeDe; fixada?: boolean; posicao?: number };
 
 export type Lembranca = {
   episodio_id: string;

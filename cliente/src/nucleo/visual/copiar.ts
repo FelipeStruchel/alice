@@ -10,7 +10,7 @@ const esc = (s: string) =>
 function fiosEmHtml(c: Fio[]): string {
   return c
     .map((f) => {
-      if (f.t === "texto") return esc(f.v);
+      if (f.t === "texto" || f.t === "acha") return esc(f.v);
       if (f.t === "quebra") return "<br>";
       if (f.t === "cod") return `<code>${esc(f.v)}</code>`;
       if (f.t === "link") return f.engana ? fiosEmHtml(f.c) : `<a href="${esc(f.href)}">${fiosEmHtml(f.c)}</a>`;
@@ -88,7 +88,7 @@ function comLinks(c: Fio[]): string {
           : `${plano(f.c)} (${f.href})`
         : f.t === "link"
           ? f.href.replace(/^mailto:/, "")
-          : f.t === "texto" || f.t === "cod"
+          : f.t === "texto" || f.t === "cod" || f.t === "acha"
             ? f.v
             : f.t === "quebra"
               ? "\n"

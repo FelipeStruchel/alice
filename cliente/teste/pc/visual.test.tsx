@@ -91,6 +91,13 @@ describe("enquanto a resposta chega (quadro 7)", () => {
     await waitFor(() => expect(document.querySelector(".alice .vs, .alice .alice-texto")).toBeTruthy());
     expect(document.querySelector(".alice")?.textContent).not.toMatch(/\*|`|\||\[\[|\{/);
   });
+  it("só o começo de uma linha de tabela também não aparece", async () => {
+    PELA_METADE["linha da tabela"] = "Os gastos:\n\n| Gast";
+    await escrever("linha da tabela");
+    await waitFor(() => expect(document.querySelector(".alice")?.textContent).toMatch(/^Os gastos:/));
+    await act(() => new Promise((ok) => setTimeout(ok, 300)));
+    expect(document.querySelector(".alice")?.textContent).not.toContain("|");
+  });
   it("parou no meio: o que chegou fica, o cartão pela metade não, e dá para tentar de novo", async () => {
     await escrever("gráfico");
     await screen.findByText("Montando o gráfico");

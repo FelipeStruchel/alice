@@ -35,9 +35,9 @@ afterEach(() => void vi.useRealTimers());
 describe("a lista", () => {
   it("mostra o que foi dito, por dia, com o WhatsApp numa linha por conversa", async () => {
     abrir();
-    expect(await screen.findByRole("heading", { name: "Hoje" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Ontem" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Novembro" })).toBeInTheDocument();
+    expect(await screen.findByText("22 lembranças.")).toBeInTheDocument();
+    const lista = within(screen.getByRole("main"));
+    for (const name of ["Hoje", "Ontem", "Novembro"]) expect(lista.getByRole("heading", { name })).toBeInTheDocument();
     expect(screen.getByText("22 lembranças.")).toBeInTheDocument();
     expect(screen.getByText(/17 vieram de 2 conversas do WhatsApp/)).toBeInTheDocument();
     expect(screen.getByText("14 mensagens do WhatsApp")).toBeInTheDocument();

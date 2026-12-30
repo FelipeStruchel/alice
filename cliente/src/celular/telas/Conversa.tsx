@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Alert,
@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BarraSabe } from "../../comum/useSabe";
+import { type Achados, acharNaConversa, type Marcacao, NADA_ACHADO } from "../../nucleo/achar";
 import { RespostaAoVivo, ROTULO_INICIAL } from "../../nucleo/aoVivo";
 import {
   type AnexosDaMensagem,
@@ -29,7 +30,7 @@ import { type CartaoAlice, DESFAZER_MS } from "../../nucleo/lembretes";
 import { temMarca } from "../../nucleo/marcado";
 import type { Passos } from "../../nucleo/primeirosPassos";
 import { comApagadas, ESQUECI_MS, fraseDeEsquecidas, type LembrancaSabe, lembrancaLimpa } from "../../nucleo/sabe";
-import type { EventoResposta, Lembranca } from "../../nucleo/tipos";
+import type { EventoResposta, Lembranca, Mensagem } from "../../nucleo/tipos";
 import { ler, oQueFaltou, versoesDoDesenho } from "../../nucleo/visual";
 import { useCaixaDeArquivos } from "../arquivos/Caixa";
 import {
@@ -47,17 +48,19 @@ import { Btn } from "../componentes/aprov";
 import { Botao, T } from "../componentes/base";
 import { CartaoDaAlice, QuerAvisoAqui } from "../componentes/CartaoDaAlice";
 import { Compositor } from "../componentes/Compositor";
-import { Voltar } from "../componentes/icones";
 import { OQueEuEntendiCelular } from "../componentes/OQueEuEntendi";
 import { type AbrirConversa, BarraDoSabe, FolhaDaLembranca, type ModoFolha, TireiASenha } from "../componentes/sabe";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
+import { BarraDasConversas, useDasConversas } from "../conversas/contexto";
+import { guardarConversa, lerConversa } from "../conversas/guarda";
+import { Alto, FaixaDeAchar } from "../conversas/NaConversa";
 import { useLembretes } from "../lembretes";
 import { cor, fonte } from "../tema";
-import { type BlocoDesenho, type DaMensagem, MensagemVisual } from "../visual/contexto";
+import { Achando, type BlocoDesenho, type DaMensagem, MensagemVisual } from "../visual/contexto";
 import { SegurarResposta } from "../visual/SegurarResposta";
 import { Resposta } from "../visual/Texto";
-import { LinhaDaFotoFeita, TextoDele, temForma } from "../visual/TextoDele";
+import { LinhaDaFotoFeita, SoFrase, TextoDele, temForma } from "../visual/TextoDele";
 
 type Bloco =
   | ({
@@ -96,6 +99,33 @@ export type ArquivosDaPrimeira = { fila: FilaDeAnexos; conversa: () => Promise<s
 
 let n = 1;
 
+const doHistorico = (m: Mensagem): Bloco =>
+  m.papel === "felipe"
+    ? {
+        tipo: "felipe",
+        chave: n++,
+        mid: m.id,
+        texto: m.texto,
+        apagada: m.apagada,
+        arquivos: m.arquivos,
+        pastas: m.pastas,
+      }
+    : {
+        tipo: "alice",
+        chave: n++,
+        mid: m.id,
+        em: m.em,
+        texto: m.texto,
+        lembrancas: m.lembrancas ?? [],
+        cursor: false,
+        trilha: m.trilha ?? [],
+        cartoes: m.cartoes,
+        arquivos: m.arquivos,
+        leituras: m.leituras,
+        perguntas: m.perguntas,
+        fotos: m.fotos,
+      };
+
 type Props = {
   id: string | null;
   titulo?: string;
@@ -103,7 +133,10 @@ type Props = {
   arquivos?: ArquivosDaPrimeira;
   /** quem veio de "Abrir a conversa": ela abre nesta mensagem, e não no fim */
   mensagem?: number;
+  /** quem veio da busca: as palavras que ele procurou */
+  achar?: string;
   voltar: () => void;
+  abrirFrente: (id: string) => void;
   aoCriar: (id: string) => void;
   irPara?: (p: keyof Passos) => void;
   verAvisos: (lembrete?: string) => void;
@@ -118,7 +151,9 @@ export function Conversa({
   primeira,
   arquivos,
   mensagem,
+  achar: procurou,
   voltar,
+  abrirFrente,
   aoCriar,
   irPara,
   verAvisos,
@@ -186,48 +221,112 @@ export function Conversa({
   /** o bloco do lembrete criado agora, para perguntar embaixo dele se este celular avisa também */
   const [perguntarEm, setPerguntarEm] = useState<number | null>(null);
 
+  const { lista, sabe, recarregar, estaEm } = useDasConversas();
+  const daLista = lista?.find((c) => c.id === (id ?? cid.current));
+  useEffect(() => {
+    if (id) estaEm(id);
+  }, [id, estaEm]);
+  useEffect(() => () => estaEm(null), [estaEm]);
+  const sabeRef = useRef(sabe);
+  sabeRef.current = sabe;
+  /** A cópia deste celular, para ler com o PC desligado. */
+  const guardar = useCallback((conversa: string, ms: Mensagem[]) => {
+    void guardarConversa(conversa, sabeRef.current ? ms.filter((m) => m.apagada).length : undefined, ms);
+  }, []);
+
   // Só carrega o histórico de uma conversa que já existia ao abrir a tela. Quando a conversa nova ganha id
   // no primeiro envio, o histórico já está na tela (recarregar aqui duplicaria a mensagem).
   const idInicial = useRef(id).current;
+  /** de onde veio o que está na tela; `falta`: sem o PC, e ela não está guardada aqui */
+  const [veioDe, setVeioDe] = useState<"pc" | "copia" | "falta" | null>(null);
+  const doPc = veioDe === "pc";
   useEffect(() => {
-    if (!idInicial) return;
-    api
-      .mensagens(idInicial)
-      .then((ms) => {
-        setBlocos(
-          ms.map((m) =>
-            m.papel === "felipe"
-              ? {
-                  tipo: "felipe",
-                  chave: n++,
-                  mid: m.id,
-                  texto: m.texto,
-                  apagada: m.apagada,
-                  arquivos: m.arquivos,
-                  pastas: m.pastas,
-                }
-              : {
-                  tipo: "alice",
-                  chave: n++,
-                  mid: m.id,
-                  em: m.em,
-                  texto: m.texto,
-                  lembrancas: m.lembrancas ?? [],
-                  cursor: false,
-                  trilha: m.trilha ?? [],
-                  cartoes: m.cartoes,
-                  arquivos: m.arquivos,
-                  leituras: m.leituras,
-                  perguntas: m.perguntas,
-                  fotos: m.fotos,
-                },
-          ),
-        );
-        if (!tituloInicial && ms[0]) setTitulo(ms[0].texto.slice(0, 60));
-        lerCartoes();
-      })
-      .catch((e) => setBlocos([{ tipo: "erro", chave: n++, mensagem: (e as Error).message }]));
-  }, [api, idInicial, tituloInicial, lerCartoes]);
+    if (!idInicial || doPc) return;
+    let vivo = true;
+    const por = (ms: Mensagem[], de: "pc" | "copia") => {
+      setBlocos(ms.map(doHistorico));
+      setVeioDe(de);
+      if (!tituloInicial && ms[0]) setTitulo(ms[0].texto.slice(0, 60));
+    };
+    const daCopia = async (erro?: Error) => {
+      const ms = await lerConversa(idInicial);
+      if (!vivo) return;
+      if (ms) por(ms, "copia");
+      else if (erro) setBlocos([{ tipo: "erro", chave: n++, mensagem: erro.message }]);
+      else setVeioDe("falta");
+    };
+    if (pcLigado)
+      api.mensagens(idInicial).then(
+        (ms) => {
+          if (!vivo) return;
+          por(ms, "pc");
+          guardar(idInicial, ms);
+          lerCartoes();
+        },
+        (e) => {
+          if (vivo) void daCopia(e as Error);
+        },
+      );
+    else void daCopia();
+    return () => {
+      vivo = false;
+    };
+  }, [api, idInicial, tituloInicial, lerCartoes, pcLigado, doPc, guardar]);
+
+  // ---- procurar nesta conversa: a faixa abre pelos três pontos, ou já aberta por quem veio da busca
+  const [achar, setAchar] = useState<{ q: string; atual: number; daBusca: boolean } | null>(() =>
+    procurou ? { q: procurou, atual: 0, daBusca: true } : null,
+  );
+  const procurada = useDeferredValue(achar?.q ?? "");
+  const daBusca = achar?.daBusca === true;
+  const achados = useMemo<Achados>(
+    () =>
+      procurada.trim()
+        ? acharNaConversa(
+            blocos.flatMap((b) =>
+              b.tipo === "erro" || (b.tipo === "felipe" && b.apagada)
+                ? []
+                : [{ chave: b.chave, papel: b.tipo, texto: b.texto }],
+            ),
+            procurada,
+            daBusca,
+          )
+        : NADA_ACHADO,
+    [blocos, procurada, daBusca],
+  );
+  const atual = achar && achados.total ? Math.min(achar.atual, achados.total - 1) : -1;
+  const procurarNela = useCallback(() => setAchar((a) => a ?? { q: "", atual: 0, daBusca: false }), []);
+  // quem veio da busca começa no trecho que ela mostrou
+  const comecou = useRef(false);
+  useEffect(() => {
+    if (comecou.current || !procurou || !blocos.length) return;
+    comecou.current = true;
+    const b = blocos.find((x) => x.tipo !== "erro" && x.mid === mensagem);
+    const trecho = b && achados.em.get(b.chave);
+    if (trecho) setAchar((a) => a && { ...a, atual: trecho.inicio });
+  }, [procurou, mensagem, blocos, achados]);
+
+  /** onde cada bloco ficou na conversa, e até onde rolar quando ele aparecer */
+  const lugares = useRef(new Map<number, { y: number; altura: number }>()).current;
+  const tela = useRef(0);
+  const irAte = useRef<{ chave: number; parte: number; ate: number } | null>(null);
+  const rolarAteOTrecho = useCallback(() => {
+    const p = irAte.current;
+    const onde = p && lugares.get(p.chave);
+    if (!p || !onde || Date.now() > p.ate) return;
+    const y = onde.y + onde.altura * p.parte - tela.current / 3;
+    rolagem.current?.scrollTo({ y: Math.max(0, y), animated: false });
+  }, [lugares]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: palavras novas também levam ao trecho
+  useEffect(() => {
+    if (atual < 0) return;
+    for (const [chave, m] of achados.em) {
+      if (atual < m.inicio || atual >= m.inicio + m.quantos) continue;
+      // uma mensagem que abre por causa do trecho ainda muda de tamanho: vale por um instante
+      irAte.current = { chave, parte: m.altura[atual - m.inicio], ate: Date.now() + 1000 };
+      rolarAteOTrecho();
+    }
+  }, [atual, procurada, blocos.length, rolarAteOTrecho]);
 
   // Um arquivo mudou ou foi apagado, aqui ou no PC: a conversa busca como ele está agora.
   // A lista desce sozinha quando chega mensagem e enquanto a resposta cresce, se ele estiver no fim. Abrir um código
@@ -258,6 +357,7 @@ export function Conversa({
     async (texto: string, reenviar = false, fila?: FilaDeAnexos) => {
       if (enviando) return;
       alvo.current = undefined;
+      setAchar(null);
       setEnviando(true);
       try {
         let anexos: ReturnType<FilaDeAnexos["levar"]> | undefined;
@@ -361,13 +461,20 @@ export function Conversa({
         });
         AccessibilityInfo.announceForAccessibility(parou ? "Você parou a resposta." : "Resposta pronta.");
         lerCartoes();
+        // a lista muda de ordem e de nome, e a cópia deste celular acompanha
+        recarregar()
+          .then(() => api.mensagens(conversa))
+          .then(
+            (ms) => guardar(conversa, ms),
+            () => {},
+          );
       } catch (e) {
         setBlocos((bs) => [...bs, { tipo: "erro", chave: n++, mensagem: (e as Error).message }]);
       } finally {
         setEnviando(false);
       }
     },
-    [api, aoCriar, enviando, menosMovimento, lerCartoes, garantirConversa, devolver],
+    [api, aoCriar, enviando, menosMovimento, lerCartoes, garantirConversa, devolver, recarregar, guardar],
   );
   const parar = useCallback(() => {
     if (subindo.current) subindo.current();
@@ -450,12 +557,16 @@ export function Conversa({
     setBlocos((bs) => comApagadas(bs, ms));
   }
 
-  /** Abrir na mensagem pedida: rola até ela quando o tamanho aparece, e não para o fim. */
-  const naMensagem = (mid: number | undefined) =>
-    mid !== undefined && mid === alvo.current
-      ? (ev: LayoutChangeEvent) =>
-          rolagem.current?.scrollTo({ y: Math.max(0, ev.nativeEvent.layout.y - 40), animated: false })
-      : undefined;
+  /** Guarda onde o bloco ficou. Abrir na mensagem pedida rola até ela quando o tamanho aparece, e não para o fim. */
+  const noLugar =
+    ({ chave, mid }: { chave: number; mid?: number }) =>
+    (ev: LayoutChangeEvent) => {
+      const { y, height } = ev.nativeEvent.layout;
+      lugares.set(chave, { y, altura: height });
+      if (irAte.current?.chave === chave) rolarAteOTrecho();
+      else if (!achar && mid !== undefined && mid === alvo.current)
+        rolagem.current?.scrollTo({ y: Math.max(0, y - 40), animated: false });
+    };
 
   const mudarCartao = (c: CartaoEntendi) =>
     setCartoes((cs) => cs.map((x) => (x.id === c.id ? c : x)).filter((x) => x.fase !== "cancelada"));
@@ -488,110 +599,147 @@ export function Conversa({
 
   return (
     <Tela>
-      <View style={estilos.cabecalho}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Voltar para conversas"
-          onPress={voltar}
-          style={estilos.voltar}
-        >
-          <Voltar cor={cor.ultramar} espessura={2} />
-        </Pressable>
-        <T accessibilityRole="header" numberOfLines={1} style={estilos.titulo}>
-          {titulo}
-        </T>
-      </View>
+      <Alto
+        c={daLista}
+        provisorio={titulo}
+        nova={!idInicial}
+        voltar={voltar}
+        procurarNela={procurarNela}
+        abrirFrente={abrirFrente}
+      />
+      {achar && (
+        <FaixaDeAchar
+          q={achar.q}
+          mudar={(q) => setAchar((a) => ({ q, atual: 0, daBusca: !!a?.daBusca && !!q }))}
+          total={achados.total}
+          atual={atual}
+          irPara={(k) => setAchar((a) => a && { ...a, atual: k })}
+          focar={!achar.daBusca}
+          aoFechar={() => {
+            setAchar(null);
+            irAte.current = null;
+          }}
+        />
+      )}
       <AvisoDoPc estado={estado} tentarAgora={() => canal.tentarAgora()} />
-      <ScrollView
-        ref={rolagem}
-        style={{ flex: 1 }}
-        contentContainerStyle={estilos.fio}
-        onContentSizeChange={() => {
-          if (alvo.current !== undefined) return;
-          if (Date.now() < descerAte.current || (enviandoRef.current && noFim.current))
-            rolagem.current?.scrollToEnd({ animated: false });
-        }}
-        scrollEventThrottle={64}
-        onScroll={({ nativeEvent: e }) => {
-          noFim.current = e.contentOffset.y + e.layoutMeasurement.height > e.contentSize.height - 60;
-        }}
-        keyboardShouldPersistTaps="handled"
-      >
-        {blocos.map((b) => {
-          if (b.tipo === "felipe") {
-            ultimaDele = b.mid;
-            const balao =
-              temForma(b.texto) && !b.apagada ? (
-                <View key={b.chave} style={{ alignSelf: "stretch" }} onLayout={naMensagem(b.mid)}>
-                  <TextoDele texto={b.texto} balao={estilos.felipe} />
-                </View>
-              ) : (
-                <View key={b.chave} style={[estilos.felipe, b.apagada && estilos.apagada]} onLayout={naMensagem(b.mid)}>
-                  <T style={[estilos.felipeTexto, b.apagada && { color: cor.nevoa }]}>
-                    {b.apagada ? "Você apagou esta mensagem" : b.texto}
-                  </T>
+      <Achando.Provider value={achar ? atual : null}>
+        <ScrollView
+          ref={rolagem}
+          style={{ flex: 1 }}
+          contentContainerStyle={estilos.fio}
+          onLayout={(e) => {
+            tela.current = e.nativeEvent.layout.height;
+          }}
+          onContentSizeChange={() => {
+            if (alvo.current !== undefined || achar?.q) return;
+            if (Date.now() < descerAte.current || (enviandoRef.current && noFim.current))
+              rolagem.current?.scrollToEnd({ animated: false });
+          }}
+          scrollEventThrottle={64}
+          onScroll={({ nativeEvent: e }) => {
+            noFim.current = e.contentOffset.y + e.layoutMeasurement.height > e.contentSize.height - 60;
+          }}
+          keyboardShouldPersistTaps="handled"
+        >
+          {veioDe === "falta" && (
+            <T style={estilos.falta}>
+              Esta conversa ainda não está neste celular. Ela abre aqui quando o PC de casa ligar.
+            </T>
+          )}
+          {blocos.map((b) => {
+            if (b.tipo === "felipe") {
+              ultimaDele = b.mid;
+              const achou = achados.em.get(b.chave);
+              const sozinho = !b.fila && !b.arquivos?.length && !b.pastas?.length;
+              const balao =
+                temForma(b.texto) && !b.apagada ? (
+                  <View key={b.chave} style={{ alignSelf: "stretch" }} onLayout={sozinho ? noLugar(b) : undefined}>
+                    <TextoDele texto={b.texto} balao={estilos.felipe} achou={achou} />
+                  </View>
+                ) : (
+                  <View
+                    key={b.chave}
+                    style={[estilos.felipe, b.apagada && estilos.apagada]}
+                    onLayout={sozinho ? noLugar(b) : undefined}
+                  >
+                    <T style={[estilos.felipeTexto, b.apagada && { color: cor.nevoa }]}>
+                      {b.apagada ? (
+                        "Você apagou esta mensagem"
+                      ) : achou ? (
+                        <SoFrase texto={b.texto} achou={achou} />
+                      ) : (
+                        b.texto
+                      )}
+                    </T>
+                  </View>
+                );
+              if (sozinho) return balao;
+              return (
+                <View key={b.chave} style={estilos.comAnexos} onLayout={noLugar(b)}>
+                  {b.fila ? <EnviandoDele fila={b.fila} /> : <ArquivosDele arquivos={b.arquivos} pastas={b.pastas} />}
+                  {(b.apagada || !!b.texto) && balao}
                 </View>
               );
-            if (!b.fila && !b.arquivos?.length && !b.pastas?.length) return balao;
+            }
+            if (b.tipo !== "alice")
+              return (
+                <BlocoErro
+                  key={b.chave}
+                  mensagem={b.mensagem}
+                  arquivo={b.arquivo}
+                  tentar={pcLigado ? () => enviar("", true) : undefined}
+                />
+              );
+            const aqui = b.cursor ? [] : cartoes.filter((c) => c.depois_de !== null && c.depois_de === ultimaDele);
             return (
-              <View key={b.chave} style={estilos.comAnexos}>
-                {b.fila ? <EnviandoDele fila={b.fila} /> : <ArquivosDele arquivos={b.arquivos} pastas={b.pastas} />}
-                {(b.apagada || !!b.texto) && balao}
+              <View key={b.chave} style={{ gap: 14 }} onLayout={noLugar(b)}>
+                <BlocoAlice
+                  bloco={b}
+                  achou={achados.em.get(b.chave)}
+                  esquecidos={esquecidos}
+                  corrigidas={corrigidas}
+                  abrirNota={abrirNota}
+                  tirouSenha={tirouSenha}
+                  abrirCofre={abrirCofre}
+                  trocarArquivo={trocarArquivo}
+                  perguntas={perguntas}
+                  conversa={daConversa}
+                  verAprovacoes={verAprovacoes}
+                  // as perguntas dela só valem na última resposta
+                  ultima={b === blocos[blocos.length - 1]}
+                  tentar={b.parada && pcLigado ? () => enviar("", true) : undefined}
+                >
+                  {!b.cursor &&
+                    b.cartoes?.map((c) => (
+                      <CartaoDaAlice
+                        key={c.id}
+                        api={api}
+                        cartao={c}
+                        desligado={!pcLigado}
+                        verAvisos={verAvisos}
+                        verAprovacoes={verAprovacoes}
+                        aoCriar={() => {
+                          setPerguntarEm(b.chave);
+                          lembretes.carregar();
+                        }}
+                      />
+                    ))}
+                  {perguntarEm === b.chave && lembretes.avisaAqui === undefined && (
+                    <QuerAvisoAqui aoEscolher={lembretes.mudarAvisaAqui} />
+                  )}
+                </BlocoAlice>
+                {aqui.map(cartao)}
               </View>
             );
-          }
-          if (b.tipo !== "alice")
-            return (
-              <BlocoErro
-                key={b.chave}
-                mensagem={b.mensagem}
-                arquivo={b.arquivo}
-                tentar={pcLigado ? () => enviar("", true) : undefined}
-              />
-            );
-          const aqui = b.cursor ? [] : cartoes.filter((c) => c.depois_de !== null && c.depois_de === ultimaDele);
-          return (
-            <View key={b.chave} style={{ gap: 14 }} onLayout={naMensagem(b.mid)}>
-              <BlocoAlice
-                bloco={b}
-                esquecidos={esquecidos}
-                corrigidas={corrigidas}
-                abrirNota={abrirNota}
-                tirouSenha={tirouSenha}
-                abrirCofre={abrirCofre}
-                trocarArquivo={trocarArquivo}
-                perguntas={perguntas}
-                conversa={daConversa}
-                verAprovacoes={verAprovacoes}
-                // as perguntas dela só valem na última resposta
-                ultima={b === blocos[blocos.length - 1]}
-                tentar={b.parada && pcLigado ? () => enviar("", true) : undefined}
-              >
-                {!b.cursor &&
-                  b.cartoes?.map((c) => (
-                    <CartaoDaAlice
-                      key={c.id}
-                      api={api}
-                      cartao={c}
-                      desligado={!pcLigado}
-                      verAvisos={verAvisos}
-                      verAprovacoes={verAprovacoes}
-                      aoCriar={() => {
-                        setPerguntarEm(b.chave);
-                        lembretes.carregar();
-                      }}
-                    />
-                  ))}
-                {perguntarEm === b.chave && lembretes.avisaAqui === undefined && (
-                  <QuerAvisoAqui aoEscolher={lembretes.mudarAvisaAqui} />
-                )}
-              </BlocoAlice>
-              {aqui.map(cartao)}
-            </View>
-          );
-        })}
-        {cartoes.filter((c) => c.depois_de === null || !comLugar.has(c.depois_de)).map(cartao)}
-      </ScrollView>
+          })}
+          {cartoes.filter((c) => c.depois_de === null || !comLugar.has(c.depois_de)).map(cartao)}
+        </ScrollView>
+      </Achando.Provider>
+      {!barra && (
+        <View>
+          <BarraDasConversas />
+        </View>
+      )}
       {barra && (
         <View>
           <BarraDoSabe barra={barra} aoFechar={() => setBarra(null)} dizer />
@@ -646,6 +794,7 @@ function subirTudo(fila: FilaDeAnexos, aoParar: (parar: () => void) => void): Pr
 
 function BlocoAlice({
   bloco,
+  achou,
   esquecidos,
   corrigidas,
   abrirNota,
@@ -660,6 +809,8 @@ function BlocoAlice({
   children,
 }: {
   bloco: Extract<Bloco, { tipo: "alice" }>;
+  /** o que a busca nesta conversa achou nela */
+  achou?: Marcacao;
   esquecidos: ReadonlySet<string>;
   corrigidas: Record<string, Lembranca>;
   abrirNota: AbrirNota;
@@ -706,7 +857,7 @@ function BlocoAlice({
       ) : (
         <MensagemVisual.Provider value={mensagem}>
           <SegurarResposta texto={texto} parado={cursor}>
-            <Resposta texto={texto} cursor={cursor} />
+            <Resposta texto={texto} cursor={cursor} achou={achou} />
           </SegurarResposta>
         </MensagemVisual.Provider>
       )}
@@ -844,18 +995,7 @@ function BlocoErro({ mensagem, arquivo, tentar }: { mensagem: string; arquivo?: 
 }
 
 const estilos = StyleSheet.create({
-  cabecalho: {
-    paddingTop: 8,
-    paddingHorizontal: 8,
-    paddingBottom: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    borderBottomWidth: 1,
-    borderBottomColor: cor.linha,
-  },
-  voltar: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  titulo: { flex: 1, fontSize: 16, fontFamily: fonte.sansForte },
+  falta: { fontSize: 15, lineHeight: 23, color: cor.apoio },
   fio: { paddingHorizontal: 16, paddingVertical: 18, gap: 18 },
   felipe: {
     alignSelf: "flex-end",
