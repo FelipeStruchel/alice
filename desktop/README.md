@@ -47,5 +47,5 @@ a Alice ligada (roda no CI do Linux).
 3. O workflow "App de PC (versão)" monta as telas assinadas com a chave oficial, os instaladores dos três
    sistemas (Windows NSIS por usuário, Mac com chip Apple em dmg e zip, Linux em AppImage) e publica tudo no
    release `pc-v<versão>`, com os `latest*.yml`, os `.blockmap` e o `SHA256SUMS.txt`.
-4. Para a atualização sozinha e a página de downloads, os arquivos do release vão para `/download/` no site
-   (passo da VPS).
+4. Para a atualização sozinha e a página de downloads, os arquivos do release vão para `/download/` no site: na
+   VPS, `sh deploy/relay/atualizar-downloads.sh PASTA` ([deploy/relay/README.md](../deploy/relay/README.md)).

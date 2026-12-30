@@ -11,4 +11,5 @@ deploy/relay/Caddyfile.local
 whatsapp/node_modules/
 whatsapp/dist/
 deploy/relay/.env
+deploy/relay/downloads/
 src/alice/conexoes/cliente_oficial.json

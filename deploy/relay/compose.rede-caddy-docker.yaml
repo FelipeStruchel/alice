@@ -12,6 +12,8 @@ services:
     restart: unless-stopped
     volumes:
       - ./relay.local.toml:/etc/alice-relay/relay.toml:ro
+      # os instaladores do app de PC (atualizar-downloads.sh); no relay.toml, downloads = "/srv/alice-downloads"
+      - ${ALICE_DOWNLOADS:-./downloads}:/srv/alice-downloads:ro
       - dados:/var/lib/alice-relay
     environment:
       ALICE_RELAY_ENDERECO: "0.0.0.0"

@@ -107,8 +107,8 @@ flowchart LR
 A Alice roda direto no Linux, no Windows e no Mac, nativa em cada um, para o seu usuário e sem pedir administrador. O
 instalador põe tudo em `~/.alice` (no Windows, `C:\Users\<você>\.alice`): o uv e o Python em `runtimes/`, o
 núcleo em `nucleo/` e o Node em `runtimes/node`. Nada entra no PATH, no registro nem em pastas do sistema, e cada
-download tem versão e hash fixos. Desinstalar é apagar a pasta. O app de PC (etapa 7c) vai chamar o mesmo
-instalador; pela linha de comando ele é o modo avançado.
+download tem versão e hash fixos. Desinstalar é apagar a pasta. O app de PC chama o mesmo
+instalador, e se baixa em https://alice.afrescodigital.com.br/baixar; pela linha de comando ele é o modo avançado.
 
 ```bash
 sh instalar/instalar.sh            # Linux e Mac (a main do GitHub; passe uma pasta para instalar uma cópia local)

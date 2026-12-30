@@ -96,8 +96,9 @@ e aponte `google_client_secret_arquivo = "/var/lib/alice-relay/google.segredo"` 
 
 ## Páginas públicas e registros de acesso
 
-Com `site = "/app/site"` no `relay.toml` (no Docker), o relay serve a página inicial em `/`, a política de
-privacidade em `/privacidade`, os termos em `/termos` e o estilo e as fontes em `/arquivos/`. As páginas do
+Com `site = "/app/site"` no `relay.toml` (no Docker), o relay serve a página inicial em `/`, a página de baixar o app
+de PC em `/baixar`, a política de privacidade em `/privacidade`, os termos em `/termos` e o estilo, o script e as
+fontes em `/arquivos/`. As páginas do
 repositório falam do relay de alice.afrescodigital.com.br, com o responsável e o contato de lá: num relay
 próprio, deixe `site` vazio ou aponte para uma pasta com as suas.
 
@@ -108,6 +109,24 @@ o relay apaga as linhas com mais de `registros_dias` dias (90 por padrão) ao su
 ```bash
 docker compose -f compose.rede-caddy-docker.yaml exec relay python -c "import sqlite3; c=sqlite3.connect('/var/lib/alice-relay/relay.db'); print(c.execute('select count(*), datetime(min(horario),\'unixepoch\') from acessos').fetchone())"
 ```
+
+## Instaladores do app de PC
+
+O relay serve em `/download/` os arquivos de um release `pc-vX.Y.Z` do GitHub. A página `/baixar` e a inicial leem dali
+a versão, a data e o tamanho, e o app de PC já instalado procura ali a versão nova (`desktop/electron-builder.yml`).
+
+1. Escolha uma pasta do host fora do código do relay, para uma atualização do código não apagar os instaladores, e
+   ponha o caminho no `.env`, ao lado do compose: `ALICE_DOWNLOADS=/srv/alice-downloads`. Sem essa linha, vale
+   `deploy/relay/downloads`.
+2. No `relay.toml`: `downloads = "/srv/alice-downloads"` (o caminho dentro do contêiner, sempre esse). Só depois de o
+   código novo estar na VPS: um relay antigo recusa o campo que não conhece.
+3. Copie os arquivos: `sh atualizar-downloads.sh /srv/alice-downloads` traz o último release (uns 500 MB) e confere cada
+   arquivo com o `SHA256SUMS.txt` antes de trocar qualquer coisa. Para uma versão certa, acrescente o número dela.
+4. `docker compose up -d --build` (com o `-f` do seu modo) para o contêiner ganhar a pasta.
+
+A cada versão nova, só o passo 3; não precisa reiniciar nada. As versões antigas ficam na pasta, porque o app baixa só
+a diferença a partir delas; quando o disco apertar, apague as mais velhas. Sem instalador na pasta, o site diz que ele
+ainda não saiu. Para conferir: `curl -s https://SEU_DOMINIO/download/latest.yml`.
 
 ## Backup e segurança
 
