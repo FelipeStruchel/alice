@@ -364,7 +364,7 @@ export const comOArtigo = (d: DadosFerramenta) =>
   d.conector === "google-agenda" ? `A ${d.ferramenta}` : `O conector ${d.ferramenta ?? ""}`.trim();
 
 /** Por que ainda não dá para aprovar: o conector caiu, saiu ou precisa do login de novo. */
-export function impedimento(p: Pedido): { titulo: string; texto: string; botao: string | null; href?: string } | null {
+export function impedimento(p: Pedido): { titulo: string; texto: string; botao: string; href?: string } | null {
   const d = dadosFerramenta(p);
   if (!d?.conector || p.estado !== "pendente") return null;
   const quem = comOArtigo(d);
@@ -389,7 +389,8 @@ export function impedimento(p: Pedido): { titulo: string; texto: string; botao: 
       return {
         titulo: `${quem} não está mais ligad${o}.`,
         texto: "Ligue de novo e o pedido continua aqui.",
-        botao: null,
+        botao: "Abrir Conectores",
+        href: "#/conectores",
       };
     default:
       return null;

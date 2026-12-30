@@ -349,7 +349,7 @@ function Navegacao() {
           editar={(p) => ir({ nome: "editar", pedido: p })}
           abrirNav={(p) => ir({ nome: "pedidoNav", pedido: p, chave: chave++ })}
           abrirConvite={(p) => ir({ nome: "pedidoConvite", pedido: p, chave: chave++ })}
-          abrirConector={(n) => ir({ nome: "conector", conector: n })}
+          abrirConector={(n) => ir(n ? { nome: "conector", conector: n } : { nome: "conectores" })}
           aoMudar={carregarResumo}
           recarregar={filaVersao}
         />

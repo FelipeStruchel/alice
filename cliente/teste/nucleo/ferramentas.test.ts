@@ -71,6 +71,6 @@ describe("ferramentas no núcleo do cliente", () => {
       href: "#/conectores/google-agenda",
     });
     expect(impedimento(p("desligado"))?.botao).toBe("Ligar de novo");
-    expect(impedimento(p("sumiu"))?.botao).toBeNull();
+    expect(impedimento(p("sumiu"))?.botao).toBe("Abrir Conectores");
   });
 });

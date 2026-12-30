@@ -106,7 +106,9 @@ function Pendente({ p, api, pcLigado, aprovar, editar, fazer, abrirConector }: P
               onPress={() =>
                 p.situacao === "desligado"
                   ? fazer(() => api.ligarDeNovo(d.conector ?? ""))
-                  : abrirConector(d.conector ?? "")
+                  : abrirConector(
+                      p.situacao === "reconectar" || p.situacao === "desconectado" ? (d.conector ?? "") : "",
+                    )
               }
             />
           )}
