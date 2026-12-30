@@ -3,6 +3,7 @@ import type { ApiAlice, GastoGrafo, ResumoCelulares } from "../nucleo";
 import {
   type AcaoPeca,
   type EstadoAlice,
+  type EstadoNucleo,
   type InfoApp,
   type Parte,
   type Peca,
@@ -193,6 +194,8 @@ export function TelaComputador({ api, anunciar, celulares }: Props) {
   const [info, setInfo] = useState<InfoApp | null>(null);
   const [abreComSistema, setAbreComSistema] = useState(false);
   const [gasto, setGasto] = useState<GastoGrafo | null>(null);
+  const [nucleo, setNucleo] = useState<EstadoNucleo | null>(null);
+  const [nucleoSozinho, setNucleoSozinho] = useState(true);
   const [menu, setMenu] = useState<string | null>(null);
   const [, setTique] = useState(0);
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -211,15 +214,23 @@ export function TelaComputador({ api, anunciar, celulares }: Props) {
     if (!app) return;
     app.sobre().then(setSobre, () => {});
     app.info().then(setInfo, () => {});
+    app.nucleo?.().then(setNucleo, () => {});
+    const sairNucleo = app.aoNucleo?.(setNucleo);
     app.ajustes().then(
-      (a) => setAbreComSistema(a.abrirComSistema === true),
+      (a) => {
+        setNucleoSozinho(a.nucleoSozinho !== false);
+        setAbreComSistema(a.abrirComSistema === true);
+      },
       () => {},
     );
     void carregarPecas();
     api.grafoGasto().then(setGasto, () => {});
     // Os segundos até a próxima tentativa e a barra do ligando andam sozinhos.
     const t = setInterval(() => setTique((n) => n + 1), 1000);
-    return () => clearInterval(t);
+    return () => {
+      clearInterval(t);
+      sairNucleo?.();
+    };
   }, [app, api, carregarPecas]);
 
   // Uma peça atualizando ou desinstalando: a lista acompanha até terminar.
@@ -381,10 +392,12 @@ export function TelaComputador({ api, anunciar, celulares }: Props) {
     if (pc.trabalhando === "desinstalar") return { detalhe: "Desinstalando. Os dados da peça ficam guardados." };
     const versao = `Peça da Alice ${pc.versao}`;
     const erro = pc.erro ? ` Não deu certo da última vez: ${pc.erro}.` : "";
-    if (pc.atualizacao?.espera_voce) {
+    // Com "Atualizar sozinha" desligada (Versões do núcleo e das peças), até as correções esperam aqui.
+    if (pc.atualizacao && (pc.atualizacao.espera_voce || pc.atualizar_sozinha === false)) {
+      const motivo = pc.atualizacao.espera_voce ? ` ${pc.atualizacao.espera_voce}, então` : "";
       const atual = (pc.versao ?? "").split(".").slice(0, 2).join(".");
       return {
-        detalhe: `${versao}${base ? `, ${base.charAt(0).toLowerCase()}${base.slice(1)}` : "."} A versão ${pc.atualizacao.para} ${pc.atualizacao.espera_voce}, então espera o seu sim.${erro}`,
+        detalhe: `${versao}${base ? `, ${base.charAt(0).toLowerCase()}${base.slice(1)}` : "."} A versão ${pc.atualizacao.para}${motivo} espera o seu sim.${erro}`,
         botoes: (
           <div className="pc-botoes">
             <button
@@ -408,19 +421,72 @@ export function TelaComputador({ api, anunciar, celulares }: Props) {
     return { detalhe: `${versao}. ${base}${erro}`.trim() };
   };
 
+  /**
+   * A versão nova do núcleo, como a das peças (Versões do núcleo e das peças, refeita, 29/12/2026): espera o sim
+   * quando traz mais que correções ou quando "Atualizar sozinha" está desligada. Quem atualiza é o app.
+   */
+  const daNucleo = (base: string): { detalhe: string; botoes?: React.ReactNode } => {
+    if (!nucleo || !app) return { detalhe: base };
+    if (nucleo.trabalhando)
+      return { detalhe: `Atualizando para a versão ${nucleo.trabalhando.para}. A Alice reinicia quando terminar.` };
+    const nova = nucleo.nova;
+    const erro =
+      nova && nucleo.erro?.para === nova.versao ? " Não deu certo da última vez: o erro está em Registros." : "";
+    if (!nova || !(nova.espera_voce || !nucleoSozinho)) return { detalhe: `${base}${erro}` };
+    const atual = (nucleo.versao ?? "").split(".").slice(0, 2).join(".");
+    const motivo = nova.espera_voce ? ` ${nova.espera_voce}, então` : "";
+    return {
+      detalhe: `${base} A versão ${nova.versao}${motivo} espera o seu sim.${erro}`,
+      botoes: (
+        <div className="pc-botoes">
+          <button
+            type="button"
+            className="btn-pc primario"
+            onClick={() =>
+              app.nucleoAtualizar?.().then(
+                (e) => {
+                  setNucleo(e);
+                  anunciar(`Atualizando para a versão ${nova.versao}. A Alice reinicia quando terminar.`);
+                },
+                (e: Error) => anunciar(e.message),
+              )
+            }
+          >
+            Atualizar
+          </button>
+          <button
+            type="button"
+            className="btn-pc"
+            onClick={() =>
+              app.nucleoFicar?.().then(
+                (e) => {
+                  setNucleo(e);
+                  anunciar(`Fica na versão ${nucleo.versao}.`);
+                },
+                (e: Error) => anunciar(e.message),
+              )
+            }
+          >
+            Ficar na {atual}
+          </button>
+        </div>
+      ),
+    };
+  };
+
   const api_ = parte("api");
   const ligadaDesde =
     estado?.alice.estado === "ligada" && estado.alice.desde ? `, ligada desde ${hora(estado.alice.desde)}` : "";
   const linhas: Linha[] = [];
 
+  const linhaNucleo = daNucleo(`Memória, conversas e cofre. Versão ${estado?.alice.versao ?? ""}${ligadaDesde}.`);
   linhas.push({
     id: "api",
     parte: "api",
     titulo: "Alice",
     icone: D.alice,
-    detalhe:
-      detalheDeQueda(api_ ?? ({} as Parte), "") ??
-      `Memória, conversas e cofre. Versão ${estado?.alice.versao ?? ""}${ligadaDesde}.`,
+    detalhe: detalheDeQueda(api_ ?? ({} as Parte), "") ?? linhaNucleo.detalhe,
+    botoes: linhaNucleo.botoes,
     status: statusDe(api_),
     menu: menuDe("api", false),
   });

@@ -7,6 +7,7 @@ import { ReconstruirGrafo } from "./ReconstruirGrafo";
 import { useEstiloComputador } from "./TelaComputador";
 import { AbaPedidos, AbaSuaConta, usePedidos } from "./TelaConta";
 import { AbaMemoria } from "./TelaMemoria";
+import { Versoes } from "./Versoes";
 
 type Aba = "conta" | "app" | "memoria" | "avancado" | "pedidos";
 
@@ -476,6 +477,7 @@ function Avancado({ anunciar }: { anunciar: (t: string) => void }) {
           </li>
           <ClienteProprio />
           <ReconstruirGrafo />
+          <Versoes />
         </ul>
       </section>
     </div>

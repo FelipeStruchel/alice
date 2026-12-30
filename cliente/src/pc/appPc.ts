@@ -42,8 +42,17 @@ export type Peca = {
   servico_seu: boolean;
   variante: string | null;
   atualizacao: { para: string; espera_voce: string } | null;
+  /** "Atualizar sozinho": falta nas respostas de supervisores antigos (vale como ligado). */
+  atualizar_sozinha?: boolean;
   trabalhando: AcaoPeca | null;
   erro: string;
+};
+/** O núcleo instalado e a versão publicada mais nova (o app procura no GitHub ao abrir e a cada 6 horas). */
+export type EstadoNucleo = {
+  versao: string | null;
+  nova: { versao: string; url: string; espera_voce: string } | null;
+  trabalhando: { para: string } | null;
+  erro: { para: string } | null;
 };
 export type Sobre = { llm: { id: string; nome: string; detalhe: string }; relay: string | null; no_ativo: boolean };
 export type LinhaRegistro = {
@@ -75,6 +84,8 @@ export type Ajustes = {
   notificarPecas: boolean;
   mostrarConteudo: boolean;
   atualizarSozinha: boolean;
+  /** Versões do núcleo e das peças: correções do núcleo entram sozinhas (ausente num app anterior). */
+  nucleoSozinho?: boolean;
 };
 export type ErroConfig = { linha: number | null; mensagem: string };
 
@@ -195,6 +206,13 @@ export type PonteApp = Partial<PonteConta> & {
   aoAbrirArquivo?(f: (id: string) => void): () => void;
   aoMudar(f: (e: EstadoAlice) => void): () => void;
   aoAtualizacao?(f: (a: AtualizacaoApp) => void): () => void;
+  /** Versões do núcleo e das peças (Ajustes > Modo avançado). */
+  nucleo?(): Promise<EstadoNucleo>;
+  nucleoProcurar?(): Promise<EstadoNucleo>;
+  nucleoAtualizar?(): Promise<EstadoNucleo>;
+  nucleoFicar?(): Promise<EstadoNucleo>;
+  versoesSozinha?(sim: boolean): Promise<{ nucleoSozinho: boolean; pecas: Peca[]; catalogo_erro: string }>;
+  aoNucleo?(f: (e: EstadoNucleo) => void): () => void;
   reiniciarParaAtualizar?(): Promise<void>;
 };
 
