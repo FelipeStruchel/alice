@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,8 @@ class Redacao:
     texto: str
     contagem: int
     tipos: tuple[str, ...]
+    # (tipo, valor tirado), para oferecer o cofre. Nunca grave nem mostre; fora do repr para não cair num log.
+    valores: tuple[tuple[str, str], ...] = field(default=(), repr=False)
 
 
 def _marca(tipo: str) -> str:
@@ -98,18 +100,22 @@ def redigir(texto: str, *, entropia: bool = True) -> Redacao:
     """`entropia=False`: só os formatos conhecidos. Serve ao que volta de uma ferramenta, em que um código comprido
     costuma ser o id de um evento ou de um arquivo, que a próxima chamada precisa."""
     tipos: list[str] = []
+    valores: list[tuple[str, str]] = []
+
+    def tirar(tipo: str, valor: str) -> str:
+        tipos.append(tipo)
+        valores.append((tipo, valor))
+        return _marca(tipo)
 
     def sub_grupo(regex: re.Pattern[str], tipo: str, grupo: int, s: str) -> str:
         def troca(m: re.Match[str]) -> str:
             if grupo == 0:
-                tipos.append(tipo)
-                return _marca(tipo)
+                return tirar(tipo, m.group(0))
             if m.group(grupo).startswith("[REDIGIDO"):
                 return m.group(0)
-            tipos.append(tipo)
             ini, fim = m.span(grupo)
             base = m.start()
-            return m.group(0)[: ini - base] + _marca(tipo) + m.group(0)[fim - base :]
+            return m.group(0)[: ini - base] + tirar(tipo, m.group(grupo)) + m.group(0)[fim - base :]
 
         return regex.sub(troca, s)
 
@@ -119,26 +125,23 @@ def redigir(texto: str, *, entropia: bool = True) -> Redacao:
     def cartao(m: re.Match[str]) -> str:
         d = re.sub(r"\D", "", m.group(0))
         if 13 <= len(d) <= 19 and _luhn(d):
-            tipos.append("cartao")
-            return _marca("cartao")
+            return tirar("cartao", m.group(0))
         return m.group(0)
 
     texto = _CARTAO.sub(cartao, texto)
 
     def cpf(m: re.Match[str]) -> str:
         if _cpf_valido("".join(m.groups())):
-            tipos.append("cpf")
-            return _marca("cpf")
+            return tirar("cpf", m.group(0))
         return m.group(0)
 
     texto = _CPF.sub(cpf, texto)
 
     def alta_entropia(m: re.Match[str]) -> str:
         if _parece_segredo(m.group(0)):
-            tipos.append("alta_entropia")
-            return _marca("alta_entropia")
+            return tirar("alta_entropia", m.group(0))
         return m.group(0)
 
     if entropia:
         texto = _TOKEN_ENTROPIA.sub(alta_entropia, texto)
-    return Redacao(texto=texto, contagem=len(tipos), tipos=tuple(tipos))
+    return Redacao(texto=texto, contagem=len(tipos), tipos=tuple(tipos), valores=tuple(valores))

@@ -82,9 +82,9 @@ class ArquivoInexistente(KeyError):
 class Problema(ValueError):
     """Não deu, com a frase pronta para a tela. `codigo` diz qual foi."""
 
-    def __init__(self, codigo: str, frase: str):
+    def __init__(self, codigo: str, frase: str, **mais: Any):
         super().__init__(frase)
-        self.codigo = codigo
+        self.codigo, self.mais = codigo, mais
 
 
 def agora() -> str:

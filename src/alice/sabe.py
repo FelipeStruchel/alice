@@ -587,6 +587,12 @@ class Sabe:
         finally:
             a.terminou = True
 
+    def esquecer_mensagens(self, episodio_ids: list[str]) -> None:
+        """Estas mensagens somem da conversa e da memória (o valor foi para o cofre e ele não quer que ela saiba)."""
+        ids = list(dict.fromkeys(episodio_ids))
+        self._apagar_nas_conversas(ids)
+        self.n.memoria.esquecer(ids, "foi para o cofre")
+
     def _apagar_nas_conversas(self, raizes: list[str]) -> None:
         for cid in self.n.conversas.apagar_mensagens(raizes):
             self.n.levar_nome(cid)
