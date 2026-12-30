@@ -1,12 +1,9 @@
 """Conectores instalados: servidores MCP com o manifesto do catálogo (server.json do registro do MCP com o
-bloco ``alice`` em ``_meta``). Ver ``docs/conectores.md`` e o doc "Alice: conectores e módulos".
+bloco ``alice`` em ``_meta``). Ver ``docs/conectores.md`` e ``docs/portao.md``.
 
-Antes do gateway (fatia 7), o núcleo entrega cada conector ao cliente MCP do modelo e libera só as
-ferramentas que o portão deixaria passar sem perguntar: ``leitura``, ``escrita_local`` e ``escrita_conta``
-(algo só seu, como um evento sem convidados; aprovado em 19/12/2026 como "passa direto com aviso"). Uma
-``age_fora`` só entra se o manifesto diz que o próprio conector a transforma em pedido de aprovação
-(``confirmacao_no_conector``): ela não executa, devolve ``precisa_aprovacao`` e só o dono confirma, por um
-caminho que o modelo não enxerga. ``gasta_dinheiro`` fica de fora.
+O modelo nunca fala direto com um conector. O que o cliente MCP dele abre é o portão (``alice.portao.servidor``), que
+decide a cada chamada: leitura passa, o que muda alguma coisa espera o sim, e o que o manifesto não lista não existe.
+Uma ferramenta em ``confirmacao_no_conector`` não executa nada: o próprio conector só cria o pedido de aprovação.
 
 ``ALICE_CONECTORES``: vazio ou ausente liga todos os instalados; ``nenhum`` desliga todos; uma lista separada
 por vírgulas liga só esses.
@@ -30,7 +27,6 @@ from .conexoes import Conexoes, ErroConexao, pasta_alice
 GRUPO = "alice.conectores"
 META = "io.modelcontextprotocol.registry/publisher-provided"
 RISCOS = ("leitura", "escrita_local", "escrita_conta", "age_fora", "gasta_dinheiro")
-LIVRES = ("leitura", "escrita_local", "escrita_conta")
 
 
 @dataclass(frozen=True)
@@ -39,6 +35,7 @@ class Conector:
     titulo: str
     descricao: str
     manifesto: dict[str, Any]
+    fora: bool = False  # ligado por ele, de fora do catálogo: ninguém conferiu, tudo pergunta (``portao.fora``)
 
     @property
     def alice(self) -> dict[str, Any]:
@@ -53,24 +50,45 @@ class Conector:
         r = (self.alice.get("ferramentas") or {}).get(ferramenta)
         return r if r in RISCOS else "age_fora"
 
+    def oferece(self, ferramenta: str) -> bool:
+        """Só o que está no manifesto; uma ferramenta nova que o conector trouxe sem avisar fica desligada."""
+        return ferramenta in (self.alice.get("ferramentas") or {})
+
     @property
     def ferramentas(self) -> tuple[str, ...]:
-        """As que o modelo pode chamar hoje, sem o gateway."""
-        confirma = set(self.alice.get("confirmacao_no_conector") or [])
-        out = []
-        for nome in self.alice.get("ferramentas") or {}:
-            r = self.risco(nome)
-            if r in LIVRES or (r == "age_fora" and nome in confirma):
-                out.append(nome)
-        return tuple(out)
+        """As que o modelo pode pedir. Pedir não é fazer: quem decide é o portão."""
+        return tuple(self.alice.get("ferramentas") or {})
 
     def ferramentas_qualificadas(self) -> list[str]:
         return [f"mcp__{self.id}__{f}" for f in self.ferramentas]
 
     @property
-    def ferramentas_de_leitura(self) -> tuple[str, ...]:
-        """Só as que o manifesto marca como ``leitura`` (rodar sem ninguém olhando, como a tarefa agendada)."""
-        return tuple(n for n in self.alice.get("ferramentas") or {} if self.risco(n) == "leitura")
+    def confirma_sozinho(self) -> frozenset[str]:
+        """As que não executam: o próprio conector só cria o pedido (o convite da agenda)."""
+        return frozenset(self.alice.get("confirmacao_no_conector") or [])
+
+    @property
+    def icone(self) -> str:
+        return str(self.alice.get("icone") or "plug")
+
+    @property
+    def acoes(self) -> dict[str, Any]:
+        a = self.alice.get("acoes")
+        return a if isinstance(a, dict) else {}
+
+    def acao(self, ferramenta: str) -> dict[str, Any]:
+        a = self.acoes.get(ferramenta)
+        return a if isinstance(a, dict) else {}
+
+    def frase_do_historico(self, ferramenta: str, args: dict[str, Any]) -> tuple[str, str]:
+        """A linha de uma leitura no histórico, e o complemento. Vazia: não entra (uma conferida antes de mudar)."""
+        from .portao.jeito import preencher
+
+        a = self.acao(ferramenta)
+        if a.get("historico") == "":
+            return "", ""
+        texto = preencher(str(a.get("historico") or ""), args) or self.frase(ferramenta)[1] or f"Usou {self.titulo}"
+        return texto, preencher(str(a.get("historico_sub") or ""), args)
 
     def frase(self, ferramenta: str) -> tuple[str, str | None]:
         """O que a conversa mostra enquanto a ferramenta roda e a linha que fica depois: ``frases`` no
@@ -84,12 +102,28 @@ class Conector:
     def instrucoes(self) -> str:
         return self.alice.get("instrucoes", "")
 
-    def servidor_mcp(self, base: str | Path) -> dict[str, Any]:
-        """Entrada de ``mcpServers``. Só caminhos, nunca segredos: vai na linha de comando do cliente MCP."""
-        modulo = (self.alice.get("execucao") or {}).get("modulo")
-        if not modulo:
+    def alvo(self, base: str | Path) -> Any:
+        """Onde está o servidor MCP dele, para o portão abrir. Só caminhos, nunca segredos."""
+        from .portao.ligacao import Alvo
+
+        ex = self.alice.get("execucao") or {}
+        if self.fora:
+            if ex.get("url"):
+                return Alvo(url=ex["url"])
+            return Alvo(comando=tuple(ex["comando"]), pasta=ex["pasta"], ambiente=ex.get("ambiente") or {},
+                        herda_ambiente=False)  # fmt: skip
+        if not ex.get("modulo"):
             raise ValueError(f"conector {self.id}: sem execucao.modulo")
-        return {"command": sys.executable, "args": ["-m", modulo], "env": {"ALICE_HOME": str(Path(base).expanduser())}}
+        return Alvo(comando=(sys.executable, "-m", ex["modulo"]), ambiente={"ALICE_HOME": str(Path(base).expanduser())})
+
+    def servidor_mcp(self, base: str | Path, contexto: dict[str, str] | None = None) -> dict[str, Any]:
+        """Entrada de ``mcpServers``: o portão deste conector, nunca o conector. Vai num arquivo só do usuário, e mesmo
+        assim sem segredo nenhum."""
+        return {
+            "command": sys.executable,
+            "args": ["-m", "alice.portao.servidor", "--conector", self.id],
+            "env": {"ALICE_HOME": str(Path(base).expanduser()), **(contexto or {})},
+        }
 
     # --- configuração (campos simples com padrão; nunca segredo) -----------------------------
     def config(self, base: Path | None = None) -> dict[str, Any]:

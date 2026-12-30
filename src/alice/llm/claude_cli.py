@@ -3,7 +3,7 @@
 Roda `claude -p --output-format stream-json` numa pasta só da Alice. Sem --bare (ele exigiria
 chave de API), então o isolamento é feito por flags: nada de configuração do usuário
 (--setting-sources ""), nenhuma ferramenta nativa (--tools ""), só os MCPs que o núcleo
-passa (--strict-mcp-config) e só as ferramentas de leitura da memória.
+passa (--strict-mcp-config). Um conector nunca é aberto direto: o que o claude abre é o portão dele.
 """
 
 from __future__ import annotations
@@ -26,35 +26,14 @@ from typing import Any
 from alice_sistema import arquivos, processos
 from alice_sistema import claude as claude_do_pc
 
-from ..arquivos import ferramentas as dos_arquivos
 from ..arquivos.tipos import PDF, PLANILHA, TEXTO, WORD
 from ..conectores import Conector, instrucoes
+from ..portao import casa
 from . import Evento, ProvedorIndisponivel
 
-# Só leitura: gravar vem do núcleo e esquecer é decisão do Felipe pela interface.
-# As propor_* só deixam algo para ele decidir: um rascunho na fila de aprovação ou um cartão na conversa.
-FERRAMENTAS_PERMITIDAS = (
-    "mcp__alice-memoria__recall",
-    "mcp__alice-memoria__ver_fonte",
-    "mcp__alice-memoria__propor_mensagem_whatsapp",
-    "mcp__alice-memoria__ver_lembretes",
-    "mcp__alice-memoria__propor_lembrete",
-    "mcp__alice-memoria__propor_mudar_lembrete",
-    "mcp__alice-memoria__propor_tarefa_agendada",
-    *(f"mcp__alice-memoria__{f}" for f in (*dos_arquivos.LEITURA, *dos_arquivos.MUDAM)),
-)
-# Sem ninguém olhando (tarefa agendada): só ler. Nem rascunho na fila.
-FERRAMENTAS_LEITURA = ("mcp__alice-memoria__recall", "mcp__alice-memoria__ver_fonte")
-FERRAMENTAS_MEMORIA_QUE_MUDAM = (
-    "mcp__alice-memoria__registrar",
-    "mcp__alice-memoria__esquecer",
-    "mcp__alice-memoria__propor_mensagem_whatsapp",
-    "mcp__alice-memoria__propor_lembrete",
-    "mcp__alice-memoria__propor_mudar_lembrete",
-    "mcp__alice-memoria__propor_tarefa_agendada",
-    # arquivos e pastas são só para quando ele pede, numa conversa
-    *(f"mcp__alice-memoria__{f}" for f in (*dos_arquivos.LEITURA, *dos_arquivos.MUDAM)),
-)
+# Gravar vem do núcleo e esquecer é decisão dele pela interface. As propor_* só deixam algo para ele decidir: um
+# rascunho na fila de aprovação ou um cartão na conversa. A régua é a de ``alice.portao.casa``.
+FERRAMENTAS_PERMITIDAS = tuple(casa.liberadas())
 
 
 # O que a tela mostra enquanto cada ferramenta da memória roda: (agora, depois). Sem "depois", não entra na
@@ -224,7 +203,7 @@ class ClaudeCLI:
         modelo: str | None = None,
         timeout: float = 180,
         memoria: bool = True,
-        conectores: list[Conector] | None = None,
+        conectores: list[Conector] | Callable[[], list[Conector]] | None = None,
         so_leitura: bool = False,
     ):
         self.binario = binario or claude_do_pc.binario()  # ALICE_CLAUDE_BIN, a cópia da Alice ou o do PC
@@ -233,12 +212,17 @@ class ClaudeCLI:
         self.modelo = modelo or os.environ.get("ALICE_MODELO")
         self.timeout = timeout
         self.memoria = memoria  # False: nenhum MCP, nenhuma ferramenta (síntese e avaliação)
-        self.conectores = list(conectores or []) if memoria else []  # sem memória, sem conectores também
-        # so_leitura: memória e conectores só com o que o manifesto marca como leitura (tarefa agendada).
+        # Uma função é chamada a cada resposta: ligar e desligar um conector vale na hora.
+        self._conectores = conectores if memoria else None  # sem memória, sem conectores também
+        # so_leitura (tarefa agendada, ninguém olhando): da memória, só ler; dos conectores, o que mudaria alguma
+        # coisa vira pedido no portão.
         self.so_leitura = so_leitura
-        if so_leitura:
-            self.conectores = [c for c in self.conectores if c.ferramentas_de_leitura]
         self.pasta_alice = Path(os.environ.get("ALICE_HOME", "~/.alice")).expanduser()
+
+    @property
+    def conectores(self) -> list[Conector]:
+        c = self._conectores
+        return list(c() if callable(c) else c or [])
 
     def _mcp_config(self, contexto: dict[str, str] | None = None) -> str:
         if not self.memoria:
@@ -250,8 +234,11 @@ class ClaudeCLI:
                 "env": {"ALICE_DB": self.db, **(contexto or {})},
             }
         }
-        for c in self.conectores:
-            servidores[c.id] = c.servidor_mcp(self.pasta_alice)
+        do_portao = dict(contexto or {})
+        if self.so_leitura:
+            do_portao["ALICE_SEM_NINGUEM"] = "1"
+        for c in self.conectores:  # o modelo fala com o portão, nunca com o conector
+            servidores[c.id] = c.servidor_mcp(self.pasta_alice, do_portao)
         return json.dumps({"mcpServers": servidores})
 
     def montar_comando(
@@ -285,23 +272,17 @@ class ClaudeCLI:
             "--mcp-config",
             str(mcp),
         ]
-        if self.memoria and self.so_leitura:
-            leitura = [f"mcp__{c.id}__{f}" for c in self.conectores for f in c.ferramentas_de_leitura]
-            negadas = [
+        if self.memoria:
+            ligados = self.conectores
+            deles = [
                 f"mcp__{c.id}__{f}"
-                for c in self.conectores
-                for f in c.alice.get("ferramentas") or {}
-                if f not in c.ferramentas_de_leitura
+                for c in ligados
+                for f in c.ferramentas
+                if not (self.so_leitura and f in c.confirma_sozinho)
             ]
-            cmd += ["--allowedTools", *FERRAMENTAS_LEITURA, *leitura]
-            cmd += ["--disallowedTools", *FERRAMENTAS_MEMORIA_QUE_MUDAM, *negadas]
-            extra = instrucoes(self.conectores)
-            if extra:
-                sistema = f"{sistema}\n\n{extra}"
-        elif self.memoria:
-            extras = [f for c in self.conectores for f in c.ferramentas_qualificadas()]
-            cmd += ["--allowedTools", *FERRAMENTAS_PERMITIDAS, *extras]
-            extra = instrucoes(self.conectores)
+            cmd += ["--allowedTools", *casa.liberadas(sem_ninguem=self.so_leitura), *deles]
+            cmd += ["--disallowedTools", *casa.negadas(sem_ninguem=self.so_leitura)]
+            extra = instrucoes(ligados)
             if extra:
                 sistema = f"{sistema}\n\n{extra}"
         cmd += [
@@ -362,7 +343,7 @@ class ClaudeCLI:
             extra["com_imagens"] = True
         cmd = self.montar_comando(sistema, sessao_id, pedido, **extra)
         entrada = _com_imagens(prompt, imagens) if imagens else prompt
-        limite = max(self.timeout, TEMPO_COM_ARQUIVOS) if contexto else self.timeout
+        limite = max(self.timeout, TEMPO_COM_ARQUIVOS) if "ALICE_RESPOSTA" in (contexto or {}) else self.timeout
         cmd[0] = _executavel(cmd[0])
         try:
             proc = subprocess.Popen(  # noqa: S603 (lista montada aqui, sem shell)

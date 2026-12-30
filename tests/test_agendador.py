@@ -370,19 +370,26 @@ def _manifesto():
     }
 
 
-def test_provedor_so_de_leitura_nem_deixa_rascunho(tmp_path):
+def test_tarefa_agendada_nem_deixa_rascunho_e_o_portao_sabe_que_nao_ha_ninguem(tmp_path):
     c = de_manifesto(_manifesto())
-    assert c.ferramentas_de_leitura == ("listar",)
-    cmd = ClaudeCLI(pasta=tmp_path, conectores=[c], so_leitura=True).montar_comando("s", None, tmp_path)
+    cli = ClaudeCLI(pasta=tmp_path, conectores=[c], so_leitura=True)
+    cmd = cli.montar_comando("s", None, tmp_path, contexto={"ALICE_TAREFA": "Resumo da manhã"})
     i, j = cmd.index("--allowedTools"), cmd.index("--disallowedTools")
-    permitidas = cmd[i + 1 : j]
-    assert permitidas == ["mcp__alice-memoria__recall", "mcp__alice-memoria__ver_fonte", "mcp__agenda__listar"]
+    # criar chega ao portão, que transforma em pedido; convidar é um pedido dela mesma, e fica de fora
+    memoria = ["mcp__alice-memoria__recall", "mcp__alice-memoria__ver_fonte"]
+    assert cmd[i + 1 : j] == [*memoria, "mcp__agenda__listar", "mcp__agenda__criar"]
     negadas = cmd[j + 1 : cmd.index("--permission-mode")]
     assert "mcp__alice-memoria__propor_mensagem_whatsapp" in negadas
-    assert {"mcp__agenda__criar", "mcp__agenda__convidar"} <= set(negadas)
-    # a conversa continua como era
+    cfg = json.loads((tmp_path / "mcp.json").read_text(encoding="utf-8"))["mcpServers"]["agenda"]
+    assert cfg["env"]["ALICE_SEM_NINGUEM"] == "1" and cfg["env"]["ALICE_TAREFA"] == "Resumo da manhã"
+    # numa conversa, tudo o que o manifesto lista, menos gravar e esquecer
     normal = ClaudeCLI(pasta=tmp_path, conectores=[c]).montar_comando("s", None, tmp_path)
-    assert "--disallowedTools" not in normal and "mcp__agenda__criar" in normal
+    k = normal.index("--disallowedTools")
+    assert "mcp__agenda__convidar" in normal[:k]
+    assert set(normal[k + 1 : normal.index("--permission-mode")]) == {
+        "mcp__alice-memoria__registrar",
+        "mcp__alice-memoria__esquecer",
+    }
 
 
 # ------------------------------------------------------------------ tela "Tarefas agendadas" e Rodar agora

@@ -1,0 +1,33 @@
+{
+  "name": "exemplo/discos",
+  "title": "Coleção de discos",
+  "description": "A sua coleção de discos, numa lista.",
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "alice": {
+        "id": "discos",
+        "ferramentas": {
+          "procurar_disco": "desconhecido",
+          "adicionar_disco": "escrita_local",
+          "apagar_disco": "escrita_local"
+        },
+        "acoes": {
+          "procurar_disco": { "titulo": "Procurar um disco" },
+          "adicionar_disco": {
+            "titulo": "Adicionar um disco",
+            "sobre": "Muda a sua lista",
+            "pede": "Adicionar **{nome}** à coleção.",
+            "feito": "**{nome}** entrou na coleção.",
+            "historico": "Adicionou {nome} à coleção",
+            "liberar": { "marcar": "adicionar discos", "texto": "Adicionar discos", "agora": "De agora em diante, eu adiciono discos sem perguntar." },
+            "campos": [{ "chave": "nome", "rotulo": "Nome" }, { "chave": "ano", "rotulo": "Ano" }],
+            "desfaz": { "ferramenta": "apagar_disco", "argumentos": { "id": "{resultado.id}" } }
+          },
+          "apagar_disco": { "titulo": "Apagar um disco", "sobre": "Muda a sua lista" }
+        },
+        "segredos": [{ "nome": "discos", "tipo": "chave_api" }],
+        "execucao": { "comando": ["python", "servidor.py"], "dados": "dados" }
+      }
+    }
+  }
+}
