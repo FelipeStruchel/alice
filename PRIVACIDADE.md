@@ -24,6 +24,7 @@ Quase tudo. A Alice guarda numa pasta só sua, chamada .alice, dentro da pasta d
 
 - a memória: o que você contou, os fatos e as regras que ela aprendeu, com a data e a conversa de onde vieram;
 - as conversas com a Alice, as frentes e a fila de aprovação;
+- o histórico do que ela fez com cada ferramenta, por 90 dias, sem senha nem chave;
 - os arquivos e as fotos que você mandar para a Alice e os que ela fizer para você, até você apagar;
 - o cofre de senhas, cifrado, com a chave guardada no cofre do próprio sistema (Gerenciador de Credenciais no Windows, Chaveiro no Mac, Secret Service no Linux);
 - os acessos às contas que você conectar, como o Google Agenda, guardados dentro do cofre;
@@ -69,7 +70,7 @@ Serviços que só recebem dados quando você liga:
 
 ## Dados da sua conta Google
 
-Quando você conecta o Google Agenda, a Alice pede uma única permissão, a de ver, criar, alterar e apagar eventos nas agendas que você possui (calendar.events.owned). Ela usa essa permissão para responder o que você tem na agenda, criar eventos que você pede e mandar convites a outras pessoas, sempre depois da sua aprovação.
+Quando você conecta o Google Agenda, a Alice pede uma única permissão, a de ver, criar, alterar e apagar eventos nas agendas que você possui (calendar.events.owned). Ela usa essa permissão para responder o que você tem na agenda, criar os eventos que você pede e, com a sua aprovação, mudar ou apagar um evento seu e mandar convites a outras pessoas. Se você marcar "Não perguntar mais", ela muda os eventos que são só seus sem perguntar, até você tirar essa permissão em Conectores.
 
 A Alice não acessa o seu e-mail, os seus contatos, os seus arquivos nem as agendas de outras pessoas compartilhadas com você. O acesso fica no cofre do seu computador. Nada da sua agenda fica no servidor da Alice. Se você também usa o Google para entrar na sua conta da Alice, o servidor guarda só o seu nome, o seu e-mail e o número que identifica a sua conta Google.
 

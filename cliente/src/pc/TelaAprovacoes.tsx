@@ -10,6 +10,7 @@ import {
   comparar,
   type DetalhePedido,
   dadosConvite,
+  dadosFerramenta,
   dadosNav,
   detalheNoPedido,
   diaMes,
@@ -17,6 +18,7 @@ import {
   filtrar,
   filtroDeFrentes,
   hora,
+  iconeDaFerramenta,
   type ListaAprovacoes,
   metaDoPedido,
   negritos,
@@ -35,6 +37,8 @@ import { useArquivos } from "./arquivos/contexto";
 import { Folhinha, useEstiloArquivos } from "./arquivos/pecas";
 import { HistoricoConvite, PendenteConvite } from "./convite";
 import { useConfirmar } from "./dialogo";
+import { PedidoFerramenta } from "./ferramentas/PedidoFerramenta";
+import { Resumo, useEstiloFerramentas } from "./ferramentas/pecas";
 import { Caixa, Etiqueta, Ic, Marcado, Origem, Selo, useEstiloAprovacoes } from "./pecas";
 import { HistoricoNavegador, PendenteNavegador, useEstiloNavegador } from "./TelaNavegador";
 
@@ -55,8 +59,8 @@ const ABAS: { aba: AbaAprovacoes; rotulo: string; href: string }[] = [
 ];
 const LIDE: Record<AbaAprovacoes, string> = {
   pendentes:
-    "Tudo que a Alice quer fazer em seu nome espera aqui: mensagens, convites, ações de ferramenta, segredos e sugestões. Uma fila só, separada por frente.",
-  aprovadas: "O que você aprovou e o que aconteceu depois. Se um envio falhar, ele volta para cá com o motivo.",
+    "Tudo que a Alice quer fazer em seu nome espera aqui: mensagens, convites, ações de ferramenta, segredos e sugestões.",
+  aprovadas: "O que você aprovou e o que aconteceu depois. Se algo não der certo, volta para cá com o motivo.",
   recusadas:
     "O que você recusou, as aprovações canceladas porque a conversa andou antes do envio, o que a Alice descartou e o que venceu sem resposta. Nada daqui foi enviado.",
 };
@@ -69,11 +73,11 @@ function useAcoes({ api, anunciar, aoMudar }: Props, recarregar: () => Promise<v
   const [erro, setErro] = useState<{ id: string; texto: string } | null>(null);
 
   const fazer = useCallback(
-    async (p: Pedido, acao: () => Promise<unknown>, feito: string) => {
+    async <R,>(p: Pedido, acao: () => Promise<R>, feito: string | ((r: R) => string)) => {
       try {
-        await acao();
+        const r = await acao();
         setErro(null);
-        anunciar(feito);
+        anunciar(typeof feito === "string" ? feito : feito(r));
       } catch (e) {
         setErro({ id: p.id, texto: erroDe(e) });
       }
@@ -100,7 +104,10 @@ function useAcoes({ api, anunciar, aoMudar }: Props, recarregar: () => Promise<v
     const motivo = await confirmar({
       titulo: p.tipo === "mensagem" ? `Recusar a mensagem para ${p.destino}?` : "Recusar este pedido?",
       trecho: p.tipo === "mensagem" ? semMarcas(p.texto) : undefined,
-      texto: "Nada é enviado. Dá para reabrir como rascunho depois, em Recusadas.",
+      texto:
+        p.tipo === "ferramenta"
+          ? "Nada muda. Dá para reabrir depois, em Recusadas."
+          : "Nada é enviado. Dá para reabrir como rascunho depois, em Recusadas.",
       rotuloSim: "Recusar",
       rotuloNao: "Manter",
       campo: { rotulo: "Motivo (opcional, só para você)", texto: true, opcional: true },
@@ -142,17 +149,20 @@ function useAcoes({ api, anunciar, aoMudar }: Props, recarregar: () => Promise<v
     if (sim) await fazer(p, () => api.cancelarEnvio(p.id), "Envio cancelado.");
   };
 
-  return { fazer, recusar, outraVersao, cancelarEnvio, erro, anunciar };
+  return { fazer, recusar, outraVersao, cancelarEnvio, erro, anunciar, recarregar };
 }
 
-type Acoes = ReturnType<typeof useAcoes>;
+export type Acoes = ReturnType<typeof useAcoes>;
 
 // --- a lista ---------------------------------------------------------------------------------
 
 export function TelaAprovacoes({ aba, ...props }: Props & { aba: AbaAprovacoes }) {
   useEstiloAprovacoes();
   useEstiloNavegador();
+  useEstiloFerramentas();
   const { api } = props;
+  // as permissões que nasceram agora: o cartão verde fica no lugar do pedido até ele sair da tela
+  const [nascidas, setNascidas] = useState<{ p: Pedido; onde: number }[]>([]);
   const [lista, setLista] = useState<ListaAprovacoes | { erro: string } | null>(null);
   const [filtro, setFiltro] = useState("todas");
   const [por, setPor] = useState<Agrupar>(aba === "pendentes" ? "frente" : "data");
@@ -176,32 +186,44 @@ export function TelaAprovacoes({ aba, ...props }: Props & { aba: AbaAprovacoes }
   }, [recarregar]);
 
   const acoes = useAcoes(props, recarregar);
-  const itens = lista && "itens" in lista ? lista.itens : [];
+  const itens = [...(lista && "itens" in lista ? lista.itens : [])];
+  if (aba === "pendentes")
+    for (const n of nascidas) if (!itens.some((p) => p.id === n.p.id)) itens.splice(n.onde, 0, n.p);
+  // só com ações de ferramenta sem frente, não há o que filtrar
+  const comFiltro = itens.some((p) => p.frentes.length > 0 || p.tipo !== "ferramenta");
+  const andando = itens.some((p) => p.tipo === "ferramenta" && p.estado === "aprovada");
+  useEffect(() => {
+    if (!andando) return;
+    const t = setInterval(recarregar, 1500);
+    return () => clearInterval(t);
+  }, [andando, recarregar]);
   const linhas = filtroDeFrentes(itens);
   const atual = linhas.some((l) => l.chave === filtro) ? filtro : "todas";
   const grupos = agrupar(filtrar(itens, atual), por);
 
   return (
-    <div className="pagina">
-      <div className="aprov-miolo">
-        <nav className="filtro-frentes" aria-label="Filtrar por frente">
-          {linhas.map((l) => (
-            <button
-              key={l.chave}
-              type="button"
-              aria-current={l.chave === atual ? "true" : undefined}
-              onClick={() => setFiltro(l.chave)}
-            >
-              <span>{l.nome}</span>
-              <span>{l.n}</span>
-            </button>
-          ))}
-          <p>
-            {aba === "pendentes" && lista && "itens" in lista
-              ? `Resolvidas hoje: ${lista.resolvidas_hoje}`
-              : "Mostrando os últimos 30 dias"}
-          </p>
-        </nav>
+    <div className="pagina fe">
+      <div className={`aprov-miolo${comFiltro ? "" : " sem-filtro"}`}>
+        {comFiltro && (
+          <nav className="filtro-frentes" aria-label="Filtrar por frente">
+            {linhas.map((l) => (
+              <button
+                key={l.chave}
+                type="button"
+                aria-current={l.chave === atual ? "true" : undefined}
+                onClick={() => setFiltro(l.chave)}
+              >
+                <span>{l.nome}</span>
+                <span>{l.n}</span>
+              </button>
+            ))}
+            <p>
+              {aba === "pendentes" && lista && "itens" in lista
+                ? `Resolvidas hoje: ${lista.resolvidas_hoje}`
+                : "Mostrando os últimos 30 dias"}
+            </p>
+          </nav>
+        )}
         <div className="aprov-col">
           <div>
             <h1>Aprovações</h1>
@@ -236,7 +258,7 @@ export function TelaAprovacoes({ aba, ...props }: Props & { aba: AbaAprovacoes }
           )}
           {lista && "itens" in lista && !itens.length && <p className="vazio-fila">{VAZIO[aba]}</p>}
           {grupos.map((g) => (
-            <section key={g.chave} className="grupo-aprov" aria-label={g.titulo}>
+            <section key={g.chave} className={`grupo-aprov${por === "data" ? " da-data" : ""}`} aria-label={g.titulo}>
               <div className="cab-grupo">
                 <h2>{g.titulo}</h2>
                 {por !== "data" && <span>{g.conta}</span>}
@@ -255,11 +277,15 @@ export function TelaAprovacoes({ aba, ...props }: Props & { aba: AbaAprovacoes }
                   aoEditar={(e) => {
                     ocupado.current = e;
                   }}
+                  aoNascer={(novo) =>
+                    setNascidas((l) => [...l, { p: novo, onde: itens.findIndex((x) => x.id === p.id) }])
+                  }
+                  aoDesfazerRegra={() => setNascidas((l) => l.filter((x) => x.p.id !== p.id))}
                 />
               ))}
             </section>
           ))}
-          {aba === "pendentes" && (
+          {aba === "pendentes" && (!itens.length || itens.some((p) => p.tipo === "mensagem")) && (
             <p className="assinatura-nota">
               <Ic n="shield" t={20} />
               <span>
@@ -297,16 +323,30 @@ type PropsPedido = {
   acoes: Acoes;
   aoEditar: (editando: boolean) => void;
   semVerConversa?: boolean;
+  aoNascer?: (p: Pedido) => void;
+  aoDesfazerRegra?: () => void;
 };
 
 function PedidoPc(props: PropsPedido) {
   const { p, acoes } = props;
   const erro = acoes.erro?.id === p.id ? acoes.erro.texto : null;
   const nav = dadosNav(p);
+  const fer = dadosFerramenta(p);
+  const daFerramenta = !!fer?.acao;
   return (
-    <article className="pedido">
+    <article className={`pedido${daFerramenta ? " ferramenta" : ""}`}>
       <Etiqueta
-        icone={nav ? (nav.dominio_mudou ? "alert" : nav.pedido === "hand_off" ? "login" : "globe") : ICONE_TIPO[p.tipo]}
+        icone={
+          daFerramenta
+            ? iconeDaFerramenta(fer.icone)
+            : nav
+              ? nav.dominio_mudou
+                ? "alert"
+                : nav.pedido === "hand_off"
+                  ? "login"
+                  : "globe"
+              : ICONE_TIPO[p.tipo]
+        }
         rotulo={nav ? rotuloNav(nav) : rotuloDoPedido(p)}
         meta={metaDoPedido(p)}
       />
@@ -322,6 +362,15 @@ function PedidoPc(props: PropsPedido) {
         ) : (
           <HistoricoNavegador p={p} api={props.api} />
         )
+      ) : daFerramenta && p.aba !== "recusadas" ? (
+        <PedidoFerramenta
+          p={p}
+          api={props.api}
+          acoes={acoes}
+          aoEditar={props.aoEditar}
+          aoNascer={props.aoNascer}
+          aoDesfazerRegra={props.aoDesfazerRegra}
+        />
       ) : p.aba === "pendentes" ? (
         <Pendente {...props} />
       ) : p.aba === "aprovadas" ? (
@@ -377,6 +426,12 @@ function DeMemoria({ p }: { p: Pedido }) {
 
 function Paragrafo({ p }: { p: Pedido }) {
   const resumo = typeof p.dados?.resumo === "string" ? p.dados.resumo : "";
+  if (dadosFerramenta(p)?.acao)
+    return (
+      <p className="fe-resumo">
+        <Resumo texto={resumo || p.texto} />
+      </p>
+    );
   if (p.tipo === "frente") {
     const nome = typeof p.dados?.nome === "string" ? p.dados.nome : p.texto;
     return (
@@ -748,7 +803,7 @@ function Recusada({ p, api, acoes }: PropsPedido) {
       className="btn sec"
       onClick={() => acoes.fazer(p, () => api.reabrir(p.id), "Reaberto como rascunho.")}
     >
-      Reabrir como rascunho
+      {p.tipo === "ferramenta" ? "Reabrir" : "Reabrir como rascunho"}
     </button>
   );
   if (p.tipo !== "mensagem") {

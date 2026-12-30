@@ -532,7 +532,7 @@ class Portao:
         ev.set()
         return True
 
-    def desfazer(self, aid: str) -> dict[str, Any]:
+    def desfazer(self, aid: str, onde: str = "pc") -> dict[str, Any]:
         """Volta uma ação feita. Vira outra linha do histórico, e a original fica marcada."""
         a = self.livro.acao(aid)
         if not a["pode_desfazer"]:
@@ -561,7 +561,7 @@ class Portao:
             raise AcaoFalhou("não consegui desfazer") from e
         em = self.livro.agora().isoformat(timespec="seconds")
         self.livro.mudar(aid, estado=DESFEITO if not feito.faltou else a["estado"], desfeita_em=em,
-                         desfazer=None, progresso={"desfeito": feito.texto})  # fmt: skip
+                         desfazer=None, progresso={"desfeito": feito.texto, "onde": onde})  # fmt: skip
         self.livro.anotar(
             c.id, c.titulo, feito.historico, ferramenta=a["ferramenta"], icone="desfez", mudou=True, estado=DESFEITO,
             deixou="desfez", fez=feito.fez or feito.texto, onde=feito.onde, sub=feito.aviso, conversa=a["conversa"],

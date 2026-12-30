@@ -69,6 +69,8 @@ def test_aprovar_editando_e_sem_perguntar_mais(m):
     assert a["texto"] == "Adicionou Clube 2 à coleção" and a["conversa"] == cid and a["aprovado_onde"] == "pc"
     assert "desfazer" not in a
     assert m.c.post(f"/api/portao/acoes/{a['id']}/desfazer").json()["estado"] == "desfeito"
+    (feita,) = m.c.get("/api/aprovacoes?aba=aprovadas").json()["itens"]
+    assert feita["acao"]["progresso"]["onde"] == "pc" and feita["acao"]["texto"] == "Adicionou Clube 2 à coleção"
     assert m.c.post(f"/api/portao/acoes/{a['id']}/desfazer").status_code == 409
     rid = regras["regras"][0]["id"]
     assert m.c.delete(f"/api/portao/regras/{rid}").json()["regras"] == []

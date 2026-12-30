@@ -124,7 +124,7 @@ class PeloPortao:
         else:
             situacao = self._login(cid)
         a = self.livro.do_pedido(p["id"])
-        campos = ("id", "estado", "progresso", "pode_desfazer", "abrir", "sub", "desfeita_em")
+        campos = ("id", "estado", "texto", "progresso", "pode_desfazer", "abrir", "sub", "desfeita_em")
         return {"situacao": situacao, "acao": {k: a[k] for k in campos} if a else None}
 
     def conferir(self, itens: list[dict[str, Any]], agora: float) -> None:
@@ -271,9 +271,9 @@ def rotas_portao(app: FastAPI, pp: PeloPortao | None, fila: Aprovacoes | None, c
         return d
 
     @r.post("/portao/acoes/{aid}/desfazer")
-    def desfazer(aid: str):
+    def desfazer(aid: str, request: Request):
         try:
-            return _acao(pp.p.desfazer(aid))
+            return _acao(pp.p.desfazer(aid, "celular" if request.headers.get("x-alice-aparelho") else "pc"))
         except AcaoInexistente:
             raise HTTPException(404, "essa ação não existe mais") from None
         except Conflito as e:

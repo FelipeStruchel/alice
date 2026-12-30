@@ -1,4 +1,5 @@
 /** O que o PC e o celular dividem nas telas de Aprovações e WhatsApp: textos, agrupamentos e a comparação. */
+import { metaDaFerramenta } from "./ferramentas";
 import { grupo } from "./formatos";
 import type { ConexaoWhatsApp, DadosConvite, DadosNavegador, Pedido, ResumoWhatsApp } from "./tipos";
 
@@ -46,7 +47,9 @@ export const ROTULO_TIPO: Record<Pedido["tipo"], string> = {
   convite: "Convite em seu nome",
 };
 
-export const rotuloDoPedido = (p: Pedido) => (p.arquivo ? "Mensagem com arquivo" : ROTULO_TIPO[p.tipo]);
+/** Uma ação de ferramenta leva o nome do conector ("Google Agenda"). */
+export const rotuloDoPedido = (p: Pedido) =>
+  p.arquivo ? "Mensagem com arquivo" : (texto(p.dados, "acao") && texto(p.dados, "ferramenta")) || ROTULO_TIPO[p.tipo];
 
 const GRUPO_TIPO: Record<Pedido["tipo"], string> = {
   mensagem: "Mensagens em seu nome",
@@ -103,6 +106,7 @@ export function porQuePede(d: DadosNavegador): string {
 /** A linha cinza ao lado do tipo: para quem, por onde e quando, conforme a situação. */
 export function metaDoPedido(p: Pedido, agora: Date = new Date(), curta = false): string {
   if (p.tipo === "convite") return metaDoConvite(p, agora, curta);
+  if (p.tipo === "ferramenta" && p.dados?.acao) return metaDaFerramenta(p, agora, curta);
   const nav = dadosNav(p);
   if (nav) {
     const partes = [siteCurto(nav.dominio)];
@@ -220,7 +224,9 @@ export function agrupar(itens: Pedido[], por: Agrupar, agora: Date = new Date())
     } else if (por === "tipo") {
       pegar(p.tipo, GRUPO_TIPO[p.tipo]).itens.push(p);
     } else {
-      const g = grupo(p.resolvido_em ?? p.atualizado_em, agora);
+      // uma ação de ferramenta que ainda anda fica no alto, em "Agora"
+      const g =
+        p.tipo === "ferramenta" && p.estado === "aprovada" ? "Agora" : grupo(p.resolvido_em ?? p.atualizado_em, agora);
       pegar(g, g).itens.push(p);
     }
   }
@@ -228,6 +234,7 @@ export function agrupar(itens: Pedido[], por: Agrupar, agora: Date = new Date())
   for (const g of grupos) g.conta = conta(g.itens);
   if (por === "frente")
     grupos.sort((a, b) => (a.chave === SEM_FRENTE ? 1 : b.chave === SEM_FRENTE ? -1 : b.itens.length - a.itens.length));
+  if (por === "data") grupos.sort((a, b) => Number(b.chave === "Agora") - Number(a.chave === "Agora"));
   if (por === "tipo") {
     const ordem = ["navegador", "mensagem", "convite", "ferramenta", "segredo", "frente"];
     grupos.sort((a, b) => ordem.indexOf(a.chave) - ordem.indexOf(b.chave));

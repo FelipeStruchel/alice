@@ -401,6 +401,20 @@ export const DESENHOS = {
     ["path", { d: "M14 3v4h4M10 12h5M10 16h5" }],
   ],
   pasta: [["path", { d: "M3.5 6.5h6l2 2.5h9v10h-17z" }]],
+  // ferramentas, cofre e mexer no PC
+  nota: [
+    ["path", { d: "M5 4h14v11l-5 5H5z" }],
+    ["path", { d: "M14 20v-5h5M8.5 8.5h7M8.5 12h5" }],
+  ],
+  historico: [
+    ["path", { d: "M4 12a8 8 0 1 0 2.6-5.9" }],
+    ["path", { d: "M4 4.5v4h4" }],
+    ["path", { d: "M12 8v4.3l2.8 1.7" }],
+  ],
+  mover: [
+    ["path", { d: "M3.5 6.5h6l2 2.5h9v10h-17z" }],
+    ["path", { d: "M9 14h6M12.5 11.5L15 14l-2.5 2.5" }],
+  ],
   copiar: [
     ["rect", { x: "8", y: "8", width: "12", height: "12", rx: "2" }],
     ["path", { d: "M16 8V4H4v12h4" }],

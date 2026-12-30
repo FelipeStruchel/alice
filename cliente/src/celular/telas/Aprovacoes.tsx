@@ -5,6 +5,7 @@ import {
   type AbaAprovacoes,
   agrupar,
   comparar,
+  dadosFerramenta,
   FRASE_ARQUIVO_SUMIU,
   filtrar,
   filtroDeFrentes,
@@ -24,6 +25,8 @@ import { T } from "../componentes/base";
 import { type Confirmacao, FolhaDigital, resumo } from "../componentes/FolhaDigital";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
+import { AcaoNaFila } from "../ferramentas/AcaoNaFila";
+import { FolhaDaAcao } from "../ferramentas/FolhaDaAcao";
 import { cor, fonte } from "../tema";
 import { CartaoConvite } from "./Convite";
 import { CartaoNavegador } from "./Navegador";
@@ -57,6 +60,7 @@ export function Aprovacoes({ editar, abrirNav, abrirConvite, abrirConector, aoMu
   const [filtro, setFiltro] = useState("todas");
   const [pendentes, setPendentes] = useState<number | null>(null);
   const [confirmando, setConfirmando] = useState<Confirmacao | null>(null);
+  const [acao, setAcao] = useState<Pedido | null>(null);
   const [puxando, setPuxando] = useState(false);
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
 
@@ -96,16 +100,35 @@ export function Aprovacoes({ editar, abrirNav, abrirConvite, abrirConector, aoMu
     else fazer(() => api.aprovar(p.id));
   };
 
+  /** Uma ação de ferramenta: vai com o que ele viu, e pede a digital quando não dá para liberar. */
+  const aprovarAcao = (p: Pedido, com?: "digital" | "pin") =>
+    fazer(async () => {
+      const r = await api.aprovar(p.id, {
+        visto: String(p.dados?.marca ?? ""),
+        ...(com ? { confirmado_com: com } : {}),
+      });
+      if (r.estado === "falhou") throw new Error(`${r.falha ?? ""}. Está em Aprovadas, com o motivo.`);
+    });
+
   const itens = lista?.itens ?? [];
+  // o que ainda anda no PC se atualiza sozinho
+  const andando = itens.some((p) => p.tipo === "ferramenta" && p.estado === "aprovada");
+  useEffect(() => {
+    if (!andando || !pcLigado) return;
+    const t = setInterval(carregar, 2000);
+    return () => clearInterval(t);
+  }, [andando, pcLigado, carregar]);
   const linhas = aba === "pendentes" ? filtroDeFrentes(itens) : [];
   const atual = linhas.some((l) => l.chave === filtro) ? filtro : "todas";
   const grupos = agrupar(aba === "pendentes" ? filtrar(itens, atual) : itens, aba === "pendentes" ? "frente" : "data");
+  // só com ações de ferramenta sem frente, a lista é corrida, sem fichas nem título de grupo
+  const comFrente = itens.some((p) => p.frentes.length > 0 || p.tipo !== "ferramenta");
   const nPend = pendentes ?? lista?.pendentes ?? 0;
 
   return (
     <Tela>
-      <View style={{ flex: 1, paddingHorizontal: 16, paddingTop: 12 }}>
-        <T accessibilityRole="header" style={e.titulo}>
+      <View style={{ flex: 1, paddingHorizontal: 20, paddingTop: 14 }}>
+        <T accessibilityRole="header" style={s.titulo}>
           Aprovações
         </T>
         <View accessibilityRole="tablist" style={s.seg}>
@@ -130,7 +153,7 @@ export function Aprovacoes({ editar, abrirNav, abrirConvite, abrirConector, aoMu
             </Pressable>
           ))}
         </View>
-        {linhas.length > 1 && (
+        {comFrente && linhas.length > 1 && (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -148,10 +171,10 @@ export function Aprovacoes({ editar, abrirNav, abrirConvite, abrirConector, aoMu
             ))}
           </ScrollView>
         )}
-        <AvisoDoPc estado={estado} tentarAgora={() => canal.tentarAgora()} />
+        <AvisoDoPc estado={estado} tentarAgora={() => canal.tentarAgora()} style={{ marginHorizontal: 0 }} />
         <ScrollView
-          style={{ flex: 1, marginTop: 12 }}
-          contentContainerStyle={{ gap: 12, paddingBottom: 24 }}
+          style={{ flex: 1 }}
+          contentContainerStyle={{ gap: 12, paddingTop: 12, paddingBottom: 24 }}
           refreshControl={
             <RefreshControl
               refreshing={puxando}
@@ -173,11 +196,25 @@ export function Aprovacoes({ editar, abrirNav, abrirConvite, abrirConector, aoMu
           )}
           {grupos.map((g) => (
             <View key={g.chave} style={{ gap: 12 }}>
-              <T accessibilityRole="header" style={e.h2}>
-                {aba === "pendentes" ? `${g.titulo} · ${g.conta}` : g.titulo}
-              </T>
+              {(comFrente || aba !== "pendentes") && (
+                <T accessibilityRole="header" style={[e.h2, !comFrente && { marginTop: 18, marginHorizontal: 0 }]}>
+                  {aba === "pendentes" ? `${g.titulo} · ${g.conta}` : g.titulo}
+                </T>
+              )}
               {g.itens.map((p) =>
-                p.tipo === "navegador" && p.aba === "pendentes" ? (
+                dadosFerramenta(p)?.acao ? (
+                  <View key={`${p.id}-${p.atualizado_em}`} style={{ marginTop: -12 }}>
+                    <AcaoNaFila
+                      p={p}
+                      api={api}
+                      pcLigado={pcLigado}
+                      aprovar={() => (dadosFerramenta(p)?.digital ? setAcao(p) : aprovarAcao(p))}
+                      editar={() => editar(p)}
+                      fazer={fazer}
+                      abrirConector={abrirConector}
+                    />
+                  </View>
+                ) : p.tipo === "navegador" && p.aba === "pendentes" ? (
                   <CartaoNavegador key={`${p.id}-${p.atualizado_em}`} p={p} abrir={() => abrirNav(p)} fazer={fazer} />
                 ) : p.tipo === "convite" ? (
                   <CartaoConvite
@@ -203,6 +240,17 @@ export function Aprovacoes({ editar, abrirNav, abrirConvite, abrirConector, aoMu
           ))}
         </ScrollView>
       </View>
+      {acao && (
+        <FolhaDaAcao
+          titulo={`${dadosFerramenta(acao)?.acao ?? "Aprovar"}?`}
+          texto={dadosFerramenta(acao)?.curto ?? dadosFerramenta(acao)?.resumo ?? acao.texto}
+          aoFechar={() => setAcao(null)}
+          confirmar={(com) => {
+            setAcao(null);
+            return aprovarAcao(acao, com);
+          }}
+        />
+      )}
       {confirmando && (
         <FolhaDigital
           c={confirmando}
@@ -411,27 +459,20 @@ function Linha({ tom, texto }: { tom: "warn" | "bad"; texto: string }) {
 }
 
 const s = StyleSheet.create({
-  seg: {
-    flexDirection: "row",
-    backgroundColor: cor.linhaSuave,
-    borderRadius: 12,
-    padding: 3,
-    marginTop: 14,
-    marginHorizontal: 4,
+  titulo: { fontFamily: fonte.serif, fontSize: 30, lineHeight: 36 },
+  seg: { flexDirection: "row", gap: 4, marginTop: 14, borderBottomWidth: 1, borderBottomColor: cor.linha },
+  segItem: {
+    paddingHorizontal: 12,
+    minHeight: 44,
+    justifyContent: "center",
+    borderBottomWidth: 3,
+    borderBottomColor: "transparent",
   },
-  segItem: { flex: 1, borderRadius: 9, minHeight: 38, alignItems: "center", justifyContent: "center" },
-  segAtivo: {
-    backgroundColor: cor.branco,
-    shadowColor: cor.tinta,
-    shadowOpacity: 0.12,
-    shadowRadius: 2,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
-  },
-  segTexto: { fontSize: 14, fontFamily: fonte.sansMedia, color: cor.apoio },
+  segAtivo: { borderBottomColor: cor.ultramar },
+  segTexto: { fontSize: 15, fontFamily: fonte.sansMedia, color: cor.nevoa },
   segTextoAtivo: { fontFamily: fonte.sansForte, color: cor.tinta },
   fichas: { flexGrow: 0, marginTop: 12 },
-  fichasMiolo: { gap: 8, paddingHorizontal: 4 },
+  fichasMiolo: { gap: 8 },
   linhaBotoes: { flexDirection: "row", gap: 8 },
   paragrafo: { fontSize: 15, lineHeight: 22 },
   metas: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },

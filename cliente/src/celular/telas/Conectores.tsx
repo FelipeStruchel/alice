@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import type { NomeDesenho } from "../../nucleo/desenhos";
+import { type ConectorFora, frasesDaQueda, type QuedaConector } from "../../nucleo/ferramentas";
 import { type EstadoPecaNav, estadoDaPeca, MB, type PecaNavegador, versaoCurta } from "../../nucleo/navegadorPeca";
 import type { Conector, Pedido, ResumoNavegador, ResumoWhatsApp } from "../../nucleo/tipos";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
+import { Desenho } from "../componentes/aprov";
 import { estilos as base, T } from "../componentes/base";
 import { Seta, Voltar } from "../componentes/icones";
 import { Tela } from "../componentes/Tela";
@@ -45,7 +48,10 @@ type LinhaCel = {
   andamento?: number;
 };
 
-const MARCA_AGENDA: Marca = { letra: "A", cor: "azul" };
+const marcaDe = (c: Conector): Marca =>
+  c.nome === "google-agenda"
+    ? { letra: "A", cor: "azul" }
+    : { letra: c.titulo.slice(0, 1).toUpperCase(), cor: "cinza" };
 
 /** A linha do WhatsApp em Ligados (canvas "Alice: conectores", celular). */
 function linhaDoZap(z: ResumoWhatsApp, abrir: () => void): LinhaCel | null {
@@ -190,8 +196,12 @@ export function Conectores({
   ligarNavegador,
   resolverChrome,
   verVersaoNavegador,
+  abrirHistorico,
+  abrirSemPerguntar,
 }: {
   voltar: () => void;
+  abrirHistorico: () => void;
+  abrirSemPerguntar: () => void;
   abrir: (nome: string) => void;
   abrirWhatsApp: () => void;
   abrirNavegador: () => void;
@@ -210,6 +220,8 @@ export function Conectores({
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [peca, setPeca] = useState<PecaNavegador | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [liberadas, setLiberadas] = useState<number | null>(null);
+  const [deFora, setDeFora] = useState<ConectorFora[]>([]);
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
   const estPeca = estadoDaPeca(peca, nav);
   const andando =
@@ -227,6 +239,11 @@ export function Conectores({
   useEffect(() => {
     if (!pcLigado) return;
     api.conectores().then(setLista, (e) => setErro((e as Error).message));
+    api.conectoresDeFora().then(setDeFora, () => setDeFora([]));
+    api.regrasDela().then(
+      (r) => setLiberadas(r.regras.length),
+      () => setLiberadas(null),
+    );
     api.whatsapp().then(setZap, () => setZap(null));
     api.navegador().then(setNav, () => setNav(null));
     api.aprovacoes("pendentes").then(
@@ -237,6 +254,28 @@ export function Conectores({
 
   const retomar = () =>
     api.retomarNavegador().then(setNav, (e) => setErro(`Não consegui retomar: ${(e as Error).message}`));
+
+  /** Um conector que caiu: religando sozinho ou desligado por falha, com o botão. */
+  const comQueda = (id: string, q: QuedaConector): Partial<LinhaCel> =>
+    q.desligado
+      ? {
+          sub: "Desligado por falha",
+          subCor: cor.apagar,
+          ponto: undefined,
+          botao: {
+            rotulo: "Ligar de novo",
+            onPress: () =>
+              api.ligarDeNovo(id).then(
+                (r) => {
+                  setErro(r.ligou ? null : r.motivo);
+                  api.conectores().then(setLista, () => {});
+                  api.conectoresDeFora().then(setDeFora, () => {});
+                },
+                (e) => setErro((e as Error).message),
+              ),
+          },
+        }
+      : { sub: frasesDaQueda(q).estado, subCor: "#2A2EB0", ponto: { tom: "andando", rotulo: "Religando" } };
 
   const plugins = lista ?? [];
   const ligados: LinhaCel[] = [];
@@ -265,27 +304,38 @@ export function Conectores({
     if (c.situacao === "conectado")
       ligados.push({
         chave: c.nome,
-        marca: MARCA_AGENDA,
+        marca: marcaDe(c),
         titulo: c.titulo,
-        sub: "Compromissos",
+        sub: c.nome === "google-agenda" ? "Compromissos" : "Pronto",
         ponto: { tom: "ok", rotulo: "Conectado" },
         onPress: () => abrir(c.nome),
+        ...(c.queda ? comQueda(c.nome, c.queda) : {}),
       });
     else if (c.situacao === "reconectar")
       ligados.push({
         chave: c.nome,
-        marca: MARCA_AGENDA,
+        marca: marcaDe(c),
         titulo: c.titulo,
         sub: "Precisa reconectar",
         botao: { rotulo: "Reconectar", onPress: () => abrir(c.nome) },
         onPress: () => abrir(c.nome),
       });
   }
+  for (const c of deFora)
+    ligados.push({
+      chave: `fora-${c.id}`,
+      marca: { letra: c.titulo.slice(0, 1).toUpperCase(), cor: "cinza" },
+      titulo: c.titulo,
+      sub: "Fora do catálogo. Sempre pergunta.",
+      ponto: { tom: "ok", rotulo: "Pronto" },
+      ...(c.queda ? comQueda(c.id, c.queda) : {}),
+      ...(c.mudou ? { sub: "Mudou. Confira no computador.", subCor: tom.ambar, ponto: undefined } : {}),
+    });
   const disponiveis: LinhaCel[] = plugins
     .filter((c) => c.situacao === "desconectado")
     .map((c) => ({
       chave: c.nome,
-      marca: MARCA_AGENDA,
+      marca: marcaDe(c),
       titulo: c.titulo,
       sub: "Sua conta Google",
       botao: { rotulo: "Conectar", onPress: () => abrir(c.nome) },
@@ -315,10 +365,59 @@ export function Conectores({
         </T>
         <AvisoDoPc estado={estado} tentarAgora={() => canal.tentarAgora()} />
         {erro && <T style={estilos.nota}>{`Não consegui abrir: ${erro}`}</T>}
+        {liberadas !== null && (
+          <View style={estilos.secaoCon}>
+            <Atalho
+              icone="shield"
+              titulo="O que ela faz sem perguntar"
+              sub={liberadas === 1 ? "1 coisa liberada" : liberadas ? `${liberadas} coisas liberadas` : "Nada liberado"}
+              aoTocar={abrirSemPerguntar}
+              primeiro
+            />
+            <Atalho
+              icone="historico"
+              titulo="O que a Alice fez"
+              sub="Cada ação e quem pediu"
+              aoTocar={abrirHistorico}
+            />
+          </View>
+        )}
         {ligados.length > 0 && <Secao titulo={`Ligados · ${ligados.length}`} linhas={ligados} />}
         {disponiveis.length > 0 && <Secao titulo={`Disponíveis · ${disponiveis.length}`} linhas={disponiveis} />}
       </ScrollView>
     </Tela>
+  );
+}
+
+function Atalho({
+  icone,
+  titulo,
+  sub,
+  aoTocar,
+  primeiro,
+}: {
+  primeiro?: boolean;
+  icone: NomeDesenho;
+  titulo: string;
+  sub: string;
+  aoTocar: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={titulo}
+      onPress={aoTocar}
+      style={[estilos.linhaCon, primeiro && { borderTopWidth: 0 }]}
+    >
+      <View style={[estilos.marca, { backgroundColor: corDeFrente.indigo.fundo }]}>
+        <Desenho n={icone} t={20} c={corDeFrente.indigo.letra} e={1.9} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T style={estilos.nomeCon}>{titulo}</T>
+        <T style={estilos.subCon}>{sub}</T>
+      </View>
+      <Seta tamanho={18} cor={cor.nevoa} />
+    </Pressable>
   );
 }
 

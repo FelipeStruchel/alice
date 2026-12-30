@@ -1,6 +1,14 @@
 // A alice-api de mentira dos testes (com os exemplos do design), num estado do WhatsApp escolhido pela URL:
 // ?estado=conectado|pausado|parado|vincular|desvinculado|sem-whatsapp
-import type { ConversaZap, Pedido, ResumoNavegador, ResumoWhatsApp } from "../../../src/nucleo";
+import type {
+  Conector,
+  ConversaZap,
+  Pedido,
+  QuedaConector,
+  ResumoNavegador,
+  ResumoWhatsApp,
+} from "../../../src/nucleo";
+import { DISCOS, em, pedidosFeitos, servidorDeFerramentas } from "../../../teste/ferramentasFalso";
 import { cartao, daqui, lembrete, servidorDeLembretes } from "../../../teste/lembretesFalso";
 import { servidorDoSabe } from "../../../teste/sabeFalso";
 import { servidorComFila } from "../../../teste/servidorAprovacoes";
@@ -333,6 +341,9 @@ export const servidorDaUrl = () => {
     avisos: q.get("avisos"),
     sabe: q.get("sabe"),
   });
+  // ?fer=pedidos|feitas|vazio|falha|fora: as telas de ferramentas (o portão de mentira dos testes)
+  const fer = q.get("fer");
+  if (fer) return ferramentasDaVitrine(fer, s);
   // ?visual=1 põe na lista uma conversa por quadro das respostas visuais (#/c/q-1, #/c/q-13)
   if (q.has("visual")) return visualFalso(s);
   const conversas = q.get("conversas");
@@ -500,4 +511,48 @@ export function servidorPara(
     else Object.assign(zap, { configurado: false, conexao: "desvinculado" });
     return new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json" } });
   };
+}
+
+/** As telas de ferramentas com os exemplos dos quadros, num estado. */
+function ferramentasDaVitrine(estado: string, base: (url: string, init?: RequestInit) => Promise<Response>) {
+  const queda = (x: Partial<QuedaConector>): QuedaConector => ({
+    desligado: false,
+    vezes: 2,
+    de: 3,
+    desde: em("9:12"),
+    ultima: em("9:40"),
+    motivo: "",
+    ...x,
+  });
+  const conector = (nome: string, titulo: string, o: object) =>
+    ({ nome, titulo, situacao: "conectado", conta: "", motivo: "", queda: null, ...o }) as unknown as Conector;
+  const { marca: _, ...discos } = DISCOS;
+  return servidorDeFerramentas(base, {
+    pedidos: estado === "feitas" ? pedidosFeitos() : estado === "nada" ? [] : undefined,
+    regras: estado === "vazio" ? [] : undefined,
+    acoes: estado === "vazio" ? [] : undefined,
+    semHistorico: estado === "falha",
+    erroAoOlhar:
+      estado === "sem-manifesto"
+        ? { codigo: "sem_manifesto", erro: "", detalhe: "", pasta: "discos-mcp" }
+        : estado === "com-erro"
+          ? {
+              codigo: "erro",
+              erro: "Ele não diz qual é o programa que liga. Quem fez precisa corrigir.",
+              detalhe: "server.json",
+              pasta: "discos-mcp",
+            }
+          : undefined,
+    conectores: [
+      conector("google-agenda", "Google Agenda", {}),
+      ...(estado === "quedas"
+        ? [
+            conector("clima", "Clima", { queda: queda({}) }),
+            conector("github", "GitHub", { queda: queda({ desligado: true, vezes: 3 }) }),
+          ]
+        : []),
+      conector("gmail", "Gmail", { situacao: "desconectado" }),
+    ],
+    deFora: estado === "mudou" ? [{ ...discos, conferido_em: em("9:00", 1), mudou: true, queda: null }] : [],
+  }).buscar;
 }
