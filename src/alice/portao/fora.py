@@ -179,6 +179,24 @@ def endereco(url: str) -> str:
     return p._replace(fragment="").geturl()
 
 
+_VARIAVEL = re.compile(r"[A-Z][A-Z0-9_]{1,59}")
+# o que muda como um programa abre não pode ser "a chave" de ninguém
+_VARIAVEL_NAO = re.compile(r"PATH|HOME|SHELL|ALICE_.*|LD_.*|DYLD_.*|PYTHON.*|NODE_.*|.*PROXY|COMSPEC|SYSTEMROOT|TE?MP")
+
+
+def _segredo(s: Any) -> dict[str, str] | None:
+    """Uma chave que ele diz que precisa. O endereço de onde pegar só aparece se for https."""
+    d = s if isinstance(s, dict) else {"nome": s}
+    nome, variavel, link = _texto(d.get("nome"), 60), str(d.get("variavel") or ""), str(d.get("link") or "")
+    if not nome:
+        return None
+    if not _VARIAVEL.fullmatch(variavel) or _VARIAVEL_NAO.fullmatch(variavel):
+        variavel = ""
+    u = urlsplit(link)
+    link = link if u.scheme == "https" and u.hostname and "@" not in u.netloc and len(link) <= 300 else ""
+    return {"nome": nome, "variavel": variavel, "ajuda": _texto(d.get("ajuda"), 120), "link": link}
+
+
 def olhar(
     fonte: dict[str, str], ocupados: set[str], *, abrir: Callable[[Alvo], Ligacao] | None = None
 ) -> dict[str, Any]:
@@ -218,14 +236,15 @@ def olhar(
         marca, guardado, veio = _marca_do_servidor(lista), {"tipo": "endereco", "url": url}, host
     if cid in RESERVADOS or cid in ocupados:
         raise NaoServe("erro", "Já existe um conector com esse nome.", f"id: {cid}")
-    segredos = [_texto(s.get("nome") if isinstance(s, dict) else s, 60) for s in (b.get("segredos") or [])[:5]]
+    segredos = [x for s in (b.get("segredos") or [])[:5] if (x := _segredo(s))]
     return {
         "id": cid,
         "titulo": titulo,
         "descricao": _texto(m.get("description"), 160),
         "ferramentas": ferramentas,
         "veio_de": veio,
-        "segredos": [s for s in segredos if s],
+        "segredos": [s["nome"] for s in segredos],
+        "chaves": segredos,
         "fonte": guardado,
         "marca": marca,
         "execucao": b.get("execucao") or {},
@@ -356,6 +375,7 @@ def _conector(r: dict[str, Any]) -> Conector:
         # só o nome, que ele viu ao ligar: a frase do pedido é a chamada como ela é, nunca a que o conector escreveu
         "acoes": {f["nome"]: {"titulo": f["titulo"]} for f in r["ferramentas"]},
         "execucao": ex,
+        "segredos": r.get("chaves") or [],
         "instrucoes": aviso,
     }
     return Conector(r["id"], r["titulo"], r["descricao"], {"_meta": {META: {"alice": alice}}}, fora=True)

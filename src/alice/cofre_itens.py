@@ -425,6 +425,13 @@ class Itens:
         self._usou(r["id"], c["nome"], "voce", f"{'copiou' if copiar else 'abriu'}, no {onde}", aberto=True)
         return self._abre(c["valor"])
 
+    def valor_para_ele(self, iid: str, campo: str) -> str:
+        """Sem anotar que foi aberto: a prévia da mensagem que ele vai aprovar e a conta da assinatura."""
+        r = self._linha(iid)
+        if r["tipo"] != DADO:
+            raise SemLicenca("só um dado protegido entra numa mensagem")
+        return self._abre(self._um_campo(r, campo)["valor"])
+
     def _um_campo(self, r: sqlite3.Row, campo: str) -> sqlite3.Row:
         cs = self._q("SELECT * FROM campo WHERE item_id=? ORDER BY ordem", (r["id"],))
         if not campo and len(cs) == 1:

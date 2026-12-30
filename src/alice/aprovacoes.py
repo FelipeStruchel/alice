@@ -50,6 +50,8 @@ PEDEM_DIGITAL = ("mensagem", "segredo", "convite")
 VOLTAM_A_PENDENTE = ("convite",)
 _SEM_VENCIMENTO = object()
 _JSON = ("responde", "lembrancas", "dados", "desatualizado", "aprovacao")
+# {{cofre:Plano de saúde/Carteirinha}} numa mensagem: o valor entra só na hora de mandar
+LUGAR_DO_COFRE = re.compile(r"\{\{\s*cofre:([^{}|]+?)(?:\|[^{}]*)?\s*\}\}")
 _MARCA = re.compile(r"\[\[(.+?)\]\]", re.S)
 
 _ESQUEMA = """
@@ -162,6 +164,7 @@ class Aprovacoes:
         self.agora = relogio or (lambda: datetime.now(UTC))
         self.validade, self.vencimento = validade, vencimento
         # Quem envia uma mensagem aprovada (o WhatsApp) e quem executa os outros tipos (frente, ferramenta...).
+        self.completar: Callable[..., str] = lambda texto, para="": texto  # ver alice.guardados.pedidos
         self.enviador: Callable[[dict[str, Any]], str] | None = None
         self.executores: dict[str, Callable[[dict[str, Any]], Any]] = {}
         # Chamado depois de cada mudança (por exemplo, para a tela atualizar o número na barra).
@@ -330,7 +333,7 @@ class Aprovacoes:
             titulo = "Login no navegador" if d.get("pedido") == "hand_off" else "Ação no navegador"
             self.avisar(f"{titulo}: {d.get('dominio') or 'site'}", resumo_pedido(p), f"aprovacoes/{p['id']}")
         elif p["tipo"] == "mensagem":
-            self.avisar(f"Aprovar mensagem para {p['destino']}?", sem_marcas(p["texto"]), f"aprovacoes/{p['id']}")
+            self.avisar(f"Aprovar mensagem para {p['destino']}?", resumo_pedido(p), f"aprovacoes/{p['id']}")
         elif p["tipo"] == "convite":
             self.avisar(f"Convite para {p['destino']}?", resumo_pedido(p), f"aprovacoes/{p['id']}")
         else:
@@ -395,6 +398,12 @@ class Aprovacoes:
             dados["arquivo_sha256"], dados["arquivo_nome"] = arq["sha256"], arq["nome"]
         return {"dados": dados, "assinatura": self.assinador.assinar(dados)}, _iso(agora), _iso(expira)
 
+    @staticmethod
+    def conferir_digital(p: dict[str, Any], origem: Origem | None) -> None:
+        digital = p["tipo"] in PEDEM_DIGITAL or bool((p["dados"] or {}).get("digital"))
+        if origem and origem.onde == "celular" and digital and origem.confirmado_com not in ("digital", "pin"):
+            raise ConfirmacaoNecessaria("confirme com a digital ou o PIN do celular")
+
     def aprovar(
         self,
         pid: str,
@@ -412,9 +421,7 @@ class Aprovacoes:
             raise Conflito("este pedido já foi resolvido")
         if p["desatualizado"] and not mesmo_assim:
             raise Conflito("a conversa andou depois deste rascunho")
-        digital = p["tipo"] in PEDEM_DIGITAL or bool((p["dados"] or {}).get("digital"))
-        if origem.onde == "celular" and digital and origem.confirmado_com not in ("digital", "pin"):
-            raise ConfirmacaoNecessaria("confirme com a digital ou o PIN do celular")
+        self.conferir_digital(p, origem)
         if p["tipo"] != "mensagem" and p["tipo"] not in self.executores:
             raise Conflito("ainda não há quem faça este tipo de pedido neste PC")
         editado = p["editado"]
@@ -432,7 +439,9 @@ class Aprovacoes:
                 raise Conflito("o arquivo mudou depois deste pedido")
             p = self._gravar(pid, dados={**p["dados"], "arquivo": {**arq, "sha256": atual["sha256"]}})
         final = texto if texto is not None else p["texto"]
-        aprovacao, em, expira = self._assinar(p, sem_marcas(final), origem)
+        # numa mensagem, a assinatura é do texto que vai chegar; o pedido guarda só o nome do que veio do cofre
+        completo = self.completar(sem_marcas(final)) if p["tipo"] == "mensagem" else sem_marcas(final)
+        aprovacao, em, expira = self._assinar(p, completo, origem)
         p = self._gravar(
             pid,
             estado=APROVADA,
@@ -794,7 +803,7 @@ def arquivo_do_pedido(p: dict[str, Any]) -> dict[str, Any] | None:
 def resumo_pedido(p: dict[str, Any]) -> str:
     """Uma linha para o aviso. No resumo de ações e sugestões, **nome** é negrito na tela; no aviso sai sem."""
     if p["tipo"] == "mensagem":
-        return sem_marcas(p["texto"])
+        return LUGAR_DO_COFRE.sub(lambda m: m.group(1).replace("/", ", "), sem_marcas(p["texto"]))
     d = p["dados"] or {}
     return str(d.get("resumo") or p["texto"] or "Pedido da Alice").replace("**", "")
 

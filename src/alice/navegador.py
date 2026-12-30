@@ -6,8 +6,9 @@ do Felipe ou quando um passo é dele (login, código, desafio de imagem). Aqui c
 na fila; o sim dele volta por ``/confirmar``, ``/devolvido``, ``/negar`` ou ``/preencher``.
 
 Login digitado no app: os valores passam por ``preencher`` de passagem, direto para o navegador. Nunca são
-gravados (SQLite, log, memória, conversa) nem repetidos em erro. Contrato completo no repositório do navegador,
-``docs/confirmacao-pelo-app.md``.
+gravados (SQLite, log, memória, conversa) nem repetidos em erro, a não ser no cofre, se ele pediu para guardar e o site
+aceitou. Um login do cofre só entra no endereço dele, e quem confere é daqui. Contrato completo no repositório do
+navegador, ``docs/confirmacao-pelo-app.md``.
 """
 
 from __future__ import annotations
@@ -19,13 +20,19 @@ import logging
 import os
 import re
 import threading
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
+from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
 from .aprovacoes import CANCELADA, FEITA, PENDENTE, RECUSADA, VENCIDA, Aprovacoes, Conflito, PedidoInexistente
+from .cofre_itens import LOGIN, SemLicenca, Vencido, parece_o_site, serve_no_site
+
+if TYPE_CHECKING:
+    from .cofre import Cofre
 
 log = logging.getLogger("alice.navegador")
 
@@ -188,8 +195,24 @@ def _quem(p: dict[str, Any]) -> str:
 class Navegador:
     """Liga os pedidos do navegador à fila: cria, fecha e executa. O laço de eventos roda numa thread."""
 
-    def __init__(self, controle: ControleNavegador, aprovacoes: Aprovacoes):
+    def __init__(
+        self,
+        controle: ControleNavegador,
+        aprovacoes: Aprovacoes,
+        *,
+        cofre: Cofre | None = None,
+        contar: Callable[[dict[str, Any], str, dict[str, Any] | None], None] | None = None,
+    ):
+        """`contar(pedido, linha, item guardado)`: o que a conversa mostra depois de entrar."""
         self.controle = controle
+        self.cofre, self._contar = cofre, contar or (lambda _p, _l, _i: None)
+        # o que falta fazer com um login em dois passos (e-mail, depois senha): id do pedido seguinte -> o que ele quis
+        self._no_meio: dict[str, dict[str, Any]] = {}
+        # o site acabou de receber a senha deste item: se pedir de novo, é porque não aceitou
+        self._tentou: dict[str, tuple[str, float]] = {}
+        self.em_segundo_plano: Callable[[Callable[[], None]], Any] = lambda f: threading.Thread(
+            target=f, daemon=True
+        ).start()
         self.fila = aprovacoes
         self._lock = threading.RLock()
         self.online = False
@@ -218,10 +241,10 @@ class Navegador:
                 "dominio": p.get("dominio"),
                 "url": p.get("url"),
                 "titulo": p.get("titulo"),
-                "elemento": p.get("elemento"),
-                "efeito": p.get("efeito"),
-                "motivo": p.get("motivo"),
-                "valores": p.get("valores") or [],
+                "elemento": self._sem_segredo(p.get("elemento")),
+                "efeito": self._sem_segredo(p.get("efeito")),
+                "motivo": self._sem_segredo(p.get("motivo")),
+                "valores": [self._sem_segredo(v) for v in p.get("valores") or []],
                 "campos": p.get("campos") or [],
                 "enviar": p.get("enviar"),
                 "vence": p.get("vence"),
@@ -229,9 +252,12 @@ class Navegador:
                 "sensivel": bool(p.get("sensivel")),
                 # no celular, ação sensível pede a digital
                 "digital": bool(p.get("sensivel")),
-                "resumo": _resumo(p),
+                "resumo": self._sem_segredo(_resumo(p)),
             }
-            return self.fila.criar(
+            if not confirmacao and p.get("handoff") == "login" and (recusou := self._recusou(p)):
+                dados["recusou"] = recusou
+            sozinho = None if confirmacao else self._login_sem_perguntar(p, dados)
+            item = self.fila.criar(
                 "navegador",
                 texto=p.get("efeito") or "",
                 destino=p.get("dominio") or "",
@@ -239,7 +265,75 @@ class Navegador:
                 dados=dados,
                 # confirmação vence junto com a do navegador; passo dele (login, desafio) espera o que for
                 vence_em=p.get("vence") if confirmacao else None,
+                avisar=sozinho is None,
             )
+        if sozinho is not None:  # ele deixou entrar neste site sem perguntar
+            pid, iid = item["id"], sozinho
+            self.em_segundo_plano(lambda: self._entrar_sozinho(pid, iid))
+        return item
+
+    # --- logins do cofre -----------------------------------------------------------------------
+    def _sem_segredo(self, t: Any) -> Any:
+        return self.cofre.mascarar(t) if self.cofre is not None and isinstance(t, str) else t
+
+    def _do_site(self, dominio: str) -> list[dict[str, Any]]:
+        if self.cofre is None or not dominio:
+            return []
+        return [i for i in self.cofre.itens.listar() if i["tipo"] == LOGIN and serve_no_site(i["site"], dominio)]
+
+    def _recusou(self, p: dict[str, Any]) -> str | None:
+        """O item do cofre cuja senha o site acabou de não aceitar."""
+        dom = p.get("dominio") or ""
+        tentou = self._tentou.get(dom)
+        if tentou is None or time.monotonic() - tentou[1] > 180:
+            return None
+        return tentou[0] if any(c.get("chave") == "senha" for c in p.get("campos") or []) else None
+
+    def _login_sem_perguntar(self, p: dict[str, Any], dados: dict[str, Any]) -> str | None:
+        if p.get("handoff") != "login" or not p.get("campos") or dados.get("recusou") or self.cofre is None:
+            return None
+        dom = p.get("dominio") or ""
+        for i in self._do_site(dom):
+            if i["situacao"] != "venceu" and self.cofre.itens.valendo(i["id"], quem="navegador", onde=dom):
+                return i["id"]
+        return None
+
+    def _entrar_sozinho(self, pid: str, iid: str) -> None:
+        try:
+            self.preencher(pid, {}, item=iid, liberado=True)
+        except Exception as e:  # noqa: BLE001 (não deu: o pedido continua em Aprovações, e ele decide)
+            log.warning("não consegui entrar sozinha: %s", type(e).__name__)
+            if (p := self.fila.obter(pid)) is not None and p["estado"] == PENDENTE:
+                self.fila.avisar_pedido(p)
+
+    def logins_para(self, p: dict[str, Any]) -> dict[str, Any]:
+        """O que a tela mostra num pedido de login: os do cofre para este site, o que o site recusou e o que parece
+        este site mas não é."""
+        d = p["dados"] or {}
+        if d.get("handoff") != "login" or p["estado"] != PENDENTE or self.cofre is None:
+            return {}
+        dom = d.get("dominio") or ""
+        campos = ("id", "nome", "usuario", "site", "situacao", "vence_em")
+        do_site = [
+            {**{k: i[k] for k in campos}, "pasta": (i["pasta"] or {}).get("nome", "")} for i in self._do_site(dom)
+        ]
+        out: dict[str, Any] = {"do_cofre": do_site}
+        if d.get("recusou") and (nome := next((i["nome"] for i in do_site if i["id"] == d["recusou"]), None)):
+            out["recusado"] = {"id": d["recusou"], "nome": nome}
+        if not do_site:
+            falso = next(
+                (
+                    i
+                    for i in self.cofre.itens.listar()
+                    if i["tipo"] == LOGIN and i["site"] and parece_o_site(i["site"], dom)
+                ),
+                None,
+            )
+            if falso is not None:
+                out["parece"] = {"id": falso["id"], "nome": falso["nome"], "site": falso["site"], "aberta": dom}
+        if d.get("navegador_id") in self._no_meio:
+            out["continua"] = True
+        return out
 
     def _fechar(self, nid: str, desfecho: str, quem: str | None, ev: dict[str, Any]) -> None:
         item = self._item(nid)
@@ -327,8 +421,122 @@ class Navegador:
             raise Conflito("este pedido já foi resolvido")
         return item
 
-    def preencher(self, pid: str, valores: dict[str, str], *, enviar: bool = True, onde: str = "pc") -> dict[str, Any]:
-        """Login digitado no app. Os valores vão direto ao navegador e não ficam em lugar nenhum daqui."""
+    def preencher(
+        self,
+        pid: str,
+        valores: dict[str, str],
+        *,
+        enviar: bool = True,
+        onde: str = "pc",
+        item: str = "",
+        liberado: bool = False,
+        nao_perguntar: bool = False,
+        guardar: dict[str, Any] | None = None,
+        atualizar: bool = False,
+    ) -> dict[str, Any]:
+        """O login vai direto ao navegador. `item`: o do cofre que ele escolheu (`liberado`: sem ele, por uma liberação
+        que vale). `guardar` ({nome, pasta_id}): o que ele digitou vai para o cofre, se o site aceitar. `atualizar`: a
+        senha digitada substitui a do item. Fora isso, o que foi digitado não fica em lugar nenhum daqui."""
+        p = self._pendente(pid)
+        d = p["dados"] or {}
+        if self.logins_para(p).get("parece"):
+            raise Conflito("esta página parece o site do seu login, mas não é; nada foi preenchido")
+        quis = self._no_meio.pop(d.get("navegador_id") or "", {})
+        item = item or quis.get("item", "")
+        guardar = guardar or quis.get("guardar")
+        atualizar, nao_perguntar = atualizar or bool(quis.get("atualizar")), nao_perguntar or bool(quis.get("sempre"))
+        tem = {c.get("chave") for c in d.get("campos") or []}
+        sugeriu = d.get("recusou") or item
+        if item and not valores.get("senha"):
+            valores = {**valores, **self._valores_do_item(item, tem, d.get("dominio") or "", not liberado)}
+        # o usuário digitado no passo anterior, para guardar junto com a senha deste
+        usuario = valores.get("usuario") or quis.get("usuario") or ""
+        senha = valores.get("senha") or ""
+        if atualizar and senha and not valores.get("usuario") and "usuario" in tem and self.cofre is not None:
+            valores = {**valores, "usuario": self.cofre.itens.obter(sugeriu)["usuario"]}
+        try:
+            r = self._preencher(pid, valores, enviar=enviar, onde=onde)
+        except (Conflito, ValueError, NavegadorFora):
+            if quis:
+                self._no_meio[d["navegador_id"]] = quis
+            raise
+        proximo = r["proximo"]
+        dom = d.get("dominio") or ""
+        aceitou = r["desfecho"] == "entrou"
+        if proximo is not None:
+            pd = proximo["dados"]
+            pede_senha = pd.get("handoff") == "login" and any(c.get("chave") == "senha" for c in pd.get("campos") or [])
+            aceitou = bool(senha) and not pede_senha
+            if senha and pede_senha and sugeriu:
+                self.fila.atualizar_dados(proximo["id"], {"recusou": sugeriu})
+                proximo = r["proximo"] = self.fila.obter(proximo["id"])
+            elif not senha and pede_senha:
+                self._no_meio[pd["navegador_id"]] = {
+                    "item": item,
+                    "guardar": guardar,
+                    "atualizar": atualizar,
+                    "sempre": nao_perguntar,
+                    "usuario": usuario,
+                }
+                if item:  # e-mail num passo, senha no outro: segue com o mesmo item
+                    r = self.preencher(proximo["id"], {}, enviar=enviar, onde=onde, item=item, liberado=liberado)
+                    return {**r, "pedido": self.fila.obter(pid)}
+        if not aceitou or self.cofre is None:
+            return r
+        self._tentou.pop(dom, None)
+        return {**r, **self._depois_de_entrar(p, item, guardar, atualizar, nao_perguntar, sugeriu, usuario, senha)}
+
+    def _valores_do_item(self, iid: str, tem: set[Any], dom: str, aprovado: bool) -> dict[str, str]:
+        if self.cofre is None:
+            raise Conflito("o cofre não está aberto")
+        it = self.cofre.itens
+        i = it.obter(iid)
+        out = {"usuario": i["usuario"]} if "usuario" in tem and i["usuario"] else {}
+        if "senha" in tem:
+            try:
+                out["senha"] = it.entregar(iid, quem="navegador", onde=dom, texto=f"entrou em {dom}", aprovado=aprovado)
+            except Vencido as e:
+                raise Conflito(f"a senha de {e.nome} venceu; troque no cofre") from None
+            except SemLicenca as e:
+                raise Conflito(str(e)) from None
+            self._tentou[dom] = (iid, time.monotonic())
+        return out
+
+    def _depois_de_entrar(
+        self, p: dict[str, Any], item: str, guardar: dict[str, Any] | None, atualizar: bool, sempre: bool,
+        sugeriu: str, usuario: str, senha: str,
+    ) -> dict[str, Any]:  # fmt: skip
+        """O site aceitou: guarda, atualiza ou libera o que ele pediu, e a conversa conta como foi."""
+        assert self.cofre is not None  # noqa: S101
+        it, dom = self.cofre.itens, (p["dados"] or {}).get("dominio") or ""
+        novo = None
+        if atualizar and senha and sugeriu:
+            v = it.obter(sugeriu)
+            ciclo = v["ciclo"]
+            vence = (it.agora() + timedelta(days=ciclo)).date().isoformat() if ciclo else None
+            it.trocar(sugeriu, senha, vence_em=vence, ciclo=ciclo)
+            item = sugeriu
+        elif guardar and senha:
+            nome, base, n = guardar.get("nome") or dom, guardar.get("nome") or dom, 2
+            while it.achar(nome) is not None:
+                nome, n = f"{base} {n}", n + 1
+            novo = it.guardar(LOGIN, nome, [("", senha)], site=dom, usuario=usuario,
+                              pasta_id=guardar.get("pasta_id") or None)  # fmt: skip
+        dono = novo or (it.obter(item) if item else None)
+        if sempre and dono is not None:
+            it.liberar(
+                dono["id"], quem="navegador", quem_titulo="Navegador da Alice", prazo="sempre", sem_perguntar=True
+            )
+        if dono is not None and novo is None:
+            linha = f"Entrou com o login {dono['nome']}, do cofre"
+        elif novo is not None:
+            linha = f"Entrou com o login {novo['nome']}, agora no cofre"
+        else:
+            linha = "Entrou com o login que você digitou. A senha não ficou guardada."
+        self._contar(p, linha, novo)
+        return {"guardou": {"id": novo["id"], "nome": novo["nome"]} if novo else None}
+
+    def _preencher(self, pid: str, valores: dict[str, str], *, enviar: bool, onde: str) -> dict[str, Any]:
         item = self._pendente(pid)
         d = item["dados"] or {}
         if d.get("pedido") != "hand_off" or not d.get("campos"):

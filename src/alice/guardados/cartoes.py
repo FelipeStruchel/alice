@@ -331,6 +331,10 @@ class Guardados:
     def _cofre_pedir__nao(self, q: dict[str, Any], d: dict[str, Any], c: dict[str, Any]) -> None:
         self._mudar(q["id"], "nao")
 
+    def guardou_login(self, conversa: str, resposta: str, item: dict[str, Any]) -> None:
+        self._cartao(conversa, resposta, "cofre_guardou", item=item["id"], nome=item["nome"], campo="",
+                     pasta=(item["pasta"] or {}).get("nome", ""))  # fmt: skip
+
     # ela já sabia
     def _ja_sabia(self, q: dict[str, Any], valor: str) -> None:
         achadas = self.onde_contou(valor)

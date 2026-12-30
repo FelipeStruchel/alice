@@ -33,6 +33,7 @@ from .grafo.derivador import FatoGrafo
 from .grafo.roteador import classificar, usa_grafo
 from .guardados.cartoes import Guardados
 from .guardados.dados import Dados
+from .guardados.pedidos import Segredos
 from .lembretes import Lembretes
 from .llm import Evento, ProvedorLLM, criar_provedor_leitura
 from .mcp_server import propor_rascunho
@@ -299,6 +300,15 @@ class Nucleo:
         self.guardados = Guardados(self, dados) if dados is not None else None
         if frentes is not None:
             cofre.itens.frente_aberta = self._frente_aberta
+        self.segredos: Segredos | None = None
+        if aprovacoes is not None:  # usar o que está no cofre sempre passa pela fila
+            self.segredos = Segredos(cofre.itens, aprovacoes)
+            self.segredos.frente_de = self._frente_da_conversa
+            self.segredos.ao_mudar_chave = self._chave_mudou
+            aprovacoes.completar = self.segredos.completar
+            if portao is not None:
+                portao.segredos = self.segredos
+        self._respondendo: dict[str, str] = {}  # conversa -> id da resposta em curso
         self.portao = portao  # toda ferramenta passa por ele (ver alice.portao)
         if portao is not None and aprovacoes is not None:
             portao.recuperar()
@@ -360,6 +370,25 @@ class Nucleo:
                     t["titulo"], t["regra"], r["previsto_em"], t["frente_id"]
                 )
 
+    def _frente_da_conversa(self, conversa: str) -> dict[str, str] | None:
+        f = self.frentes.frentes_do_chat(conversa) if self.frentes is not None and conversa else []
+        return {"id": f[0]["id"], "nome": f[0]["nome"]} if f else None
+
+    def _chave_mudou(self, quem: str) -> None:
+        """Um conector ganhou, perdeu ou trocou a chave: a próxima chamada abre o programa dele de novo."""
+        if self.portao is not None and quem.startswith("conector:"):
+            self.portao.soltar(quem.removeprefix("conector:"))
+
+    def _contar_do_login(self, pedido: dict, linha: str, guardou: dict | None) -> None:
+        """Embaixo da resposta em curso: "Entrou com o login Conta de luz, do cofre", e o login que foi guardado."""
+        conversa = self.conversa_do_pedido(pedido)
+        resposta = self._respondendo.get(conversa or "")
+        if self.arquivos is None or not conversa or not resposta:
+            return
+        self.arquivos.andar(resposta, "etapa", agora="Entrando no site", depois=linha, chave="login")
+        if guardou is not None and self.guardados is not None:
+            self.guardados.guardou_login(conversa, resposta, guardou)
+
     def _frente_aberta(self, frente_id: str) -> bool:
         """Para o que foi liberado "enquanto durar a frente": pausada ainda vale, finalizada ou apagada não."""
         assert self.frentes is not None  # noqa: S101
@@ -414,6 +443,7 @@ class Nucleo:
             frentes=self.frentes,
             redator=redator,
             em_segundo_plano=em_segundo_plano,
+            mascarar=self.cofre.mascarar,
         )
         return self.whatsapp
 
@@ -421,7 +451,7 @@ class Nucleo:
         """Liga o navegador da Alice: os pedidos dele (ação para aprovar, login) entram na fila."""
         if self.aprovacoes is None:
             raise RuntimeError("o navegador precisa da fila de aprovação")
-        self.navegador = Navegador(controle, self.aprovacoes)
+        self.navegador = Navegador(controle, self.aprovacoes, cofre=self.cofre, contar=self._contar_do_login)
         return self.navegador
 
     def _provedor_sintese(self) -> ProvedorLLM:
@@ -633,6 +663,7 @@ class Nucleo:
             with self._parar_lock:
                 if self._parar.get(conversa_id) is cancelar:
                     del self._parar[conversa_id]
+                    self._respondendo.pop(conversa_id, None)
 
     def _responder(
         self,
@@ -722,6 +753,7 @@ class Nucleo:
         resposta_id = uuid.uuid4().hex
         usadas: list[dict] = []
         fechados = 0
+        self._respondendo[conversa_id] = resposta_id
         sessao = conv["sessao_llm"]
         if self.guardados is not None and (
             aviso := self.guardados.cartoes_do_escondido(conversa_id, resposta_id, seguro)

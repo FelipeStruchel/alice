@@ -21,9 +21,9 @@ import json
 import logging
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..aprovacoes import Aprovacoes, Conflito
 from ..conectores import Conector
@@ -31,6 +31,9 @@ from . import navegador
 from .jeito import Feito, Jeito, JeitoDoManifesto, PrecisaConectar, Preparo, resultado_de
 from .ligacao import Alvo, ConectorCaiu, Ligacao
 from .livro import BARRADO, DESFEITO, EM_PARTE, FAZENDO, FEITO, NAO_DEU, AcaoInexistente, Livro
+
+if TYPE_CHECKING:
+    from ..guardados.pedidos import Segredos
 
 log = logging.getLogger("alice.portao")
 
@@ -88,7 +91,7 @@ class Portao:
         conector (nos testes, uma de mentira)."""
         self.pasta, self.conectores, self.livro, self.fila = Path(pasta), conectores, livro, fila
         self._jeitos = dict(jeitos or {})
-        self._ligar = ligar or (lambda c: Ligacao(alvo_do(c, self.pasta)).abrir())
+        self._ligar = ligar or (lambda c: Ligacao(self._com_as_chaves(c)).abrir())
         self._abertas: dict[str, Ligacao] = {}
         self._lock = threading.RLock()
         self._parar: dict[str, threading.Event] = {}
@@ -96,8 +99,27 @@ class Portao:
         self.ao_mudar: Callable[[], None] | None = None
         # "conectado", "reconectar", "desconectado": quem sabe é a alice-api, que cuida do login.
         self.situacao: Callable[[str], str] = lambda _cid: "conectado"
+        self.segredos: Segredos | None = None  # as chaves que os conectores usam, do cofre
         if fila is not None and fila.assinador is not None:  # só a alice-api executa
             fila.executores["ferramenta"] = self._executar_pedido
+
+    def _com_as_chaves(self, c: Conector) -> Alvo:
+        """Onde o conector está e, só na alice-api, as chaves que ele deixou este conector usar. O processo do modelo
+        abre o mesmo programa sem elas: dá para listar as ferramentas, e quem executa depois do sim é a alice-api."""
+        alvo = alvo_do(c, self.pasta)
+        if not c.segredos or self.segredos is None or self.fila is None or self.fila.assinador is None:
+            return alvo
+        chaves = self.segredos.chaves(f"conector:{c.id}", c.titulo, c.segredos)
+        return replace(alvo, ambiente={**alvo.ambiente, **chaves}) if chaves else alvo
+
+    def _pedir_chave(self, c: Conector, ctx: Contexto) -> dict[str, Any] | None:
+        """O pedido da primeira chave que falta para este conector funcionar, ou None."""
+        if self.segredos is None:
+            return None
+        for s in c.segredos:
+            if (p := self.segredos.pedir_chave(f"conector:{c.id}", c.titulo, s, ctx.conversa)) is not None:
+                return p
+        return None
 
     # --- conectores ------------------------------------------------------------------------------------------
     def conector(self, cid: str) -> Conector:
@@ -233,6 +255,20 @@ class Portao:
             return "recado", {"ok": False, "erro": d.por_que}
         if c.risco(ferramenta) == "leitura" and not c.fora or ferramenta in c.confirma_sozinho:
             return self._ler(c, ferramenta, args, ctx, d)
+        if c.segredos and not ctx.sem_ninguem and (p := self._pedir_chave(c, ctx)) is not None:
+            venceu = p["dados"]["o_que"] == "venceu"
+            return "recado", {
+                "ok": False,
+                "situacao": "chave_vencida" if venceu else "precisa_de_chave",
+                "pedido": p["id"],
+                "chave": p["dados"]["nome"],
+                "mensagem": f"{c.titulo} não pode ser usado: a chave {p['dados']['nome']} "
+                + (
+                    f"venceu em {p['dados']['venceu_em']}. Diga isso e que, se ela trocar, você faz na hora."
+                    if venceu
+                    else "espera o sim dela em Aprovações. Diga isso em uma frase."
+                ),
+            }
         try:
             preparo = self.jeito(cid).preparar(ferramenta, args)
         except (PrecisaConectar, AcaoFalhou, ValueError) as e:
@@ -292,18 +328,18 @@ class Portao:
     def _anotar_leitura(self, c: Conector, ferramenta: str, texto: str, ctx: Contexto, d: Decisao, **k: Any) -> None:
         self.livro.anotar(
             c.id, c.titulo, texto, ferramenta=ferramenta, icone=c.icone, deixou=d.deixou, chave=f"{ferramenta}:{texto}",
-            **self._de_onde(ctx), **k,
+            **self.de_onde(ctx), **k,
         )  # fmt: skip
 
     @staticmethod
-    def _de_onde(ctx: Contexto) -> dict[str, Any]:
+    def de_onde(ctx: Contexto) -> dict[str, Any]:
         return {"conversa": ctx.conversa or None, "resposta": ctx.resposta or None, "tarefa": ctx.tarefa or None}
 
     def _barrou(self, c: Conector, ferramenta: str, ctx: Contexto, por_que: str) -> None:
         titulo = JeitoDoManifesto(c.acoes).titulo(ferramenta)
         self.livro.anotar(
             c.id, c.titulo, f"Quis usar {titulo}", sub="foi barrado, nada foi feito", ferramenta=ferramenta,
-            icone="barrado", estado=BARRADO, fez=por_que, **self._de_onde(ctx),
+            icone="barrado", estado=BARRADO, fez=por_que, **self.de_onde(ctx),
         )  # fmt: skip
 
     # --- o pedido em Aprovações -------------------------------------------------------------------------------------
@@ -439,7 +475,7 @@ class Portao:
         return self.livro.anotar(
             c.id, c.titulo, preparo.titulo or ferramenta, ferramenta=ferramenta, icone=c.icone, mudou=True,
             estado=FAZENDO, deixou=d.deixou, regra=(d.regra or {}).get("id"), fez=preparo.resumo,
-            **self._de_onde(ctx), **k,
+            **self.de_onde(ctx), **k,
         )  # fmt: skip
 
     def _fazer(
