@@ -815,8 +815,25 @@ class Frentes:
                 else:  # sem nenhum trecho, a sugestão não tem mais de onde vir
                     self._con.execute("DELETE FROM sugestao WHERE id=?", (r["id"],))
 
-    def renomear_chat(self, conversa_id: str, de: str, para: str) -> None:
-        self._x("UPDATE chat SET titulo=? WHERE conversa_id=? AND titulo=?", (para, conversa_id, de))
+    def novo_nome_do_chat(self, conversa_id: str, titulo: str) -> None:
+        """A conversa mudou de nome: a lista de chats ligados e as sugestões mostram o novo."""
+        self._x("UPDATE chat SET titulo=? WHERE conversa_id=?", (titulo, conversa_id))
+        for r in self._q("SELECT id, dados FROM sugestao WHERE instr(dados, ?)", (conversa_id,)):
+            dados = json.loads(r["dados"])
+            for x in [dados, *(dados.get("trechos") or [])]:
+                if x.get("conversa_id") == conversa_id and "chat" in x:
+                    x["chat"] = titulo
+            self._x("UPDATE sugestao SET dados=? WHERE id=?", (json.dumps(dados, ensure_ascii=False), r["id"]))
+
+    def frentes_dos_chats(self) -> dict[str, list[dict[str, str]]]:
+        """De todas as conversas ligadas a alguma frente: {conversa_id: [{id, nome, inicial, cor}]}."""
+        out: dict[str, list[dict[str, str]]] = {}
+        for r in self._q(
+            "SELECT c.conversa_id, f.id, f.nome, f.inicial, f.cor FROM chat c JOIN frente f ON f.id=c.frente_id"
+            " ORDER BY c.ligado_em"
+        ):
+            out.setdefault(r["conversa_id"], []).append({k: r[k] for k in ("id", "nome", "inicial", "cor")})
+        return out
 
     def _frentes_das_raizes(self, episodio_ids: Iterable[str]) -> dict[str, list[dict[str, str]]]:
         ids = list(episodio_ids)

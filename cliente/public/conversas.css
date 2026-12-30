@@ -1,0 +1,157 @@
+/* Buscar, renomear e fixar conversas (design aprovado em 28/12/2026, canvas "Alice: buscar, renomear e fixar conversas"):
+   a lista da barra lateral, a caixa da busca, o nome virando campo e a faixa de procurar numa conversa. O app.css
+   aprovado não muda. */
+
+/* --- barra lateral --- */
+.cv-barra{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
+.cv-procurar{flex:none;display:flex;align-items:center;gap:10px;width:100%;background:none;border:1px solid #4A5088;border-radius:10px;padding:0 12px;min-height:40px;color:var(--lateral-texto);font-size:15px;text-align:left}
+.cv-procurar:hover,.cv-procurar:focus-visible{border-color:#A9ADFF}
+.cv-procurar span{flex:1;white-space:nowrap}
+.cv-procurar small{font-size:12px;color:var(--lateral-apoio)}
+.lateral :focus-visible{outline-color:#A9ADFF}
+.cv-estreito{display:none}
+.cv-lista{gap:0;scrollbar-color:#4A5088 transparent}
+.cv-lista>*{flex:none}
+.cv-lista h2{margin:16px 0 4px;padding:0 12px;line-height:18px;display:flex;align-items:center;gap:6px}
+.cv-linha{position:relative;display:flex;align-items:center;gap:4px;border-radius:8px;min-height:38px}
+.cv-linha>a{flex:1 1 0;min-width:0;line-height:20px;padding:9px 12px}
+.cv-linha.ativa,.cv-linha:hover,.cv-linha:focus-within,.cv-linha:has([aria-expanded="true"]){background:var(--lateral-ativa)}
+.cv-linha:is(.ativa,:hover,:focus-within)>a{color:#fff}
+.cv-linha .cv-menu{flex:none;width:0;overflow:hidden}
+.cv-linha:is(.ativa,:hover,:focus-within) .cv-menu,.cv-linha:has([aria-expanded="true"]) .cv-menu{width:auto;overflow:visible;margin-right:4px}
+.cv-linha:is(.ativa,:hover,:focus-within)>a{padding-right:0}
+.cv-linha.antes::before,.cv-linha.depois::after{content:"";position:absolute;left:8px;right:8px;height:2px;border-radius:1px;background:#A9ADFF}
+.cv-linha.antes::before{top:-1px}
+.cv-linha.depois::after{bottom:-1px}
+.cv-pontos{width:32px;height:32px;border:0;border-radius:8px;background:none;color:inherit;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.lateral .cv-pontos{color:#fff}
+.lateral .cv-pontos:is(:hover,[aria-expanded="true"]){background:#464C8C}
+.cv-menu .av-menu{width:240px}
+.cv-menu .av-menu small{white-space:nowrap}
+.cv-outras,.cv-sem-lista button,.lateral .cv-acoes-nome button{background:none;border:0;color:#C9CBFF;font-size:14px;font-weight:600;text-align:left}
+.cv-outras{display:flex;align-items:center;gap:6px;min-height:36px;padding:0 12px}
+.cv-sem-lista{padding:0 8px;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.5}
+.cv-sem-lista button{align-self:flex-start;min-height:36px;padding:0}
+.cv-osso{display:block;height:12px;border-radius:6px;background:#343A70;margin:13px 12px}
+.cv-lista .cv-trazendo{text-align:center;padding:10px 0 2px;font-size:13px}
+
+/* --- o nome virando campo --- */
+.cv-nome{display:flex;flex-direction:column;gap:6px;padding:2px 0}
+.cv-nome p{margin:0}
+.cv-nome input{width:100%;border:2px solid #A9ADFF;border-radius:8px;background:var(--branco);color:var(--tinta);font-size:15px;min-height:38px;padding:0 10px}
+.cv-nome input:focus-visible{outline:none}
+.cv-nome button{white-space:nowrap}
+.cv-acoes-nome{display:flex;flex-wrap:wrap;gap:0 16px}
+.lateral .cv-acoes-nome button{min-height:32px;padding:0 4px}
+.cv-dica-nome{font-size:14px;line-height:1.45;color:var(--nevoa)}
+.lista .cv-nome .cv-dica-nome{font-size:13px;line-height:1.45;padding:0 4px}
+.cv-pensando{display:flex;align-items:center;gap:12px;min-height:32px;font-size:14px;line-height:1.4;font-weight:500;color:var(--apoio)}
+.lista .cv-nome .cv-pensando{color:var(--lateral-texto);padding:0 4px;line-height:1.4}
+.lista .cv-nome .lb-alerta{color:#FFB4AB;padding:0 4px;line-height:1.45}
+.cv-pensando .onda{height:auto;flex:0 0 27px;width:27px}
+
+/* --- alto da conversa --- */
+.cab-conversa:has(.cv-alto,.cv-nome){padding:14px 40px;align-items:center;gap:8px 16px;min-height:73px}
+/* com uma linha embaixo do nome, a data fica na altura do nome */
+.cab-conversa:has(.cv-alto p,.cv-nome){align-items:flex-start}
+.cab-conversa:has(.cv-alto p)>span{line-height:36px}
+.cab-conversa:has(.cv-nome)>span{line-height:42px}
+.cv-alto{min-width:0;max-width:100%}
+.cv-alto>div{display:flex;align-items:center;gap:6px;min-width:0}
+.cv-alto h1{line-height:24px;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-alto .cv-pontos{width:36px;height:36px;color:var(--apoio)}
+.cv-alto .cv-pontos:hover{background:#ECEDF6}
+.cv-alto .cv-pontos[aria-expanded="true"]{background:#E1E3F1}
+.cab-conversa .cv-menu{position:relative;color:inherit;font-size:inherit}
+.cab-conversa .cv-fixada{display:inline-flex}
+.cv-alto .av-menu{left:0;right:auto;width:290px;font-weight:400;white-space:nowrap}
+.cv-alto p{margin:0;font-size:14px;line-height:1.5;color:var(--nevoa)}
+.cv-alto p button,.alto .cv-acoes-nome button{background:none;border:0;padding:0;min-height:24px;color:var(--ultramar);font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.cv-nome.alto{flex:0 1 640px;gap:8px;padding:0}
+.cv-nome-linha{display:flex;align-items:center;gap:8px}
+.cv-nome.alto input{flex:1 1 0;width:0;min-width:0;border-color:var(--ultramar);border-radius:10px;font-size:16px;font-weight:600;min-height:42px;padding:0 12px}
+.cv-cancelar{padding:0 8px}
+.cab-conversa .cv-nome span{color:inherit}
+
+/* --- o que a busca achou --- */
+.cv-acha{background:#DADCFB;color:var(--tinta);border-radius:3px;padding:1px 2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.cv-acha.agora{background:var(--ultramar);color:#fff;padding:1px 3px}
+.cv-caixa{border-radius:18px;box-shadow:0 0 0 3px #DADCFB}
+.cv-caixa.agora{box-shadow:0 0 0 3px var(--ultramar)}
+
+/* --- a caixa da busca --- */
+dialog.cv-busca{width:680px;max-width:calc(100vw - 32px);margin:88px auto auto;padding:0;overflow:hidden;box-shadow:0 24px 60px rgba(27,31,59,.35);max-height:calc(100vh - 120px)}
+dialog.cv-busca[open]{display:flex}
+.cv-busca-miolo{flex:1;min-width:0;display:flex;flex-direction:column}
+.cv-campo{flex:none;display:flex;align-items:center;gap:12px;padding:0 8px 0 18px;min-height:60px}
+.cv-campo>svg{flex:0 0 22px;color:var(--nevoa)}
+.cv-campo input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:18px;min-height:48px;padding:0}
+.cv-campo button{flex:0 0 44px;height:44px;border:0;background:none;color:var(--nevoa);display:inline-flex;align-items:center;justify-content:center;padding:0}
+.cv-campo.menor{min-height:50px}
+.cv-campo.menor input{font-size:16px}
+.cv-resultado{border-top:1px solid var(--linha);padding:8px;overflow:auto;min-height:0}
+.cv-busca .cv-rotulo{padding:10px 14px 4px;font-size:13px;font-weight:600;color:var(--nevoa)}
+.cv-achados{display:flex;flex-direction:column;gap:2px;outline:0}
+.cv-achado{border-radius:10px;padding:10px 14px;cursor:pointer;display:block}
+.cv-achado[aria-selected="true"]{background:#ECEDFB}
+.cv-achado-nome{display:flex;align-items:center;gap:8px}
+.cv-achado-nome svg{flex:0 0 15px;color:var(--nevoa)}
+.cv-achado-nome strong{flex:1 1 0;min-width:0;font-size:16px;font-weight:600;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv-data{flex:none;font-size:13px;color:var(--nevoa);font-variant-numeric:tabular-nums}
+.cv-trecho{display:block;font-size:14px;line-height:1.5;color:var(--apoio);overflow-wrap:anywhere}
+.cv-trecho b{font-weight:600}
+.cv-achado-pe{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:1px;font-size:13px;color:var(--nevoa)}
+.cv-frente{display:inline-flex;align-items:center;gap:6px;font-weight:500;color:var(--apoio);white-space:nowrap}
+.fr-i18{flex:0 0 18px;width:18px;height:18px;border-radius:5px;font-size:9px}
+.cv-pe{margin:0;border-top:1px solid var(--linha);padding:11px 22px;font-size:13px;line-height:1.5;color:var(--nevoa)}
+.cv-pe strong{font-weight:600}
+.cv-nenhuma{padding:18px 14px 16px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.cv-nenhuma h2{font-size:17px;overflow-wrap:anywhere}
+.cv-nenhuma p{margin:0 0 6px;font-size:15px;line-height:1.55;color:var(--apoio)}
+.cv-ossos span{padding:13px 14px;display:flex;flex-direction:column;gap:10px}
+.cv-ossos i{display:block;height:13px;border-radius:7px;background:#E1E3F1}
+.cv-ruim{margin:8px;display:flex;gap:10px;align-items:flex-start;background:#FCE8E6;border:1px solid #F0A39C;border-radius:12px;padding:12px 14px;color:#7A1A14;font-size:15px;line-height:1.5}
+.cv-ruim svg{flex:0 0 20px;margin-top:1px}
+.cv-ruim p{margin:10px 0 0}
+.cv-espera{margin:0 14px 14px;display:flex;align-items:center;gap:12px;background:#E6E7FB;border-radius:10px;padding:10px 14px;font-size:14px;line-height:1.45}
+.cv-espera span{flex:1}
+
+/* --- procurar numa conversa --- */
+.cv-faixa{flex:none;background:var(--branco);border-bottom:1px solid var(--linha);padding:8px 40px;display:flex;align-items:center;gap:10px}
+.cv-faixa>div{flex:0 1 260px;min-width:0;display:flex;align-items:center;gap:8px;border:1px solid var(--linha-forte);border-radius:10px;padding:0 12px;min-height:40px}
+.cv-faixa>div:focus-within{border-color:var(--ultramar)}
+.cv-faixa>div svg{flex:0 0 17px;color:var(--nevoa)}
+.cv-faixa input{flex:1;min-width:0;width:100%;border:0;outline:0;background:none;font-size:15px;min-height:36px;padding:0}
+.cv-faixa>span{font-size:14px;color:var(--nevoa);white-space:nowrap;font-variant-numeric:tabular-nums}
+.cv-faixa>button:not(.lb-link){flex:0 0 40px;width:40px;height:40px;border:1px solid var(--linha-forte);border-radius:10px;background:var(--branco);display:inline-flex;align-items:center;justify-content:center;padding:0}
+.cv-faixa>button:disabled{opacity:.45;cursor:not-allowed}
+.cv-faixa>.cv-voltar{margin-left:auto}
+.cv-faixa>button.cv-fechar{border:0;background:none;color:var(--apoio)}
+.cv-faixa>button:not(.cv-voltar)+.cv-fechar{margin-left:auto}
+
+/* --- Desfazer, no pé da janela --- */
+.cv-desfazer{position:fixed;left:312px;bottom:24px;z-index:6;display:inline-flex;align-items:center;gap:18px;background:var(--tinta);color:#fff;border-radius:12px;padding:0 8px 0 18px;min-height:48px;font-size:15px;box-shadow:0 8px 24px rgba(27,31,59,.28);max-width:min(720px,calc(100vw - 340px))}
+#app:has(.compositor-area) .cv-desfazer{bottom:136px}
+.cv-desfazer span{padding:8px 0;line-height:1.4;overflow-wrap:anywhere}
+.cv-desfazer button{flex:none;background:none;border:0;color:#C9CBFF;font-size:15px;font-weight:600;min-height:44px;padding:0 10px}
+
+/* --- Ligar outra conversa à frente --- */
+.cv-escolher{margin-top:14px;border:1px solid var(--linha-forte);border-radius:12px;overflow:hidden}
+.cv-escolher .cv-resultado{padding:6px;max-height:min(420px,50vh)}
+.cv-escolher .cv-dica-nome{margin:0;padding:8px 14px}
+
+@media (max-width:820px){
+  /* logo, busca e Nova conversa numa linha só; as áreas vêm embaixo */
+  .lateral .areas{flex:1 1 100%;order:1;flex-flow:row wrap}
+  .lateral .rodape-lateral{order:2}
+  .cv-barra{display:none}
+  .cv-estreito{display:inline-flex;align-items:center;justify-content:center;margin-left:auto;width:44px;height:44px;border:1px solid #4A5088;border-radius:10px;background:none;color:#fff;padding:0}
+  .cv-estreito+.btn-nova{margin-left:0}
+  .cab-conversa:has(.cv-alto,.cv-nome){padding-left:16px;padding-right:16px}
+  .cv-alto h1{max-width:calc(100vw - 100px)}
+  .cv-nome.alto{flex:1 1 100%}
+  .cv-faixa{padding:8px 12px;flex-wrap:wrap}
+  .cv-faixa>div{flex:1 1 120px}
+  dialog.cv-busca{margin-top:16px;max-height:calc(100vh - 32px)}
+  .cv-desfazer{left:16px;max-width:calc(100vw - 32px)}
+}

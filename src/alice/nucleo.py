@@ -23,7 +23,7 @@ from .assinatura import Assinador
 from .busca import Busca, corte_relativo_do_ambiente, palavras_chave  # noqa: F401 (palavras_chave: compatibilidade)
 from .cartoes import Cartoes
 from .cofre import Cofre, SegredoInexistente
-from .conversas import Conversas
+from .conversas import LETRAS_DO_NOME, Conversas
 from .formas import FORMAS, SO_TEXTO, limpar
 from .frentes import FrenteInexistente, Frentes, pedido_de_demanda
 from .frentes_trabalho import PesoDasFrentes, Trabalhador
@@ -36,6 +36,7 @@ from .llm import Evento, ProvedorLLM, criar_provedor_leitura
 from .mcp_server import propor_rascunho
 from .memoria import Memoria
 from .navegador import ControleNavegador, Navegador
+from .nomes import Nomes
 from .redacao import redigir
 from .redator import Redator
 from .relevancia import citadas
@@ -257,6 +258,7 @@ class Nucleo:
             )
         self.aprovacoes = aprovacoes
         self.sabe = Sabe(self)  # a tela "O que a Alice sabe": listar, procurar, corrigir e esquecer
+        self.nomes = Nomes(self)  # o nome curto que a Alice dá às conversas
         memoria.ao_mudar.append(self.largar_sessoes)
         if frentes is not None:
             frentes.raiz = memoria.repo.raiz
@@ -640,6 +642,7 @@ class Nucleo:
                 aid = self.conversas.adicionar(conversa_id, "alice", pronta)
                 self.conversas.vincular_lembrancas(aid, [])
                 yield Evento("texto", pronta)
+                self.nomes.depois_da_resposta(conversa_id)
                 yield Evento("fim", sessao_id=conv["sessao_llm"])
                 return
         if lembradas:  # quantas a busca achou e vão junto para o Claude
@@ -749,7 +752,33 @@ class Nucleo:
                         cartoes = self.cartoes.fechar_resposta(conversa_id, mid, inicio, pedidos)
                     if cartoes:
                         yield Evento("cartoes", dados=cartoes)
+                with contextlib.suppress(Exception):  # antes do fim, para a tela já saber que o nome vem aí
+                    self.nomes.depois_da_resposta(conversa_id)
                 yield ev
+
+    # --- o nome, as fixadas e a busca das conversas -------------------------------------------------------------
+
+    def renomear_conversa(self, cid: str, titulo: str, nome_de: str = "dele") -> str:
+        """Troca o nome em todo lugar em que ele aparece. Levanta ValueError se não sobrou nome nenhum."""
+        nome = redigir(self.cofre.mascarar(" ".join(titulo.split()))).texto[:LETRAS_DO_NOME].strip()
+        if not nome:
+            raise ValueError("escreva um nome para salvar")
+        self.conversas.renomear(cid, nome, nome_de)
+        self.levar_nome(cid)
+        return nome
+
+    def levar_nome(self, cid: str) -> None:
+        """As frentes guardam uma cópia do nome das conversas ligadas a elas."""
+        conv = self.conversas.obter(cid)
+        if conv is not None and self.frentes is not None:
+            self.frentes.novo_nome_do_chat(cid, conv["titulo"])
+
+    def procurar_conversas(self, q: str) -> dict:
+        ligadas = self.frentes.frentes_dos_chats() if self.frentes is not None else {}
+        achadas = self.conversas.procurar(q, {c: [f["nome"] for f in fs] for c, fs in ligadas.items()})
+        for c in achadas["itens"]:
+            c["frentes"] = ligadas.get(c["id"], [])
+        return achadas
 
     # --- arquivos e pastas (ver alice.arquivos) -----------------------------------------------------------------
 
@@ -1143,6 +1172,7 @@ class Nucleo:
         return fr.relatorio(relatorio_id)
 
     def fechar(self) -> None:
+        self.nomes.fechar()
         if self.grafo is not None and hasattr(self.grafo, "fechar"):
             self.grafo.fechar()
         if self.agendador:

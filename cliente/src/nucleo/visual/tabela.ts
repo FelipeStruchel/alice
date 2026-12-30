@@ -14,8 +14,7 @@ export const TEXTO_NAO_SEI = "não sei";
 export const naoSei = (s: string) => /^(não sei|nao sei|sem dado|\?)$/i.test(s.trim());
 const vazia = (s: string) => /^[-–—]?$/.test(s.trim());
 
-const texto = (c: Fio[]): string =>
-  c.map((f) => (f.t === "texto" || f.t === "cod" ? f.v : f.t === "quebra" ? " " : texto(f.c))).join("");
+const texto = (c: Fio[]): string => c.map((f) => (f.t === "quebra" ? " " : "v" in f ? f.v : texto(f.c))).join("");
 
 export function lerTabela(linhas: string[], fios: (s: string) => Fio[]): Tabela | null {
   const cab = celulas(linhas[0]);

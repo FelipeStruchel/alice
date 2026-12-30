@@ -44,11 +44,11 @@ const NADA: Selecao = { ids: new Set(), blocos: new Map(), tudo: false };
  */
 export function useSabe(
   api: ApiAlice,
-  inicial: { filtros: FiltrosSabe; com?: string | null },
+  inicial: { filtros: FiltrosSabe; com?: string | null; busca?: string },
   avisar: (t: string) => void = () => {},
 ) {
   const [filtros, setFiltros] = useState(inicial.filtros);
-  const [busca, setBusca] = useState("");
+  const [busca, setBusca] = useState(inicial.busca ?? "");
   const [lista, setLista] = useState<ListaSabe | null>(null);
   const [naoAbriu, setNaoAbriu] = useState(false);
   const [mais, setMais] = useState<"indo" | "falhou" | null>(null);

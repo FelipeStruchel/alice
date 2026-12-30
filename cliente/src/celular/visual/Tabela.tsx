@@ -1,12 +1,12 @@
 /** A tabela da resposta no celular: até três colunas cabem na conversa; as largas rolam para o lado e abrem na tela toda. */
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { type Fio, naoSei, type Tabela, tabelaEmHtml, tabelaEmTsv, textoDaCelula } from "../../nucleo";
 import { copiarRico } from "../arquivos/aparelho";
 import { Desenho } from "../componentes/aprov";
 import { T } from "../componentes/base";
 import { cor, fonte } from "../tema";
-import { useLargura, useMensagem } from "./contexto";
+import { Achando, useLargura, useMensagem } from "./contexto";
 import { AvisoDaFoto, LinhaDaFoto, temLinha, useFoto } from "./foto";
 import { type Item, MenuQueSobe, TresPontos } from "./Menus";
 import { Some } from "./Some";
@@ -107,8 +107,10 @@ export function TabelaDaResposta({
   const [noFim, setNoFim] = useState(false);
   const { colunas, larga } = useMemo(() => larguras(t, cabe), [t, cabe]);
   const f = useFoto(titulo, { peca: () => <TabelaDaResposta t={t} titulo={titulo} /> });
+  // procurando, a tabela abre: a linha pode estar no fim dela
+  const achando = (useContext(Achando) ?? -1) >= 0;
   if (foto) return <TabelaCrua t={t} cabe={cabe} />;
-  const comprida = !chegando && !aberta && t.linhas.length > LINHAS_A_MOSTRA;
+  const comprida = !chegando && !aberta && !achando && t.linhas.length > LINHAS_A_MOSTRA;
   const itens: Item[] = [
     ...f.itens,
     {

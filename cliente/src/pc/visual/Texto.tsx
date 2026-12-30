@@ -1,5 +1,5 @@
 /** A resposta da Alice formatada: a mesma letra de sempre, com os sinais de formatação virando forma. */
-import { memo, useMemo, useState } from "react";
+import { memo, useContext, useMemo, useState } from "react";
 import {
   type Bloco,
   type Fio,
@@ -13,7 +13,7 @@ import {
 } from "../../nucleo";
 import { Ic } from "../pecas";
 import { CaixaDeCodigo } from "./Codigo";
-import { copiar, useEstiloVisual, useMensagem } from "./contexto";
+import { Achando, copiar, useEstiloVisual, useMensagem } from "./contexto";
 import { DesenhoLivre } from "./Desenho";
 import { PecaDaResposta } from "./Pecas";
 import { TabelaDaResposta } from "./Tabela";
@@ -30,9 +30,10 @@ export function Fios({ c, cursor }: { c: Fio[]; cursor?: boolean }) {
         if (f.t === "cod")
           return (
             <code key={k} className="vs-cod">
-              {f.v}
+              {f.c ? <Fios c={f.c} /> : f.v}
             </code>
           );
+        if (f.t === "acha") return <Acha key={k} n={f.n} v={f.v} />;
         if (f.t === "link") return <Link key={k} f={f} />;
         if (f.t === "mem")
           return (
@@ -49,6 +50,26 @@ export function Fios({ c, cursor }: { c: Fio[]; cursor?: boolean }) {
       })}
       {cursor && <Cursor />}
     </>
+  );
+}
+
+/** O que a busca achou: lavanda, e azul o trecho em que ele está. */
+export function Acha({ n, v }: { n: number; v: string }) {
+  return (
+    <mark className={useContext(Achando) === n ? "cv-acha agora" : "cv-acha"} data-acha={n}>
+      {v}
+    </mark>
+  );
+}
+
+/** Uma caixa (código, cartão, desenho) com o que ele procurou dentro ganha um contorno. */
+export function CaixaAchada({ n, children }: { n?: number; children: React.ReactNode }) {
+  const atual = useContext(Achando);
+  if (n === undefined) return children;
+  return (
+    <div className={atual === n ? "cv-caixa agora" : "cv-caixa"} data-acha={n}>
+      {children}
+    </div>
   );
 }
 
@@ -128,10 +149,14 @@ function UmBloco({ b, cursor, nome }: { b: Bloco; cursor?: boolean; nome?: strin
       </blockquote>
     );
   if (b.t === "lista") return <Lista b={b} cursor={cursor} />;
-  if (b.t === "codigo") return <CaixaDeCodigo b={b} vivo={cursor && !b.fechado} />;
+  if (b.t === "codigo")
+    return (
+      <CaixaAchada n={b.acha}>
+        <CaixaDeCodigo b={b} vivo={cursor && !b.fechado} />
+      </CaixaAchada>
+    );
   if (b.t === "tabela") return <TabelaDaResposta t={b.tabela} titulo={nome} chegando={!!cursor && !b.fechado} />;
-  if (b.t === "desenho") return <DesenhoLivre b={b} />;
-  return <PecaDaResposta b={b} />;
+  return <CaixaAchada n={b.acha}>{b.t === "desenho" ? <DesenhoLivre b={b} /> : <PecaDaResposta b={b} />}</CaixaAchada>;
 }
 
 function Lista({ b, cursor }: { b: Extract<Bloco, { t: "lista" }>; cursor?: boolean }) {
@@ -234,7 +259,7 @@ export function copiarTrecho(e: React.ClipboardEvent) {
   const caixa = document.createElement("div");
   caixa.append(s.getRangeAt(0).cloneContents());
   for (const x of caixa.querySelectorAll("button, svg, .so-leitor, [data-sem-copia], [aria-hidden=true]")) x.remove();
-  for (const m of caixa.querySelectorAll(".mem")) m.replaceWith(...m.childNodes);
+  for (const m of caixa.querySelectorAll(".mem, mark")) m.replaceWith(...m.childNodes);
   for (const x of caixa.querySelectorAll("*")) for (const a of ["class", "style"]) x.removeAttribute(a);
   e.clipboardData.setData("text/html", caixa.innerHTML);
   e.clipboardData.setData("text/plain", s.toString());

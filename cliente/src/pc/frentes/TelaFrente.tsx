@@ -13,6 +13,7 @@ import type {
   Tarefa,
 } from "../../nucleo";
 import { asHora, capitalizar, quandoNaFrase } from "../../nucleo";
+import { EscolherConversa } from "../conversas/Escolher";
 import { avisarQueMudou, CampoTexto, hashDoLembrete, useEstiloLembretes } from "../lembretes/comum";
 import { hashDoSabe } from "../rotas";
 import {
@@ -362,6 +363,7 @@ export function TelaFrente({ api, id, anunciar }: Props) {
       {dialogo?.tipo === "chat" && (
         <DialogoChat
           api={api}
+          frente={f.nome}
           ligados={f.chats}
           aoFechar={() => setDialogo(null)}
           ligar={async (cid) => {
@@ -1001,12 +1003,14 @@ function DialogoProposta({
 
 function DialogoChat({
   api,
+  frente,
   ligados,
   aoFechar,
   ligar,
   anunciar,
 }: {
   api: ApiAlice;
+  frente: string;
   ligados: ChatDaFrente[];
   aoFechar: () => void;
   ligar: (conversaId: string) => Promise<{ trechos: number }>;
@@ -1021,34 +1025,20 @@ function DialogoChat({
   });
   useEffect(() => {
     api.conversas().then(
-      (cs) => {
-        const livres = cs.filter((c) => !ligados.some((l) => l.conversa_id === c.id));
-        setConversas(livres);
-        setEscolha(livres[0]?.id ?? "");
-      },
+      (cs) => setConversas(cs.filter((c) => !ligados.some((l) => l.conversa_id === c.id))),
       (e) => setErro(mensagem(e)),
     );
   }, [api, ligados, setErro]);
   return (
     <DialogoFrente
-      titulo="Ligar outro chat"
+      titulo={`Ligar outra conversa à frente ${frente}`}
       rotuloSim={conversas?.length ? "Ligar" : undefined}
       aoFechar={aoFechar}
       erro={erro}
       aoConfirmar={() => (escolha ? enviar() : false)}
     >
-      <p className="texto">Só os trechos do chat que falam desta frente entram aqui. O resto fica onde está.</p>
       {conversas && conversas.length > 0 && (
-        <div className="campo dentro-dialogo">
-          <label htmlFor="fr-chat">Conversa</label>
-          <select id="fr-chat" value={escolha} onChange={(e) => setEscolha(e.target.value)}>
-            {conversas.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.titulo || "Conversa"}
-              </option>
-            ))}
-          </select>
-        </div>
+        <EscolherConversa api={api} conversas={conversas} aoEscolher={setEscolha} />
       )}
       {conversas && conversas.length === 0 && (
         <p className="texto">Todas as conversas com a Alice já estão ligadas a esta frente.</p>

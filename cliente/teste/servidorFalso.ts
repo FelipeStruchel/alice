@@ -1,4 +1,5 @@
 import type { Conversa, Lembranca, Mensagem, Segredo, UsoSegredo } from "../src/nucleo";
+import { type FalhasConversas, rotasDeConversas } from "./conversasFalso";
 import { type DadosFrentes, rotasDeFrentes } from "./frentesFalso";
 
 /**
@@ -143,8 +144,12 @@ function roteiro(texto: string): [string, unknown][] {
 }
 
 /** `frentes`: liga as rotas /api/frentes (sem isso dão 404, como numa alice-api sem frentes). */
-export function servidorFalso(dados: Dados = dadosIniciais(), opcoes: { frentes?: DadosFrentes } = {}) {
+export function servidorFalso(
+  dados: Dados = dadosIniciais(),
+  opcoes: { frentes?: DadosFrentes } & FalhasConversas = {},
+) {
   let n = 0;
+  const conversas = rotasDeConversas(dados, opcoes);
   const frentes = opcoes.frentes ? rotasDeFrentes(opcoes.frentes, AGORA) : null;
   return async (url: string, init: RequestInit = {}): Promise<Response> => {
     const metodo = init.method ?? "GET";
@@ -161,8 +166,8 @@ export function servidorFalso(dados: Dados = dadosIniciais(), opcoes: { frentes?
     // A lista de primeiros passos já fechada: as telas aprovadas antes dela ficam como eram.
     if (caminho === "/api/primeiros-passos")
       return json({ fechada_em: "2026-12-19T12:00:00Z", concluida_em: null, ja_fechou: true, nome: "Felipe" });
-    if (caminho === "/api/conversas" && metodo === "GET")
-      return json(dados.conversas.filter((c) => dados.mensagens[c.id]?.length));
+    const daConversa = conversas(metodo, caminho, u.searchParams, corpo);
+    if (daConversa) return daConversa;
     if (caminho === "/api/conversas" && metodo === "POST") {
       n += 1;
       const c = { id: `nova-${n}`, titulo: "", criada_em: AGORA, atualizada_em: AGORA };

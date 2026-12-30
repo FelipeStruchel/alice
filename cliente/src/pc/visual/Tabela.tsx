@@ -1,9 +1,9 @@
 /** A tabela da resposta: números à direita, total do app, rolagem por dentro e copiar, planilha e foto no pé. */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { emTextos, type Fio, naoSei, type Tabela, tabelaEmHtml, tabelaEmTsv, textoDaCelula } from "../../nucleo";
 import { useArquivosOuNada } from "../arquivos/contexto";
 import { Ic } from "../pecas";
-import { copiar, salvarConteudo, useMensagem } from "./contexto";
+import { Achando, copiar, salvarConteudo, useMensagem } from "./contexto";
 import { FaixaDeFoto, useFoto } from "./foto";
 import { Maior } from "./Maior";
 import { Fios } from "./Texto";
@@ -84,7 +84,9 @@ export function TabelaDaResposta({
   const rola = useRef<HTMLDivElement>(null);
   const [larga, setLarga] = useState(false);
   const [fora, setFora] = useState(0);
-  const comprida = !chegando && !foto && !aberta && t.linhas.length > LINHAS_A_MOSTRA;
+  // procurando, a tabela abre: a linha pode estar no fim dela
+  const achando = (useContext(Achando) ?? -1) >= 0;
+  const comprida = !chegando && !foto && !aberta && !achando && t.linhas.length > LINHAS_A_MOSTRA;
   const bloco = { t: "tabela" as const, tabela: t, fechado: true };
   const f = useFoto(bloco, titulo);
 

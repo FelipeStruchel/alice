@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useConversas } from "../comum/useConversas";
 import {
   type ApiAlice,
   type Conector,
-  type Conversa,
   contarAtrasados,
   ErroDaApi,
   type Mensagem,
+  nomeDaConversa,
   type PecaNavegador,
   type ResumoAprovacoes,
   type ResumoCelulares,
@@ -15,6 +16,8 @@ import {
 } from "../nucleo";
 import { FaixaAtualizacao, TelaAtualizacao } from "./Atualizacao";
 import { ProvedorDeArquivos } from "./arquivos/contexto";
+import { type Conversas, ProvedorDeConversas } from "./conversas/contexto";
+import { lembrarQueAbriu } from "./conversas/Procurar";
 import { ProvedorDeDialogo } from "./dialogo";
 import { TelaFaltaChrome } from "./FaltaChrome";
 import { TelaFinalizar } from "./frentes/TelaFinalizar";
@@ -43,13 +46,14 @@ import { TelaConversasZap, TelaWhatsApp } from "./TelaWhatsApp";
 import { conferirFotos, FotosPedidas } from "./visual/FotosPedidas";
 
 type Tela =
-  | { tela: "conversa"; id: string | null; mensagem?: number; mensagens: Mensagem[]; visita: number }
+  | { tela: "conversa"; id: string | null; mensagem?: number; achar?: string; mensagens: Mensagem[]; visita: number }
   | (Exclude<Rota, { tela: "conversa" }> & { visita: number });
 
 /** A casca do PC: barra lateral, área principal e o anúncio para leitores de tela. */
 export function AppPC({ api }: { api: ApiAlice }) {
-  const [conversas, setConversas] = useState<Conversa[] | null>(null);
   const [rota, setRota] = useState<Rota | null>(null);
+  const conversas = useConversas(api, rota?.tela === "conversa" ? rota.id : null);
+  const { recarregar: carregarConversas } = conversas;
   const [tela, setTela] = useState<Tela | null>(null);
   const [anuncio, setAnuncio] = useState("");
   const [celulares, setCelulares] = useState<ResumoCelulares | null>(null);
@@ -62,6 +66,9 @@ export function AppPC({ api }: { api: ApiAlice }) {
   const [avisos, setAvisos] = useState<number | null>(null);
   const [comSabe, setComSabe] = useState(false);
   const envio = useRef(false);
+  /** a conversa em que ela está respondendo agora */
+  const [respondendo, setRespondendo] = useState<string | null>(null);
+  const dasConversas = useRef<Conversas | null>(null);
   const rotaAtual = useRef<Rota | null>(null);
   const visitas = useRef(0);
   const pedido = useRef(0);
@@ -73,14 +80,6 @@ export function AppPC({ api }: { api: ApiAlice }) {
     rotaAtual.current = r;
     setRota(r);
   }, []);
-
-  const carregarConversas = useCallback(async () => {
-    try {
-      setConversas(await api.conversas());
-    } catch {
-      setConversas([]);
-    }
-  }, [api]);
 
   const rotear = useCallback(async () => {
     const r = lerRota(location.hash);
@@ -102,8 +101,18 @@ export function AppPC({ api }: { api: ApiAlice }) {
       }
       if (n !== pedido.current) return; // outra navegação passou na frente
     }
-    setTela({ tela: "conversa", id: r.id, mensagem: r.mensagem, mensagens, visita });
+    if (r.id) lembrarQueAbriu(r.id);
+    setTela({ tela: "conversa", id: r.id, mensagem: r.mensagem, achar: r.achar, mensagens, visita });
   }, [api, definirRota]);
+
+  const irPara = useCallback(
+    (hash: string) => {
+      if (location.hash === hash)
+        rotear(); // o mesmo trecho de novo: o endereço não muda
+      else location.hash = hash;
+    },
+    [rotear],
+  );
 
   // Etapa 5: a barra só ganha Aprovações e Conectores quando a fila está ativa (WhatsApp ligado ou algum pedido).
   const carregarAprovacoes = useCallback(() => {
@@ -126,9 +135,10 @@ export function AppPC({ api }: { api: ApiAlice }) {
       if (document.visibilityState !== "visible") return;
       carregarAprovacoes();
       carregarAvisos();
+      carregarConversas(); // um nome ou uma fixada que mudou no celular, e o dia que virou
     }, 20000);
     return () => clearInterval(t);
-  }, [carregarAprovacoes, carregarAvisos]);
+  }, [carregarAprovacoes, carregarAvisos, carregarConversas]);
 
   useEffect(() => {
     const aoMudarHash = () => {
@@ -136,8 +146,12 @@ export function AppPC({ api }: { api: ApiAlice }) {
         rotear();
         return;
       }
-      // não troca de tela no meio de uma resposta: volta o endereço para a conversa atual
+      // não troca de tela no meio de uma resposta: volta o endereço para a conversa atual, e a outra espera
       const r = rotaAtual.current;
+      const { hash } = location;
+      const nova = lerRota(hash);
+      const c = nova.tela === "conversa" && dasConversas.current?.lista?.find((x) => x.id === nova.id);
+      if (c) dasConversas.current?.abrir(hash, nomeDaConversa(c));
       history.replaceState(null, "", r?.tela === "conversa" ? hashDaConversa(r.id) : "#/");
     };
     window.addEventListener("hashchange", aoMudarHash);
@@ -169,133 +183,156 @@ export function AppPC({ api }: { api: ApiAlice }) {
     <ProvedorDeDialogo>
       <ProvedorDeArquivos api={api} anunciar={anunciar}>
         <FotosPedidas api={api} />
-        <Lateral
-          conversas={conversas}
-          rota={rota}
-          celulares={celulares}
-          aprovacoes={aprovacoes}
-          frentes={comFrentes}
-          conectores={conectores}
-          navegador={navegador}
-          pecaNav={pecaNav}
-          avisos={avisos}
-          sabe={comSabe}
-        />
-        <main className="principal" id="principal" tabIndex={-1}>
-          {tela?.tela !== "atualizacao" && <FaixaAtualizacao />}
-          {tela?.tela === "atualizacao" && <TelaAtualizacao key={tela.visita} />}
-          {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
-          {tela?.tela === "computador" && (
-            <TelaComputador key={tela.visita} api={api} anunciar={anunciar} celulares={celulares} />
-          )}
-          {tela?.tela === "registros" && <TelaRegistros key={tela.visita} parte={tela.parte} anunciar={anunciar} />}
-          {tela?.tela === "ajustes" && <TelaAjustes key={tela.visita} aba={tela.aba} api={api} anunciar={anunciar} />}
-          {tela?.tela === "celulares" && (
-            <TelaCelulares key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
-          )}
-          {tela?.tela === "parear" && (
-            <TelaParear key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
-          )}
-          {tela?.tela === "aprovacoes" && (
-            <TelaAprovacoes
-              key={tela.visita}
-              api={api}
-              aba={tela.aba}
-              anunciar={anunciar}
-              aoMudar={carregarAprovacoes}
-            />
-          )}
-          {tela?.tela === "proposta" && (
-            <TelaProposta key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
-          )}
-          {tela?.tela === "pedidoNav" && (
-            <TelaPedidoNav key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
-          )}
-          {tela?.tela === "navegador" && (
-            <TelaNavegador key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setNavegador} />
-          )}
-          {tela?.tela === "entrar" && (
-            <TelaEntrar key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
-          )}
-          {tela?.tela === "whatsapp" && (
-            <TelaWhatsApp key={tela.visita} api={api} anunciar={anunciar} aoMudar={carregarAprovacoes} />
-          )}
-          {tela?.tela === "conversasZap" && (
-            <TelaConversasZap
-              key={tela.visita}
-              api={api}
-              id={tela.id}
-              anunciar={anunciar}
-              aoMudar={carregarAprovacoes}
-            />
-          )}
-          {tela?.tela === "trechosZap" && (
-            <TelaTrechos
-              key={tela.visita}
-              api={api}
-              conversa={tela.conversa}
-              frente={tela.frente}
-              anunciar={anunciar}
-            />
-          )}
-          {tela?.tela === "frentes" && <TelaFrentes key={tela.visita} api={api} anunciar={anunciar} />}
-          {tela?.tela === "tarefas" && <TelaTarefas key={tela.visita} api={api} anunciar={anunciar} />}
-          {tela?.tela === "avisos" && <TelaAvisos key={tela.visita} api={api} anunciar={anunciar} destaque={tela.id} />}
-          {tela?.tela === "frente" && <TelaFrente key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
-          {tela?.tela === "relatorio" && <TelaRelatorio key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
-          {tela?.tela === "nova-frente" && <TelaSugestao key={tela.visita} api={api} id={null} anunciar={anunciar} />}
-          {tela?.tela === "sugestao" && <TelaSugestao key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
-          {tela?.tela === "finalizar" && <TelaFinalizar key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
-          {tela?.tela === "sabe" && (
-            <TelaSabe
-              key={tela.visita}
-              api={api}
-              anunciar={anunciar}
-              filtros={tela.filtros}
-              lembranca={tela.lembranca}
-              corrigir={tela.corrigir}
-              aoCriarConversa={carregarConversas}
-            />
-          )}
-          {tela?.tela === "conectores" && (
-            <TelaConectores key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setConectores} />
-          )}
-          {tela?.tela === "ligarNav" && <TelaLigarNavegador key={tela.visita} api={api} anunciar={anunciar} />}
-          {tela?.tela === "chromeNav" && <TelaFaltaChrome key={tela.visita} api={api} anunciar={anunciar} />}
-          {tela?.tela === "atualizacaoNav" && (
-            <TelaAtualizacaoNavegador key={tela.visita} api={api} anunciar={anunciar} />
-          )}
-          {tela?.tela === "conector" && (
-            <TelaGoogleAgenda
-              key={tela.visita}
-              nome={tela.nome}
-              api={api}
-              anunciar={anunciar}
-              aoAtualizar={setConectores}
-            />
-          )}
-          {tela?.tela === "conversa" && (
-            <ComSabe.Provider value={comSabe}>
-              <TelaConversa
+        <ProvedorDeConversas
+          api={api}
+          respondendo={respondendo}
+          anunciar={anunciar}
+          irPara={irPara}
+          lista={conversas}
+          controle={dasConversas}
+        >
+          <Lateral
+            rota={rota}
+            celulares={celulares}
+            aprovacoes={aprovacoes}
+            frentes={comFrentes}
+            conectores={conectores}
+            navegador={navegador}
+            pecaNav={pecaNav}
+            avisos={avisos}
+            sabe={comSabe}
+          />
+          <main className="principal" id="principal" tabIndex={-1}>
+            {tela?.tela !== "atualizacao" && <FaixaAtualizacao />}
+            {tela?.tela === "atualizacao" && <TelaAtualizacao key={tela.visita} />}
+            {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
+            {tela?.tela === "computador" && (
+              <TelaComputador key={tela.visita} api={api} anunciar={anunciar} celulares={celulares} />
+            )}
+            {tela?.tela === "registros" && <TelaRegistros key={tela.visita} parte={tela.parte} anunciar={anunciar} />}
+            {tela?.tela === "ajustes" && <TelaAjustes key={tela.visita} aba={tela.aba} api={api} anunciar={anunciar} />}
+            {tela?.tela === "celulares" && (
+              <TelaCelulares key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
+            )}
+            {tela?.tela === "parear" && (
+              <TelaParear key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setCelulares} />
+            )}
+            {tela?.tela === "aprovacoes" && (
+              <TelaAprovacoes
+                key={tela.visita}
+                api={api}
+                aba={tela.aba}
+                anunciar={anunciar}
+                aoMudar={carregarAprovacoes}
+              />
+            )}
+            {tela?.tela === "proposta" && (
+              <TelaProposta key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
+            )}
+            {tela?.tela === "pedidoNav" && (
+              <TelaPedidoNav
                 key={tela.visita}
                 api={api}
                 id={tela.id}
-                mensagem={tela.mensagem}
-                mensagens={tela.mensagens}
-                conversas={conversas ?? []}
                 anunciar={anunciar}
-                aoCriar={(id) => definirRota({ tela: "conversa", id })}
-                aoEnviar={(e) => {
-                  envio.current = e;
-                }}
-                aoResponder={() => {
-                  carregarConversas();
-                  conferirFotos();
-                }}
+                aoMudar={carregarAprovacoes}
               />
-            </ComSabe.Provider>
-          )}
-        </main>
+            )}
+            {tela?.tela === "navegador" && (
+              <TelaNavegador key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setNavegador} />
+            )}
+            {tela?.tela === "entrar" && (
+              <TelaEntrar key={tela.visita} api={api} id={tela.id} anunciar={anunciar} aoMudar={carregarAprovacoes} />
+            )}
+            {tela?.tela === "whatsapp" && (
+              <TelaWhatsApp key={tela.visita} api={api} anunciar={anunciar} aoMudar={carregarAprovacoes} />
+            )}
+            {tela?.tela === "conversasZap" && (
+              <TelaConversasZap
+                key={tela.visita}
+                api={api}
+                id={tela.id}
+                anunciar={anunciar}
+                aoMudar={carregarAprovacoes}
+              />
+            )}
+            {tela?.tela === "trechosZap" && (
+              <TelaTrechos
+                key={tela.visita}
+                api={api}
+                conversa={tela.conversa}
+                frente={tela.frente}
+                anunciar={anunciar}
+              />
+            )}
+            {tela?.tela === "frentes" && <TelaFrentes key={tela.visita} api={api} anunciar={anunciar} />}
+            {tela?.tela === "tarefas" && <TelaTarefas key={tela.visita} api={api} anunciar={anunciar} />}
+            {tela?.tela === "avisos" && (
+              <TelaAvisos key={tela.visita} api={api} anunciar={anunciar} destaque={tela.id} />
+            )}
+            {tela?.tela === "frente" && <TelaFrente key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
+            {tela?.tela === "relatorio" && (
+              <TelaRelatorio key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />
+            )}
+            {tela?.tela === "nova-frente" && <TelaSugestao key={tela.visita} api={api} id={null} anunciar={anunciar} />}
+            {tela?.tela === "sugestao" && <TelaSugestao key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />}
+            {tela?.tela === "finalizar" && (
+              <TelaFinalizar key={tela.visita} api={api} id={tela.id} anunciar={anunciar} />
+            )}
+            {tela?.tela === "sabe" && (
+              <TelaSabe
+                key={tela.visita}
+                api={api}
+                anunciar={anunciar}
+                filtros={tela.filtros}
+                lembranca={tela.lembranca}
+                corrigir={tela.corrigir}
+                procurar={tela.procurar}
+                aoCriarConversa={carregarConversas}
+              />
+            )}
+            {tela?.tela === "conectores" && (
+              <TelaConectores key={tela.visita} api={api} anunciar={anunciar} aoAtualizar={setConectores} />
+            )}
+            {tela?.tela === "ligarNav" && <TelaLigarNavegador key={tela.visita} api={api} anunciar={anunciar} />}
+            {tela?.tela === "chromeNav" && <TelaFaltaChrome key={tela.visita} api={api} anunciar={anunciar} />}
+            {tela?.tela === "atualizacaoNav" && (
+              <TelaAtualizacaoNavegador key={tela.visita} api={api} anunciar={anunciar} />
+            )}
+            {tela?.tela === "conector" && (
+              <TelaGoogleAgenda
+                key={tela.visita}
+                nome={tela.nome}
+                api={api}
+                anunciar={anunciar}
+                aoAtualizar={setConectores}
+              />
+            )}
+            {tela?.tela === "conversa" && (
+              <ComSabe.Provider value={comSabe}>
+                <TelaConversa
+                  key={tela.visita}
+                  api={api}
+                  id={tela.id}
+                  mensagem={tela.mensagem}
+                  mensagens={tela.mensagens}
+                  achar={tela.achar}
+                  conversas={conversas.lista}
+                  anunciar={anunciar}
+                  aoCriar={(id) => definirRota({ tela: "conversa", id })}
+                  aoEnviar={(e) => {
+                    envio.current = e !== null;
+                    setRespondendo(e);
+                  }}
+                  aoResponder={() => {
+                    carregarConversas();
+                    conferirFotos();
+                  }}
+                />
+              </ComSabe.Provider>
+            )}
+          </main>
+        </ProvedorDeConversas>
         <div className="so-leitor" role="status" aria-live="polite" id="anuncio">
           {anuncio}
         </div>
