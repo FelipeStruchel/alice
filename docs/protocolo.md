@@ -62,7 +62,9 @@ foi visto nessa janela.
 | `ping` / `pong` | aparelho ↔ nó | `{"ref"}` |
 
 `ref` é o `id` do envelope do pedido. Um aparelho pareado tem os mesmos poderes do frontend do PC: só passam
-rotas `/api/saude`, `/api/conversas…`, `/api/memoria…` e `/api/cofre…`.
+rotas `/api/saude`, `/api/conversas…`, `/api/memoria…`, `/api/cofre…`, `/api/dados…`, `/api/notas…`,
+`/api/sugestoes…` e `/api/guardados…`. A lista inteira está em `alice_no/proxy.py`. Um valor do cofre só vai para o
+aparelho quando ele diz que confirmou com a digital ou o PIN (`confirmado_com`).
 
 ## Relay
 

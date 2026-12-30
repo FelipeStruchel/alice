@@ -26,11 +26,12 @@ Quase tudo. A Alice guarda numa pasta só sua, chamada .alice, dentro da pasta d
 - as conversas com a Alice, as frentes e a fila de aprovação;
 - o histórico do que ela fez com cada ferramenta, por 90 dias, sem senha nem chave;
 - os arquivos e as fotos que você mandar para a Alice e os que ela fizer para você, até você apagar;
-- o cofre de senhas, cifrado, com a chave guardada no cofre do próprio sistema (Gerenciador de Credenciais no Windows, Chaveiro no Mac, Secret Service no Linux);
+- o cofre de senhas, chaves, dados protegidos e notas seguras, cifrado, com a chave guardada no cofre do próprio sistema (Gerenciador de Credenciais no Windows, Chaveiro no Mac, Secret Service no Linux);
+- os dados e as notas que você deixou abertos para a Alice consultar, como a placa do carro, com as versões antigas das notas;
 - os acessos às contas que você conectar, como o Google Agenda, guardados dentro do cofre;
 - as mensagens das conversas de WhatsApp que você ligou, se você usar o WhatsApp com a Alice.
 
-Antes de gravar qualquer coisa ou mandar texto para um modelo de linguagem, a Alice procura senhas, tokens, números de cartão e códigos e troca por uma marca. O valor só fica no cofre.
+Antes de gravar qualquer coisa ou mandar texto para um modelo de linguagem, a Alice procura senhas, tokens, números de cartão, CPF e códigos e troca por uma marca. Se você não guardar no cofre, o que ela escondeu fica cifrado por 1 dia e depois é apagado. A Alice usa o que está no cofre, com o seu sim, sem que o modelo leia o valor.
 
 ## O que passa pelo nosso servidor
 

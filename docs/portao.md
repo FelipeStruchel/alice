@@ -48,7 +48,7 @@ Conectores, no fim da tela, **Adicionar um conector fora do catálogo**: uma pas
 - Só dá para ligar, conferir e desligar no computador. O celular só vê.
 - O que ele responde é dado de fora: a Alice não segue ordem que venha ali.
 
-Hoje ele ainda não recebe segredo do cofre: a tela avisa quais chaves ele pede, e a entrega vem com o cofre completo.
+Se ele precisa de uma chave, a tela diz qual. Ela sai do [cofre](cofre.md) só depois que você libera, e só essa.
 
 ## Para quem escreve um conector
 
