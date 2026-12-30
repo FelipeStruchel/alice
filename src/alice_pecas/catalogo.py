@@ -15,9 +15,10 @@ Formato::
       "runtimes": {"java": [{"versao", "plataforma", "url", "sha256", "raiz"}, ...]}
     }
 
-De onde vem: ``ALICE_CATALOGO`` (endereço https ou uma pasta/arquivo local, para testar um PR), senão o da main
-do ``alice-conectores``. Chaves a mais para confiar (o CI assina um catálogo de teste com uma chave descartável):
-``ALICE_CATALOGO_CHAVES``, separadas por vírgula.
+De onde vem: ``ALICE_CATALOGO`` (endereço https ou uma pasta/arquivo local, para testar um PR), senão o publicado
+no branch ``catalogo`` do ``alice-conectores`` (a main de lá é protegida e o CI não grava nela). Chaves a mais para
+confiar (o CI assina um catálogo de teste com uma chave descartável): ``ALICE_CATALOGO_CHAVES``, separadas por
+vírgula.
 """
 
 from __future__ import annotations
@@ -46,7 +47,7 @@ from . import manifesto as mf
 # lado da velha até o catálogo ser assinado de novo.
 CHAVES: tuple[str, ...] = ("+9P+HBmq9tCf/V/X8cMKgmokJehMg4G7j7HR2wDDpOo=",)
 
-URL_PADRAO = "https://raw.githubusercontent.com/FelipeStruchel/alice-conectores/main/catalogo.json"
+URL_PADRAO = "https://raw.githubusercontent.com/FelipeStruchel/alice-conectores/catalogo/catalogo.json"
 FORMATO = 1
 
 

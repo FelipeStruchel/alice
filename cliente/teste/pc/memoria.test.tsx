@@ -225,6 +225,29 @@ describe("Ajustes > Memória", () => {
     await waitFor(() => expect(chamadas).toContain("busca palavras"));
   });
 
+  it("busca: neste PC escolhida, mas a peça não chegou: mostra palavras e dá para escolher de novo", async () => {
+    const semPeca = { ...PECA, id: "busca", instalada: false, ligada: false, download_bytes: 3500e6 };
+    const { p, chamadas } = ponte(memoria({ busca: { jeito: "pc", peca: semPeca } }));
+    abrir(p);
+    expect(await screen.findByLabelText("Só por palavras, por enquanto")).toBeChecked();
+    fireEvent.click(screen.getByLabelText("Neste PC"));
+    await waitFor(() => expect(chamadas).toContain("instalar busca"));
+  });
+
+  it("busca: neste PC escolhida na instalação e ainda baixando", async () => {
+    const chegando = {
+      ...PECA,
+      id: "busca",
+      instalada: false,
+      ligada: false,
+      trabalhando: "instalar" as const,
+      progresso: { baixado: 1000e6, total: 3500e6 },
+    };
+    abrir(ponte(memoria({ busca: { jeito: "pc", peca: chegando } })).p);
+    expect(await screen.findByLabelText("Neste PC")).toBeChecked();
+    expect(screen.getByText("Baixando a peça de busca: 1000 de 3500 MB.")).toBeInTheDocument();
+  });
+
   it("banco do grafo que já existe: testar, usar e voltar para a peça", async () => {
     const { p } = ponte(memoria());
     const chamadas: string[] = [];

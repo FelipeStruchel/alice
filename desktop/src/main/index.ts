@@ -52,6 +52,7 @@ import { arquivos, comandoAlice, gravarPastaEscolhida, lerPastaEscolhida, nomeDo
 import { chavesConfiaveis, SERVIDOR_PADRAO } from "./chaves";
 import { Instalacao, nomeSugerido } from "./instalacao";
 import { type Contexto, iconeDaBandeja, linhaDoLinux, modeloMenu } from "./menu";
+import { Nucleo } from "./nucleo";
 import { arquivoDasTelas, ESQUEMA, ORIGEM, repassarApi, respostaArquivo } from "./protocolo";
 import { type AcaoPeca, type DadosConta, type EstadoAlice, Supervisor } from "./supervisor";
 import { type Guardadas, NaoConfere, Telas } from "./telas";
@@ -657,6 +658,16 @@ const PASTA_INSTALADOR = app.isPackaged
   ? join(process.resourcesPath, "instalar")
   : join(__dirname, "..", "..", "instalar");
 let instalacao: Instalacao | null = null;
+/** O núcleo publicado e a atualização dele (Ajustes > Modo avançado > Versões do núcleo e das peças). */
+const nucleo = new Nucleo({
+  base: BASE,
+  pastaInstalador: PASTA_INSTALADOR,
+  sup,
+  ajustes: () => ajustes,
+  avisar: (e) => {
+    if (janela && !janela.isDestroyed()) janela.webContents.send("alice:nucleo", e);
+  },
+});
 let janelaInstalar: BrowserWindow | null = null;
 let acompanhar: NodeJS.Timeout | null = null;
 
@@ -806,6 +817,23 @@ function comandos(): void {
   canal("app:reconstruir", (acao: unknown) => {
     if (acao !== "comecar" && acao !== "continuar" && acao !== "parar") throw new Error("ação desconhecida");
     return sup.reconstruir(acao);
+  });
+  canal("app:nucleo", () => nucleo.estado());
+  canal("app:nucleoProcurar", () => nucleo.procurar());
+  canal("app:nucleoAtualizar", () => {
+    void nucleo.atualizar();
+    return nucleo.estado();
+  });
+  canal("app:nucleoFicar", () => {
+    const v = nucleo.ficarEm();
+    if (v) mudarAjustes({ nucleoFicarEm: v });
+    return nucleo.estado();
+  });
+  // A chave de Versões do núcleo e das peças: a mesma escolha no núcleo e em todas as peças.
+  canal("app:versoesSozinha", async (sim: unknown) => {
+    const ligada = sim === true;
+    mudarAjustes({ nucleoSozinho: ligada });
+    return { nucleoSozinho: ligada, ...(await sup.pecasSozinha(ligada)) };
   });
   canal("app:voce", () => sup.voce());
   canal("app:mudarVoce", (nome: string) => sup.mudarVoce(String(nome ?? "").slice(0, 60)));
@@ -1209,6 +1237,9 @@ if (!app.requestSingleInstanceLock()) {
     }, 3600_000);
     setInterval(() => void procurarApp(), 6 * 3600_000);
     setInterval(talvezReiniciarDeMadrugada, 10 * 60_000);
+    setInterval(() => void nucleo.procurar(), 6 * 3600_000);
+    setInterval(() => void nucleo.talvezSozinho(new Date(), powerMonitor.getSystemIdleTime()), 10 * 60_000);
+    void nucleo.procurar();
     void procurarTelas();
     void procurarApp();
   });

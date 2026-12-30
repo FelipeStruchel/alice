@@ -242,14 +242,22 @@ export class Instalacao {
 
   /** Instalar e continuar: o jeito da busca, o grafo ligado ou não, e as peças que faltam baixando. */
   async escolher(busca: "pc" | "voyage" | "palavras", modelos: "lite" | "padrao" | undefined, grafo: boolean) {
-    let m = await this.sup.memoriaBusca(busca, modelos, busca === "voyage");
-    m = await this.sup.memoriaGrafo({ ligado: grafo });
-    const ids = [
-      busca === "pc" && m.busca.peca && !m.busca.peca.instalada ? m.busca.peca.id : null,
-      grafo && m.grafo.peca && !m.grafo.peca.instalada ? m.grafo.peca.id : null,
-    ].filter((x): x is string => !!x);
-    for (const id of ids) m = await this.sup.instalarPeca(id);
+    await this.sup.garantir({ ligar: false });
+    await this.sup.memoriaBusca(busca, modelos, busca === "voyage");
+    let m = await this.sup.memoriaGrafo({ ligado: grafo });
+    const pecas = [busca === "pc" ? m.busca.peca : null, grafo ? m.grafo.peca : null];
+    let falha: unknown = null;
+    for (const p of pecas) {
+      if (!p || p.instalada || p.trabalhando) continue;
+      try {
+        m = await this.sup.instalarPeca(p.id);
+      } catch (e) {
+        falha ??= e; // uma peça que não começa não segura a outra
+      }
+    }
+    if (falha) m = await this.sup.memoria();
     this.mudar({ memoria: m });
+    if (falha) throw falha;
   }
 
   /** Passo Ligando: liga a Alice e acompanha cada parte. */

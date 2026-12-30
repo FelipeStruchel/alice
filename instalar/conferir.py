@@ -182,7 +182,8 @@ def conferir_peca(api: str) -> None:
 
     passo("peça de teste: catálogo assinado com chave descartável")
     EXTRA.update(peca_teste.montar(BASE / "cache" / "catalogo-teste"))
-    if alice("pecas", "instalar", "busca").returncode != 0:
+    escolher_como_o_app()
+    if alice("pecas", "instalar", "busca").returncode != 0:  # já instalada: tem que continuar tudo certo
         falhar("alice pecas instalar busca")
     pasta = BASE / "pecas" / "busca" / "0.1.0"
     py = pasta / "venv" / ("Scripts/python.exe" if runtimes.WINDOWS else "bin/python")
@@ -213,6 +214,50 @@ def conferir_peca(api: str) -> None:
     situacao = json.loads((BASE / "run" / "pecas" / "busca.json").read_text(encoding="utf-8"))
     print(f"portas da peça: {situacao}", flush=True)
     desligar(api)
+
+
+def escolher_como_o_app() -> None:
+    """A tela da primeira instalação, com "Busca neste PC": os mesmos pedidos à porta de controle, na mesma ordem
+    (desktop/src/main/instalacao.ts, ``escolher``), com o supervisor de verdade."""
+    from alice_lancador.controle import ler_controle
+
+    passo("primeira instalação: escolher a busca neste PC pela porta de controle")
+    exe = Path(sys.executable).with_name("alice.exe" if runtimes.WINDOWS else "alice")
+    env = {**os.environ, "ALICE_LLM": "falso", **EXTRA}
+    sup = subprocess.Popen(  # noqa: S603
+        [str(exe), "supervisor"],
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(60):
+            if (controle := ler_controle(BASE)) is not None:
+                break
+            time.sleep(0.5)
+        else:
+            falhar("o supervisor não subiu")
+        url, tok = controle
+        with httpx.Client(base_url=url, headers={"Authorization": f"Bearer {tok}"}, timeout=60) as c:
+            r = c.post("/memoria/busca", json={"jeito": "pc", "aceito": False})
+            if r.status_code != 200 or not r.json()["busca"]["peca"]:
+                falhar(f"escolher a busca neste PC antes de instalar: {r.status_code} {r.text[:300]}")
+            r = c.post(f"/pecas/{r.json()['busca']['peca']['id']}/instalar", json={})
+            if r.status_code != 202:
+                falhar(f"instalar a peça de busca: {r.status_code} {r.text[:300]}")
+            for _ in range(180):
+                b = c.get("/memoria").json()["busca"]
+                if not b["peca"]["trabalhando"]:
+                    break
+                time.sleep(1)
+            if b["jeito"] != "pc" or not b["peca"]["instalada"] or b["peca"]["erro"]:
+                falhar(f"a busca escolhida na instalação não ficou pronta: {b}")
+            c.post("/sair")
+        sup.wait(timeout=60)
+    finally:
+        if sup.poll() is None:
+            sup.kill()
 
 
 def cabecalho_api() -> str:

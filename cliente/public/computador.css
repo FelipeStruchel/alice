@@ -337,3 +337,17 @@ dialog.mem-janela{width:680px;max-width:calc(100% - 32px);padding:0;border-radiu
 
 /* O que a Alice sabe, no alto da aba Memória */
 .aj-secoes .mem-sabe h2{margin:0;font-size:16px}
+/* Ajustes > Modo avançado: Versões do núcleo e das peças (aprovado em 29/12/2026) */
+.vs-lista{list-style:none;margin:0;padding:0}
+.vs-lista li{display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid #DCDDEA}
+.vs-nome{flex:1;min-width:0;font-size:15px;font-weight:500}
+.vs-versao{display:block;font-size:13px;font-weight:400;color:#565B7D}
+.vs-situacao{flex:0 1 260px;min-width:0;text-align:right;font-size:14px}
+.vs-situacao.ok{color:#1E6B3A}
+.vs-situacao.espera{color:#5C3A00}
+.vs-situacao.erro{color:#7A1A14}
+.vs-situacao.andando{color:#3A3F63}
+.vs-chave{display:flex;align-items:flex-start;gap:14px;padding-top:12px}
+.vs-chave .aj-texto{flex:1}
+.vs-chave label{display:block;font-size:15px;font-weight:500}
+.vs-chave span{display:block;font-size:13px;line-height:1.5;color:#565B7D;margin-top:2px}

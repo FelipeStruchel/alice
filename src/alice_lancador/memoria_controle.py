@@ -93,7 +93,7 @@ class Memoria:
         self._cofre = cofre
         self._testar = testar
         self._registrar = registrar or (lambda _n, _p, _m: None)
-        self._disco: dict[str, tuple[float, int]] = {}
+        self._disco_medido: dict[str, tuple[float, int]] = {}
         self.medindo = False
         self.medir_erro = ""
 
@@ -125,11 +125,11 @@ class Memoria:
 
     def _disco(self, pid: str, info: dict[str, Any]) -> int:
         agora = time.monotonic()
-        guardado = self._disco.get(pid)
+        guardado = self._disco_medido.get(pid)
         if guardado and agora - guardado[0] < _DISCO_S:
             return guardado[1]
         n = _tamanho(self.estado.pasta_peca(pid, info)) + _tamanho(self.estado.pasta_dados(pid))
-        self._disco[pid] = (agora, n)
+        self._disco_medido[pid] = (agora, n)
         return n
 
     def peca(self, tipo: str) -> dict[str, Any] | None:
@@ -186,6 +186,11 @@ class Memoria:
         }
 
     # ------------------------------------------------------------------ mudar
+    def _procurar_de_novo(self, tipo: str) -> None:
+        """Uma falha do catálogo fica guardada por minutos; escolher de novo (ou "Tentar de novo") baixa outra vez."""
+        if self._id_por_tipo(tipo) is None:
+            self.pecas.catalogo(novo=True)
+
     def mudar_grafo(self, novos: dict[str, Any], religar: Callable[[], None]) -> dict[str, Any]:
         permitidos = {"ligado", "provedor", "limite_mes", "limite_dia"}
         sobra = set(novos) - permitidos
@@ -196,6 +201,8 @@ class Memoria:
         except (ValueError, TypeError) as e:
             raise AcaoInvalida(str(e)) from None
         self._registrar("info", "grafo", "ajustes do grafo mudados pela tela")
+        if g["ligado"]:
+            self._procurar_de_novo("grafo")
         religar()
         return g
 
@@ -210,9 +217,8 @@ class Memoria:
             modelo, rerank = MODELOS_VOYAGE.get(modelos or "lite", MODELOS_VOYAGE["lite"])
             self.estado.escolher_busca("voyage", modelo=modelo, rerank=rerank)
         elif jeito == "pc":
-            pid = self._id_por_tipo("busca")
-            if not pid or not self.estado.info(pid):
-                raise AcaoInvalida("a peça de busca ainda não está instalada")
+            # Vale antes de a peça chegar, como na primeira instalação: até lá a Alice acha por palavras.
+            self._procurar_de_novo("busca")
             self.estado.escolher_busca("pc")
         else:
             self.estado.escolher_busca("palavras")

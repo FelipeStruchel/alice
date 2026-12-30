@@ -136,6 +136,10 @@ def test_porta_de_controle_serve_pecas_e_sobre(tmp_path):
         r = httpx.post(url + "/pecas/busca/ficar", headers=cab, json={})
         assert r.status_code == 409 and "atualização" in r.json()["erro"]
         assert httpx.post(url + "/pecas/busca/atualizar").status_code == 401
+        r = httpx.post(url + "/pecas/atualizar_sozinha", headers=cab, json={"sim": False})
+        assert r.status_code == 200 and r.json()["pecas"][0]["atualizar_sozinha"] is False
+        r = httpx.post(url + "/pecas/atualizar_sozinha", headers=cab, json={"sim": True})
+        assert r.json()["pecas"][0]["atualizar_sozinha"] is True
         assert httpx.get(url + "/sobre", headers=cab).json()["llm"]["nome"] == "Modelo de teste"
     finally:
         porta.servidor.shutdown()

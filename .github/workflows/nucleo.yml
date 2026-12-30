@@ -70,6 +70,11 @@ jobs:
           /tmp/conferir/bin/pip install --quiet --no-deps ./alice-nucleo.tar.gz
           cd /tmp && /tmp/conferir/bin/python "$GITHUB_WORKSPACE/scripts/conferir_cliente_oficial.py" --instalado
 
+      - name: O catálogo das peças está no ar e serve nesta versão
+        run: |
+          /tmp/conferir/bin/pip install --quiet ./alice-nucleo.tar.gz
+          cd /tmp && /tmp/conferir/bin/python "$GITHUB_WORKSPACE/scripts/conferir_catalogo.py"
+
       - name: Publicar o release da versão e o nucleo-atual
         env:
           GH_TOKEN: ${{ github.token }}

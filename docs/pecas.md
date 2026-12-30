@@ -20,7 +20,9 @@ flowchart LR
 
 Um catálogo só, para peças e conectores, no repositório público `alice-conectores`: `pecas/<id>/peca.json`,
 `conectores/<id>/conector.json` e `runtimes.json` (o Java, por sistema). `alice-catalogo montar <pasta>` junta tudo
-em `catalogo.json`, confere cada manifesto e assina; a assinatura vai em `catalogo.json.sig`.
+em `catalogo.json`, confere cada manifesto e assina; a assinatura vai em `catalogo.json.sig`. O CI de lá publica os
+dois no branch `catalogo`, de onde a Alice lê: a main é protegida e só recebe PR. O núcleo oficial só é publicado se
+o catálogo estiver no ar e servir na versão dele (`scripts/conferir_catalogo.py`).
 
 A Alice só usa um catálogo cuja assinatura confere com uma das chaves públicas em
 `alice_pecas.catalogo.CHAVES`. Quem troca o arquivo no caminho não instala nada. A cópia conferida fica em
