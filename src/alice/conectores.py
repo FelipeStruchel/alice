@@ -68,6 +68,11 @@ class Conector:
         return frozenset(self.alice.get("confirmacao_no_conector") or [])
 
     @property
+    def so_o_nucleo(self) -> frozenset[str]:
+        """As que só a Alice usa, para desfazer; o modelo nem fica sabendo que existem."""
+        return frozenset(self.alice.get("so_o_nucleo") or [])
+
+    @property
     def icone(self) -> str:
         return str(self.alice.get("icone") or "plug")
 

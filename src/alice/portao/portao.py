@@ -16,6 +16,7 @@ conversa com o modelo não tem a chave que assina o sim: ele só cria o pedido, 
 from __future__ import annotations
 
 import contextlib
+import importlib
 import json
 import logging
 import threading
@@ -92,6 +93,8 @@ class Portao:
         self._parar: dict[str, threading.Event] = {}
         # Chamado quando uma ação em segundo plano termina (a tela relê).
         self.ao_mudar: Callable[[], None] | None = None
+        # "conectado", "reconectar", "desconectado": quem sabe é a alice-api, que cuida do login.
+        self.situacao: Callable[[str], str] = lambda _cid: "conectado"
         if fila is not None and fila.assinador is not None:  # só a alice-api executa
             fila.executores["ferramenta"] = self._executar_pedido
 
@@ -105,7 +108,7 @@ class Portao:
     def jeito(self, cid: str) -> Jeito:
         if cid not in self._jeitos:
             c = self.conector(cid)
-            self._jeitos[cid] = JeitoDoManifesto(c.acoes)
+            self._jeitos[cid] = _jeito_dos_extras(c, self.pasta) or JeitoDoManifesto(c.acoes)
         return self._jeitos[cid]
 
     def ligacao(self, cid: str) -> Ligacao:
@@ -248,7 +251,7 @@ class Portao:
         try:
             feito, r = self._fazer(c, ferramenta, args, preparo, aid)
         except (AcaoFalhou, ConectorCaiu, PrecisaConectar) as e:
-            return "recado", {"ok": False, "erro": self._nao_deu(aid, e)}
+            return "recado", {"ok": False, "erro": self._nao_deu(aid, e, preparo.tentou)}
         if d.regra is not None:
             self.livro.usou(d.regra["id"])
         if d.o_que == AVISA and self.fila is not None:
@@ -257,6 +260,9 @@ class Portao:
 
     def _ler(self, c: Conector, ferramenta: str, args: dict[str, Any], ctx: Contexto, d: Decisao) -> tuple[str, Any]:
         texto, sub = c.frase_do_historico(ferramenta, args)
+        dizer = getattr(self.jeito(c.id), "leitura", None)
+        if texto and dizer is not None:
+            texto = dizer(ferramenta, args) or texto
         try:
             r = self.chamar(c.id, ferramenta, args)
         except (ConectorCaiu, PrecisaConectar) as e:
@@ -362,6 +368,8 @@ class Portao:
             raise Conflito("este pedido já foi resolvido")
         d = p["dados"]
         c = self.conector(d["conector"])
+        if self.situacao(c.id) != "conectado":
+            raise PrecisaConectar(f"{c.titulo} está sem conexão; conecte de novo e o pedido continua aqui")
         if visto is not None and visto != d.get("marca", ""):
             raise Conflito("o pedido mudou enquanto você olhava; confira de novo")
         args, editado = d["argumentos"], False
@@ -433,10 +441,10 @@ class Portao:
     def _andou(self, aid: str, n: int, de: int) -> None:
         self.livro.mudar(aid, progresso={"feitos": n, "de": de})
 
-    def _nao_deu(self, aid: str, e: Exception) -> str:
+    def _nao_deu(self, aid: str, e: Exception, tentou: str = "") -> str:
         motivo = str(e) or "não deu certo"
         a = self.livro.acao(aid)
-        nome = a["texto"][:1].lower() + a["texto"][1:]
+        nome = tentou or a["texto"][:1].lower() + a["texto"][1:]
         self.livro.mudar(aid, estado=NAO_DEU, texto=f"Tentou {nome}", sub=_minuscula(motivo), progresso=None)
         return motivo
 
@@ -468,7 +476,9 @@ class Portao:
             except Exception as e:  # noqa: BLE001 (o motivo vai para a tela)
                 if not isinstance(e, AcaoFalhou | ConectorCaiu | PrecisaConectar):
                     log.exception("ação de ferramenta")
-                saida["erro"] = self._nao_deu(aid, e if isinstance(e, RuntimeError) else AcaoFalhou("não deu certo"))
+                saida["erro"] = self._nao_deu(
+                    aid, e if isinstance(e, RuntimeError) else AcaoFalhou("não deu certo"), preparo.tentou
+                )
 
         t = threading.Thread(target=rodar, name="acao", daemon=True)
         t.start()
@@ -504,7 +514,7 @@ class Portao:
         c = self.conector(a["conector"])
 
         def chamar(ferramenta: str, args: dict[str, Any]) -> Any:
-            if not c.oferece(ferramenta):
+            if not (c.oferece(ferramenta) or ferramenta in c.so_o_nucleo):
                 raise AcaoFalhou("o conector não tem como desfazer isto")
             r = self.chamar(c.id, ferramenta, args)
             if (erro := _erro_no_resultado(r)) is not None:
@@ -566,6 +576,18 @@ def texto_de(r: Any) -> str:
     if partes:
         return "\n".join(partes)
     return json.dumps(getattr(r, "structured_content", None) or {}, ensure_ascii=False)
+
+
+def _jeito_dos_extras(c: Conector, pasta: Path) -> Jeito | None:
+    """O jeito próprio de um conector do catálogo (``extras.jeito()``). Um de fora nunca traz código para cá."""
+    alvo = c.alice.get("extras")
+    if c.fora or not alvo:
+        return None
+    from ..conexoes import Conexoes
+
+    modulo, _, classe = alvo.partition(":")
+    extras = getattr(importlib.import_module(modulo), classe)(pasta, Conexoes(pasta))
+    return extras.jeito() if hasattr(extras, "jeito") else None
 
 
 def alvo_do(c: Conector, pasta: Path) -> Alvo:

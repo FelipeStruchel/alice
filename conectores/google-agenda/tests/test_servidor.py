@@ -16,7 +16,8 @@ def chama(srv, nome, args):
 def test_ferramentas_batem_com_o_manifesto_e_nenhuma_aprova(x):
     nomes = {t.name for t in asyncio.run(criar_servidor(x).list_tools())}
     alice = manifesto()["_meta"]["io.modelcontextprotocol.registry/publisher-provided"]["alice"]
-    assert nomes == set(alice["ferramentas"]) == {"listar_eventos", "criar_evento", "convidar_pessoas"}
+    assert nomes == set(alice["ferramentas"]) | set(alice["so_o_nucleo"])
+    assert not any("aprovar" in n for n in nomes)
 
 
 def test_evento_so_do_dono_e_criado_na_hora(x, google):

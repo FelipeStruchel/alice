@@ -97,7 +97,13 @@ def test_manifesto_do_google_agenda_segue_o_catalogo():
     assert len(json.dumps(m["_meta"]).encode()) <= 4096  # limite do registro do MCP para _meta
     c = de_manifesto(m)
     assert c.id == "google-agenda" and c.login["provedor"] == "google"
-    assert c.ferramentas == ("listar_eventos", "criar_evento", "convidar_pessoas")
+    assert c.ferramentas == (
+        "listar_eventos",
+        "criar_evento",
+        "mudar_evento",
+        "apagar_evento",
+        "convidar_pessoas",
+    )
 
 
 def test_claude_cli_recebe_o_conector(tmp_path, monkeypatch):

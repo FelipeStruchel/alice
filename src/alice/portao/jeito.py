@@ -51,6 +51,7 @@ class Preparo:
     campos: list[dict[str, Any]] = field(default_factory=list)  # o que ele pode editar: chave, rotulo, valor, tipo
     aviso: str = ""  # "Bate com Almoço com a Marina, às 11:45."
     desfeito_por: dict[str, Any] = field(default_factory=dict)  # guardado antes de mudar, para o desfazer
+    tentou: str = ""  # "criar o evento Dentista", para o histórico quando não dá certo
     sim: str = ""  # o nome do botão quando não é "Aprovar" ("Apagar o evento")
 
 

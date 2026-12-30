@@ -56,9 +56,20 @@ class GoogleFalso:
             if ev is None:
                 return httpx.Response(404, json={"error": {"message": "Not Found"}})
             if req.method == "PATCH":
-                ev.update(json.loads(req.content))
+                for k, v in json.loads(req.content).items():  # como o Google: campo nulo sai
+                    ev[k] = (
+                        {a: b for a, b in {**(ev.get(k) or {}), **v}.items() if b is not None}
+                        if (isinstance(v, dict))
+                        else v
+                    )
+            elif req.method == "DELETE":
+                ev["status"] = "cancelled"
+                return httpx.Response(204)
             return httpx.Response(200, json=ev)
-        return httpx.Response(200, json={"summary": "dono@exemplo.com", "items": self.eventos})
+        return httpx.Response(
+            200,
+            json={"summary": "dono@exemplo.com", "items": [e for e in self.eventos if e.get("status") != "cancelled"]},
+        )
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         self.pedidos.append(req)
