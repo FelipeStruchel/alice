@@ -6,12 +6,14 @@ import {
   type ApiAlice,
   type ArquivoDoPedido,
   agrupar,
+  avisoAoEditar,
   comArtigo,
   comparar,
   type DetalhePedido,
   dadosConvite,
   dadosFerramenta,
   dadosNav,
+  deEditado,
   detalheNoPedido,
   diaMes,
   FRASE_ARQUIVO_SUMIU,
@@ -20,17 +22,22 @@ import {
   hora,
   iconeDaFerramenta,
   type ListaAprovacoes,
+  loginNoSite,
   metaDoPedido,
   negritos,
   nomesDasFrentes,
   ondeAprovou,
   origemDoPedido,
   type Pedido,
+  paraEditar,
+  pareceGolpe,
+  pedacosDoCofre,
   quemConvida,
   rotuloDoPedido,
   rotuloNav,
   SEM_FRENTE,
   semMarcas,
+  temDoCofre,
   trechoDaLembranca,
 } from "../nucleo";
 import { useArquivos } from "./arquivos/contexto";
@@ -39,6 +46,8 @@ import { HistoricoConvite, PendenteConvite } from "./convite";
 import { useConfirmar } from "./dialogo";
 import { PedidoFerramenta } from "./ferramentas/PedidoFerramenta";
 import { Resumo, useEstiloFerramentas } from "./ferramentas/pecas";
+import { ComoVaiChegar, PedidoDeSegredo } from "./guardados/PedidoSegredo";
+import { ChipDoCofre } from "./guardados/pecas";
 import { Caixa, Etiqueta, Ic, Marcado, Origem, Selo, useEstiloAprovacoes } from "./pecas";
 import { HistoricoNavegador, PendenteNavegador, useEstiloNavegador } from "./TelaNavegador";
 
@@ -334,15 +343,15 @@ function PedidoPc(props: PropsPedido) {
   const fer = dadosFerramenta(p);
   const daFerramenta = !!fer?.acao;
   return (
-    <article className={`pedido${daFerramenta ? " ferramenta" : ""}`}>
+    <article className={`pedido${daFerramenta || p.tipo === "segredo" || loginNoSite(nav) ? " ferramenta" : ""}`}>
       <Etiqueta
         icone={
           daFerramenta
             ? iconeDaFerramenta(fer.icone)
             : nav
-              ? nav.dominio_mudou
+              ? nav.dominio_mudou || pareceGolpe(nav)
                 ? "alert"
-                : nav.pedido === "hand_off"
+                : nav.pedido === "hand_off" && !loginNoSite(nav)
                   ? "login"
                   : "globe"
               : ICONE_TIPO[p.tipo]
@@ -362,6 +371,8 @@ function PedidoPc(props: PropsPedido) {
         ) : (
           <HistoricoNavegador p={p} api={props.api} />
         )
+      ) : p.tipo === "segredo" && p.aba === "pendentes" ? (
+        <PedidoDeSegredo p={p} api={props.api} acoes={acoes} />
       ) : daFerramenta && p.aba !== "recusadas" ? (
         <PedidoFerramenta
           p={p}
@@ -384,6 +395,15 @@ function PedidoPc(props: PropsPedido) {
         </Caixa>
       )}
     </article>
+  );
+}
+
+/** O texto dela, com o nome do que vem do cofre no lugar do valor. */
+function ComChips({ texto }: { texto: string }) {
+  if (!temDoCofre(texto)) return <Marcado texto={texto} />;
+  return pedacosDoCofre(texto).map((x, i) =>
+    // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
+    x.cofre ? <ChipDoCofre key={i} texto={x.texto} /> : <Marcado key={i} texto={x.texto} />,
   );
 }
 
@@ -463,11 +483,12 @@ function Negritos({ texto }: { texto: string }) {
 function Pendente({ p, api, acoes, aoEditar, semVerConversa }: PropsPedido) {
   const { abrir } = useArquivos();
   const [editando, setEditando] = useState(false);
-  const [texto, setTexto] = useState(semMarcas(p.texto));
+  const original = semMarcas(p.texto);
+  const [texto, setTexto] = useState(paraEditar(original));
   const editar = (e: boolean) => {
     setEditando(e);
     aoEditar(e);
-    if (!e) setTexto(semMarcas(p.texto));
+    if (!e) setTexto(paraEditar(original));
   };
 
   if (p.tipo !== "mensagem") {
@@ -583,9 +604,10 @@ function Pendente({ p, api, acoes, aoEditar, semVerConversa }: PropsPedido) {
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
           />
+          {avisoAoEditar(texto, original) && <p className="fe-nota">{avisoAoEditar(texto, original)}</p>}
           <details className="original">
             <summary>Ver o que a Alice tinha escrito</summary>
-            <p>{semMarcas(p.texto_alice)}</p>
+            <p>{paraEditar(semMarcas(p.texto_alice))}</p>
           </details>
           <div className="acoes-pedido">
             <button
@@ -594,7 +616,7 @@ function Pendente({ p, api, acoes, aoEditar, semVerConversa }: PropsPedido) {
               disabled={!texto.trim()}
               onClick={() => {
                 editar(false);
-                aprovar({ texto: texto.trim(), mesmo_assim: !!p.desatualizado });
+                aprovar({ texto: deEditado(texto.trim(), original), mesmo_assim: !!p.desatualizado });
               }}
             >
               Aprovar e enviar a sua versão
@@ -607,9 +629,10 @@ function Pendente({ p, api, acoes, aoEditar, semVerConversa }: PropsPedido) {
       ) : (
         <>
           <p className={`rascunho${p.desatualizado ? " apagado" : ""}`}>
-            <Marcado texto={p.texto} />
+            <ComChips texto={p.texto} />
           </p>
           {!p.desatualizado && <DeMemoria p={p} />}
+          {temDoCofre(p.texto) && !p.desatualizado && <ComoVaiChegar p={p} api={api} />}
           {arq && <ArquivoNoPedido a={arq} />}
           {arq && !arq.existe && <Caixa>{FRASE_ARQUIVO_SUMIU}</Caixa>}
           {arq?.existe && arq.mudou && (
@@ -944,7 +967,7 @@ export function TelaProposta({ id, ...props }: Props & { id: string }) {
                   {p.estado === "enviada" ? "Rascunho da Alice · enviado" : "Rascunho da Alice · ainda não enviado"}
                 </div>
                 <p>
-                  <Marcado texto={p.texto} />
+                  <ComChips texto={p.texto} />
                 </p>
               </div>
               {p.aba === "pendentes" ? (

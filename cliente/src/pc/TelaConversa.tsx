@@ -22,12 +22,15 @@ import {
   type CartaoAlice,
   type CartaoEntendi,
   type Conversa,
+  casarDele,
   classificarErro,
   comApagadas,
+  comecoDaConversa,
   DICA_ARQUIVOS,
   dia,
   diaDaSemana,
   type EventoResposta,
+  eCartaoGuardado,
   FRASE_PRIMEIRA_VEZ,
   type Frente,
   type FrentesDaConversa,
@@ -45,6 +48,7 @@ import {
   notaDaOrigem,
   type OrigemLembranca,
   oQueFaltou,
+  type PerguntaAlice,
   pedacos,
   plano,
   RespostaAoVivo,
@@ -66,6 +70,7 @@ import { useEstiloArquivos } from "./arquivos/pecas";
 import { FaixaDeAchar, NomeNoAlto } from "./conversas/NaConversa";
 import { EtiquetasAlimenta, ExtrasDaResposta, type FrentesDoBloco, SugestaoDeMover } from "./frentes/conversa-frentes";
 import { useEstiloRevisar } from "./frentes/revisar-comum";
+import { CartoesDoGuardado } from "./guardados/CartoesDaConversa";
 import { Calendario, Onda } from "./icones";
 import { CartoesDaResposta } from "./lembretes/CartaoDaAlice";
 import { OQueEuEntendi } from "./OQueEuEntendi";
@@ -146,7 +151,7 @@ export function TelaConversa(props: Props) {
   const [hoje] = useState(() => diaDaSemana(new Date()));
   /** o nome até a lista trazer a conversa */
   const [titulo, setTitulo] = useState(() =>
-    !id || !mensagens.length ? "Nova conversa" : mensagens[0].texto.slice(0, 60),
+    !id || !mensagens.length ? "Nova conversa" : comecoDaConversa(mensagens[0].texto),
   );
   const [blocos, setBlocos] = useState<Bloco[]>(() =>
     mensagens.map((m) =>
@@ -284,6 +289,14 @@ export function TelaConversa(props: Props) {
     t.focus();
   }, [id]);
 
+  /** O que parecia segredo na mensagem dele volta escondido. */
+  async function sincronizarDele(conversa: string) {
+    const ms = await api.mensagens(conversa);
+    setBlocos((bs) => casarDele(bs, ms));
+  }
+  const sincronizarRef = useRef(sincronizarDele);
+  sincronizarRef.current = sincronizarDele;
+
   /** O que a conversa mostra das frentes. `sincronizar`: dá o id do núcleo às mensagens novas dele. */
   async function carregarFrentes(conversa: string, sincronizar = false) {
     let r: FrentesDaConversa;
@@ -294,20 +307,7 @@ export function TelaConversa(props: Props) {
     }
     if (sincronizar) {
       try {
-        const ids = (await api.mensagens(conversa)).filter((m) => m.papel === "felipe").map((m) => m.id);
-        // Casa de trás para frente: as últimas mensagens dele são as que acabaram de ir.
-        setBlocos((bs) => {
-          let i = ids.length;
-          const r2 = [...bs];
-          for (let k = r2.length - 1; k >= 0; k--) {
-            const b = r2[k];
-            if (b.tipo !== "felipe") continue;
-            i -= 1;
-            if (i < 0) break;
-            if (b.mid !== ids[i]) r2[k] = { ...b, mid: ids[i] };
-          }
-          return r2;
-        });
+        await sincronizarDele(conversa);
       } catch {
         /* sem ids, as marcas novas esperam a próxima vez */
       }
@@ -602,6 +602,9 @@ export function TelaConversa(props: Props) {
         if (cid.current) caixaRef.current.fila.porPronto(await api.trazerDaPasta(pasta, arquivo, cid.current));
       },
       dizer: (t) => enviarRef.current(t),
+      sincronizar: () => {
+        if (cid.current) sincronizarRef.current(cid.current).catch(() => {});
+      },
     }),
     [api],
   );
@@ -824,8 +827,9 @@ export function TelaConversa(props: Props) {
                 trocarArquivo={trocarArquivo}
                 conversa={daConversa}
                 achou={achados.em.get(b.chave)}
+                perguntas={perguntas}
                 // as perguntas dela só valem na última resposta
-                perguntas={b === blocos[blocos.length - 1] ? perguntas : undefined}
+                ultima={b === blocos[blocos.length - 1]}
               />
             );
             if ((!sugestoes?.length || b.cursor) && !doCartao.length) return alice;
@@ -953,6 +957,7 @@ const BlocoAlice = memo(function BlocoAlice({
   tentar,
   trocarArquivo,
   perguntas,
+  ultima,
   conversa,
   achou,
 }: {
@@ -964,7 +969,8 @@ const BlocoAlice = memo(function BlocoAlice({
   /** resposta parada: "Tentar de novo" */
   tentar?: () => void;
   trocarArquivo: (a: Arquivo) => void;
-  perguntas?: AcoesDasPerguntas;
+  perguntas: AcoesDasPerguntas;
+  ultima: boolean;
   conversa: DaConversa;
   /** o que a busca achou nesta resposta */
   achou?: Marcacao;
@@ -1021,9 +1027,18 @@ const BlocoAlice = memo(function BlocoAlice({
   const faltou = parada && !montando?.length ? oQueFaltou(formas) : null;
   const viva = !!etapa && !texto;
   const fez = !!arquivos?.length || (!!montando?.length && !parada);
-  const perguntou = (!cursor && perguntas && bloco.perguntas) || [];
+  const todas = (!cursor && bloco.perguntas) || [];
+  const perguntou = ultima ? todas.filter((p): p is PerguntaAlice => !eCartaoGuardado(p)) : [];
+  const guardados = todas.filter(eCartaoGuardado);
   const extras =
-    viva || !!trilha?.length || !!parada || fez || !!fotos?.length || !!leituras?.length || perguntou.length > 0;
+    viva ||
+    !!trilha?.length ||
+    !!parada ||
+    fez ||
+    !!fotos?.length ||
+    !!leituras?.length ||
+    perguntou.length > 0 ||
+    guardados.length > 0;
   const corpo = viva ? (
     <div className="etapa-viva">
       <p role="status">
@@ -1038,11 +1053,17 @@ const BlocoAlice = memo(function BlocoAlice({
   const coluna = extras ? (
     <div className={fez || leituras?.length ? "alice-col com-arquivo" : "alice-col"}>
       {!!trilha?.length && <Trilha itens={trilha} />}
-      {!viva && leituras?.map((l) => <LeituraDaPasta key={l.id} l={l} tentar={() => tentarPasta(l, perguntas)} />)}
+      {!viva &&
+        leituras?.map((l) => <LeituraDaPasta key={l.id} l={l} tentar={() => ultima && tentarPasta(l, perguntas)} />)}
       {corpo}
       {fez && <ArquivosDela arquivos={arquivos ?? []} montando={cursor ? montando : []} aoTrocar={trocarArquivo} />}
       {!cursor && fotos?.map((f) => <LinhaDaFoto key={f.id} f={f} />)}
-      {perguntas && perguntou.map((p) => <PerguntaDela key={p.id} p={p} acoes={perguntas} />)}
+      {perguntou.map((p) => (
+        <PerguntaDela key={p.id} p={p} acoes={perguntas} />
+      ))}
+      {guardados.length > 0 && (
+        <CartoesDoGuardado cartoes={guardados} ultima={ultima} recarregar={perguntas.sincronizar} />
+      )}
       {parada && (
         <div className="parada">
           <span>

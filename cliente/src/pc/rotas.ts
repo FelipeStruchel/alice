@@ -5,6 +5,7 @@ import { type AbaAprovacoes, FILTROS_HISTORICO, type FiltroHistorico, type Filtr
  * e as da etapa 5: #/aprovacoes(/aprovadas|/recusadas), #/aprovacoes/p/<id>, #/whatsapp, #/whatsapp/conversas(/<id>),
  * #/whatsapp/conversas/<id>/frentes/<frente> (os trechos de uma conversa numa frente), as do navegador:
  * #/aprovacoes/n/<id> (detalhe de uma ação), #/navegador e #/navegador/entrar/<id>,
+ * #/cofre(/pasta/<id>|/precisa), #/cofre/<id> e #/cofre/novo/<tipo>, #/dados(?procurar=…) e #/dados/notas/<id>,
  * as dos conectores: #/conectores e #/conectores/<nome> (e #/conectores/navegador(/atualizacao|/chrome), o navegador
  * como peça), as das ferramentas: #/conectores/regras (o que ela faz sem perguntar), #/conectores/historico(?conector=…&
  * filtro=…), #/conectores/adicionar e #/conectores/fora/<id>, e as das frentes: #/frentes, #/frentes/<id>,
@@ -17,7 +18,12 @@ export type Rota =
   | { tela: "conversa"; id: string | null; mensagem?: number; achar?: string }
   /** `procurar`: as palavras que vieram da busca de conversas */
   | { tela: "sabe"; filtros: FiltrosSabe; lembranca: string | null; corrigir: boolean; procurar?: string }
-  | { tela: "cofre" }
+  /** `pasta`: "precisa" (o que venceu ou vence), "sem" (sem pasta) ou o id de uma; `novo` abre a janela de guardar */
+  | { tela: "cofre"; pasta?: string; novo?: string }
+  /** `trocar`: já abre a janela de trocar a senha ou a chave */
+  | { tela: "item"; id: string; trocar?: boolean }
+  | { tela: "dados"; procurar?: string }
+  | { tela: "nota"; id: string }
   | { tela: "celulares" }
   | { tela: "parear" }
   | { tela: "aprovacoes"; aba: AbaAprovacoes }
@@ -53,6 +59,14 @@ export type Rota =
 export function lerRota(hash: string): Rota {
   const h = hash.replace(/^#/, "") || "/";
   if (h === "/cofre") return { tela: "cofre" };
+  if (h === "/cofre/precisa") return { tela: "cofre", pasta: "precisa" };
+  if (h.startsWith("/cofre/pasta/")) return { tela: "cofre", pasta: decodeURIComponent(h.slice(13)) };
+  if (h.startsWith("/cofre/novo/")) return { tela: "cofre", novo: decodeURIComponent(h.slice(12)) };
+  const it = /^\/cofre\/([^/]+)(\/trocar)?$/.exec(h);
+  if (it) return { tela: "item", id: decodeURIComponent(it[1]), trocar: !!it[2] };
+  if (h.startsWith("/dados/notas/")) return { tela: "nota", id: decodeURIComponent(h.slice(13)) };
+  const dn = /^\/dados(?:\?(.*))?$/.exec(h);
+  if (dn) return { tela: "dados", procurar: new URLSearchParams(dn[1] ?? "").get("procurar") ?? "" };
   if (h === "/celulares") return { tela: "celulares" };
   if (h === "/celulares/parear") return { tela: "parear" };
   if (h === "/aprovacoes") return { tela: "aprovacoes", aba: "pendentes" };

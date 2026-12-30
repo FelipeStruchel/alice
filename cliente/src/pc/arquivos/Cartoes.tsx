@@ -552,6 +552,8 @@ export type AcoesDasPerguntas = {
   digitarSenha: (pasta: string, arquivo: string) => Promise<void>;
   /** manda como mensagem dele */
   dizer: (texto: string) => void;
+  /** as mensagens dele como o núcleo guardou: algo foi escondido ou esquecido */
+  sincronizar: () => void;
 };
 
 export function PerguntaDela({ p, acoes }: { p: PerguntaAlice; acoes: AcoesDasPerguntas }) {

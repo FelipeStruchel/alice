@@ -17,11 +17,14 @@ import {
   estadoDaPeca,
   grupo,
   hora,
+  loginNoSite,
   metaDoPedido,
   type NivelSite,
   type PecaNavegador,
   type Pedido,
+  pareceGolpe,
   porQuePede,
+  type RespostaPreencher,
   type ResumoNavegador,
   rotuloNav,
   siteCurto,
@@ -29,6 +32,7 @@ import {
   versaoCurta,
 } from "../nucleo";
 import { useConfirmar } from "./dialogo";
+import { EntrarNoSite } from "./guardados/Entrar";
 import { EstaPeca, TopoDaPeca, useEstiloPecaNavegador, usePecaNavegador } from "./NavegadorPeca";
 import { Caixa, Etiqueta, Ic, Origem, Selo, useEstiloAprovacoes } from "./pecas";
 
@@ -142,6 +146,7 @@ export function FormLogin({
   aoTerminar,
   aoDesistir,
   extra,
+  foto,
 }: {
   api: ApiAlice;
   p: Pedido;
@@ -152,11 +157,14 @@ export function FormLogin({
   aoTerminar: (r: Resultado) => void;
   aoDesistir: () => void;
   extra?: React.ReactNode;
+  /** a foto da aba, ao lado do que ele digita */
+  foto?: React.ReactNode;
 }) {
   const [valores, setValores] = useState<Partial<Record<CampoLogin["chave"], string>>>({});
   const [enviar, setEnviar] = useState(true);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const comCofre = loginNoSite(d);
   const preenchidos = d.campos.filter((c) => (valores[c.chave] ?? "").length > 0);
 
   async function preencher(e: React.FormEvent) {
@@ -165,32 +173,52 @@ export function FormLogin({
     setOcupado(true);
     setErro(null);
     try {
-      const r = await api.preencherLogin(p.id, { ...valores, enviar: enviar && !!d.enviar });
+      respondeu(await api.preencherLogin(p.id, { ...valores, enviar: enviar && !!d.enviar }));
       setValores({});
-      if (r.desfecho === "dominio_mudou") aoTerminar({ tipo: "golpe", id: p.id });
-      else if (r.desfecho === "proximo_passo" && r.proximo) {
-        anunciar("O site pediu mais um passo.");
-        aoTerminar({ tipo: "proximo", id: r.proximo.id });
-      } else {
-        anunciar(r.desfecho === "entrou" ? `Você entrou em ${d.dominio}.` : "Preenchido na página.");
-        aoTerminar({ tipo: "feito", id: p.id });
-      }
     } catch (x) {
       setErro(erroDe(x));
     } finally {
       setOcupado(false);
     }
   }
+  function respondeu(r: RespostaPreencher) {
+    if (r.desfecho === "dominio_mudou") aoTerminar({ tipo: "golpe", id: p.id });
+    else if (r.desfecho === "proximo_passo" && r.proximo) {
+      anunciar("O site pediu mais um passo.");
+      aoTerminar({ tipo: "proximo", id: r.proximo.id });
+    } else {
+      anunciar(r.desfecho === "entrou" ? `Você entrou em ${d.dominio}.` : "Preenchido na página.");
+      aoTerminar({ tipo: "feito", id: p.id });
+    }
+  }
 
+  async function naJanela() {
+    await api.digitarNaJanela(p.id);
+    anunciar("A janela da Alice está na frente. Quando você entrar, o pedido sai da fila sozinho.");
+  }
   async function janela() {
     try {
-      await api.digitarNaJanela(p.id);
-      anunciar("A janela da Alice está na frente. Quando você entrar, o pedido sai da fila sozinho.");
+      await naJanela();
     } catch (x) {
       setErro(erroDe(x));
     }
   }
 
+  if (comCofre)
+    return (
+      <EntrarNoSite
+        api={api}
+        p={p}
+        d={d}
+        dominio={<DominioOk d={d} />}
+        rotuloDesistir={rotuloDesistir === "Desistir" ? "Recusar" : rotuloDesistir}
+        janela={naJanela}
+        aoResponder={respondeu}
+        aoDesistir={aoDesistir}
+        extra={extra}
+        foto={foto}
+      />
+    );
   return (
     <form className="nav-form" onSubmit={preencher} autoComplete="on">
       <DominioOk d={d} />
@@ -265,6 +293,27 @@ export function PendenteNavegador({
   if (!d) return null;
   const desistir = () => fazer(p, () => api.recusar(p.id, ""), "Desistiu. Nada foi feito.");
 
+  const terminar = (r: Resultado) => {
+    if (r.tipo === "golpe") location.hash = `#/aprovacoes/n/${encodeURIComponent(r.id)}`;
+    else fazer(p, async () => {}, "");
+  };
+  if (loginNoSite(d))
+    return (
+      <>
+        {!pareceGolpe(d) && <p className="fe-resumo">{d.motivo || tituloDaAcao(d)}</p>}
+        <FormLogin
+          api={api}
+          p={p}
+          d={d}
+          prefixo="fila"
+          rotuloDesistir="Desistir"
+          anunciar={anunciar}
+          aoDesistir={desistir}
+          aoTerminar={terminar}
+          foto={<FotoAba api={api} p={p} d={d} legenda="Foto da aba agora." />}
+        />
+      </>
+    );
   if (ehLogin(d)) {
     return (
       <>
@@ -283,10 +332,7 @@ export function PendenteNavegador({
               rotuloDesistir="Desistir"
               anunciar={anunciar}
               aoDesistir={desistir}
-              aoTerminar={(r) => {
-                if (r.tipo === "golpe") location.hash = `#/aprovacoes/n/${encodeURIComponent(r.id)}`;
-                else fazer(p, async () => {}, "");
-              }}
+              aoTerminar={terminar}
             />
           </div>
           <div className="nav-foto-col">

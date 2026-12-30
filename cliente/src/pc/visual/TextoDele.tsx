@@ -7,6 +7,7 @@ import {
   marcarDele,
   type ParteDele,
   partesDaMensagem,
+  pedacosEscondidos,
 } from "../../nucleo";
 import { Ic } from "../pecas";
 import { CaixaDeCodigo } from "./Codigo";
@@ -18,7 +19,7 @@ const LETRAS_POR_LINHA = 62;
 const comprida = (t: string) =>
   t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / LETRAS_POR_LINHA)), 0) > LINHAS;
 
-export const temForma = (t: string) => t.includes("`") || comprida(t);
+export const temForma = (t: string) => t.includes("`") || t.includes("[REDIGIDO:") || comprida(t);
 
 type Pedacos = Extract<ParteDele, { t: "texto" }>["c"];
 
@@ -61,6 +62,17 @@ function Miolo({ fios }: { fios: Pedacos }) {
 }
 
 function Pedaco({ f }: { f: Pedacos[number] }) {
+  if (f.acha === undefined && f.v.includes("[REDIGIDO:"))
+    return pedacosEscondidos(f.v).map((p, i) =>
+      p.escondido ? (
+        // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
+        <span key={i} className="vs-escondido">
+          {p.texto}
+        </span>
+      ) : (
+        p.texto
+      ),
+    );
   const v = f.acha === undefined ? f.v : <Acha n={f.acha} v={f.v} />;
   return f.cod ? <code className="vs-cod">{v}</code> : v;
 }

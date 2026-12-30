@@ -105,7 +105,11 @@ export function Lateral({
       )}
       <BarraDeConversas aberta={rota?.tela === "conversa" ? rota.id : null} />
       <div className="rodape-lateral">
-        <a href="#/cofre" id="link-cofre" aria-current={rota?.tela === "cofre" ? "page" : undefined}>
+        <a
+          href="#/cofre"
+          id="link-cofre"
+          aria-current={rota?.tela === "cofre" || rota?.tela === "item" ? "page" : undefined}
+        >
           <Cadeado />
           Cofre de segredos
         </a>
@@ -221,7 +225,11 @@ function Areas({
         </a>
       )}
       {sabe && (
-        <a href="#/sabe" id="link-sabe" aria-current={rota?.tela === "sabe" ? "page" : undefined}>
+        <a
+          href="#/sabe"
+          id="link-sabe"
+          aria-current={rota && ["sabe", "dados", "nota"].includes(rota.tela) ? "page" : undefined}
+        >
           <Ic n="livro" t={18} />
           {NOME_SABE}
         </a>
