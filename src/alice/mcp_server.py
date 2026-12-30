@@ -78,11 +78,21 @@ def criar_servidor(db: str | Path | None = None, servico: ServicoVetorial | None
         return mem.esquecer(episodio_ids, motivo)
 
     @srv.tool()
-    def propor_mensagem_whatsapp(contato: str, texto: str, por_que: str = "") -> dict[str, Any]:
+    def propor_mensagem_whatsapp(
+        contato: str, texto: str, por_que: str = "", ela_confirmou: bool = False
+    ) -> dict[str, Any]:
         """Deixa um rascunho de mensagem de WhatsApp para a pessoa aprovar, quando ela pedir para mandar algo a
         alguém. Nada é enviado: o rascunho vai para Aprovações e só sai com o sim dela. `contato` é o nome da
         conversa no WhatsApp; `texto` é a mensagem, em primeira pessoa, como ela escreveria. Tabela e cartão não
-        existem lá: escreva em linhas. **Negrito** pode."""
+        existem lá: escreva em linhas. **Negrito** pode. `ela_confirmou`: só depois de a resposta pedir que você
+        pergunte antes e ela dizer que sim."""
+        if not ela_confirmou and _pergunta_antes(caminho.parent):
+            return {
+                "ok": False,
+                "situacao": "pergunte_antes",
+                "mensagem": "Ela pediu para você perguntar antes de guardar um rascunho. Mostre o texto na conversa, "
+                "pergunte se pode deixar em Aprovações e só então chame de novo com ela_confirmou.",
+            }
         return propor_rascunho(caminho.parent, contato, texto, por_que)
 
     @srv.tool()
@@ -119,6 +129,20 @@ def criar_servidor(db: str | Path | None = None, servico: ServicoVetorial | None
 
     ferramentas.registrar(srv, caminho.parent, mem)
     return srv
+
+
+def _pergunta_antes(pasta: Path) -> bool:
+    """O que ela escolheu para "Guardar o rascunho de uma mensagem" em O que a Alice faz sem perguntar."""
+    from .portao.casa import RASCUNHO
+    from .portao.livro import Livro
+
+    if not (pasta / "portao.db").exists():
+        return False
+    livro = Livro(pasta)
+    try:
+        return livro.modo(RASCUNHO) == "pergunta"
+    finally:
+        livro.fechar()
 
 
 def achar_contato(pasta: Path, contato: str) -> dict[str, Any]:

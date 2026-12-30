@@ -785,6 +785,15 @@ class Nucleo:
         de = self.portao.livro.origem(f"navegador:{(p['dados'] or {}).get('navegador_id')}")
         return de["conversa"] if de else None
 
+    def o_que_ele_pediu(self, p: dict) -> str | None:
+        """As palavras dele que deram no pedido, quando são curtas: "passa a consulta para mais tarde"."""
+        if p["origem"] != "pedido" or not p["conversa_origem"]:
+            return None
+        ditas = [m for m in self.conversas.mensagens(p["conversa_origem"]) if m["papel"] == "felipe"]
+        antes = [m for m in ditas if m["em"][:19] <= p["criado_em"][:19] and not m["apagada"]]
+        texto = " ".join((antes[-1]["texto"] if antes else "").split())
+        return texto if 0 < len(texto) <= 90 else None
+
     def _decididos(self, conversa_id: str) -> str:
         if self.portao is None or self.aprovacoes is None:
             return ""

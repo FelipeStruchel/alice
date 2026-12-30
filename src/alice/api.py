@@ -31,6 +31,7 @@ from . import primeiros_passos
 from .api_arquivos import e_celular, rotas_arquivos
 from .api_frentes import rotas_frentes
 from .api_lembretes import rotas_lembretes
+from .api_portao import PeloPortao, rotas_portao
 from .api_sabe import rotas_sabe
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente, arquivo_do_pedido
 from .arquivos import tipos as tipos_de_arquivo
@@ -44,6 +45,9 @@ from .llm import ProvedorIndisponivel, criar_provedor
 from .navegador import ControleNavegador, NavegadorFora
 from .nomes import SemNome
 from .nucleo import Nucleo
+from .portao.jeito import PrecisaConectar
+from .portao.ligacao import ConectorCaiu
+from .portao.portao import AcaoFalhou
 from .relevancia import citadas
 from .whatsapp import RETENCOES, ConversaInexistente, WorkerIndisponivel, criar_worker, resumo_desligado
 
@@ -153,6 +157,14 @@ class Aprovar(BaseModel):
     mesmo_assim: bool = False
     arquivo_visto: str | None = Field(default=None, max_length=64)  # o hash do arquivo que a tela mostrou
     confirmado_com: Literal["digital", "pin"] | None = None
+    # ação de ferramenta: o que ele editou, "Não perguntar mais" e a marca do que a tela mostrou
+    campos: dict[Annotated[str, Field(max_length=40)], Annotated[str, Field(max_length=2000)]] | None = None
+    nao_perguntar: bool = False
+    visto: str | None = Field(default=None, max_length=80)
+
+
+class Previa(BaseModel):
+    campos: dict[Annotated[str, Field(max_length=40)], Annotated[str, Field(max_length=2000)]]
 
 
 class Recusar(BaseModel):
@@ -296,6 +308,16 @@ def criar_app(
     por_nome = {c.nome: c for c in conectores or []}
     # Convites dos conectores (Google Agenda) entram na fila de aprovação como pedidos do tipo "convite".
     convites = ConvitesDosConectores(nucleo.aprovacoes, por_nome.values()) if nucleo.aprovacoes is not None else None
+
+    def _login_do_conector(cid: str) -> str:
+        painel = por_nome.get(cid)
+        return painel.situacao() if painel is not None else "conectado"
+
+    pelo_portao = (
+        PeloPortao(nucleo.portao, _login_do_conector, tem_whatsapp=lambda: nucleo.whatsapp is not None)
+        if nucleo.portao is not None
+        else None
+    )
 
     def _sincronizar() -> None:
         if convites is not None and convites.paineis:
@@ -700,8 +722,12 @@ def criar_app(
         if fr and not ids and p["tipo"] == "convite" and p["conversa_origem"]:
             ids = [f["id"] for f in fr.frentes_do_chat(p["conversa_origem"])]  # a frente da conversa em que pediu
         p["frentes"] = [{"id": i, "nome": n} for i, n in zip(ids, fr.nomes(ids), strict=False)] if fr else []
+        p["conversa_origem"] = nucleo.conversa_do_pedido(p)
         conv = nucleo.conversas.obter(p["conversa_origem"]) if p["conversa_origem"] else None
         p["conversa_origem_titulo"] = conv["titulo"] if conv else None
+        if p["tipo"] == "ferramenta" and pelo_portao is not None:
+            p |= pelo_portao.do_pedido(p)
+            p["pediu"] = nucleo.o_que_ele_pediu(p) if conv else None
         if arq := arquivo_do_pedido(p):
             atual = nucleo.aprovacoes.arquivo_atual(arq["id"]) if nucleo.aprovacoes else None
             campos = ("id", "nome", "tipo", "selo", "detalhe", "tamanho", "sha256", "mudado_em", "paginas")
@@ -722,6 +748,10 @@ def criar_app(
             raise HTTPException(403, str(e)) from None
         except Conflito as e:
             raise HTTPException(409, str(e)) from None
+        except PrecisaConectar as e:
+            raise HTTPException(409, str(e)) from None
+        except (ConectorCaiu, AcaoFalhou) as e:
+            raise HTTPException(502, str(e)) from None
         except (ValueError, KeyError) as e:
             raise HTTPException(400, str(e).strip("'")) from None
 
@@ -744,8 +774,11 @@ def criar_app(
     def aprovacoes_listar(aba: Literal["pendentes", "aprovadas", "recusadas"] = "pendentes"):
         f = _fila()
         _sincronizar()
+        itens = f.listar(aba)
+        if pelo_portao is not None and aba == "pendentes":
+            pelo_portao.conferir(itens, time.monotonic())
         return {
-            "itens": [_enriquecer(p) for p in f.listar(aba)],
+            "itens": [_enriquecer(p) for p in itens],
             "frentes": [{"id": f["id"], "nome": f["nome"], "estado": f["status"]} for f in nucleo.frentes.listar()]
             if nucleo.frentes
             else [],
@@ -768,6 +801,18 @@ def criar_app(
     @app.post("/api/aprovacoes/{pid}/aprovar")
     def aprovacoes_aprovar(pid: str, corpo: Aprovar, request: Request):
         origem = _origem(request, corpo.confirmado_com)
+        p = _fila().obter(pid)
+        if p is not None and p["tipo"] == "ferramenta" and nucleo.portao is not None:
+            portao = nucleo.portao
+            return _acao(
+                lambda: portao.aprovar(
+                    pid,
+                    campos=corpo.campos,
+                    nao_perguntar=corpo.nao_perguntar,
+                    visto=corpo.visto,
+                    origem=origem,
+                )
+            )
         return _acao(
             lambda: _fila().aprovar(
                 pid,
@@ -777,6 +822,20 @@ def criar_app(
                 arquivo_visto=corpo.arquivo_visto,
             )
         )
+
+    @app.post("/api/aprovacoes/{pid}/previa")
+    def aprovacoes_previa(pid: str, corpo: Previa):
+        """Como o pedido fica com o que ele está editando, sem mudar nada."""
+        if nucleo.portao is None:
+            raise HTTPException(404, "pedido não existe")
+        try:
+            return nucleo.portao.previa(pid, corpo.campos)
+        except KeyError:
+            raise HTTPException(404, "pedido não existe") from None
+        except (ValueError, Conflito) as e:
+            raise HTTPException(400, str(e)) from None
+        except (PrecisaConectar, ConectorCaiu, AcaoFalhou) as e:
+            raise HTTPException(409, str(e)) from None
 
     @app.post("/api/aprovacoes/{pid}/recusar")
     def aprovacoes_recusar(pid: str, corpo: Recusar):
@@ -1161,15 +1220,19 @@ def criar_app(
         status = 409 if codigo in ("nao_configurado", "nao_conectado", "precisa_conectar_de_novo") else 502
         return JSONResponse({"erro": str(e), "codigo": codigo}, status_code=status)
 
+    def _com_queda(e: dict[str, Any]) -> dict[str, Any]:
+        """Religando ou desligado por falha (ver alice.portao)."""
+        return {**e, "queda": pelo_portao.queda(e["nome"]) if pelo_portao is not None else None}
+
     @app.get("/api/conectores")
     def conectores_lista():
         # Sem app de login (uma cópia montada do código), o conector não aparece: não há tela para isso, e quem
         # monta a Alice acha o caminho em docs/conectores.md.
-        return [e for e in (c.estado() for c in por_nome.values()) if e["situacao"] != "sem_cliente"]
+        return [_com_queda(e) for e in (c.estado() for c in por_nome.values()) if e["situacao"] != "sem_cliente"]
 
     @app.get("/api/conectores/{nome}")
     def conector_estado(nome: str):
-        return conector(nome).estado()
+        return _com_queda(conector(nome).estado())
 
     @app.post("/api/conectores/{nome}/conexao", status_code=201)
     def conector_conectar(nome: str):
@@ -1216,6 +1279,8 @@ def criar_app(
             raise HTTPException(404, "pedido não existe") from e
         except RuntimeError as e:
             raise HTTPException(409, str(e)) from e
+
+    rotas_portao(app, pelo_portao, nucleo.aprovacoes, nucleo.conversas.obter)
 
     web = Path(web_dir) if web_dir else None
     if web and web.is_dir():

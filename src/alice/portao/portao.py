@@ -369,6 +369,17 @@ class Portao:
         novo = self._do_preparo(self.conector(d["conector"]), d["chamada"], agora)
         return self.fila.atualizar_dados(p["id"], {**novo, "mudou": frase, "liberar": None}, texto=agora.resumo)
 
+    def previa(self, pid: str, campos: dict[str, str]) -> dict[str, Any]:
+        """Como o pedido fica com o que ele está editando (e se bate com outra coisa). Não grava nada."""
+        assert self.fila is not None  # noqa: S101
+        p = self.fila.obter(pid)
+        if p is None or p["tipo"] != "ferramenta":
+            raise KeyError("pedido não existe")
+        d = p["dados"]
+        args = self.jeito(d["conector"]).aplicar(d["chamada"], d["argumentos"], campos)
+        novo = self._preparo_novo(d, args)
+        return {"resumo": novo.resumo, "curto": novo.curto or novo.resumo, "aviso": novo.aviso, "campos": novo.campos}
+
     def aprovar(
         self, pid: str, *, campos: dict[str, str] | None = None, nao_perguntar: bool = False, visto: str | None = None,
         origem: Any = None,

@@ -236,17 +236,19 @@ class Painel:
         f = getattr(self._extras, nome, None) if self._extras else None
         return f(*args, **kw) if f else padrao
 
-    def estado(self) -> dict[str, Any]:
+    def situacao(self) -> str:
         login = self.c.login
-        e = self.conexoes.estado(self.c.id)
         if login.get("tipo") != "oauth":
-            situacao = "conectado"
-        elif not self.conexoes.tem_cliente(login["provedor"]):
-            situacao = "sem_cliente"
-        elif not self.conexoes.conectada(self.c.id):
-            situacao = "desconectado"
-        else:
-            situacao = "reconectar" if e.precisa_reconectar else "conectado"
+            return "conectado"
+        if not self.conexoes.tem_cliente(login["provedor"]):
+            return "sem_cliente"
+        if not self.conexoes.conectada(self.c.id):
+            return "desconectado"
+        return "reconectar" if self.conexoes.estado(self.c.id).precisa_reconectar else "conectado"
+
+    def estado(self) -> dict[str, Any]:
+        login, situacao = self.c.login, self.situacao()
+        e = self.conexoes.estado(self.c.id)
         ligado = situacao in ("conectado", "reconectar")
         cfg = self.c.config(self.base)
         campos = self.c.alice.get("config") or {}
