@@ -3,7 +3,7 @@
 > Versão publicada: https://alice.afrescodigital.com.br/privacidade. Este arquivo repete o texto da página
 > (`site/privacidade.html`); quando um mudar, o outro muda junto no mesmo PR.
 
-Última atualização: 29 de dezembro de 2026
+Última atualização: 30 de dezembro de 2026
 
 **Em resumo**
 
@@ -97,7 +97,7 @@ Nenhuma mensagem sai em seu nome sem a sua aprovação. A aprovação vale para 
 
 ## Navegador
 
-Se você ligar o navegador, a Alice usa o Chrome do seu computador para fazer o que você pede em sites. Quando um site pede login, você digita no app e o login vai direto para o navegador, sem ser gravado pela Alice. Ações que pedem o seu sim passam pela mesma fila de aprovação.
+Se você ligar o navegador, a Alice usa o Chrome do seu computador para fazer o que você pede em sites. Quando um site pede login, a Alice usa um que você guardou no cofre, com o seu sim, ou você digita no app. O que você digita vai direto para o navegador e só fica guardado se você escolher guardar no cofre. Ações que pedem o seu sim passam pela mesma fila de aprovação.
 
 ## Seus direitos e como apagar
 
