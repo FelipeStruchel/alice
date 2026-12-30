@@ -26,6 +26,7 @@ chave dele (``Authorization: Bearer``). A porta e o pid ficam em ``~/.alice/run/
     POST /docker/abrir                abre o Docker Desktop e tenta a Memória em grafo de novo
     POST /memoria/medir               {"testar"}: mede este PC (e a busca já ligada) num fio próprio
     POST /pecas/<id>/instalar         instala uma peça do catálogo; /memoria mostra o progresso
+    POST /pecas/atualizar_sozinha     {"sim"}: liga ou desliga "Atualizar sozinha" em todas as peças de uma vez
     GET  /navegador                   o Navegador em Conectores: catálogo, versão, ligando, religando, Chrome
     POST /navegador/<ação>            ligar, cancelar, desligar, tentar, atualizar, ficar, voltar, desinstalar,
                                       atualizar_sozinha {"sim"}, usar_edge, visto (ver navegador_peca.py)
@@ -815,6 +816,9 @@ def servir(
                     return self._responder(409, {"erro": str(e)})
                 threading.Thread(target=sup.parte, args=m.groups(), daemon=True).start()
                 return self._responder(202, sup.instantaneo())
+            if pecas and caminho == "/pecas/atualizar_sozinha":
+                pecas.atualizar_sozinha_todas(corpo.get("sim") is True)
+                return self._responder(200, pecas.listar())
             m = re.fullmatch(r"/pecas/([a-z0-9_-]+)/(atualizar|voltar|desinstalar|ficar|peca_da_alice)", caminho)
             if m and pecas:
                 try:

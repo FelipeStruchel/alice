@@ -150,6 +150,9 @@ export class Supervisor {
   sair = () => this.pedir<unknown>("POST", "/sair");
   sobre = () => this.pedir<Sobre>("GET", "/sobre");
   pecas = () => this.pedir<{ pecas: Peca[]; catalogo_erro: string }>("GET", "/pecas");
+  /** "Atualizar sozinha" em todas as peças de uma vez (Versões do núcleo e das peças). */
+  pecasSozinha = (sim: boolean) =>
+    this.pedir<{ pecas: Peca[]; catalogo_erro: string }>("POST", "/pecas/atualizar_sozinha", { sim });
   peca = (id: string, acao: AcaoPeca) =>
     this.pedir<{ pecas: Peca[]; catalogo_erro: string }>("POST", `/pecas/${encodeURIComponent(id)}/${acao}`);
 
@@ -275,6 +278,7 @@ export type Peca = {
   servico_seu: boolean;
   variante: string | null;
   atualizacao: { para: string; espera_voce: string } | null;
+  atualizar_sozinha: boolean;
   trabalhando: AcaoPeca | null;
   erro: string;
 };

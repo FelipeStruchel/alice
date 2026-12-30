@@ -187,6 +187,11 @@ class Pecas:
             d["pecas"][pid]["atualizar_sozinha"] = bool(sim)
         self._registrar("info", pid, "atualiza sozinha" if sim else "só atualiza com o seu sim")
 
+    def atualizar_sozinha_todas(self, sim: bool) -> None:
+        """A chave de Versões do núcleo e das peças (Ajustes > Modo avançado): a mesma escolha em todas as peças."""
+        for pid in self.estado.instaladas():
+            self.atualizar_sozinha(pid, sim)
+
     # ------------------------------------------------------------------ agir
     def agir(
         self, pid: str, acao: str, *, religar: Callable[[], None], parar: Callable[[str], None] | None = None

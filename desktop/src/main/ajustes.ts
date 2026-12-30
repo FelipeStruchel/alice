@@ -24,6 +24,9 @@ export type Ajustes = {
   pedidosAvisados: string[];
   /** O último aviso da alice-api que o app leu: o lembrete que venceu com ele fechado ainda aparece ao abrir. */
   ultimoAviso: number;
+  /** Versões do núcleo e das peças: correções do núcleo entram sozinhas; a versão do núcleo que a pessoa pulou. */
+  nucleoSozinho: boolean;
+  nucleoFicarEm: string;
 };
 
 export const PADRAO: Ajustes = {
@@ -44,6 +47,8 @@ export const PADRAO: Ajustes = {
   contaSituacao: "",
   pedidosAvisados: [],
   ultimoAviso: 0,
+  nucleoSozinho: true,
+  nucleoFicarEm: "",
 };
 
 const BOOLEANOS = Object.keys(PADRAO).filter((k) => typeof PADRAO[k as keyof Ajustes] === "boolean");
@@ -65,6 +70,8 @@ export function validar(a: Record<string, unknown>): Ajustes {
   if (typeof a.contaSituacao === "string" && /^[a-z]{0,20}$/.test(a.contaSituacao)) out.contaSituacao = a.contaSituacao;
   if (Array.isArray(a.pedidosAvisados))
     out.pedidosAvisados = a.pedidosAvisados.filter((x): x is string => typeof x === "string").slice(-500);
+  if (typeof a.nucleoFicarEm === "string" && /^(\d{1,4}\.\d{1,4}\.\d{1,4})?$/.test(a.nucleoFicarEm))
+    out.nucleoFicarEm = a.nucleoFicarEm;
   if (Number.isSafeInteger(a.ultimoAviso) && Number(a.ultimoAviso) >= 0) out.ultimoAviso = Number(a.ultimoAviso);
   return out;
 }

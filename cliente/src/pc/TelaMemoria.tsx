@@ -649,11 +649,13 @@ export function Janela({
   children,
   rodape,
   aoFechar,
+  rotuloFechar = "Cancelar",
 }: {
   titulo: string;
   children: React.ReactNode;
-  rodape: React.ReactNode;
+  rodape?: React.ReactNode;
   aoFechar: () => void;
+  rotuloFechar?: string;
 }) {
   const dlg = useRef<HTMLDialogElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: abre uma vez só, como ./dialogo.tsx
@@ -676,7 +678,7 @@ export function Janela({
       <div className="mem-janela-corpo">{children}</div>
       <div className="mem-janela-rodape">
         <button type="button" className="btn-pc" onClick={() => (dlg.current?.open ? dlg.current.close() : aoFechar())}>
-          Cancelar
+          {rotuloFechar}
         </button>
         {rodape}
       </div>
