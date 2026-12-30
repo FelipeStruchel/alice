@@ -59,22 +59,6 @@ export type Mensagem = AnexosDaMensagem & {
   apagada?: boolean;
 };
 
-export type Segredo = {
-  nome: string;
-  descricao: string;
-  tipo: string;
-  criado_em: string;
-  rotacionado_em: string;
-  validade?: string | null;
-};
-
-export type UsoSegredo = {
-  em: string;
-  nome: string;
-  quem: string;
-  motivo: string;
-};
-
 /** Um evento da resposta da Alice, na ordem em que chega. */
 export type EventoResposta =
   /** o que ela está fazendo agora; `depois` é a frase que fica sob a resposta, se ficar */
@@ -594,4 +578,5 @@ export type RespostaPreencher = {
   desfecho: "entrou" | "preenchido" | "proximo_passo" | "dominio_mudou";
   pedido: Pedido;
   proximo: Pedido | null;
+  guardou?: { id: string; nome: string } | null;
 };

@@ -1,5 +1,5 @@
 /** O que o PC e o celular dividem nas telas de Aprovações e WhatsApp: textos, agrupamentos e a comparação. */
-import { metaDaFerramenta } from "./ferramentas";
+import { haQuanto, metaDaFerramenta } from "./ferramentas";
 import { grupo } from "./formatos";
 import type { ConexaoWhatsApp, DadosConvite, DadosNavegador, Pedido, ResumoWhatsApp } from "./tipos";
 
@@ -72,9 +72,16 @@ export const dadosNav = (p: Pedido): DadosNavegador | null =>
 export const ehLogin = (d: DadosNavegador | null) =>
   !!d && d.pedido === "hand_off" && ["login", "senha", "2fa"].includes(d.handoff ?? "") && d.campos.length > 0;
 
+/** Usuário e senha de um site: entra com o cofre ou com o que ele digitar (o código que o site manda não é daqui). */
+export const loginNoSite = (d: DadosNavegador | null) =>
+  ehLogin(d) && d?.handoff === "login" && d.campos.some((c) => c.chave !== "codigo");
+/** O site imita o endereço de um login do cofre: ela parou antes de preencher. */
+export const pareceGolpe = (d: DadosNavegador | null) => !!(d as { parece?: unknown } | null)?.parece;
+
 /** "Ação no navegador", "Login no navegador" ou "Passo seu no navegador". */
 export function rotuloNav(d: DadosNavegador): string {
   if (d.pedido === "confirmacao") return "Ação no navegador";
+  if (loginNoSite(d)) return "Navegador";
   return ["login", "senha", "2fa"].includes(d.handoff ?? "") ? "Login no navegador" : "Passo seu no navegador";
 }
 
@@ -108,6 +115,12 @@ export function metaDoPedido(p: Pedido, agora: Date = new Date(), curta = false)
   if (p.tipo === "convite") return metaDoConvite(p, agora, curta);
   if (p.tipo === "ferramenta" && p.dados?.acao) return metaDaFerramenta(p, agora, curta);
   const nav = dadosNav(p);
+  if (p.estado === "pendente" && nav && loginNoSite(nav)) {
+    const o_que = pareceGolpe(nav) ? "Parei antes de entrar" : "Entrar na sua conta";
+    return `${o_que} · ${haQuanto(p.criado_em, agora)}`;
+  }
+  if (p.estado === "pendente" && p.tipo === "segredo" && texto(p.dados, "quem_titulo"))
+    return `${texto(p.dados, "quem_titulo")} · ${haQuanto(p.criado_em, agora)}`;
   if (nav) {
     const partes = [siteCurto(nav.dominio)];
     if (!curta && nav.titulo && p.estado === "pendente" && nav.pedido === "confirmacao")
@@ -122,7 +135,10 @@ export function metaDoPedido(p: Pedido, agora: Date = new Date(), curta = false)
     else partes.push(`cancelado ${em(p.resolvido_em)}`);
     return partes.filter(Boolean).join(" · ");
   }
-  const para = p.tipo === "mensagem" ? `Para ${p.destino}` : texto(p.dados, "ferramenta") || texto(p.dados, "quem");
+  const para =
+    p.tipo === "mensagem"
+      ? `Para ${p.destino}`
+      : texto(p.dados, "ferramenta") || texto(p.dados, "quem_titulo") || texto(p.dados, "quem");
   const partes: string[] = para ? [para] : [];
   const em = (iso: string | null) => (iso ? (curta ? hora(iso) : quando(iso, agora)) : "");
   // Em Aprovadas, como no design: "aprovada 03:50" e "enviada 21:16" hoje, "enviada ontem 18:03" antes.

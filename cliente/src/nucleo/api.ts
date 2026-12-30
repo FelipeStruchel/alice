@@ -22,6 +22,24 @@ import type {
   RegrasDela,
   VistoDeFora,
 } from "./ferramentas";
+import type {
+  CampoNovo,
+  CartaoGuardado,
+  CliqueGuardado,
+  CofreInteiro,
+  Confirmado,
+  Dado,
+  DadosENotas,
+  ItemAberto,
+  ItemCofre,
+  Liberar,
+  MudancaDoItem,
+  NotaAberta,
+  NovoItem,
+  PastaCofre,
+  SugestaoGuardar,
+  Vence,
+} from "./guardados";
 import type { AcaoLembrete, CartaoAlice, Lembrete, ListaLembretes, MudancaCartao, OpcaoAdiar } from "./lembretes";
 import type { AcaoPecaNavegador, PecaNavegador } from "./navegadorPeca";
 import type {
@@ -66,12 +84,10 @@ import type {
   ResumoNavegador,
   ResumoWhatsApp,
   RodadaTarefa,
-  Segredo,
   SugestaoFrente,
   Tarefa,
   TarefasAgendadas,
   TrechosDaConversa,
-  UsoSegredo,
 } from "./tipos";
 import type { Transporte } from "./transporte";
 
@@ -241,14 +257,67 @@ export class ApiAlice {
     this.t.pedir<AndamentoEsquecer>("POST", "/api/sabe/esquecer", x);
   andamentoSabe = (id: string) => this.t.pedir<AndamentoEsquecer>("GET", `/api/sabe/esquecer/${e(id)}`);
 
-  // cofre: a API nunca devolve valor
-  segredos = () => this.t.pedir<Segredo[]>("GET", "/api/cofre");
-  usos = () => this.t.pedir<UsoSegredo[]>("GET", "/api/cofre/historico");
-  guardarSegredo = (s: { nome: string; valor: string; tipo: string; descricao: string }) =>
-    this.t.pedir<Segredo>("POST", "/api/cofre", s);
-  trocarValor = (nome: string, valor: string) =>
-    this.t.pedir<Segredo>("PUT", `/api/cofre/${encodeURIComponent(nome)}/valor`, { valor });
-  apagarSegredo = (nome: string) => this.t.pedir<null>("DELETE", `/api/cofre/${encodeURIComponent(nome)}`);
+  // cofre: nenhuma rota devolve senha nem chave; o valor de um dado ou nota só vem de `mostrar`, depois da digital
+  cofre = () => this.t.pedir<CofreInteiro>("GET", "/api/cofre");
+  avisosDoCofre = () => this.t.pedir<ItemCofre[]>("GET", "/api/cofre/avisos");
+  itemDoCofre = (id: string) => this.t.pedir<ItemAberto>("GET", `/api/cofre/itens/${e(id)}`);
+  guardarNoCofre = (n: NovoItem) => this.t.pedir<ItemAberto>("POST", "/api/cofre", n);
+  editarNoCofre = (id: string, m: MudancaDoItem) => this.t.pedir<ItemAberto>("PATCH", `/api/cofre/itens/${e(id)}`, m);
+  trocarNoCofre = (id: string, v: { valor: string; mesmo_assim?: boolean } & Partial<Vence>) =>
+    this.t.pedir<ItemAberto>("POST", `/api/cofre/itens/${e(id)}/valor`, v);
+  adiarNoCofre = (id: string) => this.t.pedir<ItemAberto>("POST", `/api/cofre/itens/${e(id)}/adiar`);
+  mostrarDoCofre = (id: string, m: { campo?: string; copiar?: boolean } & Confirmado) =>
+    this.t.pedir<{ valor: string }>("POST", `/api/cofre/itens/${e(id)}/mostrar`, m);
+  deixarLer = (id: string, m: { campo?: string } & Confirmado) =>
+    this.t.pedir<{ tipo: "dado" | "nota"; id: string }>("POST", `/api/cofre/itens/${e(id)}/deixar-ler`, m);
+  apagarDoCofre = (id: string) => this.t.pedir<null>("DELETE", `/api/cofre/itens/${e(id)}`);
+  tirarLiberacao = (id: string) => this.t.pedir<ItemAberto>("DELETE", `/api/cofre/liberacoes/${e(id)}`);
+  moverNoCofre = (ids: string[], pasta_id: string | null) =>
+    this.t.pedir<{ movidos: number }>("POST", "/api/cofre/mover", { ids, pasta_id });
+  criarPastaDoCofre = (nome: string) => this.t.pedir<PastaCofre>("POST", "/api/cofre/pastas", { nome });
+  renomearPastaDoCofre = (id: string, nome: string) =>
+    this.t.pedir<PastaCofre>("PATCH", `/api/cofre/pastas/${e(id)}`, { nome });
+  apagarPastaDoCofre = (id: string) => this.t.pedir<null>("DELETE", `/api/cofre/pastas/${e(id)}`);
+
+  // dados e notas: o que ela lê e repete igual
+  dados = (q = "") => this.t.pedir<DadosENotas>("GET", `/api/dados${consulta({ q })}`);
+  guardarDados = (d: {
+    sobre: string;
+    campos: CampoNovo[];
+    quem?: "alice" | "eu";
+    trocar?: boolean;
+    com_numero?: boolean;
+  }) => this.t.pedir<{ item?: string }>("POST", "/api/dados", d);
+  editarGrupo = (d: { sobre: string; novo: string; campos: CampoNovo[] }) =>
+    this.t.pedir<{ ok: boolean }>("PUT", "/api/dados/grupo", d);
+  editarDado = (id: string, m: { sobre?: string; nome?: string; valor?: string }) =>
+    this.t.pedir<Dado>("PATCH", `/api/dados/${e(id)}`, m);
+  apagarDado = (id: string) => this.t.pedir<null>("DELETE", `/api/dados/${e(id)}`);
+  antesDeProteger = (id: string) =>
+    this.t.pedir<{ mensagens: number; titulo: string }>("GET", `/api/dados/${e(id)}/proteger`);
+  protegerDado = (id: string, esquecer: boolean) =>
+    this.t.pedir<{ item: string; nome: string }>("POST", `/api/dados/${e(id)}/proteger`, { esquecer });
+  nota = (id: string) => this.t.pedir<NotaAberta>("GET", `/api/notas/${e(id)}`);
+  versaoDaNota = (id: string, versao: number) =>
+    this.t.pedir<{ nome: string; texto: string; em: string }>("GET", `/api/notas/${e(id)}/versoes/${versao}`);
+  guardarNota = (n: { nome: string; texto: string; quem?: "alice" | "eu" }) =>
+    this.t.pedir<{ id?: string; item?: string }>("POST", "/api/notas", n);
+  editarNota = (id: string, n: { nome?: string; texto?: string }) =>
+    this.t.pedir<NotaAberta>("PATCH", `/api/notas/${e(id)}`, n);
+  apagarNota = (id: string) => this.t.pedir<null>("DELETE", `/api/notas/${e(id)}`);
+  protegerNota = (id: string) => this.t.pedir<{ item: string }>("POST", `/api/notas/${e(id)}/proteger`);
+  guardarSugestao = (id: string, n: { nome?: string; texto?: string } = {}) =>
+    this.t.pedir<{ tipo: "nota" | "dado"; id: string }>("POST", `/api/sugestoes/${e(id)}/guardar`, n);
+  dispensarSugestao = (id: string) => this.t.pedir<SugestaoGuardar>("POST", `/api/sugestoes/${e(id)}/dispensar`);
+  voltarSugestao = (id: string) => this.t.pedir<SugestaoGuardar>("POST", `/api/sugestoes/${e(id)}/desfazer`);
+  ligarSugestoes = (ligado: boolean) => this.t.pedir<{ sugerir: boolean }>("PUT", "/api/sugestoes", { ligado });
+  /** Um botão num cartão de dados ou do cofre, embaixo de uma resposta. */
+  clicarGuardado = (id: string, acao: string, c: CliqueGuardado = {}) =>
+    this.t.pedir<{ cartao: CartaoGuardado; novos: CartaoGuardado[] }>("POST", `/api/guardados/${e(id)}/${acao}`, c);
+  /** O sim num pedido de segredo. */
+  liberarSegredo = (pid: string, l: Liberar) => this.t.pedir<Pedido>("POST", `/api/aprovacoes/${e(pid)}/liberar`, l);
+  comoVaiChegar = (pid: string, m: { texto?: string } & Confirmado) =>
+    this.t.pedir<{ texto: string }>("POST", `/api/aprovacoes/${e(pid)}/como-vai-chegar`, m);
 
   // grafo: gasto da extração no mês e nas últimas 24 h (Este computador e Ajustes > Memória)
   grafoGasto = () => this.t.pedir<GastoGrafo>("GET", "/api/grafo/gasto");
@@ -313,10 +382,23 @@ export class ApiAlice {
     sites?: Record<string, ConfigNavegador["sites"][string] | null>;
   }) => this.t.pedir<ResumoNavegador>("PUT", "/api/navegador/config", m);
   fotoDaAba = (id: string) => this.t.pedir<FotoDaAba>("GET", `/api/aprovacoes/${e(id)}/navegador/imagem`);
-  /** Login digitado no app: vai direto para o navegador no PC; nada é guardado. */
+  /** Login do cofre ou digitado no app: vai direto para o navegador no PC; só fica guardado se ele pedir. */
   preencherLogin = (
     id: string,
-    o: { usuario?: string; senha?: string; codigo?: string; enviar: boolean; confirmado_com?: "digital" | "pin" },
+    o: {
+      usuario?: string;
+      senha?: string;
+      codigo?: string;
+      enviar: boolean;
+      confirmado_com?: "digital" | "pin";
+      /** o login do cofre que ele escolheu */
+      item?: string;
+      nao_perguntar?: boolean;
+      /** o que ele digitou vai para o cofre, se o site aceitar */
+      guardar?: { nome: string; pasta_id: string | null };
+      /** a senha digitada substitui a do item que o site recusou */
+      atualizar?: boolean;
+    },
   ) => this.t.pedir<RespostaPreencher>("POST", `/api/aprovacoes/${e(id)}/navegador/preencher`, o);
   digitarNaJanela = (id: string) => this.t.pedir<{ ok: boolean }>("POST", `/api/aprovacoes/${e(id)}/navegador/janela`);
 
