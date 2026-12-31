@@ -336,6 +336,21 @@ class Aprovacoes:
             self.avisar(f"Aprovar mensagem para {p['destino']}?", resumo_pedido(p), f"aprovacoes/{p['id']}")
         elif p["tipo"] == "convite":
             self.avisar(f"Convite para {p['destino']}?", resumo_pedido(p), f"aprovacoes/{p['id']}")
+        elif (tela := (p["dados"] or {}).get("tela")) and p["tipo"] == "ferramenta":
+            d = p["dados"]
+            quem = (
+                f"A tarefa agendada {d['tarefa']} pediu"
+                if d.get("tarefa")
+                else f"Você pediu {'pelo celular' if d.get('celular') else 'agora há pouco'}"
+            )
+            titulo = str(tela.get("titulo") or resumo_pedido(p)).rstrip(".?")
+            self.avisar(
+                titulo,
+                f"{quem}. Nada mudou ainda.",
+                f"aprovacoes/{p['id']}",
+                "mexer_pedido",
+                str(tela.get("tipo") or ""),
+            )
         else:
             self.avisar("Um pedido espera a sua aprovação", resumo_pedido(p), f"aprovacoes/{p['id']}")
 

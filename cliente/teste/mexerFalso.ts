@@ -227,14 +227,19 @@ const andando = (id: string, progresso: object) => ({
   },
 });
 export const pedidosDoMexer = (): Pedido[] => [
-  pedidoMexer("plano", TELAS.plano),
+  pedidoMexer("plano", TELAS.plano, {}, { digital: true }),
   pedidoMexer("escrever", TELAS.escrever),
   pedidoMexer("criar", TELAS.criar, {}, { liberar: "criar arquivo em Casa" }),
   pedidoMexer("mudar", TELAS.mudar),
   pedidoMexer("abrir", TELAS.abrir, {}, { liberar: "abrir o Obsidian" }),
-  pedidoMexer("comando", TELAS.comando),
+  pedidoMexer("comando", TELAS.comando, {}, { digital: true }),
   pedidoMexer("fazendo", TELAS.plano, andando("x", { feitos: 14, de: 37 })),
   pedidoMexer("rodando", TELAS.comando, andando("x", { feitos: 3, de: 3, em: "danca.mp4: 41%" })),
+  pedidoMexer("arrumado", TELAS.plano, {
+    estado: "feita",
+    aba: "aprovadas",
+    acao: { ...andando("arrumou-no-celular", {}).acao, estado: "em_parte" },
+  } as Partial<Pedido>),
   pedidoMexer("nao-plano", TELAS.plano, { estado: "recusada", aba: "recusadas" }),
   pedidoMexer("nao-comando", TELAS.comando, { estado: "recusada", aba: "recusadas" }),
   pedidoMexer("venceu", TELAS.plano, { estado: "vencida", aba: "recusadas" }),
@@ -325,6 +330,28 @@ export const acoesDoMexer = (): AcaoMexer[] => [
       { nome: "IMG_2055.jpg", motivo: "Está aberto em outro programa." },
       { nome: "instalador (7).exe", motivo: "Pede permissão de administrador, que eu não uso." },
     ],
+  }),
+  acaoMexer({
+    id: "arrumou-no-celular",
+    estado: "em_parte",
+    aprovado_onde: "celular",
+    confirmado_com: "digital",
+    grupos: [
+      feitos("mover", "Documentos › Notas fiscais", 3, (i) => `nota ${i}.pdf`),
+      feitos("mover", "Downloads › Fotos da festa", 20, (i) => `IMG_${2041 + i}.jpg`),
+      feitos("lixeira", "", 12, (i) => `instalador (${3 + i}).exe`),
+    ],
+    ficaram: [
+      { nome: "IMG_2055.jpg", motivo: "Está aberto em outro programa." },
+      { nome: "instalador (7).exe", motivo: "Pede permissão de administrador, que eu não uso." },
+    ],
+  }),
+  acaoMexer({
+    id: "devolvendo",
+    ferramenta: "desfazer_no_pc",
+    estado: "fazendo",
+    fez: "Desfazer 20 fotos.",
+    aprovado_em: null,
   }),
   acaoMexer({
     id: "desfez",
@@ -443,6 +470,8 @@ export const FALAS_DO_MEXER: Record<string, Fala> = {
   falhou: ["roda", "É este comando.", pedido("falhou")],
   mudou: ["muda", "É esta mudança.", pedido("mudou")],
   arrumou: ["minha pasta de downloads tá uma zona, arruma pra mim?", "", feito("arrumou")],
+  "arrumou-no-celular": ["minha pasta de downloads tá uma zona, arruma pra mim?", "", pedido("arrumado")],
+  devolvendo: ["desfaz só as fotos", "", feito("devolvendo")],
   desfez: ["desfaz só as fotos", "", feito("desfez")],
   parou: ["arruma", "", feito("parou")],
   desfeita: ["arruma", "", feito("desfeita")],
@@ -462,6 +491,11 @@ export const FALAS_DO_MEXER: Record<string, Fala> = {
     "diminui os vídeos",
     "Para diminuir os vídeos eu preciso rodar um programa, e o PC inteiro está desligado.",
     aviso({ o_que: "inteiro", para: "rodar_comando" }),
+  ],
+  pasta: [
+    "acha as fotos de 2024",
+    "Não enxergo a pasta Fotos 2024. Você pode liberar no app do PC.",
+    { id: "pa", resolvida: null, tipo: "pasta", nome: "Fotos 2024" } as unknown as CartaoMexer,
   ],
   admin: ["instala", "Não consigo instalar.", aviso({ o_que: "admin" })],
   nunca: [
@@ -559,6 +593,8 @@ export function servidorDoMexer(base: Buscar, o: OpcoesMexer = {}) {
       pedidos.set(p[1], depois);
       return json(depois);
     }
+    const pergunta = /^\/api\/perguntas\/([^/]+)$/.exec(c);
+    if (pergunta && o.conversa) return json({ id: pergunta[1], resolvida: corpo.como });
     if (c === "/api/conversas" && metodo === "GET" && o.conversa) {
       const lista = await (await base(url, init)).json();
       return json([

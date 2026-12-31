@@ -585,7 +585,7 @@ function Aviso({
   conversa: NaConversa;
 }) {
   const { app, abrir } = useArquivos();
-  const [resolvida, setResolvida] = useState(c.resolvida);
+  const [resolvida, setResolvida] = useState(c.resolvida === "no_pc" ? null : c.resolvida);
   const [ligando, setLigando] = useState(false);
   const resolver = (como: string) => {
     setResolvida(como);

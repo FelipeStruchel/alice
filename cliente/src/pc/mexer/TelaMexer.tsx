@@ -7,6 +7,7 @@ import {
   desdeInteiro,
   desligouSozinho,
   ErroDaApi,
+  iconeDaUltima,
   linhaDaUltima,
   MEXER,
   MODOS_PASTA,
@@ -652,13 +653,6 @@ function TirarPasta({
   );
 }
 
-const ICONES: Record<string, "folha" | "undo" | "nunca" | "pasta" | "programas" | "pc" | "pen" | "trash"> = {
-  criar_arquivo: "folha",
-  mudar_arquivo: "pen",
-  desfazer_no_pc: "undo",
-  abrir_programa: "programas",
-  rodar_comando: "pc",
-};
 function Ultimas({ ultimas }: { ultimas: UltimaAcao[] }) {
   const app = ponte();
   const [sumiu, setSumiu] = useState<string | null>(null);
@@ -678,9 +672,7 @@ function Ultimas({ ultimas }: { ultimas: UltimaAcao[] }) {
         {ultimas.map((a) => (
           <LinhaIcone
             key={a.id}
-            icone={
-              a.estado === "barrado" ? "nunca" : a.estado === "desfeito" ? "undo" : (ICONES[a.ferramenta] ?? "pasta")
-            }
+            icone={iconeDaUltima(a)}
             titulo={tituloDaUltima(a)}
             sub={sumiu === a.id ? "Não achei mais no computador." : linhaDaUltima(a)}
             acoes={

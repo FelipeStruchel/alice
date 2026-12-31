@@ -48,6 +48,7 @@ def test_fluxo_pelo_pc(api):
     assert r.json()["memoria"] is True and r.json()["sugerir"] is True
     chegar(n, worker)
     resumo = c.get("/api/aprovacoes/resumo").json()
+    assert resumo.pop("mexendo", None) is None
     assert resumo.pop("pc_inteiro", {"ligado": False})["ligado"] is False
     assert resumo == {
         "ativo": True,

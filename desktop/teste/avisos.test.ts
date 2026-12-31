@@ -240,4 +240,25 @@ describe("lembretes (quadros 10 e 11 de 28/12)", () => {
     );
     expect(espera.map((x) => x.lembrete?.id)).toEqual(["abc"]);
   });
+
+  it("o Mexer no PC resolve sem abrir a Alice (quadro da bandeja, 30/12)", () => {
+    const ver = (o: object) => {
+      const n = deAviso({ seq: 1, titulo: "t", texto: "x", caminho: "c/c1", ...o }, null);
+      return [n?.titulo, n?.texto, n?.botoes.map((b) => `${b.rotulo}=${b.acao}`)];
+    };
+    const pedido = { titulo: "Arrumar 38 arquivos em Downloads", caminho: "aprovacoes/p1", tipo: "mexer_pedido" };
+    expect(ver({ ...pedido, ref: "plano" })[2]).toEqual(["Ver o plano=abrir", "Depois=depois"]);
+    expect(ver({ tipo: "mexer_feito", ref: "a1" })[2]).toEqual(["Abrir=mexer-abrir:a1", "Desfazer=mexer-desfazer:a1"]);
+    // o id vai num endereço: o que não parece um id não vira botão
+    expect(ver({ tipo: "mexer_feito", ref: "../x" })[2]).toEqual(["Ver=abrir"]);
+    expect(ver({ tipo: "mexer", texto: "Até meia-noite. Se não foi você, toque para desligar." })).toEqual([
+      "O PC inteiro está ligado até meia-noite",
+      "Se não foi você, desligue agora.",
+      ["Desligar=mexer-desligar"],
+    ]);
+    expect(ver({ tipo: "mexer_comando", ref: "a1" })[2]).toEqual(["Abrir a pasta=mexer-pasta:a1"]);
+    expect(ver({ tipo: "mexer_erro" })[2]).toEqual(["Ver o que houve=abrir"]);
+    const noPc = deAviso({ seq: 2, titulo: "Ligar o PC inteiro?", texto: "x", caminho: "c/c1", tipo: "no_pc" }, null);
+    expect([noPc?.abrir, noPc?.fixa]).toEqual(["#/c/c1", true]);
+  });
 });

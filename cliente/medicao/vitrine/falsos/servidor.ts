@@ -556,7 +556,7 @@ function mexerDaVitrine(estado: string, base: (url: string, init?: RequestInit) 
   };
   const GRANDE = "C:\\Users\\marina";
   return servidorDoMexer(base, {
-    painel: painel[estado],
+    painel: new URLSearchParams(location.search).has("inteiro") ? inteiroLigado() : painel[estado],
     pedidos: estado === "mexer-aprovar" ? [...pedidosDoMexer().slice(0, 6), pedidoDaTarefa()] : undefined,
     conversa: estado.startsWith("mexer:") ? estado.slice(6).split(",") : undefined,
     semDigital: estado === "mexer-sem-digital",

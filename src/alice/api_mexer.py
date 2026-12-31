@@ -91,7 +91,6 @@ class PeloMexer:
 
         pastas = [{**p, "criar": criar.get(p["id"])} for p in self.pastas.em_ajustes(titulo)]
         ultimas = self.livro.historico(conector=ID, dias=30, limite=12)["itens"]
-        rodando = self.livro._q("SELECT id FROM acao WHERE conector=? AND estado=? LIMIT 1", (ID, FAZENDO))
         campos = ("id", "em", "texto", "sub", "estado", "mudou", "abrir", "conversa", "icone", "fez", "ferramenta")
         return {
             "ligado": self.estado.ligado,
@@ -101,7 +100,7 @@ class PeloMexer:
                           for r in regras if r["ferramenta"] == "abrir_programa"],
             "ultimas": [{**{k: a[k] for k in campos}, "celular": self._do_celular(a)} for a in ultimas
                         if a["mudou"] or a["estado"] == BARRADO][:3],
-            "rodando": rodando[0][0] if rodando else None,
+            "rodando": self.livro.fazendo(ID),
         }  # fmt: skip
 
     def _do_celular(self, a: dict[str, Any]) -> bool:

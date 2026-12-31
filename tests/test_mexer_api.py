@@ -191,3 +191,33 @@ def test_o_que_o_no_repassa_ao_celular(metodo, caminho, passa):
 
 def test_uma_pasta_padrao():
     assert UmaPasta(caminho="/x").modo == "ler" and UmaPasta(caminho="/x").criar is False
+
+
+def test_o_celular_deixa_a_pergunta_esperando_no_pc(m):
+    videos = {"o_que": "inteiro", "para": "diminuir os vídeos."}
+    m.dizer("roda", fazer=lambda f: (f.pedir_pasta("Fotos 2024"), f._perguntar("mexer_aviso", **videos)))
+    pasta, inteiro = m.mensagens()[1]["perguntas"]
+    antes = m.c.get("/api/avisos").json()["ultimo"]
+    como = lambda p, x: m.c.post(f"/api/perguntas/{p['id']}", json={"como": x}, headers=CEL)  # noqa: E731
+    assert como(pasta, "no_pc").json()["resolvida"] == "no_pc"
+    como(pasta, "no_pc")  # tocar de novo não repete o aviso
+    como(inteiro, "no_pc")
+    vieram = m.c.get("/api/avisos", params={"desde": antes}).json()["avisos"]
+    assert [(a["titulo"], a["texto"], a["caminho"], a["tipo"]) for a in vieram] == [
+        ("Liberar a pasta Fotos 2024?", "Você pediu pelo celular.", f"c/{m.cid}", "no_pc"),
+        ("Ligar o PC inteiro?", "Você pediu pelo celular, para diminuir os vídeos.", f"c/{m.cid}", "no_pc"),
+    ]
+    # no computador ela ainda responde
+    assert m.c.post(f"/api/perguntas/{inteiro['id']}", json={"como": "ligou"}).json()["resolvida"] == "ligou"
+    assert como(inteiro, "no_pc").json()["resolvida"] == "ligou"
+    assert not m.c.get("/api/mexer").json()["inteiro"]["ligado"]
+
+
+def test_o_celular_nao_libera_de_vez(m):
+    """Aprovar uma ação ele pode; deixar escrever sempre ou parar de perguntar, só no computador."""
+    pid = liberar(m, "Downloads", modo="escrever")["liberadas"][0]["id"]
+    r = m.passar("criar_arquivo", pasta_id=pid, nome="a.txt", conteudo="1")
+    sim = lambda **k: m.c.post(f"/api/aprovacoes/{r['pedido']}/aprovar", json=k, headers=CEL)  # noqa: E731
+    assert sim(nao_perguntar=True).status_code == 403 and sim(campos={"escrever": "sempre"}).status_code == 403
+    assert not (m.casa / "Downloads" / "a.txt").exists()
+    assert m.c.get("/api/mexer").json()["pastas"][0]["criar"] is None

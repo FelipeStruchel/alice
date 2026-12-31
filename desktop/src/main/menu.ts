@@ -14,6 +14,7 @@ export type Icone =
   | "aviso"
   | "tentar"
   | "baixar"
+  | "parar"
   | "info";
 
 export type Item = {
@@ -30,6 +31,7 @@ export type ModeloMenu = {
   titulo: string;
   texto: string;
   progresso?: number; // 0 a 1, enquanto liga
+  faixa?: string; // "PC inteiro ligado até meia-noite"
   grupos: Item[][];
 };
 
@@ -38,7 +40,37 @@ export type Contexto = {
   aprovacoes: number;
   atualizacaoPronta: boolean;
   atalho: string; // "Ctrl+Alt+Espaço"
+  /** o Mexer no PC; sem isto, um núcleo que ainda não tem a peça */
+  mexer?: { inteiro: PcInteiro; mexendo: boolean };
 };
+export type PcInteiro = { ligado: boolean; prazo: "hora" | "dia" | "sempre" | null; ate: string | null };
+
+/** "até meia-noite", "até 11:40"; vazio quando fica até ele desligar */
+export function ateQuando(i: PcInteiro): string {
+  if (i.prazo === "dia") return "até meia-noite";
+  if (i.prazo !== "hora" || !i.ate) return "";
+  const d = new Date(i.ate);
+  return `até ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** Com o PC inteiro ligado, a faixa e os itens de desligar e parar (quadro da bandeja, aprovado em 30/12/2026). */
+function doMexer(c: Contexto): { faixa?: string; itens: Item[] } {
+  if (!c.mexer) return { itens: [] };
+  const { inteiro, mexendo } = c.mexer;
+  const parar: Item = {
+    acao: "mexer-parar",
+    rotulo: "Parar o que ela está fazendo",
+    icone: "parar",
+    ...(mexendo ? {} : { desligado: true }),
+  };
+  if (inteiro.ligado)
+    return {
+      faixa: `PC inteiro ligado ${ateQuando(inteiro)}`.trim(),
+      itens: [{ acao: "mexer-desligar", rotulo: "Desligar o PC inteiro", icone: "desligar" }, parar],
+    };
+  const abrir: Item = { acao: "mexer", rotulo: "Mexer no PC", icone: "computador" };
+  return { itens: mexendo ? [abrir, parar] : [abrir] };
+}
 
 const COM_ARTIGO: Record<string, string> = {
   whatsapp: "o WhatsApp",
@@ -125,6 +157,8 @@ export function modeloMenu(c: Contexto): ModeloMenu {
       ],
     };
   }
+  const { faixa, itens: mexer } = doMexer(c);
+  const comMexer = mexer.length ? [mexer] : [];
   if (tom === "problema") {
     const paradas = partesParadas(c.estado);
     const p = paradas[0];
@@ -140,6 +174,7 @@ export function modeloMenu(c: Contexto): ModeloMenu {
       tom,
       titulo: paradas.length === 1 ? "Alice ligada, com um problema" : `Alice ligada, com ${paradas.length} problemas`,
       texto: `${maiuscula(quem)} ${verbo} depois de ${p.tentativas} tentativas. O resto funciona.`,
+      faixa,
       grupos: [
         [
           { acao: "computador", rotulo: "Ver o que aconteceu", icone: "aviso", principal: true },
@@ -152,6 +187,7 @@ export function modeloMenu(c: Contexto): ModeloMenu {
               },
           { acao: "abrir", rotulo: "Abrir a Alice", icone: "abrir" },
         ],
+        ...(faixa ? comMexer : []),
         [{ acao: "desligar", rotulo: "Desligar a Alice", icone: "desligar" }],
         fim,
       ],
@@ -162,11 +198,13 @@ export function modeloMenu(c: Contexto): ModeloMenu {
       tom,
       titulo: "Alice ligada",
       texto: "Versão nova baixada e conferida. Reiniciar leva uns 20 segundos.",
+      faixa,
       grupos: [
         [
           { acao: "atualizar", rotulo: "Reiniciar e atualizar", icone: "baixar", principal: true },
           { acao: "novidades", rotulo: "O que mudou", icone: "info" },
         ],
+        ...(faixa ? comMexer : []),
         [
           { acao: "abrir", rotulo: "Abrir a Alice", icone: "abrir" },
           { acao: "desligar", rotulo: "Desligar a Alice", icone: "desligar" },
@@ -189,8 +227,10 @@ export function modeloMenu(c: Contexto): ModeloMenu {
     tom,
     titulo: "Alice ligada",
     texto: "Tudo funcionando neste computador.",
+    faixa,
     grupos: [
       primeiro,
+      ...comMexer,
       [
         { acao: "computador", rotulo: "Este computador", icone: "computador" },
         { acao: "desligar", rotulo: "Desligar a Alice", icone: "desligar" },
@@ -213,6 +253,7 @@ export function iconeDaBandeja(c: Contexto): string {
 
 /** A primeira linha do menu do Linux, que não desenha o cabeçalho (quadro aprovado em 20/12/2026). */
 export function linhaDoLinux(m: ModeloMenu, c: Contexto): string {
+  if (m.faixa) return m.faixa;
   if (m.tom === "ligada" && !c.atualizacaoPronta) return "Alice ligada: tudo funcionando";
   if (m.tom === "ligando") {
     const partes = (c.estado?.partes ?? []).filter((p) => p.situacao !== "fora");

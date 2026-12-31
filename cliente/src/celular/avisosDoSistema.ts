@@ -24,6 +24,8 @@ export type Toque = {
 };
 export type ToqueNoRelatorio = { relatorio: string };
 export type ToqueNoCofre = { cofre: string };
+/** o PC inteiro foi ligado, ou um pedido espera o sim */
+export type ToqueNoMexer = { mexer: "inteiro" | "pedido" };
 
 let pronto: Promise<void> | null = null;
 /** Uma vez por abertura do app: o canal do Android, os botões e mostrar o aviso mesmo com a Alice aberta. */
@@ -150,8 +152,17 @@ export async function avisarRelatorio(titulo: string, texto: string, relatorio: 
   });
 }
 
+/** Ligaram o PC inteiro, ou ela quer mexer em arquivos e espera o sim, com a Alice ainda aberta no celular. */
+export async function avisarDoMexer(titulo: string, texto: string, mexer: ToqueNoMexer["mexer"]): Promise<void> {
+  await prepararAvisos();
+  await Avisos.scheduleNotificationAsync({
+    content: { title: titulo, body: texto, data: { mexer }, sound: "default" },
+    trigger: Platform.OS === "android" ? { channelId: CANAL } : null,
+  });
+}
+
 /** Cada toque num aviso, inclusive o que abriu o app. */
-export function aoTocarNoAviso(f: (t: Toque | ToqueNoRelatorio | ToqueNoCofre) => void): () => void {
+export function aoTocarNoAviso(f: (t: Toque | ToqueNoRelatorio | ToqueNoCofre | ToqueNoMexer) => void): () => void {
   let ultimo = "";
   const tratar = (r: Avisos.NotificationResponse | null) => {
     if (!r) return;
@@ -161,9 +172,10 @@ export function aoTocarNoAviso(f: (t: Toque | ToqueNoRelatorio | ToqueNoCofre) =
     if (marca === ultimo) return;
     ultimo = marca;
     Avisos.clearLastNotificationResponse();
-    const d = r.notification.request.content.data as Partial<Toque & ToqueNoRelatorio & ToqueNoCofre>;
+    const d = r.notification.request.content.data as Partial<Toque & ToqueNoRelatorio & ToqueNoCofre & ToqueNoMexer>;
     if (d.relatorio) f({ relatorio: d.relatorio });
     else if (d.cofre) f({ cofre: d.cofre });
+    else if (d.mexer) f({ mexer: d.mexer });
     else if (d.lembrete && d.ocorrencia) {
       const acao = (["feito", "1h", "amanha"] as const).find((a) => a === r.actionIdentifier) ?? "abrir";
       f({ acao, lembrete: d.lembrete, ocorrencia: d.ocorrencia, aviso });

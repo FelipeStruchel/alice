@@ -144,6 +144,16 @@ input:focus-visible {
   height: 100%;
   background: #3438d1;
 }
+.menu .cab .faixa {
+  background: #f2b544;
+  color: #1b1f3b;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  border-radius: 7px;
+  padding: 9px 11px;
+  margin-top: 8px;
+}
 .menu hr {
   border: 0;
   border-top: 1px solid #dcddea;

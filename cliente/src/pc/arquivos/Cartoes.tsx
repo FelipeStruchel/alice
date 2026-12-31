@@ -559,7 +559,7 @@ export type AcoesDasPerguntas = {
 export function PerguntaDela({ p, acoes }: { p: PerguntaAlice; acoes: AcoesDasPerguntas }) {
   useEstiloArquivos();
   const { api, app } = useArquivos();
-  const [resolvida, setResolvida] = useState(p.resolvida);
+  const [resolvida, setResolvida] = useState(p.resolvida === "no_pc" ? null : p.resolvida);
   const [erro, setErro] = useState<string | null>(null);
   if (resolvida) return null;
   const resolver = (como: string) => {

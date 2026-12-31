@@ -1,5 +1,6 @@
 /** Uma ação de ferramenta em Aprovações, no celular: aprovar, editar, recusar, e o que aconteceu depois. */
 import { Pressable, StyleSheet, View } from "react-native";
+import type { SimDoMexer } from "../../comum/useMexer";
 import {
   type ApiAlice,
   capitalizar,
@@ -9,10 +10,13 @@ import {
   impedimento,
   metaDaFerramenta,
   type Pedido,
+  perdiOContato,
   quemAprovou,
+  telaDoPedido,
 } from "../../nucleo";
 import { Btn, Pilula } from "../componentes/aprov";
 import { T } from "../componentes/base";
+import { MioloDoPedido } from "../mexer/Pedido";
 import { cor } from "../tema";
 import { Etiqueta, f, Nota, Resumo } from "./pecas";
 
@@ -23,6 +27,7 @@ export function AcaoNaFila({
   api,
   pcLigado,
   aprovar,
+  aprovarMexer,
   editar,
   fazer,
   abrirConector,
@@ -31,6 +36,8 @@ export function AcaoNaFila({
   api: ApiAlice;
   pcLigado: boolean;
   aprovar: () => void;
+  /** o Mexer no PC tem as marcas do plano e pede a digital ele mesmo */
+  aprovarMexer: (o: SimDoMexer) => void;
   /** abre a edição, que também tem "Não perguntar mais" */
   editar: () => void;
   fazer: FazerNaFila;
@@ -45,9 +52,9 @@ export function AcaoNaFila({
         meta={metaDaFerramenta(p, new Date(), true)}
       />
       {p.aba === "pendentes" ? (
-        <Pendente {...{ p, api, pcLigado, aprovar, editar, fazer, abrirConector }} />
+        <Pendente {...{ p, api, pcLigado, aprovar, aprovarMexer, editar, fazer, abrirConector }} />
       ) : p.aba === "aprovadas" ? (
-        <Resolvida p={p} api={api} fazer={fazer} />
+        <Resolvida p={p} api={api} fazer={fazer} pcLigado={pcLigado} />
       ) : (
         <>
           <Resumo texto={d.curto ?? d.resumo ?? p.texto} />
@@ -66,10 +73,31 @@ export function AcaoNaFila({
   );
 }
 
-function Pendente({ p, api, pcLigado, aprovar, editar, fazer, abrirConector }: Parameters<typeof AcaoNaFila>[0]) {
+function Pendente({
+  p,
+  api,
+  pcLigado,
+  aprovar,
+  aprovarMexer,
+  editar,
+  fazer,
+  abrirConector,
+}: Parameters<typeof AcaoNaFila>[0]) {
   const d = dadosFerramenta(p) ?? {};
   const preso = impedimento(p);
   const recusar = () => fazer(() => api.recusar(p.id));
+  const mexer = telaDoPedido(p);
+  if (mexer && !preso)
+    return (
+      <MioloDoPedido
+        key={d.marca}
+        p={p}
+        t={mexer}
+        pcLigado={pcLigado}
+        naFila
+        acoes={{ aprovar: aprovarMexer, recusar: () => void recusar() }}
+      />
+    );
   const resumo = <Resumo texto={d.curto ?? d.resumo ?? p.texto} />;
   if (!pcLigado)
     return (
@@ -140,12 +168,13 @@ function Link({ rotulo, aoTocar }: { rotulo: string; aoTocar: () => void }) {
   );
 }
 
-function Resolvida({ p, api, fazer }: { p: Pedido; api: ApiAlice; fazer: FazerNaFila }) {
+function Resolvida({ p, api, fazer, pcLigado }: { p: Pedido; api: ApiAlice; fazer: FazerNaFila; pcLigado: boolean }) {
   const d = dadosFerramenta(p) ?? {};
   const a = p.acao;
   const desfazer = a?.pode_desfazer && <Link rotulo="Desfazer" aoTocar={() => fazer(() => api.desfazerAcao(a.id))} />;
   if (p.estado === "aprovada") {
     const g = a?.progresso;
+    if (!pcLigado && telaDoPedido(p)) return <Nota texto={perdiOContato(g)} />;
     const parte = g?.de ? Math.round(((g.feitos ?? 0) / g.de) * 100) : null;
     return (
       <>

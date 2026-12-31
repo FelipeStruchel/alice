@@ -118,6 +118,10 @@ export const guardarConversa = (id: string, apagadas: number | undefined, mensag
 export const lerConversa = (id: string) =>
   naVez(async () => ((await lerAbertas()).some((a) => a.id === id && a.copia) ? ler<Mensagem[]>(`c-${id}`) : null));
 
+/** Outras cópias deste celular (o painel do Mexer no PC e o que espera o PC ligar), com a mesma chave. */
+export const guardarOutro = (nome: string, dado: unknown) => naVez(() => escrever(`o-${nome}`, dado));
+export const lerOutro = <Dado>(nome: string) => naVez(() => ler<Dado>(`o-${nome}`));
+
 /** O celular saiu da Alice. */
 export const esquecerConversas = () =>
   naVez(async () => {

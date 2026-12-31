@@ -57,6 +57,39 @@ function frase(t: string): string {
   return s && !/[.!?…]$/.test(s) ? `${s}.` : s;
 }
 
+const ACAO = /^[\w-]{1,40}$/;
+const VER: Record<string, string> = { plano: "Ver o plano", criar: "Ver o arquivo", mudar: "Ver o que muda" };
+const DEPOIS: Botao = { acao: "depois", rotulo: "Depois" };
+/** O Mexer no PC (quadro "A bandeja e as notificações", aprovado em 30/12/2026): resolvem sem abrir a Alice. */
+const MEXER: Record<string, (a: AvisoApi) => Partial<Notificacao> & Pick<Notificacao, "botoes">> = {
+  mexer_pedido: (a) => ({ botoes: [{ acao: "abrir", rotulo: VER[a.ref ?? ""] ?? "Ver o pedido" }, DEPOIS] }),
+  mexer_feito: (a) => ({
+    botoes: ACAO.test(a.ref ?? "")
+      ? [
+          { acao: `mexer-abrir:${a.ref}`, rotulo: "Abrir" },
+          { acao: `mexer-desfazer:${a.ref}`, rotulo: "Desfazer" },
+        ]
+      : [{ acao: "abrir", rotulo: "Ver" }],
+  }),
+  // "Até meia-noite. Se não foi você, toque para desligar." é o texto do celular
+  mexer: (a) => ({
+    titulo: `O PC inteiro está ligado ${a.texto.charAt(0).toLowerCase()}${a.texto.slice(1).split(".")[0]}`,
+    texto: "Se não foi você, desligue agora.",
+    botoes: [{ acao: "mexer-desligar", rotulo: "Desligar" }],
+  }),
+  mexer_comando: (a) => ({
+    botoes: [
+      ACAO.test(a.ref ?? "")
+        ? { acao: `mexer-pasta:${a.ref}`, rotulo: "Abrir a pasta" }
+        : { acao: "abrir", rotulo: "Ver" },
+    ],
+  }),
+  mexer_erro: () => ({ botoes: [{ acao: "abrir", rotulo: "Ver o que houve" }] }),
+  mexer_barrado: () => ({ botoes: [{ acao: "abrir", rotulo: "Ver" }] }),
+  // deixado pelo celular: espera na tela até ele resolver
+  no_pc: () => ({ botoes: [{ acao: "abrir", rotulo: "Abrir a conversa" }, DEPOIS], fixa: true }),
+};
+
 /** Um aviso da alice-api vira a notificação do desenho. `pedido` é o pedido da fila, quando o aviso é de um. */
 export function deAviso(a: AvisoApi, pedido: PedidoApi | null): Notificacao | null {
   const id = `aviso-${a.seq}`;
@@ -109,6 +142,8 @@ export function deAviso(a: AvisoApi, pedido: PedidoApi | null): Notificacao | nu
       botoes: [{ acao: "abrir", rotulo: "Abrir" }],
     };
   }
+  const doMexer = MEXER[a.tipo ?? ""]?.(a);
+  if (doMexer) return { id, tipo: "aprovacao", texto: frase(a.texto), abrir, titulo: a.titulo, ...doMexer };
   if (a.caminho === "whatsapp") return null; // o supervisor avisa das peças que param (só depois de 3 tentativas)
   if (!a.caminho.startsWith("aprovacoes/")) {
     return {
@@ -281,6 +316,12 @@ const CLIQUE: Record<string, string> = {
   "Ver relatório": "Clique para ver o relatório.",
   "Ver o que aconteceu": "Clique para ver o que aconteceu.",
   "Reiniciar agora": "Clique para abrir a Alice e reiniciar.",
+  "Ver o plano": "Clique para ver o plano.",
+  "Ver o arquivo": "Clique para ver o arquivo.",
+  "Ver o que muda": "Clique para ver o que muda.",
+  "Ver o que houve": "Clique para ver o que houve.",
+  "Abrir a conversa": "Clique para abrir a conversa.",
+  Desligar: "Clique para abrir a Alice e desligar.",
   Feito: "Clique para marcar como feito ou adiar.",
   "Ligar a Alice": "Clique para abrir a Alice e ligar.",
 };

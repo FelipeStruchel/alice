@@ -20,6 +20,7 @@ import importlib
 import json
 import logging
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -324,7 +325,7 @@ class Portao:
             ao_fazer(ferramenta, aid, ctx)
         if d.regra is not None:
             self.livro.usou(d.regra["id"])
-        if d.o_que == AVISA and self.fila is not None:
+        if d.o_que == AVISA and ao_fazer is None and self.fila is not None:
             self.fila.avisar(feito.historico, c.titulo, "conectores/historico")
         return "resultado", r
 
@@ -576,6 +577,7 @@ class Portao:
         else:
             aid = self._comecar(c, d["chamada"], preparo, ctx, Decisao(FAZ, deixou="sim"), pedido=p["id"])
         saida: dict[str, Any] = {}
+        comecou = time.monotonic()
 
         def rodar() -> None:
             try:
@@ -589,6 +591,8 @@ class Portao:
                 saida["erro"] = self._nao_deu(
                     aid, e if isinstance(e, RuntimeError) else AcaoFalhou("não deu certo"), preparo.tentou
                 )
+            if (ao_terminar := getattr(self.jeito(c.id), "ao_terminar", None)) is not None:
+                ao_terminar(d["chamada"], aid, ctx, time.monotonic() - comecou)
 
         t = threading.Thread(target=rodar, name="acao", daemon=True)
         t.start()

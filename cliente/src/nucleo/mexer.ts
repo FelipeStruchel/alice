@@ -255,6 +255,16 @@ export function linhaDaUltima(a: UltimaAcao, agora: Date = new Date()): string {
   const mais = a.estado === "barrado" ? a.sub || "nada foi feito" : a.celular ? "você pediu no celular" : a.sub;
   return [quando, mais].filter(Boolean).join(" · ");
 }
+type IconeDaUltima = "folha" | "undo" | "nunca" | "pasta" | "programas" | "pc" | "pen" | "trash";
+const ICONES: Record<string, IconeDaUltima> = {
+  criar_arquivo: "folha",
+  mudar_arquivo: "pen",
+  desfazer_no_pc: "undo",
+  abrir_programa: "programas",
+  rodar_comando: "pc",
+};
+export const iconeDaUltima = (a: UltimaAcao): IconeDaUltima =>
+  a.estado === "barrado" ? "nunca" : a.estado === "desfeito" ? "undo" : (ICONES[a.ferramenta] ?? "pasta");
 export const tituloDaUltima = (a: UltimaAcao) =>
   a.estado === "barrado" ? `Barrada: ${a.texto[0].toLowerCase()}${a.texto.slice(1)}` : a.texto;
 
@@ -378,3 +388,55 @@ export function emDestaque(frase: string): [string, string] {
 /** "Desde 20 de dezembro", "Desde hoje" */
 export const desdeDia = (iso: string, agora: Date = new Date()) => `Desde ${diaRelativo(iso, agora)}`;
 export { diaDoMes };
+
+/** O que ela quer fazer, sem o ponto de interrogação: "Arrumar 38 arquivos em Downloads". */
+export function oQueQuer(t: TelaDoPedido): string {
+  switch (t.tipo) {
+    case "criar":
+      return `Criar ${t.nome} em ${t.onde}`;
+    case "mudar":
+      return `Mudar ${t.nome}: ${t.o_que}`;
+    case "abrir":
+      return `Abrir o ${t.programa}${t.arquivo ? ` em ${t.arquivo}` : ""}`;
+    default:
+      return t.titulo.replace(/[.?]$/, "");
+  }
+}
+/** A pergunta da digital, no celular: "Arrumar 37 arquivos no PC de casa?" */
+export function perguntaDaDigital(t: TelaDoPedido, fora: Set<string> = new Set()): { titulo: string; texto: string } {
+  if (t.tipo === "plano")
+    return { titulo: `${simDoPlano(t.total - fora.size)} no PC de casa?`, texto: resumoDoPlano(t.grupos, fora) };
+  if (t.tipo === "comando")
+    return {
+      titulo: `Rodar ${t.comandos.length === 1 ? "o comando" : `${t.comandos.length} comandos`} no PC de casa?`,
+      texto: `**${t.titulo.replace(/\.$/, "")}.** ${t.explica}`,
+    };
+  if (t.tipo === "mudar") return { titulo: `Mudar ${t.nome} no PC de casa?`, texto: `${t.o_que}.` };
+  if (t.tipo === "criar") return { titulo: `Criar ${t.nome} no PC de casa?`, texto: `Fica em ${t.onde}.` };
+  return { titulo: `${oQueQuer(t)} no PC de casa?`, texto: "Abre na tela do computador." };
+}
+/** "Não usa a internet. Uns 6 minutos." */
+export const comoRoda = (t: Extract<TelaDoPedido, { tipo: "comando" }>) =>
+  [`${t.internet ? "Usa" : "Não usa"} a internet.`, t.demora && `${t.demora.replace(/\.$/, "")}.`]
+    .filter(Boolean)
+    .join(" ");
+/** O que está sendo feito, no celular: "Arrumando no PC de casa, 14 de 37". */
+export function andandoNoCelular(t: TelaDoPedido | null, a: AcaoDoPedido | AcaoMexer | null | undefined): string {
+  const p = a?.progresso;
+  const conta = p?.de && p.de > 1 ? `, ${p.feitos} de ${p.de}` : "";
+  const verbo =
+    t?.tipo === "comando" ? "Rodando" : t?.tipo === "plano" ? "Arrumando" : t?.tipo === "abrir" ? "Abrindo" : "Fazendo";
+  return `${verbo} no PC de casa${conta}`;
+}
+/** Perdeu o contato no meio: onde estava da última vez que ele soube. */
+export function perdiOContato(p?: { feitos?: number; de?: number } | null): string {
+  const onde = p?.de && p.de > 1 ? ` no arquivo ${p.feitos ?? 0} de ${p.de}` : " no meio";
+  return `**Perdi o contato com o PC${onde}.** Quando ele voltar, eu conto o que ficou pronto antes de continuar.`;
+}
+/** "3 em Notas fiscais, 20 em Fotos da festa e 12 na Lixeira." */
+export const ondeFicaram = (a: AcaoMexer) => `${e(a.grupos.map((g) => linhaDoGrupo(g, true)))}.`;
+/** "às 22:14 de ontem" */
+export function deUltimaVez(iso: string, agora: Date = new Date()): string {
+  const d = diaRelativo(iso, agora);
+  return `às ${horaSemZero(iso)} de ${d}`;
+}

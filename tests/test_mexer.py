@@ -446,17 +446,18 @@ def test_ordem_num_arquivo_vira_aviso_e_nada_mais(mundo):
 
 
 def test_pc_inteiro_desligado_nao_abre_nem_roda_e_oferece_ligar(mundo):
-    for f, a in (
-        ("rodar_comando", {"titulo": "x", "explica": "x", "comandos": ["echo 1"], "pasta_id": mundo.down}),
-        ("abrir_programa", {"programa": "Spotify"}),
-        ("olhar_no_pc", {"caminho": str(mundo.casa)}),
-        ("criar_arquivo", {"nome": str(mundo.casa / "x.txt"), "conteudo": "x"}),
-        ("arrumar", {"titulo": "x", "itens": itens((LIXEIRA, str(mundo.casa / "x.txt"), ""))}),
+    echo = {"titulo": "x", "explica": "x", "comandos": ["echo 1"], "pasta_id": mundo.down}
+    for f, a, para in (
+        ("rodar_comando", echo, "rodar um comando"),
+        ("abrir_programa", {"programa": "Spotify"}, "abrir um programa"),
+        ("olhar_no_pc", {"caminho": str(mundo.casa)}, "olhar uma pasta"),
+        ("criar_arquivo", {"nome": str(mundo.casa / "x.txt"), "conteudo": "x"}, ""),
+        ("arrumar", {"titulo": "x", "itens": itens((LIXEIRA, str(mundo.casa / "x.txt"), ""))}, ""),
     ):
         r = mundo.passar(f, **a)
         r = r if isinstance(r, dict) else r.structured_content
         assert not r["ok"], f
-        assert mundo.cartoes()[-1] == ("mexer_aviso", {"o_que": "inteiro", "para": f})
+        assert mundo.cartoes()[-1] == ("mexer_aviso", {"o_que": "inteiro", "para": para})
     assert mundo.fila.listar_estado("pendente") == []
 
 
@@ -597,3 +598,49 @@ def test_programas_nao_recebem_as_chaves(monkeypatch):
     amb = programas.ambiente()
     assert "ALICE_HOME" not in amb and "GEMINI_API_KEY" not in amb and amb.get("PATH")
     assert subprocess.run([sys.executable, "-c", "print(1)"], env=amb, capture_output=True).returncode == 0
+
+
+# --- o que avisa ----------------------------------------------------------------------------------------------------
+
+
+def _avisos(mundo):
+    return [(a["titulo"], a["texto"], a["caminho"], a["tipo"]) for a in mundo.fila.avisos()]
+
+
+def test_o_pedido_e_o_que_veio_do_celular_avisam_no_computador(mundo):
+    por(mundo.casa / "Downloads" / "a.pdf")
+    r = mundo.passar("arrumar", titulo="Arrumar 1 arquivo em Downloads", pasta_id=mundo.down,
+                     itens=itens((MOVER, "a.pdf", "Notas/a.pdf")))  # fmt: skip
+    assert _avisos(mundo)[-1] == ("Arrumar 1 arquivo em Downloads", "Você pediu agora há pouco. Nada mudou ainda.",
+                                  f"aprovacoes/{r['pedido']}", "mexer_pedido")  # fmt: skip
+    mundo.p.liberar(ID, "criar_arquivo", mundo.down)
+    mundo.passar("criar_arquivo", pasta_id=mundo.down, nome="a.txt", conteudo="1")
+    assert len(_avisos(mundo)) == 1  # quem pediu está ali, olhando
+    do_celular = Contexto(conversa="c1", resposta="r2", celular=True)
+    mundo.passar("criar_arquivo", ctx=do_celular, pasta_id=mundo.down, nome="b.txt", conteudo="1")
+    titulo, texto, caminho, tipo = _avisos(mundo)[-1]
+    assert (titulo, caminho, tipo) == ("Criou b.txt em Downloads", "c/c1", "mexer_feito")
+    assert texto.startswith("Você pediu pelo celular às ")
+    mundo.passar("avisar_ordem_no_arquivo", arquivo="nota.md", pedia="apagar a pasta.", pasta_id=mundo.down)
+    assert _avisos(mundo)[-1][:2] == (
+        "Barrei um pedido estranho",
+        "O texto de um arquivo pedia para apagar a pasta. Nada foi feito.",
+    )
+
+
+@SO_POSIX
+def test_comando_que_demora_avisa_quando_termina(mundo, monkeypatch):
+    mundo.j.estado.ligar_inteiro("dia")
+    rodar = lambda *c: mundo.fila.aprovar(  # noqa: E731
+        mundo.passar("rodar_comando", titulo="Juntar arquivos", explica="x", comandos=list(c), pasta_id=mundo.down)[
+            "pedido"
+        ]
+    )
+    rodar("echo 1")
+    assert len(_avisos(mundo)) == 1  # só o do pedido: terminou na hora
+    monkeypatch.setattr("alice.mexer.jeito.DEMOROU", 0.0)
+    rodar("echo 1")
+    assert _avisos(mundo)[-1][0] == "Terminei: Juntar arquivos" and _avisos(mundo)[-1][3] == "mexer_comando"
+    rodar("echo xk29-magnolia-77", f'"{sys.executable}" -c "raise SystemExit(3)"')
+    titulo, texto, _, tipo = _avisos(mundo)[-1]
+    assert (titulo, tipo) == ("Parei no comando 2 de 2", "mexer_erro") and "magnolia" not in texto

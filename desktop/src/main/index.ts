@@ -51,7 +51,7 @@ import {
 import { arquivos, comandoAlice, gravarPastaEscolhida, lerPastaEscolhida, nomeDoSistema, pastaAlice } from "./caminhos";
 import { chavesConfiaveis, SERVIDOR_PADRAO } from "./chaves";
 import { Instalacao, nomeSugerido } from "./instalacao";
-import { type Contexto, iconeDaBandeja, linhaDoLinux, modeloMenu } from "./menu";
+import { type Contexto, iconeDaBandeja, linhaDoLinux, modeloMenu, type PcInteiro } from "./menu";
 import { Nucleo } from "./nucleo";
 import { arquivoDasTelas, ESQUEMA, ORIGEM, repassarApi, respostaArquivo } from "./protocolo";
 import { type AcaoPeca, type DadosConta, type EstadoAlice, Supervisor } from "./supervisor";
@@ -71,6 +71,8 @@ const ARQ_AJUSTES = join(app.getPath("userData"), "ajustes.json");
 let ajustes: Ajustes = lerAjustes(ARQ_AJUSTES);
 let estado: EstadoAlice | null = null;
 let aprovacoes = 0;
+let mexer: Contexto["mexer"];
+let mexendo: string | null = null;
 let ultimoAviso: number | null = null;
 let atualizacao: { pronta: boolean; versao: string; novidades: string[]; baixadaEm?: string } = {
   pronta: false,
@@ -200,6 +202,7 @@ function contexto(): Contexto {
     aprovacoes,
     atualizacaoPronta: atualizacao.pronta,
     atalho: teclasDoAtalho(ajustes.atalho).join("+"),
+    mexer,
   };
 }
 
@@ -252,13 +255,21 @@ async function lerEstado(): Promise<void> {
     estado = null;
   }
   if (estado?.alice.estado === "ligada" || estado?.alice.estado === "ligando") await lerAvisos();
-  else aprovacoes = 0;
+  else {
+    aprovacoes = 0;
+    mexer = undefined;
+  }
   atualizarBandeja();
 }
 
 async function lerAvisos(): Promise<void> {
   try {
-    aprovacoes = (await api<{ pendentes: number }>("/api/aprovacoes/resumo")).pendentes;
+    const r = await api<{ pendentes: number; pc_inteiro?: PcInteiro; mexendo?: string | null }>(
+      "/api/aprovacoes/resumo",
+    );
+    aprovacoes = r.pendentes;
+    mexendo = r.mexendo ?? null;
+    mexer = r.pc_inteiro && { inteiro: r.pc_inteiro, mexendo: !!mexendo };
     if (ultimoAviso === null) {
       ultimoAviso = (await api<{ ultimo: number }>(`/api/avisos?desde=${2 ** 53 - 1}`)).ultimo;
       await lembretesPerdidos(ajustes.ultimoAviso, ultimoAviso);
@@ -387,6 +398,38 @@ function notificar(bruta: Notificacao): void {
   nota.show();
 }
 
+/** A pasta de um grupo do que ela fez. Daqui só vai o id da ação e o número do grupo. */
+async function abrirPastaDaAcao(acao: string, grupo = 0): Promise<{ erro?: string }> {
+  const c = await api<Caminho>(`/api/no-pc/mexer/acoes/${encodeURIComponent(acao)}/caminho?grupo=${grupo}`).catch(
+    () => null,
+  );
+  if (!c) return { erro: "sumiu" };
+  return (await shell.openPath(c.caminho)) ? { erro: "sumiu" } : {};
+}
+
+/** Desligar o PC inteiro, parar, desfazer e abrir, direto da bandeja e dos avisos. Se não der, abre a tela certa. */
+async function doMexer(acao: string, abrir: string): Promise<void> {
+  const [o, id = ""] = acao.split(":");
+  const acoes = "/api/portao/acoes";
+  try {
+    if (o === "mexer-desligar") await api("/api/mexer/inteiro/desligar", { method: "POST" });
+    else if (o === "mexer-parar") {
+      if (mexendo) await api(`${acoes}/${encodeURIComponent(mexendo)}/parar`, { method: "POST" });
+    } else if (o === "mexer-desfazer") await api(`${acoes}/${encodeURIComponent(id)}/desfazer`, { method: "POST" });
+    else if (o === "mexer-pasta") {
+      if ((await abrirPastaDaAcao(id)).erro) abrirJanela(abrir);
+    } else if (o === "mexer-abrir") {
+      const a = await api<{ abrir?: { pasta?: string; nome?: string } | null }>(
+        `/api/mexer/acoes/${encodeURIComponent(id)}`,
+      );
+      if ((await noPc.abrir({ pasta: a.abrir?.pasta, nome: a.abrir?.nome })).erro) abrirJanela(abrir);
+    }
+  } catch {
+    return abrirJanela(o === "mexer-desligar" || o === "mexer-parar" ? "#/conectores/mexer" : abrir);
+  }
+  void lerEstado();
+}
+
 // --- o que a bandeja, as notificações e as telas pedem --------------------------------------------------------
 
 async function executar(acao: string, abrir = "#/", lembrete?: AlvoLembrete): Promise<void> {
@@ -397,6 +440,7 @@ async function executar(acao: string, abrir = "#/", lembrete?: AlvoLembrete): Pr
     await api(`/api/cofre/itens/${id}/adiar`, { method: "POST" }).catch(() => abrirJanela(abrir));
     return;
   }
+  if (acao.startsWith("mexer-")) return doMexer(acao, abrir);
   if (acao.startsWith("tentar:")) {
     for (const nome of acao.slice(7).split(",")) await sup.parte(nome, "tentar").catch(() => {});
     return void lerEstado();
@@ -404,6 +448,8 @@ async function executar(acao: string, abrir = "#/", lembrete?: AlvoLembrete): Pr
   switch (acao) {
     case "abrir":
       return abrirJanela(abrir);
+    case "mexer":
+      return abrirJanela("#/conectores/mexer");
     case "aprovacoes":
       return abrirJanela("#/aprovacoes");
     case "computador":
@@ -1001,14 +1047,7 @@ function comandos(): void {
   canal("app:escolherPasta", async () => (await escolherPastas(false))[0] ?? null);
   canal("app:escolherPastas", () => escolherPastas(true));
   canal("app:verOEspaco", () => verOEspaco());
-  // Mexer no PC: a pasta de um grupo do que ela fez. Daqui só vai o id da ação e o número do grupo.
-  canal("app:abrirDoMexer", async (acao: unknown, grupo: unknown) => {
-    const c = await api<Caminho>(
-      `/api/no-pc/mexer/acoes/${encodeURIComponent(String(acao))}/caminho?grupo=${Number(grupo) || 0}`,
-    ).catch(() => null);
-    if (!c) return { erro: "sumiu" };
-    return (await shell.openPath(c.caminho)) ? { erro: "sumiu" } : {};
-  });
+  canal("app:abrirDoMexer", (acao: unknown, grupo: unknown) => abrirPastaDaAcao(String(acao), Number(grupo) || 0));
   canal("app:abrirPastaLiberada", async (id: unknown) => {
     const c = await api<Caminho>(`/api/no-pc/pastas/${encodeURIComponent(String(id))}/caminho`).catch(() => null);
     if (!c) return { erro: "sumiu" };

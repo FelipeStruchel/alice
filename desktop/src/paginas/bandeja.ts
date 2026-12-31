@@ -8,7 +8,7 @@ function desenhar(m: ModeloMenu): void {
   raiz.className = `menu tom-${m.tom}`;
   const cab = `<div class="cab"><div class="linha"><span class="ponto" aria-hidden="true"></span><span class="titulo">${esc(m.titulo)}</span></div><span class="texto">${esc(m.texto)}</span>${
     m.progresso === undefined ? "" : `<div class="barra"><div></div></div>`
-  }</div>`;
+  }${m.faixa ? `<span class="faixa">${esc(m.faixa)}</span>` : ""}</div>`;
   const grupos = m.grupos
     .map((g) =>
       g

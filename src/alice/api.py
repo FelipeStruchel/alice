@@ -43,6 +43,7 @@ from .entendi import Entendimento, LeituraInexistente, fontes_do_whatsapp, fonte
 from .frentes import FrenteInexistente, Proibido
 from .instancia import descrever, pasta_web, telas_geradas_em
 from .llm import ProvedorIndisponivel, criar_provedor
+from .mexer import ID as MEXER
 from .navegador import ControleNavegador, NavegadorFora
 from .nomes import SemNome
 from .nucleo import Nucleo
@@ -740,6 +741,8 @@ def criar_app(
         r = {"ativo": ativo, "pendentes": pendentes, "whatsapp": w}
         if nucleo.pastas is not None:  # a barra e a bandeja mostram o PC inteiro ligado o tempo todo
             r["pc_inteiro"] = nucleo.pastas.estado.inteiro()
+            if nucleo.portao is not None:  # o que dá para parar pela bandeja
+                r["mexendo"] = nucleo.portao.livro.fazendo(MEXER)
         return r
 
     @app.get("/api/aprovacoes")
@@ -778,6 +781,8 @@ def criar_app(
             portao = nucleo.portao
             if origem.onde == "celular" and (corpo.campos or {}).get("escrever") == "sempre":
                 raise HTTPException(403, "deixar escrever sempre só dá para fazer no computador")
+            if origem.onde == "celular" and corpo.nao_perguntar and p["dados"].get("conector") == MEXER:
+                raise HTTPException(403, "parar de perguntar sobre os seus arquivos só dá para fazer no computador")
             return _acao(
                 lambda: portao.aprovar(
                     pid,

@@ -10,6 +10,8 @@ type Props = {
   aoEnviar: (texto: string, fila?: FilaDeAnexos) => void;
   ocupado?: boolean;
   desligado?: boolean;
+  /** com o PC desligado, dá para escrever: o texto fica anotado (os arquivos esperam o PC) */
+  anota?: boolean;
   /** com isto, enquanto ela responde o Enviar vira Parar */
   aoParar?: () => void;
   /** o clipe e o que ele pôs; sem isto (ou com uma Alice sem arquivos), a caixa é só de texto */
@@ -19,9 +21,10 @@ type Props = {
 };
 
 /** Caixa de escrever. O teclado só sobe quando a pessoa toca nela (nada de foco automático). */
-export function Compositor({ aoEnviar, ocupado, desligado, aoParar, arquivos, voltou }: Props) {
+export function Compositor({ aoEnviar, ocupado, desligado: semPc, anota, aoParar, arquivos, voltou }: Props) {
   const [texto, setTexto] = useState("");
   const com = arquivos?.tem ? arquivos : undefined;
+  const desligado = semPc && (!anota || !!com?.quadro.itens.length);
   useEffect(() => {
     if (voltou) setTexto((t) => t || voltou.texto);
   }, [voltou]);
@@ -80,7 +83,7 @@ export function Compositor({ aoEnviar, ocupado, desligado, aoParar, arquivos, vo
       <View style={estilos.comArquivos}>
         <AnexosNaCaixa caixa={com} />
         <View style={{ flexDirection: "row", gap: 4, alignItems: "flex-end" }}>
-          <BotaoClipe caixa={com} desligado={ocupado || desligado} />
+          <BotaoClipe caixa={com} desligado={ocupado || semPc} />
           {escrever}
         </View>
       </View>

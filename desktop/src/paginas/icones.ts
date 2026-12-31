@@ -7,6 +7,7 @@ const P: Record<string, string> = {
   desligar: '<path d="M12 3v8"/><path d="M6.5 6.5a8 8 0 1 0 11 0"/>',
   ajustes:
     '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  parar: '<path d="M9 6v12M15 6v12"/>',
   sair: '<path d="M6 6l12 12M18 6L6 18"/>',
   aviso: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
   tentar: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/>',
