@@ -212,5 +212,6 @@ def test_mensagem_e_instrucoes_grandes_nao_passam_pela_linha_de_comando(tmp_path
     recebido, sis, comeco, fim, tem_cr, linha = "".join(e.texto for e in evs if e.tipo == "texto").split()
     assert int(recebido) == len(mensagem) and int(sis) == len(sistema)
     assert comeco == "ção" and fim == "fim" and tem_cr == "False"  # sem \r\n no Windows
-    assert int(linha) < 2000  # a linha de comando fica pequena
+    # pequena: o Windows aceita 32 mil, e o cmd 8 mil (o caminho da pasta e a lista de ferramentas somam uns 2 mil)
+    assert int(linha) < 4000
     assert not [p for p in (tmp_path / "cli").iterdir() if p.name.startswith("pedido-")]  # arquivos apagados
