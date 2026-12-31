@@ -163,6 +163,8 @@ describe("Ajustes > Memória", () => {
     const { p, chamadas } = ponte(memoria());
     abrir(p);
     const dia = await screen.findByLabelText("Limite por dia (US$)");
+    // o campo aparece um instante antes do limite guardado: mexer nesse meio perderia o que foi digitado
+    await waitFor(() => expect(dia).not.toHaveValue(""));
     fireEvent.change(dia, { target: { value: "um real" } });
     fireEvent.blur(dia);
     expect(await screen.findByRole("alert")).toHaveTextContent(/precisa ser um valor em dólares, como 1,00/);
