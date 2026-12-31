@@ -8,9 +8,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from alice.api import criar_app
-from alice.arquivos import pastas as modulo_pastas
 from alice.arquivos.ferramentas import Ferramentas
 from alice.llm.falso import ProvedorFalso
+from alice.mexer import lugares as modulo_lugares
 from alice.nucleo import Nucleo
 from alice.whatsapp import WorkerFalso
 from alice_no import proxy
@@ -196,8 +196,8 @@ def test_erro_do_modelo_nao_deixa_arquivo_perdido(ctx, monkeypatch):
 @pytest.fixture
 def contas(tmp_path, monkeypatch):
     casa = (tmp_path / "casa").resolve()
-    monkeypatch.setattr(modulo_pastas, "_casa", lambda: casa)
-    monkeypatch.setattr(modulo_pastas, "_do_sistema", lambda: [])
+    monkeypatch.setattr(modulo_lugares, "casa", lambda: casa)
+    monkeypatch.setattr(modulo_lugares, "do_sistema", lambda: [])
     c = casa / "Documentos" / "Contas de 2026"
     for i in range(1, 4):
         por(c, f"luz-{i:02}.pdf", pdf([f"Conta de luz {i}: R$ {i}00"]))

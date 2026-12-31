@@ -91,7 +91,9 @@ class Portao:
         conector (nos testes, uma de mentira)."""
         self.pasta, self.conectores, self.livro, self.fila = Path(pasta), conectores, livro, fila
         self._jeitos = dict(jeitos or {})
-        self._ligar = ligar or (lambda c: Ligacao(self._com_as_chaves(c)).abrir())
+        self._ligar = ligar or (
+            lambda c: c.local(self.pasta) if c.local is not None else Ligacao(self._com_as_chaves(c)).abrir()
+        )
         self._abertas: dict[str, Ligacao] = {}
         self._lock = threading.RLock()
         self._parar: dict[str, threading.Event] = {}
@@ -149,7 +151,9 @@ class Portao:
     def jeito(self, cid: str) -> Jeito:
         if cid not in self._jeitos:
             c = self.conector(cid)
-            self._jeitos[cid] = _jeito_dos_extras(c, self.pasta) or JeitoDoManifesto(c.acoes)
+            j = self._jeitos[cid] = _jeito_dos_extras(c, self.pasta) or JeitoDoManifesto(c.acoes)
+            if hasattr(j, "portao"):
+                j.portao = self
         return self._jeitos[cid]
 
     def ligacao(self, cid: str) -> Ligacao:
@@ -195,9 +199,11 @@ class Portao:
         """Fecha a ligação com um conector (desligado, ligado de novo ou trocado)."""
         with self._lock:
             lig = self._abertas.pop(cid, None)
-            self._jeitos.pop(cid, None)
+            j = self._jeitos.pop(cid, None)
         if lig is not None:
             lig.fechar()
+        if (fechar := getattr(j, "fechar", None)) is not None:
+            fechar()
 
     def _avisar_desligado(self, c: Conector) -> None:
         if self.fila is not None:
@@ -287,13 +293,20 @@ class Portao:
                     else "espera o sim dela em Aprovações. Diga isso em uma frase."
                 ),
             }
+        j = self.jeito(cid)
         try:
-            preparo = self.jeito(cid).preparar(ferramenta, args)
+            if (completar := getattr(j, "completar", None)) is not None:
+                args = completar(ferramenta, args, ctx)
+            preparo = j.preparar(ferramenta, args)
         except (PrecisaConectar, AcaoFalhou, ValueError) as e:
+            if (nao_deu := getattr(j, "nao_deu", None)) is not None:
+                return "recado", nao_deu(ferramenta, args, e, ctx)
             return "recado", {"ok": False, "erro": str(e)}
         d = self.decidir(cid, ferramenta, preparo, ctx)
         if d.o_que == PERGUNTA:
             p = self.pedir(c, ferramenta, args, preparo, ctx)
+            if (ao_pedir := getattr(j, "ao_pedir", None)) is not None:
+                ao_pedir(ferramenta, p, ctx)
             return "recado", {
                 "ok": True,
                 "situacao": "precisa_aprovacao",
@@ -307,6 +320,8 @@ class Portao:
             feito, r = self._fazer(c, ferramenta, args, preparo, aid)
         except (AcaoFalhou, ConectorCaiu, PrecisaConectar) as e:
             return "recado", {"ok": False, "erro": self._nao_deu(aid, e, preparo.tentou)}
+        if (ao_fazer := getattr(j, "ao_fazer", None)) is not None:
+            ao_fazer(ferramenta, aid, ctx)
         if d.regra is not None:
             self.livro.usou(d.regra["id"])
         if d.o_que == AVISA and self.fila is not None:
@@ -315,7 +330,10 @@ class Portao:
 
     def _ler(self, c: Conector, ferramenta: str, args: dict[str, Any], ctx: Contexto, d: Decisao) -> tuple[str, Any]:
         texto, sub = c.frase_do_historico(ferramenta, args)
-        dizer = getattr(self.jeito(c.id), "leitura", None)
+        j = self.jeito(c.id)
+        if (ler := getattr(j, "ler", None)) is not None:  # a peça da casa lê ela mesma, e anota o que leu
+            return "resultado", ler(ferramenta, args, ctx)
+        dizer = getattr(j, "leitura", None)
         if texto and dizer is not None:
             texto = dizer(ferramenta, args) or texto
         try:
@@ -381,7 +399,7 @@ class Portao:
 
     def _do_preparo(self, c: Conector, ferramenta: str, preparo: Preparo) -> dict[str, Any]:
         pode = preparo.liberavel and self.pode_liberar(c, ferramenta)
-        lib = c.acao(ferramenta).get("liberar") or {}
+        lib = {**(c.acao(ferramenta).get("liberar") or {}), **preparo.liberar}
         return {
             "acao": preparo.titulo or JeitoDoManifesto(c.acoes).titulo(ferramenta),
             "resumo": preparo.resumo,
@@ -392,9 +410,18 @@ class Portao:
             "campos": preparo.campos,
             "aviso": preparo.aviso,
             "sim": preparo.sim,
+            **({"tela": self._sem_segredo(preparo.tela)} if preparo.tela else {}),
             "liberar": lib.get("marcar") if pode else None,
             "digital": preparo.digital or c.fora or c.risco(ferramenta) not in LIBERAVEIS,
         }
+
+    def _sem_segredo(self, v: Any) -> Any:
+        """O que vai para a tela fica guardado com o pedido: valor do cofre e chave não ficam."""
+        if isinstance(v, str):
+            return self.livro.limpo(v, 8000)
+        if isinstance(v, list):
+            return [self._sem_segredo(x) for x in v]
+        return {k: self._sem_segredo(x) for k, x in v.items()} if isinstance(v, dict) else v
 
     def _preparo_novo(self, d: dict[str, Any], args: dict[str, Any]) -> Preparo:
         return self.jeito(d["conector"]).preparar(d["chamada"], args)
@@ -432,7 +459,8 @@ class Portao:
         d = p["dados"]
         args = self.jeito(d["conector"]).aplicar(d["chamada"], d["argumentos"], campos)
         novo = self._preparo_novo(d, args)
-        return {"resumo": novo.resumo, "curto": novo.curto or novo.resumo, "aviso": novo.aviso, "campos": novo.campos}
+        return {"resumo": novo.resumo, "curto": novo.curto or novo.resumo, "aviso": novo.aviso, "campos": novo.campos,
+                **({"tela": self._sem_segredo(novo.tela), "sim": novo.sim} if novo.tela else {})}  # fmt: skip
 
     def aprovar(
         self, pid: str, *, campos: dict[str, str] | None = None, nao_perguntar: bool = False, visto: str | None = None,
@@ -482,7 +510,7 @@ class Portao:
         c = self.conector(cid)
         if not self.pode_liberar(c, ferramenta) or (preparo is not None and not preparo.liberavel):
             raise NaoLiberavel("isto sempre pergunta")
-        lib = c.acao(ferramenta)["liberar"]
+        lib = {**c.acao(ferramenta)["liberar"], **(preparo.liberar if preparo else {})}
         return self.livro.liberar(
             cid, ferramenta, escopo, texto=texto or lib.get("texto") or lib["marcar"], agora=lib.get("agora") or "",
             titulo=c.titulo, icone=c.icone, ate=ate,
@@ -504,7 +532,7 @@ class Portao:
         if fazer is not None:  # a peça da casa faz ela mesma, com andamento e Parar
             parar = self._parar.setdefault(aid, threading.Event())
             try:
-                r = fazer(ferramenta, args, preparo, lambda n, de: self._andou(aid, n, de), parar)
+                r = fazer(ferramenta, args, preparo, lambda *onde: self._andou(aid, *onde), parar)
             finally:
                 self._parar.pop(aid, None)
         else:
@@ -518,8 +546,9 @@ class Portao:
         )  # fmt: skip
         return feito, r
 
-    def _andou(self, aid: str, n: int, de: int) -> None:
-        self.livro.mudar(aid, progresso={"feitos": n, "de": de})
+    def _andou(self, aid: str, n: int, de: int, em: str = "") -> None:
+        nome = {"em": self.livro.limpo(em, 120)} if em else {}
+        self.livro.mudar(aid, progresso={"feitos": n, "de": de, **nome})
 
     def _nao_deu(self, aid: str, e: Exception, tentou: str = "") -> str:
         motivo = str(e) or "não deu certo"
@@ -532,7 +561,8 @@ class Portao:
         """Chamado pela fila depois do sim assinado. O que demora continua em segundo plano, com o andamento."""
         d = p["dados"]
         c = self.conector(d["conector"])
-        preparo = Preparo(**{k: d.get(k) or "" for k in ("resumo", "escopo", "marca", "aviso")}, titulo=d["acao"])
+        preparo = Preparo(**{k: d.get(k) or "" for k in ("resumo", "escopo", "marca", "aviso")}, titulo=d["acao"],
+                          tela=d.get("tela") or {})  # fmt: skip
         # o preparo de verdade (com o que o desfazer precisa) é o de agora, já conferido contra o que ele viu
         with contextlib.suppress(PrecisaConectar, AcaoFalhou, ValueError):
             fresco = self._preparo_novo(d, d["argumentos"])
@@ -632,7 +662,12 @@ class Portao:
                     n += 1
         for r in self.livro._q("SELECT id FROM acao WHERE estado=?", (FAZENDO,)):
             with contextlib.suppress(AcaoInexistente):
-                self.livro.mudar(r["id"], estado=NAO_DEU, sub="a Alice fechou no meio", progresso=None)
+                a = self.livro.acao(r["id"])
+                como = None
+                with contextlib.suppress(Exception):  # quem fez sabe dizer o que ficou pronto
+                    como = getattr(self.jeito(a["conector"]), "recuperar", lambda _a: None)(a)
+                self.livro.mudar(a["id"], **(como or {"estado": NAO_DEU, "sub": "a Alice fechou no meio"}),
+                                 progresso=None)  # fmt: skip
         return n
 
 

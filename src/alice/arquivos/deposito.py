@@ -125,6 +125,9 @@ class Arquivos:
             # a foto de um gráfico que foi para Aprovações: existe, mas não vira cartão na conversa
             with contextlib.suppress(sqlite3.OperationalError):  # o outro processo pôs primeiro
                 self._con.execute("ALTER TABLE arquivo ADD COLUMN oculto INTEGER NOT NULL DEFAULT 0")
+        if "modo" not in {r["name"] for r in self._con.execute("PRAGMA table_info(pasta)")}:  # antes ela só lia
+            with contextlib.suppress(sqlite3.OperationalError):
+                self._con.execute("ALTER TABLE pasta ADD COLUMN modo TEXT NOT NULL DEFAULT 'ler'")
         self.espaco: Callable[[], int] = lambda: shutil.disk_usage(self.raiz).free
 
     # --- banco ----------------------------------------------------------------------------------

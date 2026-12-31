@@ -12,6 +12,7 @@ from alice.arquivos import pastas as modulo_pastas
 from alice.arquivos.ferramentas import Ferramentas
 from alice.arquivos.montar import NaoMontou, blocos, montar
 from alice.memoria import Memoria
+from alice.mexer import lugares as modulo_lugares
 from alice.sqlite_repo import RepositorioSQLite
 from arquivos_exemplo import docx, foto, pdf, por, xlsx
 
@@ -28,8 +29,8 @@ def casa(tmp_path, monkeypatch):
     """Uma pasta de usuário de mentira, para o teste valer em qualquer sistema."""
     c = (tmp_path / "casa").resolve()
     (c / "Documentos").mkdir(parents=True)
-    monkeypatch.setattr(modulo_pastas, "_casa", lambda: c)
-    monkeypatch.setattr(modulo_pastas, "_do_sistema", lambda: [])
+    monkeypatch.setattr(modulo_lugares, "casa", lambda: c)
+    monkeypatch.setattr(modulo_lugares, "do_sistema", lambda: [])
     return c
 
 
@@ -335,14 +336,48 @@ def test_so_na_conversa_ou_em_qualquer_uma(arq, contas, tmp_path):
     assert len(ps.nomes(s["id"], "c2")) == 4
 
 
-def test_pastas_amplas_sao_recusadas(arq, casa, tmp_path):
+def test_so_o_sistema_e_a_da_alice_sao_recusados(arq, casa, tmp_path, monkeypatch):
+    monkeypatch.setattr(modulo_lugares, "do_sistema", lambda: [Path(casa.anchor) / "Windows"])
     ps = Pastas(arq, tmp_path / "alice")
     (casa / ".ssh").mkdir()
-    for ruim in (casa, casa.parent, Path(casa.anchor), casa / ".ssh", tmp_path / "alice"):
+    (casa / ".config" / "google-chrome").mkdir(parents=True)
+    for ruim in (Path(casa.anchor), casa / ".ssh", casa / ".config" / "google-chrome", tmp_path / "alice"):
         with pytest.raises(Problema) as e:
-            ps.liberar(str(ruim), "sempre", None)
-        assert e.value.codigo == "ampla", ruim
+            ps.liberar(str(ruim), "sempre", None, assim_mesmo=True)
+        assert e.value.codigo == "sistema", ruim
     assert ps.podem(todas=True) == []
+
+
+def test_a_muito_grande_avisa_e_ele_decide_e_o_sensivel_fica_de_fora(arq, casa, tmp_path):
+    ps = Pastas(arq, tmp_path / "alice")
+    por(casa, "Documentos/conta.txt", b"1")
+    for nome in (".ssh/id_rsa", ".config/google-chrome/Default/Login Data", "Documentos/id_ed25519", "Documentos/.env",
+                 "Documentos/chave.pem", "Documentos/senhas.kdbx", "AppData/Local/x.txt"):  # fmt: skip
+        por(casa, nome, b"segredo")
+    visto = ps.olhar(str(casa), "c1")
+    assert visto["grande"] and visto["arquivos"] == 1 and not visto["mais"]
+    with pytest.raises(Problema) as e:
+        ps.liberar(str(casa), "sempre", None)
+    assert e.value.codigo == "grande" and ps.podem("c1") == []
+    p = ps.liberar(str(casa), "sempre", None, assim_mesmo=True)
+    assert [n.nome for n in ps.nomes(p["id"], "c1")] == ["Documentos/conta.txt"]
+    for nome in (".ssh/id_rsa", "Documentos/id_ed25519", "Documentos/.env", "Documentos/chave.pem",
+                 ".config/google-chrome/Default/Login Data", "AppData/Local/x.txt"):  # fmt: skip
+        with pytest.raises(Problema) as e:  # nem pedindo pelo nome certo
+            ps.dentro(p["id"], "c1", nome)
+        assert e.value.codigo == "fora", nome
+
+
+def test_com_a_peca_desligada_ela_nao_ve_pasta_nenhuma(arq, contas, tmp_path):
+    ps = Pastas(arq, tmp_path / "alice")
+    p = ps.liberar(str(contas), "sempre", None)
+    ps.estado.ligar(False)
+    assert ps.podem("c1") == [] and [x["nome"] for x in ps.em_ajustes()] == ["Contas"]
+    with pytest.raises(Problema) as e:
+        ps.nomes(p["id"], "c1")
+    assert e.value.codigo == "parado"
+    ps.estado.ligar(True)
+    assert len(ps.nomes(p["id"], "c1")) == 4
 
 
 def test_nao_sai_da_pasta(arq, contas, casa, tmp_path):
