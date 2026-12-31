@@ -154,7 +154,7 @@ def test_nunca_troca_um_arquivo_por_outro(mundo):
     por(mundo.casa / "Downloads" / "Nova.txt", "dele")
     with pytest.raises((Conflito, Problema)):
         mundo.p.aprovar(r["pedido"])
-    assert (mundo.casa / "Downloads" / "Nova.txt").read_text() == "dele" and alvo.read_text() == "a minha"
+    assert (mundo.casa / "Downloads" / "Nova.txt").read_text("utf-8") == "dele" and alvo.read_text("utf-8") == "a minha"
 
 
 def test_mudar_mostra_as_linhas_guarda_o_de_antes_e_desfaz(mundo):
@@ -181,9 +181,9 @@ def test_mudou_antes_do_sim_pede_para_olhar_de_novo(mundo):
         mundo.p.aprovar(r["pedido"])
     d = mundo.fila.obter(r["pedido"])["dados"]
     assert d["mudou"].startswith("nota.md mudou depois que eu mostrei o plano. Alguém salvou às ")
-    assert alvo.read_text() == "um\ndois\ndele\n"
+    assert alvo.read_text("utf-8") == "um\ndois\ndele\n"
     mundo.p.aprovar(r["pedido"])
-    assert alvo.read_text() == "um\ndois\ndele\ntrês"
+    assert alvo.read_text("utf-8") == "um\ndois\ndele\ntrês"
 
 
 def test_tirar_a_permissao_de_escrever_antes_do_sim_vale(mundo):
@@ -215,7 +215,8 @@ def test_plano_desmarcar_fazer_em_parte_desfazer_uma_parte_e_refazer(mundo):
     assert p["sim"] == "Arrumar 3 arquivos" and p["tela"]["grupos"][0]["itens"][1]["vai"] is False
     por(d / "d.jpg", "mudou de tamanho")  # um que mudou não para os outros
     mundo.p.aprovar(pid, campos={"fora": "2"})
-    assert (d / "Notas/Mercado.pdf").read_text() == "a.pdf" and (d / "b.pdf").exists() and not (d / "c.exe").exists()
+    assert (d / "Notas/Mercado.pdf").read_text("utf-8") == "a.pdf"
+    assert (d / "b.pdf").exists() and not (d / "c.exe").exists()
     a = mundo.livro.do_pedido(pid)
     assert a["estado"] == "em_parte" and a["sub"] == "1 ficou onde estava" and (d / "d.jpg").exists()
     lote = a["abrir"]["lote"]
@@ -227,7 +228,7 @@ def test_plano_desmarcar_fazer_em_parte_desfazer_uma_parte_e_refazer(mundo):
     mundo.j.refazer(desfez[1]["acao"])
     assert (d / "Notas/Mercado.pdf").exists()
     mundo.p.desfazer(a["id"])
-    assert (d / "a.pdf").exists() and (d / "c.exe").read_text() == "c.exe"
+    assert (d / "a.pdf").exists() and (d / "c.exe").read_text("utf-8") == "c.exe"
 
 
 def test_o_destino_que_apareceu_depois_fica_e_o_original_nao_vai_para_a_lixeira(mundo):
@@ -236,7 +237,7 @@ def test_o_destino_que_apareceu_depois_fica_e_o_original_nao_vai_para_a_lixeira(
     pid = plano(mundo, (MOVER, "a.txt", "N/a.txt"), (MOVER, "b.txt", "N/b.txt"))
     por(d / "N" / "a.txt", "chegou antes")
     mundo.p.aprovar(pid)
-    assert (d / "a.txt").read_text() == "dele" and (d / "N/a.txt").read_text() == "chegou antes"
+    assert (d / "a.txt").read_text("utf-8") == "dele" and (d / "N/a.txt").read_text("utf-8") == "chegou antes"
     assert mundo.livro.do_pedido(pid)["estado"] == "em_parte"
 
 
@@ -573,12 +574,12 @@ def test_lixeira_do_linux(tmp_path, monkeypatch):
     info = next((tmp_path / "dados" / "Trash" / "info").iterdir()).read_text(encoding="utf-8")
     assert "Path=" in info and "conta%20de%20luz.pdf" in info
     lixeira.tirar(d, p)
-    assert p.read_text() == "x" and not lixeira.esta_la(d)
+    assert p.read_text("utf-8") == "x" and not lixeira.esta_la(d)
     d = lixeira.mandar(p)
     por(p, "outro")
     with pytest.raises(FileExistsError):
         lixeira.tirar(d, p)
-    assert p.read_text() == "outro"
+    assert p.read_text("utf-8") == "outro"
 
 
 @pytest.mark.skipif(sys.platform == "linux", reason="a do Windows e a do Mac")
@@ -588,7 +589,7 @@ def test_lixeira_do_sistema(monkeypatch):
     d = lixeira.mandar(p)
     assert not p.exists() and lixeira.esta_la(d)
     lixeira.tirar(d, p)
-    assert p.read_text() == "x"
+    assert p.read_text("utf-8") == "x"
     p.unlink(), p.parent.rmdir()
 
 
