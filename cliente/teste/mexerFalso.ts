@@ -175,7 +175,7 @@ export const planoDoDesign = (): Extract<TelaDoPedido, { tipo: "plano" }> => ({
     }),
   ],
 });
-const TELAS: Record<string, TelaDoPedido> = {
+export const TELAS: Record<string, TelaDoPedido> = {
   plano: planoDoDesign(),
   escrever: {
     tipo: "criar",
@@ -627,7 +627,7 @@ export function servidorDoMexer(base: Buscar, o: OpcoesMexer = {}) {
       return acao[2] === "parar"
         ? json({ parou: true })
         : mudarAcao(acao[1], { estado: "desfeito", desfeita_em: em("10:30") });
-    const tirar = /^\/api\/pastas\/([^/]+)\/(tirar|antes-de-tirar)$/.exec(c);
+    const tirar = /^\/api\/(?:no-pc\/)?pastas\/([^/]+)\/(tirar|antes-de-tirar)$/.exec(c);
     if (tirar && metodo === "GET") return json({ lembrancas: 3, assuntos: ["RPG"] });
     if (tirar) {
       por({ pastas: painel.pastas.filter((x) => x.id !== tirar[1]) });

@@ -376,24 +376,6 @@ export function avisoDaPasta(l: LeituraPasta, celular: boolean, agora: Date): { 
   }
 }
 
-/** A linha de uma pasta em Ajustes. `tom`: a cor de quando ela não abre. */
-export function linhaDaPasta(p: PastaLiberada, agora: Date): { texto: string; tom: "" | "ruim" | "espera" } {
-  if (p.problema === "desligado")
-    return { texto: "Está no HD externo. Volto a ler quando você ligar o HD neste computador.", tom: "espera" };
-  if (p.problema === "sumiu")
-    return {
-      texto: `Não está mais ${p.onde.charAt(0).toLowerCase()}${p.onde.slice(1)}. Ela mudou de lugar, de nome ou foi apagada.`,
-      tom: "ruim",
-    };
-  if (p.problema) return { texto: "O computador não está me deixando abrir esta pasta.", tom: "ruim" };
-  const vale =
-    p.alcance === "sempre"
-      ? "Vale em qualquer conversa."
-      : `Vale só na conversa ${(p.conversa ?? "em que você liberou").replace(/[.?!…]+$/, "")}.`;
-  const lida = p.lida_em ? ` Última leitura ${diaDoArquivo(p.lida_em, agora)}.` : "";
-  return { texto: `${p.onde}. ${vale}${lida}`, tom: "" };
-}
-
 /** A nota de uma lembrança que veio de um arquivo ou de uma pasta: quando, e o que dá para abrir. */
 export function notaDaOrigem(o: OrigemLembranca, agora: Date): { quando: string; ver: string; citacao: string } {
   if (o.tipo === "pasta")
