@@ -427,6 +427,7 @@ class Agendador:
         self.frentes, self.lembretes = frentes, lembretes
         self.avisar, self.acordar_trabalho = avisar, acordar
         self.agora, self.intervalo, self.espera_inicial = agora, intervalo, espera_inicial
+        self.a_cada_volta: list[Callable[[], None]] = []  # avisos que não são lembrete (o cofre)
         self._parar = threading.Event()
         self._acordar = threading.Event()
         self._thread: threading.Thread | None = None
@@ -451,6 +452,11 @@ class Agendador:
                     self.avisar(a["titulo"], a["texto"], a["caminho"], a["tipo"], a["ref"])
             except Exception:  # noqa: BLE001 (um lembrete com defeito não segura as tarefas)
                 log.exception("aviso de lembrete")
+        for f in self.a_cada_volta:
+            try:
+                f()
+            except Exception:  # noqa: BLE001 (idem)
+                log.exception("aviso")
         novas = self.frentes.disparar_vencidas(agora)
         if (novas or self.frentes.ha_rodada_na_fila()) and self.acordar_trabalho is not None:
             self.acordar_trabalho()

@@ -95,8 +95,9 @@ export function codigoDoErro(dados: unknown): string | undefined {
   return typeof c === "string" ? c : undefined;
 }
 
-/** O `detail` quando ele é um objeto ({codigo, erro, …}), e não a lista de campos errados do FastAPI. */
+/** O corpo do erro quando ele traz um código: no `detail` ({codigo, erro, …}) ou solto. Nunca a lista do FastAPI. */
 function maisDoErro(dados: unknown): unknown {
+  if (typeof (dados as { codigo?: unknown } | null)?.codigo === "string") return dados;
   const d = (dados as { detail?: unknown } | null)?.detail;
   return d && typeof d === "object" && !Array.isArray(d) ? d : undefined;
 }

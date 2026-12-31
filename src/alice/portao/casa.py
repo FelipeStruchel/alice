@@ -7,6 +7,7 @@ faz. ``PROPOE`` não muda nada: deixa um rascunho em Aprovações ou um cartão 
 from __future__ import annotations
 
 from ..arquivos import ferramentas as dos_arquivos
+from ..guardados import ferramentas as de_guardados
 
 SERVIDOR = "alice-memoria"
 LEITURA, PROPOE, ANOTA, SO_NUCLEO = "leitura", "propoe", "anota", "so_nucleo"
@@ -23,6 +24,9 @@ FERRAMENTAS: dict[str, str] = {
     # guardar uma lembrança do arquivo que ele mandou, montar um arquivo na conversa
     **dict.fromkeys(dos_arquivos.MUDAM, ANOTA),
     **{f: PROPOE for f in dos_arquivos.MUDAM if f.startswith(("propor_", "pedir_", "oferecer_"))},
+    # guardar um valor que ele acabou de contar avisa e desfaz; o resto só deixa um cartão
+    **dict.fromkeys(de_guardados.LEITURA, LEITURA),
+    **{f: ANOTA if f == "guardar_dado" else PROPOE for f in de_guardados.MUDAM},
     # gravar é do núcleo e esquecer é decisão dele, na tela
     "registrar": SO_NUCLEO,
     "esquecer": SO_NUCLEO,

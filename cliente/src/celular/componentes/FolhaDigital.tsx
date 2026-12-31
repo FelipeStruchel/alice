@@ -3,7 +3,7 @@ import * as LocalAuthentication from "expo-local-authentication";
 import { useCallback, useEffect, useState } from "react";
 import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { dadosConvite, dadosNav, type Pedido, semMarcas, tituloDaAcao } from "../../nucleo";
+import { dadosConvite, dadosNav, type Pedido, paraEditar, semMarcas, tituloDaAcao } from "../../nucleo";
 import { cor, fonte } from "../tema";
 import { Btn, Desenho, e } from "./aprov";
 import { T } from "./base";
@@ -96,7 +96,7 @@ export function FolhaDigital({
             <EventoConvite d={convite} />
           </View>
         ) : (
-          !segredo && <T style={s.folhaTexto}>{semMarcas(c.texto ?? p.texto)}</T>
+          !segredo && <T style={s.folhaTexto}>{paraEditar(semMarcas(c.texto ?? p.texto))}</T>
         )}
         {p.arquivo && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "stretch", marginTop: 10 }}>

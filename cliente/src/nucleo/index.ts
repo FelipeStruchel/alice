@@ -10,6 +10,7 @@ export * from "./entendi";
 export * from "./erros";
 export * from "./ferramentas";
 export * from "./formatos";
+export * from "./guardados";
 export * from "./lembretes";
 export * from "./lembretesSemPc";
 export * from "./marcado";

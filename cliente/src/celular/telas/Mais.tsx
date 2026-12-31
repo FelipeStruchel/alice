@@ -91,8 +91,8 @@ export function Mais({
   useEffect(() => {
     if (!pcLigado) return;
     api
-      .segredos()
-      .then((s) => setSegredos(s.length))
+      .cofre()
+      .then((c) => setSegredos(c.itens.length + c.da_casa.length))
       .catch(() => setSegredos(null));
     api
       .sabe(SEM_FILTROS, { limite: 1 })

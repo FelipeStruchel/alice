@@ -30,6 +30,18 @@ describe("notificações do sistema", () => {
     });
   });
 
+  it("o que vence no cofre leva à troca, e Amanhã adia", () => {
+    const a = { seq: 9, tipo: "cofre", ref: "i1", titulo: "A senha da clínica venceu", caminho: "cofre/i1" };
+    expect(deAviso({ ...a, texto: "Troque para a Alice voltar a usar." }, null)).toMatchObject({
+      abrir: "#/cofre/i1/trocar",
+      botoes: [
+        { acao: "abrir", rotulo: "Trocar agora" },
+        { acao: "cofre-amanha:i1", rotulo: "Amanhã" },
+      ],
+    });
+    expect(deAviso({ ...a, texto: "Vence em 7 dias." }, null)).toMatchObject({ abrir: "#/cofre/i1" });
+  });
+
   it("relatório de frente", () => {
     const n = deAviso(
       {

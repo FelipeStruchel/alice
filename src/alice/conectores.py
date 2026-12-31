@@ -80,6 +80,12 @@ class Conector:
         return frozenset(self.alice.get("so_o_nucleo") or [])
 
     @property
+    def segredos(self) -> list[dict[str, str]]:
+        """As chaves que ele precisa, do cofre: o nome que aparece para ele e a variável de ambiente em que entra. (A
+        conta do Google e parecidas não são daqui: quem cuida é ``alice.conexoes``.)"""
+        return [s for s in self.alice.get("segredos") or [] if isinstance(s, dict) and s.get("variavel")]
+
+    @property
     def icone(self) -> str:
         return str(self.alice.get("icone") or "plug")
 

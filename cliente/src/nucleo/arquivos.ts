@@ -1,5 +1,6 @@
 /** Arquivos na conversa (PC e celular): os dados, as frases que as duas telas repetem e o envio em pedaços. */
 import type { NomeDesenho } from "./desenhos";
+import type { CartaoGuardado } from "./guardados";
 import { asHora, noDia } from "./lembretes";
 import { ErroDaApi } from "./transporte";
 
@@ -107,7 +108,7 @@ export type AnexosDaMensagem = {
   arquivos?: Arquivo[];
   pastas?: PastaNaMensagem[];
   leituras?: LeituraPasta[];
-  perguntas?: PerguntaAlice[];
+  perguntas?: (PerguntaAlice | CartaoGuardado)[];
   fotos?: FotoDaMensagem[];
 };
 /** De onde ela tirou uma lembrança. */
@@ -415,6 +416,8 @@ export function notaDaOrigem(o: OrigemLembranca, agora: Date): { quando: string;
 
 /** Quem é uma etapa de arquivo na linha sob a resposta, para o ícone. */
 export function iconeDaTrilha(t: string): NomeDesenho {
+  if (/^Consultou (a nota |.*, em Dados e notas$)/.test(t)) return "etiqueta";
+  if (/^Entrou com o login .*, do cofre/.test(t)) return "lock";
   if (/agenda/i.test(t)) return "cal";
   if (/\bfotos?\b/i.test(t) && /^(Olhou|Leu)/.test(t)) return "foto";
   if (/^(Leu|Montou|Procurou em) /.test(t)) return "folha";

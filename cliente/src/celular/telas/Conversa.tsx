@@ -26,6 +26,7 @@ import {
 import type { CartaoEntendi } from "../../nucleo/entendi";
 import { classificarErro } from "../../nucleo/erros";
 import { dia, resumir } from "../../nucleo/formatos";
+import { casarDele, comecoDaConversa, eCartaoGuardado } from "../../nucleo/guardados";
 import { type CartaoAlice, DESFAZER_MS } from "../../nucleo/lembretes";
 import { temMarca } from "../../nucleo/marcado";
 import type { Passos } from "../../nucleo/primeirosPassos";
@@ -55,6 +56,7 @@ import { useConexao } from "../conexao";
 import { BarraDasConversas, useDasConversas } from "../conversas/contexto";
 import { guardarConversa, lerConversa } from "../conversas/guarda";
 import { Alto, FaixaDeAchar } from "../conversas/NaConversa";
+import { CartoesDoGuardado, type Ir as IrGuardado } from "../guardados/Cartoes";
 import { useLembretes } from "../lembretes";
 import { cor, fonte } from "../tema";
 import { Achando, type BlocoDesenho, type DaMensagem, MensagemVisual } from "../visual/contexto";
@@ -143,6 +145,8 @@ type Props = {
   verAprovacoes: () => void;
   abrirConversa: AbrirConversa;
   abrirCofre: () => void;
+  abrirItem: (id: string) => void;
+  abrirDado: (id: string) => void;
 };
 
 export function Conversa({
@@ -160,6 +164,8 @@ export function Conversa({
   verAprovacoes,
   abrirConversa,
   abrirCofre,
+  abrirItem,
+  abrirDado,
 }: Props) {
   const conexao = useConexao();
   if (conexao.fase !== "pareado") throw new Error("sem pareamento");
@@ -246,7 +252,7 @@ export function Conversa({
     const por = (ms: Mensagem[], de: "pc" | "copia") => {
       setBlocos(ms.map(doHistorico));
       setVeioDe(de);
-      if (!tituloInicial && ms[0]) setTitulo(ms[0].texto.slice(0, 60));
+      if (!tituloInicial && ms[0]) setTitulo(comecoDaConversa(ms[0].texto));
     };
     const daCopia = async (erro?: Error) => {
       const ms = await lerConversa(idInicial);
@@ -465,7 +471,10 @@ export function Conversa({
         recarregar()
           .then(() => api.mensagens(conversa))
           .then(
-            (ms) => guardar(conversa, ms),
+            (ms) => {
+              guardar(conversa, ms);
+              setBlocos((bs) => casarDele(bs, ms)); // o que parecia segredo volta escondido
+            },
             () => {},
           );
       } catch (e) {
@@ -504,6 +513,17 @@ export function Conversa({
       if (cid.current) caixa.fila.porPronto(await api.trazerDaPasta(pasta, arquivo, cid.current));
     },
     dizer: (t) => enviar(t),
+  };
+  const sincronizar = () => {
+    const conversa = cid.current;
+    if (!conversa) return;
+    api.mensagens(conversa).then(
+      (ms) => {
+        guardar(conversa, ms);
+        setBlocos((bs) => casarDele(bs, ms));
+      },
+      () => {},
+    );
   };
 
   // ---- a lembrança de uma nota: Ver, Corrigir e Esquecer abrem a mesma folha de "O que a Alice sabe"
@@ -703,6 +723,8 @@ export function Conversa({
                   abrirCofre={abrirCofre}
                   trocarArquivo={trocarArquivo}
                   perguntas={perguntas}
+                  irGuardado={{ item: abrirItem, nota: abrirDado, conversa: abrirConversa }}
+                  sincronizar={sincronizar}
                   conversa={daConversa}
                   verAprovacoes={verAprovacoes}
                   // as perguntas dela só valem na última resposta
@@ -803,6 +825,8 @@ function BlocoAlice({
   tentar,
   trocarArquivo,
   perguntas,
+  irGuardado,
+  sincronizar,
   conversa,
   verAprovacoes,
   ultima,
@@ -821,6 +845,9 @@ function BlocoAlice({
   tentar?: () => void;
   trocarArquivo: (a: Arquivo) => void;
   perguntas: AcoesDasPerguntas;
+  irGuardado: IrGuardado;
+  /** a mensagem dele mudou: algo foi escondido, esquecido ou voltou a aparecer */
+  sincronizar: () => void;
   conversa: DaConversa;
   verAprovacoes: () => void;
   ultima: boolean;
@@ -870,7 +897,17 @@ function BlocoAlice({
         />
       )}
       {!cursor && bloco.fotos?.map((f) => <LinhaDaFotoFeita key={f.id} f={f} verAprovacoes={verAprovacoes} />)}
-      {ultima && !bloco.cursor && bloco.perguntas?.map((p) => <PerguntaDela key={p.id} p={p} acoes={perguntas} />)}
+      {ultima &&
+        !bloco.cursor &&
+        bloco.perguntas?.map((p) => !eCartaoGuardado(p) && <PerguntaDela key={p.id} p={p} acoes={perguntas} />)}
+      {!bloco.cursor && !!bloco.perguntas?.some(eCartaoGuardado) && (
+        <CartoesDoGuardado
+          cartoes={bloco.perguntas.filter(eCartaoGuardado)}
+          ultima={ultima}
+          ir={irGuardado}
+          recarregar={sincronizar}
+        />
+      )}
       {bloco.parada && (
         <View style={estilos.parada}>
           <T style={estilos.paradaTexto}>

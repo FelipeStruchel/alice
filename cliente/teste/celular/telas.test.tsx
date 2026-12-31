@@ -93,18 +93,4 @@ describe("app do celular", () => {
       vi.useRealTimers();
     }
   });
-
-  it("Mais leva ao cofre e o novo segredo volta para a lista", async () => {
-    render(<AppCelular />);
-    fireEvent.click(await screen.findByRole("tab", { name: "Mais" }));
-    fireEvent.click(await screen.findByRole("button", { name: /Cofre de segredos/ }));
-    expect(await screen.findByText("openai")).toBeInTheDocument();
-    expect(screen.getByText("Chave pessoal · Chave de API")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Novo segredo" }));
-    const campos = await screen.findAllByRole("textbox");
-    fireEvent.change(campos[0], { target: { value: "anthropic" } });
-    fireEvent.change(document.querySelector("input[type=password]") as Element, { target: { value: "sk-1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar no cofre" }));
-    expect(await screen.findByText("anthropic")).toBeInTheDocument();
-  });
 });

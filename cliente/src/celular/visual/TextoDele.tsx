@@ -8,6 +8,7 @@ import {
   marcarDele,
   type ParteDele,
   partesDaMensagem,
+  pedacosEscondidos,
 } from "../../nucleo";
 import { Desenho } from "../componentes/aprov";
 import { T } from "../componentes/base";
@@ -22,7 +23,7 @@ const LETRAS_POR_LINHA = 34;
 const comprida = (t: string) =>
   t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / LETRAS_POR_LINHA)), 0) > LINHAS;
 
-export const temForma = (t: string) => t.includes("`") || comprida(t);
+export const temForma = (t: string) => t.includes("`") || t.includes("[REDIGIDO:") || comprida(t);
 
 type Pedacos = Extract<ParteDele, { t: "texto" }>["c"];
 
@@ -62,6 +63,15 @@ function Miolo({ fios }: { fios: Pedacos }) {
   return fios.map((f, i) => {
     // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
     const v = f.acha === undefined ? f.v : <Acha key={i} n={f.acha} v={f.v} />;
+    if (f.acha === undefined && f.v.includes("[REDIGIDO:"))
+      return pedacosEscondidos(f.v).map((p, j) =>
+        p.escondido ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
+          <Text key={`${i}.${j}`} style={s.escondido}>{`\u00A0${p.texto}\u00A0`}</Text>
+        ) : (
+          p.texto
+        ),
+      );
     if (!f.cod) return v;
     return (
       // biome-ignore lint/suspicious/noArrayIndexKey: pedaços na ordem do texto
@@ -123,6 +133,7 @@ const s = StyleSheet.create({
   codigo: { width: 290, maxWidth: "88%" },
   texto: { fontSize: 16, lineHeight: 24 },
   cod: { fontFamily: MONO, fontSize: 13.5, backgroundColor: "#E4E6F4" },
+  escondido: { fontSize: 14, color: cor.apoio, backgroundColor: cor.ladoClaro },
   feita: {
     flexDirection: "row",
     alignItems: "center",

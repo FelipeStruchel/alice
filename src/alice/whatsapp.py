@@ -32,7 +32,7 @@ import httpx
 
 from alice_sistema import arquivos
 
-from .aprovacoes import Aprovacoes, FalhaEnvio, arquivo_do_pedido, sem_marcas
+from .aprovacoes import Aprovacoes, Conflito, FalhaEnvio, arquivo_do_pedido, sem_marcas
 from .assinatura import AprovacaoInvalida, conferir_aprovacao
 from .frentes import Frentes
 from .memoria import Memoria
@@ -289,9 +289,12 @@ class WhatsApp:
         redator: Redator | None = None,
         relogio: Callable[[], datetime] | None = None,
         em_segundo_plano: Callable[[Callable[[], None]], Any] | None = None,
+        mascarar: Callable[[str], str] | None = None,
     ):
+        """`mascarar`: a do cofre, para o valor que ele mandou numa mensagem não voltar pela cópia da conversa."""
         db = Path(db)
         db.parent.mkdir(parents=True, exist_ok=True)
+        self.mascarar = mascarar or (lambda t: t)
         self._lock = threading.RLock()
         self._con = sqlite3.connect(str(db), check_same_thread=False, isolation_level=None)
         self._con.row_factory = sqlite3.Row
@@ -632,7 +635,7 @@ class WhatsApp:
         guardar = conv["memoria"] and not self.pausado
         texto_seguro: str | None = None
         if guardar:
-            texto_seguro = redigir(str(ev.get("texto") or "")).texto
+            texto_seguro = redigir(self.mascarar(str(ev.get("texto") or ""))).texto
             autor = "felipe" if de_mim else str(ev.get("autor") or conv["nome"])
             reg = self.memoria.registrar(
                 texto_seguro,
@@ -742,7 +745,10 @@ class WhatsApp:
     # --- a porta de envio -------------------------------------------------------------------
     def enviar(self, p: dict[str, Any]) -> str:
         """Só sai mensagem com aprovação assinada por este PC, válida, para esta conversa e este texto."""
-        texto = sem_marcas(p["texto"])
+        try:
+            texto = self.aprovacoes.completar(sem_marcas(p["texto"]))
+        except Conflito as e:
+            raise FalhaEnvio(str(e)) from None
         arquivo = None
         sha = None
         if arq := arquivo_do_pedido(p):
@@ -769,6 +775,8 @@ class WhatsApp:
             raise FalhaEnvio("a parte do WhatsApp neste PC é antiga e só manda texto; atualize a Alice")
         try:
             extra = {"arquivo": arquivo} if arquivo else {}
+            with contextlib.suppress(Conflito):  # fica em "Onde já foi usado", no cofre
+                self.aprovacoes.completar(sem_marcas(p["texto"]), para=p["destino"])
             envio_id = self.worker.enviar(p["conversa_ext"], texto, p["aprovacao"], **extra)
         except WorkerIndisponivel as e:
             raise FalhaEnvio(str(e)) from None

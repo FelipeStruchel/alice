@@ -115,7 +115,8 @@ def main() -> None:
             falhar(f"a memória não achou a conversa: {achado}")
         conferir_arquivos(c, cid)
         passo("cofre")
-        if c.post("/api/cofre", json={"nome": f"teste-{time.time_ns()}", "valor": SEGREDO}).status_code != 201:
+        segredo = {"tipo": "chave", "nome": f"teste-{time.time_ns()}", "campos": [{"nome": "Chave", "valor": SEGREDO}]}
+        if c.post("/api/cofre", json=segredo).status_code != 201:
             falhar("cadastrar no cofre")
         if SEGREDO in c.get("/api/cofre").text:
             falhar("o valor do segredo apareceu na API")

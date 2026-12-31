@@ -402,6 +402,14 @@ export const DESENHOS = {
   ],
   pasta: [["path", { d: "M3.5 6.5h6l2 2.5h9v10h-17z" }]],
   // ferramentas, cofre e mexer no PC
+  chave: [
+    ["circle", { cx: "8", cy: "15", r: "4" }],
+    ["path", { d: "M11 12l8.5-8.5M16 7l3 3M13.5 9.5l2 2" }],
+  ],
+  etiqueta: [
+    ["path", { d: "M4 12.2V5h7.2l8.6 8.6-7.2 7.2z" }],
+    ["circle", { cx: "8.4", cy: "9.4", r: "1.4" }],
+  ],
   nota: [
     ["path", { d: "M5 4h14v11l-5 5H5z" }],
     ["path", { d: "M14 20v-5h5M8.5 8.5h7M8.5 12h5" }],

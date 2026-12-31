@@ -100,7 +100,7 @@ def rotas_arquivos(app: FastAPI, nucleo: Nucleo) -> None:
 
     @app.exception_handler(Problema)
     async def _problema(_: Request, e: Problema) -> JSONResponse:
-        return JSONResponse({"erro": str(e), "codigo": e.codigo}, status_code=STATUS.get(e.codigo, 409))
+        return JSONResponse({"erro": str(e), "codigo": e.codigo, **e.mais}, status_code=STATUS.get(e.codigo, 409))
 
     @app.exception_handler(ArquivoInexistente)
     async def _sem_arquivo(_: Request, __: ArquivoInexistente) -> JSONResponse:

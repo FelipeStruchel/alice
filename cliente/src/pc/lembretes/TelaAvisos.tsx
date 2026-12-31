@@ -24,6 +24,7 @@ import {
   quandoCurto,
   quandoNaFrase,
 } from "../../nucleo";
+import { AvisosDoCofre } from "../guardados/Avisos";
 import { Menu } from "../Menu";
 import { Ic } from "../pecas";
 import {
@@ -228,6 +229,7 @@ export function TelaAvisos({ api, anunciar, destaque }: Props) {
             avisarQueMudou();
           }}
         />
+        <AvisosDoCofre api={api} anunciar={anunciar} />
         {!grupos.length && !feitos.length && (
           <section className="av-vazio">
             <h2>Nenhum lembrete ainda</h2>

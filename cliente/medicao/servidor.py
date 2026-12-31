@@ -100,18 +100,8 @@ def semear(n: Nucleo) -> None:
         longa.append(("alice", f"No dia {i + 1} você tinha a consulta do [[Thor]] e o almoço com a Marina.", [thor]))
     conversa("2026-11-02T09:02:00-03:00", longa)
 
-    cf = n.cofre
-    cf.cadastrar("openai", "sk-medicao-1", descricao="Chave pessoal", tipo="chave_api")
-    cf.cadastrar("github", "ghp-medicao-2", tipo="token", validade="2027-03-01T00:00:00-03:00")
-    cf.usar("openai", quem="extração", motivo="resumir conversa")
-    cf.usar("github", quem="navegador", motivo="abrir PR")
-    cf._con.execute("UPDATE segredo SET criado_em=?, rotacionado_em=?", ("2026-12-10T10:00:00-03:00",) * 2)
-    cf._con.execute(
-        "UPDATE segredo SET rotacionado_em=? WHERE nome='github'",
-        ("2026-12-17T10:00:00-03:00",),
-    )
-    cf._con.execute("UPDATE uso SET em=? WHERE nome='openai'", ("2026-12-18T21:15:00-03:00",))
-    cf._con.execute("UPDATE uso SET em=? WHERE nome='github'", ("2026-12-17T08:02:00-03:00",))
+    for nome, serve in (("openai", "Chave pessoal"), ("github", "")):
+        n.cofre.itens.guardar("chave", nome, [("", f"sk-medicao-{nome}")], serve=serve)
 
 
 class PainelDeMedicao:

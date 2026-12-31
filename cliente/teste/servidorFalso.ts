@@ -1,4 +1,4 @@
-import type { Conversa, Lembranca, Mensagem, Segredo, UsoSegredo } from "../src/nucleo";
+import type { Conversa, Lembranca, Mensagem } from "../src/nucleo";
 import { type FalhasConversas, rotasDeConversas } from "./conversasFalso";
 import { type DadosFrentes, rotasDeFrentes } from "./frentesFalso";
 
@@ -9,8 +9,6 @@ import { type DadosFrentes, rotasDeFrentes } from "./frentesFalso";
 export type Dados = {
   conversas: Conversa[];
   mensagens: Record<string, Mensagem[]>;
-  segredos: Segredo[];
-  usos: UsoSegredo[];
 };
 
 export const AGORA = "2026-12-19T14:30:00-03:00";
@@ -88,28 +86,6 @@ export function dadosIniciais(): Dados {
       "c-semana": [{ id: 7, papel: "felipe", texto: "Prefiro reuniões de manhã.", em: "2026-12-15T09:00:00-03:00" }],
       "c-antiga": [{ id: 8, papel: "felipe", texto: "Teste antigo", em: "2026-11-02T09:00:00-03:00" }],
     },
-    segredos: [
-      {
-        nome: "openai",
-        descricao: "Chave pessoal",
-        tipo: "chave_api",
-        criado_em: "2026-12-10T10:00:00-03:00",
-        rotacionado_em: "2026-12-10T10:00:00-03:00",
-        validade: null,
-      },
-      {
-        nome: "github",
-        descricao: "",
-        tipo: "token",
-        criado_em: "2026-12-01T10:00:00-03:00",
-        rotacionado_em: "2026-12-17T10:00:00-03:00",
-        validade: "2027-03-01T00:00:00-03:00",
-      },
-    ],
-    usos: [
-      { em: "2026-12-18T21:15:00-03:00", nome: "openai", quem: "extração", motivo: "resumir conversa" },
-      { em: "2026-12-17T08:02:00-03:00", nome: "github", quem: "navegador", motivo: "abrir PR" },
-    ],
   };
 }
 
@@ -197,35 +173,7 @@ export function servidorFalso(
     }
     const mem = casa(/^\/api\/memoria\/([^/]+)$/);
     if (mem && metodo === "DELETE") return json({ esquecidos: [decodeURIComponent(mem[1])] });
-    if (caminho === "/api/cofre" && metodo === "GET") return json(dados.segredos);
-    if (caminho === "/api/cofre/historico") return json(dados.usos);
-    if (caminho === "/api/cofre" && metodo === "POST") {
-      if (dados.segredos.some((s) => s.nome === corpo.nome))
-        return json({ detail: "já existe um segredo com esse nome" }, 400);
-      const s = {
-        nome: corpo.nome,
-        descricao: corpo.descricao,
-        tipo: corpo.tipo,
-        criado_em: AGORA,
-        rotacionado_em: AGORA,
-        validade: null,
-      };
-      dados.segredos.push(s);
-      dados.segredos.sort((a, b) => a.nome.localeCompare(b.nome));
-      return json(s, 201);
-    }
-    const valor = casa(/^\/api\/cofre\/([^/]+)\/valor$/);
-    if (valor && metodo === "PUT") {
-      const s = dados.segredos.find((x) => x.nome === decodeURIComponent(valor[1]));
-      if (!s) return json({ detail: "segredo não existe" }, 404);
-      s.rotacionado_em = AGORA;
-      return json(s);
-    }
-    const seg = casa(/^\/api\/cofre\/([^/]+)$/);
-    if (seg && metodo === "DELETE") {
-      dados.segredos = dados.segredos.filter((x) => x.nome !== decodeURIComponent(seg[1]));
-      return new Response(null, { status: 204 });
-    }
+    if (caminho === "/api/cofre") return json({ itens: [], pastas: [], da_casa: [] });
     return json({ detail: "não existe" }, 404);
   };
 }

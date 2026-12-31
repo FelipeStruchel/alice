@@ -1,4 +1,4 @@
-"""Cofre mínimo de segredos (fatia 2).
+"""O cofre: a cifra, a chave mestra, a redação e os segredos que a própria Alice usa.
 
 - O valor fica cifrado (Fernet) em disco; a chave mestra fica FORA do banco: no cofre do sistema
   (Gerenciador de Credenciais, Chaveiro do Mac, Secret Service do Linux) ou, onde ele não existe, num
@@ -7,7 +7,9 @@
   `usar`, que é método do núcleo: não existe rota HTTP nem ferramenta de modelo que o devolva.
 - Todo valor entra na lista de redação: `mascarar` o troca por [REDIGIDO:cofre:nome] antes de
   qualquer texto chegar ao modelo, à memória ou ao log.
-Concessões por frente e a fila de aprovação ficam para a fatia do cofre completo.
+
+A tabela ``segredo`` é das chaves da Alice (``chave:voyage``, ``conexao:google-agenda``). O que ele guarda (logins,
+chaves, dados e notas, com pastas, validade e quem pode usar) fica em ``Cofre.itens`` (``alice.cofre_itens``).
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import re
 import sqlite3
 import threading
 from datetime import UTC, datetime
@@ -24,6 +27,8 @@ from typing import Any
 from cryptography.fernet import Fernet, InvalidToken
 
 from alice_sistema import arquivos, chaveiro
+
+from .cofre_itens import CHAVE, ESQUEMA, Itens, JaExiste, dobrado, padrao_de
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +65,8 @@ def _um_segredo(db: Path) -> bytes | None:
         con = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
         try:
             r = con.execute("SELECT valor_cifrado FROM segredo LIMIT 1").fetchone()
+            if r is None:
+                r = con.execute("SELECT valor FROM campo LIMIT 1").fetchone()
         finally:
             con.close()
     except sqlite3.Error:
@@ -140,11 +147,24 @@ class Cofre:
         except ValueError as e:
             raise ChaveMestraInvalida("chave mestra inválida") from e
         self._lock = threading.RLock()
-        self._con = sqlite3.connect(str(db), check_same_thread=False, isolation_level=None)
+        self._con = sqlite3.connect(str(db), check_same_thread=False, isolation_level=None, timeout=15)
         self._con.row_factory = sqlite3.Row
         self._con.execute("PRAGMA secure_delete=ON")
-        self._con.executescript(_ESQUEMA)
+        self._con.executescript(_ESQUEMA + ESQUEMA)
         arquivos.restringir(db)
+        self._lidos: tuple[tuple[int, int], list[tuple[str, str]]] | None = None
+        self.itens = Itens(self)
+
+    def trazer_os_antigos(self) -> None:
+        """O que ele tinha cadastrado na tela antiga vira item. As chaves da própria Alice (com ":") ficam."""
+        for r in self._con.execute("SELECT * FROM segredo WHERE instr(nome, ':')=0").fetchall():
+            with contextlib.suppress(InvalidToken, JaExiste, ValueError):
+                valor = self._fernet.decrypt(r["valor_cifrado"]).decode()
+                novo = self.itens.guardar(CHAVE, r["nome"], [("", valor)],
+                                          serve=r["descricao"], vence_em=r["validade"])  # fmt: skip
+                self._con.execute("UPDATE item SET criado_em=?, trocado_em=? WHERE id=?",
+                                  (r["criado_em"], r["rotacionado_em"], novo["id"]))  # fmt: skip
+                self._con.execute("DELETE FROM segredo WHERE nome=?", (r["nome"],))
 
     # --- gestão (UI) -------------------------------------------------------------------
     def cadastrar(
@@ -228,27 +248,38 @@ class Cofre:
             if r is None:
                 raise SegredoInexistente(nome)
             self._con.execute("INSERT INTO uso(nome,quem,motivo,em) VALUES (?,?,?,?)", (nome, quem, motivo, _agora()))
+        return self._abrir(r["valor_cifrado"])
+
+    def _abrir(self, cifrado: bytes) -> str:
         try:
-            return self._fernet.decrypt(r["valor_cifrado"]).decode()
+            return self._fernet.decrypt(cifrado).decode()
         except InvalidToken as e:
             raise ChaveMestraInvalida("a chave mestra não abre este cofre") from e
 
     # --- redação -----------------------------------------------------------------------
     def _valores(self) -> list[tuple[str, str]]:
         with self._lock:
+            # outro processo pode ter mudado o banco: a conta das mudanças diz se dá para usar o que já foi lido
+            conta = (self._con.execute("PRAGMA data_version").fetchone()[0], self._con.total_changes)
+            if self._lidos is not None and self._lidos[0] == conta:
+                return self._lidos[1]
             rows = self._con.execute("SELECT nome, valor_cifrado FROM segredo").fetchall()
-        out = []
-        for r in rows:
-            try:
-                out.append((r["nome"], self._fernet.decrypt(r["valor_cifrado"]).decode()))
-            except InvalidToken:
-                continue
-        # mais longos primeiro: um valor que contém outro é mascarado inteiro
-        return sorted(out, key=lambda t: -len(t[1]))
+            out = []
+            for r in rows:
+                try:
+                    out.append((r["nome"], self._fernet.decrypt(r["valor_cifrado"]).decode()))
+                except InvalidToken:
+                    continue
+            # mais longos primeiro: um valor que contém outro é mascarado inteiro
+            out = sorted((x for x in out + self.itens.valores() if x[1]), key=lambda t: -len(t[1]))
+            self._lidos = (conta, out)
+            return out
 
     def mascarar(self, texto: str) -> str:
         for nome, valor in self._valores():
-            texto = texto.replace(valor, f"[REDIGIDO:cofre:{nome}]")
+            if valor in texto or dobrado(valor) is not None:
+                marca = f"[REDIGIDO:cofre:{nome}]"
+                texto = padrao_de(valor).sub(lambda _m, marca=marca: marca, texto)
         return texto
 
     def mascarador(self) -> MascaradorFluxo:
@@ -285,7 +316,17 @@ class MascaradorFluxo:
 def _maior_comeco(texto: str, valores: list[str]) -> int:
     """Tamanho do maior final de `texto` que é começo (próprio) de algum valor. 0 se nenhum."""
     maior = 0
+    # um número com ou sem espaços e pontos: vale o final feito só de dígitos e separadores
+    fim = re.search(r"\d[\d\s.\-/]*$", texto)
     for v in valores:
+        so = dobrado(v)
+        if so is not None:
+            if fim is not None:
+                for i in range(fim.start(), len(texto) - maior):
+                    if texto[i].isdigit() and so.startswith(re.sub(r"\D", "", texto[i:])):
+                        maior = len(texto) - i
+                        break
+            continue
         for n in range(min(len(v) - 1, len(texto)), maior, -1):
             if v.startswith(texto[-n:]):
                 maior = n

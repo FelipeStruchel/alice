@@ -74,22 +74,8 @@ const CENARIOS = {
     await enviar(page, "isto FALHA agora");
     await anuncio(page, "A Alice não conseguiu responder.");
   },
-  cofre: async (page, base) => {
-    await page.goto(`${base}/#/cofre`);
-    await page.waitForSelector(".segredos .nome");
-  },
-  "cofre-trocar": async (page, base) => {
-    await CENARIOS.cofre(page, base);
-    await page.locator(".segredos li").first().getByRole("button", { name: "Trocar valor", exact: true }).click();
-    await page.waitForSelector("dialog[open]");
-  },
-  "cofre-repetido": async (page, base) => {
-    await CENARIOS.cofre(page, base);
-    await page.fill("#nome", "openai");
-    await page.fill("#valor", "x");
-    await page.getByRole("button", { name: "Guardar no cofre", exact: true }).click();
-    await page.waitForSelector(".msg-form.ruim");
-  },
+  // O cofre saiu da comparação: o design "Alice: ferramentas, cofre e mexer no PC" (aprovado em 30/12) mudou a tela
+  // inteira de propósito.
 };
 
 // A barra das conversas e o alto da conversa também saíram: o design "Alice: buscar, renomear e fixar conversas"

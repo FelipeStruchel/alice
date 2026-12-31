@@ -29,6 +29,10 @@ import { TelaFrentes } from "./frentes/TelaFrentes";
 import { TelaRelatorio } from "./frentes/TelaRelatorio";
 import { TelaSugestao } from "./frentes/TelaSugestao";
 import { TelaTarefas } from "./frentes/TelaTarefas";
+import { TelaCofre } from "./guardados/TelaCofre";
+import { TelaDados } from "./guardados/TelaDados";
+import { TelaItem } from "./guardados/TelaItem";
+import { TelaNota } from "./guardados/TelaNota";
 import { Lateral } from "./Lateral";
 import { useQuandoMudar } from "./lembretes/comum";
 import { TelaAvisos } from "./lembretes/TelaAvisos";
@@ -38,7 +42,6 @@ import { TelaSabe } from "./sabe/TelaSabe";
 import { TelaAjustes } from "./TelaAjustes";
 import { TelaAprovacoes, TelaProposta } from "./TelaAprovacoes";
 import { TelaCelulares, TelaParear } from "./TelaCelulares";
-import { TelaCofre } from "./TelaCofre";
 import { TelaComputador } from "./TelaComputador";
 import { TelaConectores, TelaGoogleAgenda } from "./TelaConectores";
 import { ComSabe, TelaConversa } from "./TelaConversa";
@@ -126,8 +129,9 @@ export function AppPC({ api }: { api: ApiAlice }) {
   }, [api]);
 
   const carregarAvisos = useCallback(() => {
-    api.lembretes().then(
-      (l) => setAvisos(contarAtrasados(l.lembretes, new Date())),
+    // o que venceu no cofre também espera por ele em Avisos
+    Promise.all([api.lembretes(), api.avisosDoCofre().catch(() => [])]).then(
+      ([l, c]) => setAvisos(contarAtrasados(l.lembretes, new Date()) + c.filter((i) => i.situacao === "venceu").length),
       () => {},
     );
   }, [api]);
@@ -208,7 +212,22 @@ export function AppPC({ api }: { api: ApiAlice }) {
           <main className="principal" id="principal" tabIndex={-1}>
             {tela?.tela !== "atualizacao" && <FaixaAtualizacao />}
             {tela?.tela === "atualizacao" && <TelaAtualizacao key={tela.visita} />}
-            {tela?.tela === "cofre" && <TelaCofre key={tela.visita} api={api} anunciar={anunciar} />}
+            {tela?.tela === "cofre" && (
+              <TelaCofre
+                key={tela.novo ? tela.visita : "cofre"}
+                api={api}
+                anunciar={anunciar}
+                pasta={tela.pasta}
+                novo={tela.novo}
+              />
+            )}
+            {tela?.tela === "dados" && (
+              <TelaDados key={tela.visita} api={api} anunciar={anunciar} procurar={tela.procurar} />
+            )}
+            {tela?.tela === "nota" && <TelaNota key={tela.visita} api={api} anunciar={anunciar} id={tela.id} />}
+            {tela?.tela === "item" && (
+              <TelaItem key={tela.visita} api={api} anunciar={anunciar} id={tela.id} trocar={tela.trocar} />
+            )}
             {tela?.tela === "computador" && (
               <TelaComputador key={tela.visita} api={api} anunciar={anunciar} celulares={celulares} />
             )}

@@ -104,7 +104,6 @@ describe("PC novo gera o mesmo DOM que o aprovado", () => {
   it("conversa com lembranças marcadas e notas", () => comparar("#/c/c-hoje"));
   it("conversa de ontem", () => comparar("#/c/c-ontem"));
   it("conversa que não existe volta para o início", () => comparar("#/c/nao-existe"));
-  it("cofre com segredos e usos", () => comparar("#/cofre"));
 
   it("sugestão vai para a caixa de escrever", () =>
     comparar("#/", (d) => {
@@ -140,60 +139,8 @@ describe("PC novo gera o mesmo DOM que o aprovado", () => {
 
   it("mensagem vazia não envia", () => comparar("#/", (d) => enviar(d, "   ")));
 
-  it("navega de uma conversa para o cofre e volta", () =>
+  it("navega de uma conversa para outra", () =>
     comparar("#/c/c-hoje", async (d) => {
-      await navegar(d, "#/cofre");
       await navegar(d, "#/c/c-ontem");
-    }));
-
-  it("cofre: guardar um segredo novo", () =>
-    comparar("#/cofre", async (d) => {
-      ($(d, "#nome") as HTMLInputElement).value = "anthropic";
-      ($(d, "#desc") as HTMLInputElement).value = "Chave da API";
-      ($(d, "#valor") as HTMLInputElement).value = "sk-123";
-      ($(d, "form.form-segredo") as HTMLFormElement).requestSubmit();
-      await assentar();
-    }));
-
-  it("cofre: nome repetido mostra o erro e limpa o valor", () =>
-    comparar("#/cofre", async (d) => {
-      ($(d, "#nome") as HTMLInputElement).value = "openai";
-      ($(d, "#valor") as HTMLInputElement).value = "sk-123";
-      ($(d, "form.form-segredo") as HTMLFormElement).requestSubmit();
-      await assentar();
-    }));
-
-  it("cofre: diálogo de trocar valor", () =>
-    comparar("#/cofre", (d) => {
-      botao(d, "Trocar valor").click();
-    }));
-
-  it("cofre: trocar valor sem digitar não fecha", () =>
-    comparar("#/cofre", async (d) => {
-      botao(d, "Trocar valor").click();
-      await assentar(2);
-      const sim = Array.from(d.document.querySelectorAll("dialog button")).find(
-        (b) => b.textContent === "Trocar valor",
-      );
-      (sim as HTMLButtonElement).click();
-    }));
-
-  it("cofre: trocar valor", () =>
-    comparar("#/cofre", async (d) => {
-      botao(d, "Trocar valor").click();
-      await assentar(2);
-      ($(d, "#dlg-campo") as HTMLInputElement).value = "novo";
-      const sim = Array.from(d.document.querySelectorAll("dialog button")).find(
-        (b) => b.textContent === "Trocar valor",
-      );
-      (sim as HTMLButtonElement).click();
-    }));
-
-  it("cofre: apagar um segredo", () =>
-    comparar("#/cofre", async (d) => {
-      botao(d, "Apagar").click();
-      await assentar(2);
-      const sim = Array.from(d.document.querySelectorAll("dialog button")).find((b) => b.textContent === "Apagar");
-      (sim as HTMLButtonElement).click();
     }));
 });

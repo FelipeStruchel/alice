@@ -55,19 +55,19 @@ describe("navegador no PC", () => {
     r.unmount();
   });
 
-  it("login pelo app: domínio com cadeado, campos numerados, e o valor não fica na tela", async () => {
+  it("login pelo app: domínio com cadeado, e o valor não fica na tela", async () => {
     const s = servidorComNavegador();
     s.preencherVai("proximo_passo");
     const r = abrir("#/aprovacoes", s.buscar);
-    const titulo = await screen.findByText("Entrar na sua conta em www.amazon.com.br");
-    const cartao = titulo.closest("article") as HTMLElement;
-    expect(within(cartao).getByText(/Sua senha vai para/)).toBeInTheDocument();
-    const senha = within(cartao).getByLabelText(/Senha$/) as HTMLInputElement;
+    const senha = (await screen.findByLabelText("Senha")) as HTMLInputElement;
+    const cartao = senha.closest("article") as HTMLElement;
+    expect(within(cartao).getByText(/caiu na tela de login/)).toBeInTheDocument();
+    expect(within(cartao).getByText(/Sua senha vai para/)).toHaveTextContent("www.amazon.com.br");
     expect(senha.type).toBe("password");
-    fireEvent.change(within(cartao).getByLabelText(/E-mail ou celular$/), { target: { value: "felipe@exemplo.com" } });
+    fireEvent.change(within(cartao).getByLabelText("E-mail ou usuário"), { target: { value: "felipe@exemplo.com" } });
     fireEvent.change(senha, { target: { value: "segredo-123" } });
-    expect(within(cartao).getByRole("checkbox", { name: /Depois, clicar em/ })).toBeChecked();
-    fireEvent.click(within(cartao).getByRole("button", { name: "Preencher na página" }));
+    expect(within(cartao).getByRole("radio", { name: /Usar só desta vez/ })).toBeChecked();
+    fireEvent.click(within(cartao).getByRole("button", { name: "Entrar" }));
     await waitFor(() => expect(s.feitos.some((f) => f.caminho.endsWith("/navegador/preencher"))).toBe(true));
     const envio = s.feitos.find((f) => f.caminho.endsWith("/navegador/preencher"));
     expect(envio?.corpo).toEqual({ usuario: "felipe@exemplo.com", senha: "segredo-123", enviar: true });
@@ -85,11 +85,9 @@ describe("navegador no PC", () => {
     const s = servidorComNavegador();
     s.preencherVai("dominio_mudou");
     const r = abrir("#/aprovacoes", s.buscar);
-    const cartao = (await screen.findByText("Entrar na sua conta em www.amazon.com.br")).closest(
-      "article",
-    ) as HTMLElement;
-    fireEvent.change(within(cartao).getByLabelText(/Senha$/), { target: { value: "x-segredo" } });
-    fireEvent.click(within(cartao).getByRole("button", { name: "Preencher na página" }));
+    const senha = await screen.findByLabelText("Senha");
+    fireEvent.change(senha, { target: { value: "x-segredo" } });
+    fireEvent.click(within(senha.closest("article") as HTMLElement).getByRole("button", { name: "Entrar" }));
     expect(await screen.findByText("Não preenchi nada")).toBeInTheDocument();
     expect(screen.getByText(/amazon-conta-segura.net/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Tentar no endereço oficial" }));

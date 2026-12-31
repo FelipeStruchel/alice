@@ -9,6 +9,7 @@ import type {
   ResumoWhatsApp,
 } from "../../../src/nucleo";
 import { DISCOS, em, pedidosFeitos, servidorDeFerramentas } from "../../../teste/ferramentasFalso";
+import { pedidosDeLogin, pedidosDeSegredo, servidorDeGuardados } from "../../../teste/guardadosFalso";
 import { cartao, daqui, lembrete, servidorDeLembretes } from "../../../teste/lembretesFalso";
 import { servidorDoSabe } from "../../../teste/sabeFalso";
 import { servidorComFila } from "../../../teste/servidorAprovacoes";
@@ -343,6 +344,8 @@ export const servidorDaUrl = () => {
   });
   // ?fer=pedidos|feitas|vazio|falha|fora: as telas de ferramentas (o portão de mentira dos testes)
   const fer = q.get("fer");
+  // ?fer=cofre|cofre-vazio|cofre-falha|cofre-sem-digital|segredos|logins|conversa:nota,dado: o cofre e os dados
+  if (fer && /^(cofre|segredos|logins|conversa)/.test(fer)) return guardadosDaVitrine(fer, s);
   if (fer) return ferramentasDaVitrine(fer, s);
   // ?visual=1 põe na lista uma conversa por quadro das respostas visuais (#/c/q-1, #/c/q-13)
   if (q.has("visual")) return visualFalso(s);
@@ -511,6 +514,20 @@ export function servidorPara(
     else Object.assign(zap, { configurado: false, conexao: "desvinculado" });
     return new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json" } });
   };
+}
+
+function guardadosDaVitrine(estado: string, base: (url: string, init?: RequestInit) => Promise<Response>) {
+  const sabe = sabeDaVitrine("lista");
+  const comSabe = (url: string, init?: RequestInit) =>
+    (/^[^?]*\/api\/sabe\b/.test(url) ? sabe.buscar : base)(url, init);
+  return servidorDeGuardados(comSabe, {
+    vazio: estado === "cofre-vazio",
+    falha: estado === "cofre-falha",
+    semDigital: estado === "cofre-sem-digital",
+    semSugestoes: estado === "cofre-sem-sugestoes",
+    pedidos: estado === "segredos" ? pedidosDeSegredo() : estado === "logins" ? pedidosDeLogin() : undefined,
+    conversa: estado.startsWith("conversa:") ? estado.slice(9).split(",") : undefined,
+  }).buscar;
 }
 
 /** As telas de ferramentas com os exemplos dos quadros, num estado. */

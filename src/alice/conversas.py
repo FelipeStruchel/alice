@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 import sqlite3
 import threading
 import uuid
@@ -417,6 +418,32 @@ class Conversas:
             with contextlib.suppress(sqlite3.Error):  # tira do índice também o que sobrou das palavras apagadas
                 self._con.execute("INSERT INTO mensagem_fts(mensagem_fts) VALUES ('optimize')")
         return mudou
+
+    def que_dizem(self, padrao: re.Pattern[str]) -> list[dict[str, Any]]:
+        """As mensagens dele, ainda na memória, em que o padrão aparece. Da mais nova para a mais velha."""
+        with self._lock:
+            rows = self._con.execute(
+                "SELECT id, conversa_id, texto, episodio_id, em FROM mensagem WHERE papel='felipe' AND apagada=0"
+                " AND episodio_id IS NOT NULL ORDER BY id DESC"
+            ).fetchall()
+        return [
+            {k: r[k] for k in ("id", "conversa_id", "episodio_id", "em")} for r in rows if padrao.search(r["texto"])
+        ]
+
+    def desfazer_escondido(self, mensagem_id: int, marca: str, valor: str) -> bool:
+        """Ele disse que não era segredo: o valor volta para a mensagem dele de antes desta resposta."""
+        with self._lock:
+            r = self._con.execute(
+                "SELECT m.id, m.texto FROM mensagem m JOIN mensagem a ON a.conversa_id=m.conversa_id WHERE a.id=?"
+                " AND m.id<a.id AND m.papel='felipe' AND m.apagada=0 ORDER BY m.id DESC LIMIT 1",
+                (mensagem_id,),
+            ).fetchone()
+            if r is None or marca not in r["texto"]:
+                return False
+            texto = r["texto"].replace(marca, valor, 1)
+            self._con.execute("UPDATE mensagem SET texto=? WHERE id=?", (texto, r["id"]))
+            self._con.execute("UPDATE mensagem_fts SET texto=? WHERE rowid=?", (para_indice("felipe", texto), r["id"]))
+        return True
 
     @property
     def recomecos(self) -> int:

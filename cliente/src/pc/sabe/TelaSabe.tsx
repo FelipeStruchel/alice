@@ -29,6 +29,7 @@ import {
   textoSabe,
 } from "../../nucleo";
 import { ponte } from "../appPc";
+import { AbasSabe } from "../guardados/TelaDados";
 import { Caixa, Ic } from "../pecas";
 import { hashDaConversa } from "../rotas";
 import { DeOnde, Filtros, Procurar, useEstiloSabe } from "./comum";
@@ -99,6 +100,7 @@ export function TelaSabe({ api, anunciar, filtros, lembranca, corrigir, procurar
       <div className="pagina">
         <div className="sb-miolo">
           <h1>{NOME_SABE}</h1>
+          <AbasSabe qual="lembrancas" />
           <Vazio api={api} aoCriarConversa={aoCriarConversa} />
           {lista.vazias > 0 && (
             <Pe s={s} n={lista.vazias} agora={agora} aoEsquecer={setUma} aoEsquecerTodas={perguntar} />
@@ -122,6 +124,7 @@ export function TelaSabe({ api, anunciar, filtros, lembranca, corrigir, procurar
     <div className="pagina">
       <div className="sb-miolo">
         <h1>{NOME_SABE}</h1>
+        <AbasSabe qual="lembrancas" />
         <p className="sb-lide">{LIDE_SABE}</p>
         <Procurar valor={s.busca} aoMudar={s.procurar} />
         <Filtros filtros={s.filtros} opcoes={s.opcoes} semNumeros={!!s.busca.trim()} aoFiltrar={s.filtrar}>

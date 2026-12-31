@@ -1,6 +1,6 @@
 """Servidor MCP local da memória (stdio). Ferramentas: registrar, recall, ver_fonte, esquecer, as que só propõem
-(rascunho de WhatsApp, lembrete, tarefa agendada: nada acontece sem o clique dele) e as dos arquivos (ver
-``alice.arquivos.ferramentas``)."""
+(rascunho de WhatsApp, lembrete, tarefa agendada: nada acontece sem o clique dele), as dos arquivos (ver
+``alice.arquivos.ferramentas``) e as de dados, notas e cofre (``alice.guardados.ferramentas``)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from . import propostas
 from .aprovacoes import Aprovacoes
 from .arquivos import ferramentas
 from .busca import Busca
+from .guardados import ferramentas as de_guardados
 from .memoria import Memoria
 from .sqlite_repo import RepositorioSQLite
 from .vetorial import ServicoVetorial, criar_servico
@@ -128,6 +129,7 @@ def criar_servidor(db: str | Path | None = None, servico: ServicoVetorial | None
         return propostas.tarefa(caminho.parent, o_que, quando, frente)
 
     ferramentas.registrar(srv, caminho.parent, mem)
+    de_guardados.registrar(srv, caminho.parent)
     return srv
 
 
