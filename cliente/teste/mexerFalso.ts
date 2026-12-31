@@ -605,6 +605,17 @@ export function servidorDoMexer(base: Buscar, o: OpcoesMexer = {}) {
     if (c === "/api/conversas/mexer/mensagens" && o.conversa) return json(mensagensDoMexer(o.conversa));
     if (/^\/api\/pastas\/[^/]+\/previa$/.test(c))
       return json({ tipo: "texto", texto: SESSAO_12, cortado: false, de: 1, ate: 19, linhas: 19 });
+    if (c === "/api/pastas") return json({ pastas: painel.pastas });
+    if (c === "/api/arquivos")
+      return json({
+        arquivos: 41,
+        bytes: 214_000_000,
+        tamanho: "214 MB",
+        quase_cheio: false,
+        primeiro: false,
+        por_vez: 10,
+        limite: 100_000_000,
+      });
     if (c === "/api/no-pc/pastas/olhar") {
       const nome = corpo.caminho.split(/[\\/]/).pop();
       const x = o.olhar?.[corpo.caminho];

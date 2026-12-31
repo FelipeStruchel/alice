@@ -14,6 +14,13 @@ if (q.has("app") || q.get("fer")?.startsWith("mexer")) {
   const PASTAS = (q.get("escolhe") ?? "D:\\Fotos 2024").split(",");
   const ponte: Record<string, unknown> = {
     estado: async () => ({ alice: { estado: "ligada", problema: false }, partes: [] }),
+    ajustes: async () => ({
+      abrirComSistema: true,
+      atalho: "Control+Alt+Space",
+      comecarNaBandeja: true,
+      atualizarSozinha: true,
+      nucleoSozinho: true,
+    }),
     aoMudar: () => () => {},
     escolherPasta: async () => PASTAS[0],
     escolherPastas: async () => PASTAS,
