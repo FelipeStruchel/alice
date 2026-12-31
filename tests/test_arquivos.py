@@ -107,16 +107,16 @@ def test_arquivo_estragado(arq, nome):
 
 
 def test_pdf_com_senha_fica_guardado_ja_aberto(arq):
-    a = mandar(arq, "fatura.pdf", pdf(["Total da fatura 500"], senha="1234"))
+    a = mandar(arq, "fatura.pdf", pdf(["Total da fatura 500"], senha="guaxinim-1234"))
     assert a["estado"] == "senha"
     with pytest.raises(Problema, match="Essa senha não abriu o PDF"):
         arq.senha(a["id"], "errada")
-    a = arq.senha(a["id"], "1234")
+    a = arq.senha(a["id"], "guaxinim-1234")
     assert a["estado"] == "pronto"
     assert "Total da fatura 500" in next(arq.partes(a)).texto  # sem pedir a senha de novo
     banco = arq.raiz.parent / "arquivos.db"
     arq.x("PRAGMA wal_checkpoint(TRUNCATE)")
-    assert b"1234" not in banco.read_bytes()
+    assert b"guaxinim-1234" not in banco.read_bytes()
 
 
 @pytest.mark.parametrize(
