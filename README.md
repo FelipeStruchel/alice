@@ -97,6 +97,7 @@ flowchart LR
 | `alice_cliente` | `alice-cliente`: faz o papel do celular na linha de comando, para testar relay e nó sem o app. |
 | `whatsapp/` | O worker do WhatsApp, em Node (Baileys): o seu número como mais um aparelho vinculado, só para a Alice, em `127.0.0.1` com token. Confere de novo cada aprovação assinada antes de enviar. O `alice iniciar` sobe junto com `[whatsapp] ativo = true`. Veja [whatsapp/README.md](whatsapp/README.md). |
 | `alice.portao` | A checagem única por onde passa toda ferramenta: ler é livre quando você pede, mudar espera o seu sim, "Não perguntar mais", histórico de 90 dias, desfazer e os conectores fora do catálogo. Veja [docs/portao.md](docs/portao.md). |
+| `alice.mexer` / `alice.api_mexer` | Mexer no PC: as pastas liberadas, criar, mudar, arrumar e desfazer, abrir programa e rodar comando com o PC inteiro ligado. Veja [docs/mexer-no-pc.md](docs/mexer-no-pc.md). |
 | `alice.guardados` | Dados e notas abertos, os pedidos para usar o que está no cofre, os cartões da conversa e as ferramentas do modelo. Veja [docs/cofre.md](docs/cofre.md). |
 | `alice.conexoes` | Login OAuth dos conectores (escolher a conta e aceitar, PKCE, retorno em 127.0.0.1), refresh token no cofre, renovação e revogação. Um cliente OAuth por provedor, uma conexão por conector. `alice-conexao` faz o mesmo pelo terminal. |
 | `alice.conectores` | Acha os conectores instalados (manifesto `server.json` do registro do MCP com o bloco `alice`), monta o servidor MCP de cada um, libera ao modelo só o que o portão deixaria passar e serve a tela Conectores. `ALICE_CONECTORES` liga e desliga. |
@@ -348,6 +349,9 @@ Feito, na `main`:
   fixadas no alto, no PC e no celular ([docs/conversas.md](docs/conversas.md)).
 - **Cofre completo, dados e notas**: logins, chaves, dados protegidos e notas com pastas, validade e quem pode usar;
   dados abertos que a Alice repete igual, e o login em sites pelo cofre ([docs/cofre.md](docs/cofre.md)).
+- **Mexer no PC**: criar, mudar e arrumar arquivos nas pastas que você liberar, com plano antes e desfazer por 30 dias;
+  e o PC inteiro, desligado de fábrica, que abre programas e roda comandos com o seu sim a cada vez
+  ([docs/mexer-no-pc.md](docs/mexer-no-pc.md)). Falta testar a Lixeira do Windows e do Mac num computador de verdade.
 - **Alice pensando**: etapas reais da resposta ao vivo, aviso de demora e Parar.
 - **Transcrição, só a avaliação**: Whisper local contra o Gemini em áudio em português; escolhido o
   `large-v3-turbo` local.
