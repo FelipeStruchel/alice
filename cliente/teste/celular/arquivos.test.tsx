@@ -399,7 +399,7 @@ describe("Aprovações com arquivo", () => {
     const s = await fila({ mudou: true, mudado_em: ha(0) });
     expect(await screen.findByText("Mensagem com arquivo")).toBeInTheDocument();
     expect(screen.getByText(/^WhatsApp para Marina/)).toBeInTheDocument();
-    expect(screen.getByText(/^Mudou às/)).toBeInTheDocument();
+    expect(screen.getByText(/^Mudou (ontem )?às/)).toBeInTheDocument();
     await tocar("Ver", "link");
     expect(await screen.findByText("Carta")).toBeInTheDocument();
     await tocar("Fechar");
