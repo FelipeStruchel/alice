@@ -31,6 +31,7 @@ import {
   diaDaSemana,
   type EventoResposta,
   eCartaoGuardado,
+  eCartaoMexer,
   FRASE_PRIMEIRA_VEZ,
   type Frente,
   type FrentesDaConversa,
@@ -73,6 +74,7 @@ import { useEstiloRevisar } from "./frentes/revisar-comum";
 import { CartoesDoGuardado } from "./guardados/CartoesDaConversa";
 import { Calendario, Onda } from "./icones";
 import { CartoesDaResposta } from "./lembretes/CartaoDaAlice";
+import { CartoesDoMexer } from "./mexer/CartoesDaConversa";
 import { OQueEuEntendi } from "./OQueEuEntendi";
 import { PrimeirosPassos, useEstiloPrimeirosPassos } from "./PrimeirosPassos";
 import { Ic } from "./pecas";
@@ -1028,8 +1030,9 @@ const BlocoAlice = memo(function BlocoAlice({
   const viva = !!etapa && !texto;
   const fez = !!arquivos?.length || (!!montando?.length && !parada);
   const todas = (!cursor && bloco.perguntas) || [];
-  const perguntou = ultima ? todas.filter((p): p is PerguntaAlice => !eCartaoGuardado(p)) : [];
+  const perguntou = ultima ? todas.filter((p): p is PerguntaAlice => !eCartaoGuardado(p) && !eCartaoMexer(p)) : [];
   const guardados = todas.filter(eCartaoGuardado);
+  const mexidos = todas.filter(eCartaoMexer);
   const extras =
     viva ||
     !!trilha?.length ||
@@ -1038,7 +1041,8 @@ const BlocoAlice = memo(function BlocoAlice({
     !!fotos?.length ||
     !!leituras?.length ||
     perguntou.length > 0 ||
-    guardados.length > 0;
+    guardados.length > 0 ||
+    mexidos.length > 0;
   const corpo = viva ? (
     <div className="etapa-viva">
       <p role="status">
@@ -1064,6 +1068,7 @@ const BlocoAlice = memo(function BlocoAlice({
       {guardados.length > 0 && (
         <CartoesDoGuardado cartoes={guardados} ultima={ultima} recarregar={perguntas.sincronizar} />
       )}
+      {mexidos.length > 0 && <CartoesDoMexer cartoes={mexidos} ultima={ultima} conversa={conversa} />}
       {parada && (
         <div className="parada">
           <span>

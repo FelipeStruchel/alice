@@ -534,7 +534,7 @@ def test_com_o_pc_inteiro_o_sistema_e_as_senhas_continuam_de_fora(mundo, tmp_pat
             r = mundo.passar(f, **a)
             r = r if isinstance(r, dict) else r.structured_content
             assert not r["ok"], (f, p)
-    assert ("mexer_aviso", {"o_que": "nunca"}) in mundo.cartoes()
+    assert "nunca" in [d.get("o_que") for _, d in mundo.cartoes()]
     fora = por(mundo.casa / "Outra" / "a.txt", "de fora")
     assert "de fora" in mundo.passar("ler_no_pc", caminho=str(fora)).content[0].text
     nomes = mundo.passar("olhar_no_pc", caminho=str(mundo.casa)).structured_content["itens"]

@@ -13,6 +13,7 @@ import { BarraDeConversas, ProcurarEstreito } from "./conversas/Barra";
 import { Camadas, useEstiloFrentes } from "./frentes/comum";
 import { Cadeado, Celular, Computador, Logo, Tomada } from "./icones";
 import { useEstiloLembretes } from "./lembretes/comum";
+import { InteiroNaLateral } from "./mexer/pecas";
 import { Ic, useEstiloAprovacoes } from "./pecas";
 import { emComputador, emConectores, emFrentes, type Rota } from "./rotas";
 import { estadoDoNavegador, useEstiloNavegador } from "./TelaNavegador";
@@ -65,7 +66,8 @@ export function Lateral({
   avisos = null,
   sabe = false,
 }: Props) {
-  const comConectores = (conectores?.length ?? 0) > 0;
+  // o Mexer no PC existe em toda Alice nova: Conectores aparece mesmo sem mais nada ligado
+  const comConectores = (conectores?.length ?? 0) > 0 || !!aprovacoes?.pc_inteiro;
   const comCelulares = celulares?.registrado === true;
   const emCelulares = rota?.tela === "celulares" || rota?.tela === "parear";
   // Etapa 5: Aprovações e Conectores entram só com a fila ativa; sem ela a barra fica como a aprovada na etapa 2.
@@ -82,6 +84,7 @@ export function Lateral({
   const estadoPc = useEstadoAlice();
   const pc = linhaDoPc(estadoPc);
   useEstiloComputadorSe(noApp);
+  const inteiro = aprovacoes?.pc_inteiro?.ligado && <InteiroNaLateral i={aprovacoes.pc_inteiro} />;
   return (
     <aside className="lateral">
       <a className="marca" href="#/" aria-label="Alice, início">
@@ -151,6 +154,7 @@ export function Lateral({
               <i aria-hidden="true" />
               <span>{pc.texto}</span>
             </a>
+            {inteiro}
           </>
         ) : (
           <div className="estado-local">
@@ -162,6 +166,7 @@ export function Lateral({
             </span>
           </div>
         )}
+        {!noApp && inteiro}
       </div>
     </aside>
   );

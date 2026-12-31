@@ -392,7 +392,7 @@ export function LeituraDaPasta({ l, tentar }: { l: LeituraPasta; tentar: () => v
     <>
       <div className="aq-leitura">
         <span>
-          <Ic n="pasta" t={15} e="2" />
+          <Ic n="eye" t={15} e="2" />
           {linha.frase}
         </span>
         {linha.ver && (
@@ -613,7 +613,7 @@ export function PerguntaDela({ p, acoes }: { p: PerguntaAlice; acoes: AcoesDasPe
   return (
     <span className="aq-botoes">
       <button className="lb-btn" type="button" onClick={() => acoes.escolherPasta(() => resolver("escolheu"))}>
-        {p.outra ? "Escolher outra pasta" : "Escolher a pasta"}
+        {p.outra ? "Escolher outra pasta" : p.nome ? `Liberar ${p.nome}` : "Escolher a pasta"}
       </button>
       {!p.outra && (
         <button className="lb-btn sec" type="button" onClick={() => resolver("agora_nao")}>

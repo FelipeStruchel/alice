@@ -62,6 +62,7 @@ class Passo:
     marca: str = ""  # como o arquivo estava no plano
     tamanho: int = 0
     texto: str | None = None  # criar e mudar
+    o_que: str = ""  # como o grupo se chama no plano ("instaladores repetidos")
     origem: str = ""  # criar a partir de um arquivo da conversa
 
 
@@ -337,7 +338,7 @@ class Mao:
             s.feitos += 1
             self.estado.x("UPDATE passo SET estado=? WHERE id=?", (DESFEITO, p["linha"]))
         s_vazias = _tirar_vazias(criadas)
-        if s_vazias:
+        if s.feitos:
             self.estado.por(f"vazias:{lote}", [Path(x).name for x in s_vazias])
         return s
 

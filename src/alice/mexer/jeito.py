@@ -283,7 +283,8 @@ class Mexer:
                 if chave in origens:
                     raise Problema("plano", "aparece duas vezes no plano")
                 x = Passo(str(n), op, de=str(de), raiz_de=str(raiz or ""), marca=marcas.get(str(n)) or marca(de),
-                          tamanho=de.stat().st_size if de.is_file() else 0)  # fmt: skip
+                          tamanho=de.stat().st_size if de.is_file() else 0,
+                          o_que=como_dado(i.get("o_que"), 60))  # fmt: skip
                 if op != LIXEIRA:
                     para, raiz_para = onde.novo(str(i.get("para_pasta") or "").strip() or pid, str(i.get("para") or ""))
                     if op == MOVER and para == de:
@@ -541,7 +542,7 @@ class Mexer:
             return Feito(f"Abri o **{nome}**.", f"Abriu o {nome}")
         if ferramenta == "desfazer_no_pc":
             falta = len(r.get("faltaram") or [])
-            return Feito(f"{_n(r['voltaram'], 'arquivo voltou', 'arquivos voltaram')} para o lugar.",
+            return Feito(self._o_que_voltou(r),
                          f"Desfez {_n(r['voltaram'], 'arquivo', 'arquivos')}", faltou=falta,
                          abrir={"lote": r["lote"], "acao": r["acao"], "ids": r["ids"]})  # fmt: skip
         if ferramenta == "rodar_comando":
@@ -579,6 +580,28 @@ class Mexer:
             aviso=f"você parou no arquivo {tentou} de {r['total']}" if r["parou"] else aviso,
             abrir={"lote": r["lote"], **({"parou": [tentou, r["total"]]} if r["parou"] else {})},
         )
+
+    def _o_que_voltou(self, r: dict[str, Any]) -> str:
+        """ "As 20 fotos voltaram para Downloads. A pasta Fotos da festa ficou vazia e eu apaguei." """
+        ids = r.get("ids")
+        ps = [p for p in self.mao.passos(r["lote"], "desfeito") if ids is None or p["id"] in ids]
+        fotos = bool(ps) and all(tipos.tipo_de(Path(p["de"] or p["para"]).name) == tipos.FOTO for p in ps)
+        n, um, muitos = r["voltaram"], "A foto" if fotos else "O arquivo", "As {} fotos" if fotos else "Os {} arquivos"
+        quem = um if n == 1 else muitos.format(n)
+        if ps and all(p["op"] == CRIAR for p in ps):
+            t = f"{quem} {'foi' if n == 1 else 'foram'} para a Lixeira."
+        elif ps and all(p["op"] == MUDAR for p in ps):
+            t = f"{quem} {'voltou' if n == 1 else 'voltaram'} como {'estava' if n == 1 else 'estavam'}."
+        else:
+            de = {Path(p["de"]).parent for p in ps if p["de"]}
+            onde = f"para {lugares.trilha(de.pop()).split(' › ')[-1]}" if len(de) == 1 else "para o lugar"
+            t = f"{quem} {'voltou' if n == 1 else 'voltaram'} {onde}."
+        vazias = self.estado.ler(f"vazias:{r['lote']}") or []
+        if len(vazias) == 1:
+            t += f" A pasta {como_dado(vazias[0])} ficou vazia e eu apaguei."
+        elif vazias:
+            t += f" {len(vazias)} pastas ficaram vazias e eu apaguei."
+        return t
 
     def _feito_comando(self, t: dict[str, Any], r: dict[str, Any]) -> Feito:
         titulo = como_dado(t.get("titulo"), 120)
@@ -722,8 +745,20 @@ class Mexer:
         self._cartao(ctx, "mexer_pedido", pedido=pedido["id"])
 
     def ao_fazer(self, ferramenta: str, aid: str, ctx: Contexto) -> None:
-        """Feito sem perguntar, porque ele deixou."""
-        self._cartao(ctx, "mexer_feito", acao=aid)
+        """Feito sem perguntar, porque ele deixou: a linha em cima da resposta e, se dá para desfazer, o cartão."""
+        a = self._livro().acao(aid)
+        if ferramenta == "criar_arquivo":
+            d = a["abrir"] or {}
+            nome = self.pastas.obter(d["pasta"])["nome"] if d.get("pasta") else ""
+            frase = f"Criou 1 arquivo em {nome}, que você deixou sem perguntar"
+        elif ferramenta == "abrir_programa":
+            frase = f"{a['texto']}, que você já deixou"
+        else:
+            frase = ""
+        if frase:
+            self.arquivos.andar(ctx.resposta, "etapa", agora="Mexendo no PC", depois=frase, chave=f"mexer:{aid}")
+        if ferramenta != "abrir_programa":
+            self._cartao(ctx, "mexer_feito", acao=aid)
 
     def nao_deu(self, ferramenta: str, args: dict[str, Any], e: Exception, ctx: Contexto) -> dict[str, Any]:
         """O motivo para o modelo e, quando ele pode resolver, o aviso com os botões."""
@@ -732,8 +767,8 @@ class Mexer:
         avisos = {
             "inteiro": {"o_que": "inteiro", "para": ferramenta},
             "admin": {"o_que": "admin"},
-            "nunca": {"o_que": "nunca"},
             "espaco": {"o_que": "espaco", "frase": str(e)},
+            "nunca": {"o_que": "nunca", "frase": str(e)},
             "ja_existe": {"o_que": "ja_existe", "nome": mais.get("nome"), "livre": mais.get("livre")},
         }
         if codigo in ("inteiro", "nunca", "fora", "fora_da_lista", "admin", "apaga", "escondido"):
@@ -882,6 +917,8 @@ def grupos(passos: list[Passo], fora: set[str]) -> list[dict[str, Any]]:
                  "nova": bool(pasta) and not os.path.lexists(pasta),
                  "mesma": bool(pasta) and str(pasta) == str(Path(p.de).parent), "itens": []}  # fmt: skip
             out.append(g)
+        if p.o_que and "o_que" not in g:
+            g["o_que"] = p.o_que
         novo = Path(p.para).name if p.para else ""
         g["itens"].append({"id": p.id, "de": Path(p.de).name, "para": novo if novo != Path(p.de).name else "",
                            "vai": p.id not in fora})  # fmt: skip

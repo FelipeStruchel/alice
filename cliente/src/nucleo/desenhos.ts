@@ -401,6 +401,16 @@ export const DESENHOS = {
     ["path", { d: "M14 3v4h4M10 12h5M10 16h5" }],
   ],
   pasta: [["path", { d: "M3.5 6.5h6l2 2.5h9v10h-17z" }]],
+  comando: [
+    ["rect", { x: "3", y: "4.5", width: "18", height: "15", rx: "2" }],
+    ["path", { d: "M7 9.5l3 2.5-3 2.5M12.5 15H17" }],
+  ],
+  programas: [
+    ["rect", { x: "4", y: "4", width: "7", height: "7", rx: "1.5" }],
+    ["rect", { x: "13", y: "4", width: "7", height: "7", rx: "1.5" }],
+    ["rect", { x: "4", y: "13", width: "7", height: "7", rx: "1.5" }],
+    ["rect", { x: "13", y: "13", width: "7", height: "7", rx: "1.5" }],
+  ],
   // ferramentas, cofre e mexer no PC
   chave: [
     ["circle", { cx: "8", cy: "15", r: "4" }],

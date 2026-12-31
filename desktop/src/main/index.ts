@@ -166,14 +166,22 @@ async function copiarImagem(alvo: unknown): Promise<{ erro?: string }> {
   return copiarNativa(img);
 }
 
-async function escolherPastaParaLer(): Promise<string | null> {
+async function escolherPastas(varias: boolean): Promise<string[]> {
   const dono = BrowserWindow.getFocusedWindow() ?? janela ?? undefined;
   const opcoes: Electron.OpenDialogOptions = {
-    title: "Qual pasta a Alice pode ler?",
-    properties: ["openDirectory"],
+    title: varias ? "Quais pastas a Alice pode ver?" : "Qual pasta a Alice pode ver?",
+    properties: varias ? ["openDirectory", "multiSelections"] : ["openDirectory"],
   };
   const r = dono ? await dialog.showOpenDialog(dono, opcoes) : await dialog.showOpenDialog(opcoes);
-  return r.canceled ? null : (r.filePaths[0] ?? null);
+  return r.canceled ? [] : r.filePaths;
+}
+
+/** A tela do sistema que mostra o que ocupa o disco (no Linux não há uma igual em todo lugar: abre a pasta dele). */
+async function verOEspaco(): Promise<void> {
+  if (process.platform === "win32") await shell.openExternal("ms-settings:storagesense");
+  else if (process.platform === "darwin")
+    await shell.openExternal("x-apple.systempreferences:com.apple.settings.Storage");
+  else await shell.openPath(app.getPath("home"));
 }
 
 function servidor(): string {
@@ -990,7 +998,17 @@ function comandos(): void {
   canal("app:conteudoSalvar", (c: unknown) => noPc.salvarConteudo(c));
   canal("app:conteudoCopiarImagem", (png: unknown) => copiarFoto(png));
   canal("app:mostrarSalvo", (caminho: unknown) => noPc.mostrarSalvo(caminho));
-  canal("app:escolherPasta", () => escolherPastaParaLer());
+  canal("app:escolherPasta", async () => (await escolherPastas(false))[0] ?? null);
+  canal("app:escolherPastas", () => escolherPastas(true));
+  canal("app:verOEspaco", () => verOEspaco());
+  // Mexer no PC: a pasta de um grupo do que ela fez. Daqui só vai o id da ação e o número do grupo.
+  canal("app:abrirDoMexer", async (acao: unknown, grupo: unknown) => {
+    const c = await api<Caminho>(
+      `/api/no-pc/mexer/acoes/${encodeURIComponent(String(acao))}/caminho?grupo=${Number(grupo) || 0}`,
+    ).catch(() => null);
+    if (!c) return { erro: "sumiu" };
+    return (await shell.openPath(c.caminho)) ? { erro: "sumiu" } : {};
+  });
   canal("app:abrirPastaLiberada", async (id: unknown) => {
     const c = await api<Caminho>(`/api/no-pc/pastas/${encodeURIComponent(String(id))}/caminho`).catch(() => null);
     if (!c) return { erro: "sumiu" };

@@ -123,7 +123,11 @@ def rodar(
         )  # fmt: skip
         leitor = threading.Thread(target=_ler, args=(p, pedacos), daemon=True)
         leitor.start()
+        visto = 0.0
         while p.poll() is None:
+            if andar and time.monotonic() - visto > 1:
+                visto = time.monotonic()
+                andar(n, len(comandos), _ultima("".join(pedacos[-20:])))
             if parar is not None and parar.is_set() or time.monotonic() - comeco > tempo:
                 processos.encerrar_popen(p, 3)
                 r.parou, r.parou_em = True, c
@@ -139,6 +143,12 @@ def rodar(
         r.feitos += 1
     r.saida, r.demorou = "".join(pedacos)[-MAX_SAIDA:], time.monotonic() - comeco
     return r
+
+
+def _ultima(saida: str) -> str:
+    """A última linha do que o programa disse, para ele ver que anda."""
+    linhas = [x.strip() for x in re.split(r"[\r\n]+", saida) if x.strip()]
+    return linhas[-1][-120:] if linhas else ""
 
 
 def _ler(p: subprocess.Popen[bytes], pedacos: list[str]) -> None:

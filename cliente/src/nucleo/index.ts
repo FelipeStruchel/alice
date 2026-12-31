@@ -14,6 +14,7 @@ export * from "./guardados";
 export * from "./lembretes";
 export * from "./lembretesSemPc";
 export * from "./marcado";
+export * from "./mexer";
 export * from "./navegadorPeca";
 export * from "./sabe";
 export { LeitorSse } from "./sse";

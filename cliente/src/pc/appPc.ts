@@ -197,6 +197,12 @@ export type PonteApp = Partial<PonteConta> & {
   conteudoCopiarImagem?(png: string): Promise<{ erro?: string }>;
   /** A pasta que ele escolheu para a Alice ler, ou null se desistiu. */
   escolherPasta?(): Promise<string | null>;
+  /** Várias de uma vez, para o Mexer no PC. Vazio se desistiu. */
+  escolherPastas?(): Promise<string[]>;
+  /** A pasta onde ficou o que ela fez (o grupo na ordem do cartão). */
+  abrirDoMexer?(acao: string, grupo: number): Promise<{ erro?: "sumiu" }>;
+  /** A tela do sistema com o que ocupa o disco. */
+  verOEspaco?(): Promise<void>;
   abrirPastaLiberada?(id: string): Promise<{ erro?: "sumiu" }>;
   /** Onde está o que ele soltou na janela ("" quando não é deste computador). Só existe no app. */
   caminhoSolto?(f: File): string;

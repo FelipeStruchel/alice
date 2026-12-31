@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   type ApiAlice,
+  ateInteiro,
   type Conector,
   type ConectorFora,
   dadosNav,
@@ -12,6 +13,8 @@ import {
   horaDe,
   horaSemZero,
   MB,
+  MEXER,
+  type PainelMexer,
   type PecaNavegador,
   type Pedido,
   type QuedaConector,
@@ -88,6 +91,26 @@ type LinhaLigada = {
 const MARCA_GOOGLE: Letra = { letra: "A", cor: "azul" };
 const MARCA: Record<string, Letra> = { "google-agenda": MARCA_GOOGLE };
 const plural = (n: number, um: string, varios: string) => (n === 1 ? `1 ${um}` : `${n} ${varios}`);
+
+const MARCA_MEXER: Letra = { letra: "P", cor: "azul" };
+/** A linha do Mexer no PC: quantas pastas ela vê e se o PC inteiro está ligado. */
+export function linhaDoMexer(m: PainelMexer): LinhaLigada {
+  const pastas = m.pastas.length
+    ? plural(m.pastas.length, "pasta liberada", "pastas liberadas")
+    : "Nenhuma pasta liberada";
+  return {
+    chave: MEXER,
+    marca: MARCA_MEXER,
+    titulo: "Mexer no PC",
+    sub: `${pastas} · PC inteiro ${m.inteiro.ligado ? `ligado ${ateInteiro(m.inteiro)}` : "desligado"}`,
+    estado: !m.ligado
+      ? { tom: "neutro", texto: "Desligado" }
+      : m.inteiro.ligado
+        ? { tom: "warn", texto: "PC inteiro ligado" }
+        : { tom: "ok", texto: "Pronto" },
+    acoes: <a href="#/conectores/mexer">Abrir</a>,
+  };
+}
 
 /** A linha do WhatsApp em Ligados: o estado da conexão e as conversas ligadas. */
 export function linhaDoZap(z: ResumoWhatsApp): LinhaLigada | null {
@@ -274,6 +297,7 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
   useEstiloFerramentas();
   const [lista, setLista] = useState<Conector[] | { erro: string } | null>(null);
   const [zap, setZap] = useState<ResumoWhatsApp | null>(null);
+  const [mexer, setMexer] = useState<PainelMexer | null>(null);
   const [nav, setNav] = useState<ResumoNavegador | null>(null);
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const { peca, agir } = usePecaNavegador(api, nav);
@@ -304,6 +328,7 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
     // WhatsApp e Navegador entram na lista quando existem neste PC; sem eles, a lista fica só com os plugins.
     api.whatsapp().then(setZap, () => setZap(null));
     api.navegador().then(setNav, () => setNav(null));
+    api.painelMexer().then(setMexer, () => setMexer(null));
     api.aprovacoes("pendentes").then(
       (l) => setPedidos(l.itens),
       () => setPedidos([]),
@@ -384,6 +409,7 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
 
   const plugins = Array.isArray(lista) ? lista : [];
   const ligados: LinhaLigada[] = [];
+  if (mexer?.ligado || mexer?.pastas.length) ligados.push(linhaDoMexer(mexer));
   const z = zap && linhaDoZap(zap);
   if (z) ligados.push(z);
   const estPeca = estadoDaPeca(peca, nav);
@@ -435,7 +461,8 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
   }
   const disponiveis = plugins.filter((c) => c.situacao === "desconectado");
   const navDisponivel = estPeca?.qual === "disponivel" && peca ? { e: estPeca, p: peca } : null;
-  const nDisponiveis = disponiveis.length + (navDisponivel ? 1 : 0);
+  const mexerDisponivel = !!mexer && !mexer.ligado && !mexer.pastas.length;
+  const nDisponiveis = disponiveis.length + (navDisponivel ? 1 : 0) + (mexerDisponivel ? 1 : 0);
 
   return (
     <div className="pagina fe">
@@ -506,6 +533,26 @@ export function TelaConectores({ api, anunciar, aoAtualizar }: Props) {
               <span>{`${nDisponiveis} no catálogo`}</span>
             </div>
             <div className="disponiveis">
+              {mexerDisponivel && (
+                <article>
+                  <div className="topo">
+                    <Marca m={MARCA_MEXER} pequena />
+                    <h3>Mexer no PC</h3>
+                  </div>
+                  <p className="desc">
+                    Acha, organiza e escreve arquivos nas pastas que você escolher. Mudar alguma coisa espera o seu sim.
+                  </p>
+                  <p className="pede">
+                    <Ic n="pc" t={15} e="2" />
+                    Só neste computador
+                  </p>
+                  <div>
+                    <a className="btn sec pequeno" href="#/conectores/mexer">
+                      Ligar
+                    </a>
+                  </div>
+                </article>
+              )}
               {navDisponivel && (
                 <article>
                   <div className="topo">

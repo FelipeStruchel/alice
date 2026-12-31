@@ -3,6 +3,7 @@
 import type {
   Conector,
   ConversaZap,
+  PainelMexer,
   Pedido,
   QuedaConector,
   ResumoNavegador,
@@ -11,6 +12,7 @@ import type {
 import { DISCOS, em, pedidosFeitos, servidorDeFerramentas } from "../../../teste/ferramentasFalso";
 import { pedidosDeLogin, pedidosDeSegredo, servidorDeGuardados } from "../../../teste/guardadosFalso";
 import { cartao, daqui, lembrete, servidorDeLembretes } from "../../../teste/lembretesFalso";
+import { inteiroLigado, pastaMexer, pedidoDaTarefa, pedidosDoMexer, servidorDoMexer } from "../../../teste/mexerFalso";
 import { servidorDoSabe } from "../../../teste/sabeFalso";
 import { servidorComFila } from "../../../teste/servidorAprovacoes";
 import { pedidosDoNavegador } from "../../../teste/servidorNavegador";
@@ -346,6 +348,8 @@ export const servidorDaUrl = () => {
   const fer = q.get("fer");
   // ?fer=cofre|cofre-vazio|cofre-falha|cofre-sem-digital|segredos|logins|conversa:nota,dado: o cofre e os dados
   if (fer && /^(cofre|segredos|logins|conversa)/.test(fer)) return guardadosDaVitrine(fer, s);
+  // ?fer=mexer|mexer-inteiro|mexer-novo|mexer-…|mexer:plano,comando: o Mexer no PC e os cartões dele (#/c/mexer)
+  if (fer?.startsWith("mexer")) return mexerDaVitrine(fer, s);
   if (fer) return ferramentasDaVitrine(fer, s);
   // ?visual=1 põe na lista uma conversa por quadro das respostas visuais (#/c/q-1, #/c/q-13)
   if (q.has("visual")) return visualFalso(s);
@@ -527,6 +531,44 @@ function guardadosDaVitrine(estado: string, base: (url: string, init?: RequestIn
     semSugestoes: estado === "cofre-sem-sugestoes",
     pedidos: estado === "segredos" ? pedidosDeSegredo() : estado === "logins" ? pedidosDeLogin() : undefined,
     conversa: estado.startsWith("conversa:") ? estado.slice(9).split(",") : undefined,
+  }).buscar;
+}
+
+/** O Mexer no PC com os exemplos dos quadros, num estado. */
+function mexerDaVitrine(estado: string, base: (url: string, init?: RequestInit) => Promise<Response>) {
+  const fora = { ligado: false, prazo: null, desde: null, ate: null };
+  const problemas = (["desligado", "sumiu", "mac"] as const).map((problema, i) =>
+    pastaMexer({
+      id: problema,
+      nome: ["Fotos do HD", "RPG", "Documentos"][i],
+      trilha: ["E: › Fotos do HD", "Documentos › RPG", "Documentos"][i],
+      problema,
+    }),
+  );
+  const painel: Record<string, Partial<PainelMexer>> = {
+    "mexer-inteiro": inteiroLigado(),
+    "mexer-rodando": { ...inteiroLigado(), rodando: "x" },
+    "mexer-novo": { ligado: false, pastas: [], ultimas: [] },
+    "mexer-desligado": { ligado: false },
+    "mexer-sem-pastas": { pastas: [], ultimas: [] },
+    "mexer-problemas": { pastas: problemas },
+    "mexer-sozinho": { inteiro: { ...fora, desligou_sozinho: { em: em("0:00"), prazo: "dia" } } },
+  };
+  const GRANDE = "C:\\Users\\marina";
+  return servidorDoMexer(base, {
+    painel: painel[estado],
+    pedidos: estado === "mexer-aprovar" ? [...pedidosDoMexer().slice(0, 6), pedidoDaTarefa()] : undefined,
+    conversa: estado.startsWith("mexer:") ? estado.slice(6).split(",") : undefined,
+    semDigital: estado === "mexer-sem-digital",
+    faltam: {
+      "D:\\Fotos 2024":
+        estado === "mexer-falta" ? "Fotos 2024 está num disco desligado. Ligue o disco e tente de novo." : "",
+    },
+    olhar: {
+      [GRANDE]: { nome: "Seu usuário inteiro", onde: "C: › Usuários › marina", arquivos: 214_000, grande: true },
+      "C:\\Windows": { codigo: "sistema", erro: "Esta pasta é do sistema.", nome: "Windows", onde: "C: › Windows" },
+      "C:\\Users\\marina\\Documents\\RPG": { onde: "Documentos › RPG" },
+    },
   }).buscar;
 }
 

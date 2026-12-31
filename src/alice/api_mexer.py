@@ -92,7 +92,7 @@ class PeloMexer:
         pastas = [{**p, "criar": criar.get(p["id"])} for p in self.pastas.em_ajustes(titulo)]
         ultimas = self.livro.historico(conector=ID, dias=30, limite=12)["itens"]
         rodando = self.livro._q("SELECT id FROM acao WHERE conector=? AND estado=? LIMIT 1", (ID, FAZENDO))
-        campos = ("id", "em", "texto", "sub", "estado", "mudou", "abrir", "conversa", "icone", "fez", "pedido")
+        campos = ("id", "em", "texto", "sub", "estado", "mudou", "abrir", "conversa", "icone", "fez", "ferramenta")
         return {
             "ligado": self.estado.ligado,
             "pastas": pastas,

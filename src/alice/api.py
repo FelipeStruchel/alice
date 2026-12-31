@@ -737,7 +737,10 @@ def criar_app(
         pendentes = f.contar("pendentes")
         # A barra só ganha Aprovações quando há o que aprovar: com WhatsApp ou com algum pedido já feito.
         ativo = zap is not None or pendentes > 0 or f.contar("aprovadas") > 0 or f.contar("recusadas") > 0
-        return {"ativo": ativo, "pendentes": pendentes, "whatsapp": w}
+        r = {"ativo": ativo, "pendentes": pendentes, "whatsapp": w}
+        if nucleo.pastas is not None:  # a barra e a bandeja mostram o PC inteiro ligado o tempo todo
+            r["pc_inteiro"] = nucleo.pastas.estado.inteiro()
+        return r
 
     @app.get("/api/aprovacoes")
     def aprovacoes_listar(aba: Literal["pendentes", "aprovadas", "recusadas"] = "pendentes"):

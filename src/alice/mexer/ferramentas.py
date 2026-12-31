@@ -24,6 +24,9 @@ class Item(BaseModel):
         default="", description="o caminho novo, com o nome do arquivo; pode ter uma pasta que não existe"
     )
     para_pasta: str = Field(default="", description="o id de outra pasta liberada, se vai para outra")
+    o_que: str = Field(
+        default="", description='opcional, igual em todos do mesmo grupo: o que eles são ("instaladores repetidos")'
+    )
 
 
 def servidor() -> MCPServer:

@@ -2,6 +2,7 @@
 import type { NomeDesenho } from "./desenhos";
 import type { CartaoGuardado } from "./guardados";
 import { asHora, noDia } from "./lembretes";
+import type { CartaoMexer } from "./mexer";
 import { ErroDaApi } from "./transporte";
 
 export type TipoArquivo = "foto" | "pdf" | "planilha" | "word" | "texto";
@@ -108,7 +109,7 @@ export type AnexosDaMensagem = {
   arquivos?: Arquivo[];
   pastas?: PastaNaMensagem[];
   leituras?: LeituraPasta[];
-  perguntas?: (PerguntaAlice | CartaoGuardado)[];
+  perguntas?: (PerguntaAlice | CartaoGuardado | CartaoMexer)[];
   fotos?: FotoDaMensagem[];
 };
 /** De onde ela tirou uma lembrança. */

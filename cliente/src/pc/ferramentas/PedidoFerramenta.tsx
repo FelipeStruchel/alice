@@ -4,8 +4,10 @@
  * mudar nesse meio tempo, o núcleo recusa e o pedido volta com o que mudou.
  */
 import { useEffect, useMemo, useState } from "react";
+import { camposDoSim } from "../../comum/useMexer";
 import {
   type ApiAlice,
+  camposVisiveis,
   capitalizar,
   dadosFerramenta,
   horaSemZero,
@@ -15,7 +17,11 @@ import {
   type Pedido,
   propostaDela,
   quemAprovou,
+  type TelaDoPedido,
+  telaDoPedido,
 } from "../../nucleo";
+import { PedidoDoMexer } from "../mexer/Pedido";
+import { useEstiloMexer } from "../mexer/pecas";
 import { Ic, Selo } from "../pecas";
 import type { Acoes } from "../TelaAprovacoes";
 import { ligarDeNovo } from "./DeFora";
@@ -73,13 +79,13 @@ function Pendente(props: Props) {
     setEditando(e);
     aoEditar(e);
   };
-  const aprovar = async (campos?: Record<string, string>) => {
+  const aprovar = async (campos?: Record<string, string>, naoPerguntar = livre) => {
     setMandando(true);
     editar(false);
     await acoes.fazer(
       p,
       async () => {
-        const r = await api.aprovar(p.id, { campos, nao_perguntar: livre, visto: d.marca ?? "" });
+        const r = await api.aprovar(p.id, { campos, nao_perguntar: naoPerguntar, visto: d.marca ?? "" });
         if (r.dados?.regra) props.aoNascer?.({ ...r, aba: "pendentes" });
         return r;
       },
@@ -98,6 +104,26 @@ function Pendente(props: Props) {
     </button>
   );
 
+  const tela = telaDoPedido(p);
+  if (tela && !preso)
+    return (
+      <>
+        {d.mudou && (
+          <Nota>
+            <Resumo texto={d.mudou} />
+          </Nota>
+        )}
+        <DeOnde p={p} />
+        <NoPc
+          key={d.marca}
+          p={p}
+          t={tela}
+          ocupado={mandando}
+          recusar={() => acoes.recusar(p)}
+          aprovar={(campos, nao) => aprovar(campos, nao)}
+        />
+      </>
+    );
   if (editando)
     return (
       <>
@@ -170,7 +196,7 @@ function Pendente(props: Props) {
         <button type="button" className="fe-btn" disabled={!!preso || mandando} onClick={() => aprovar()}>
           {d.sim ?? "Aprovar"}
         </button>
-        {!preso && !!d.campos?.length && (
+        {!preso && camposVisiveis(d.campos).length > 0 && (
           <button type="button" className="fe-btn sec" onClick={() => editar(true)}>
             Editar
           </button>
@@ -178,6 +204,31 @@ function Pendente(props: Props) {
         {recusar}
       </div>
     </>
+  );
+}
+
+/** O mesmo miolo do cartão da conversa, com o plano, a mudança ou o comando. */
+function NoPc({
+  p,
+  t,
+  ocupado,
+  recusar,
+  aprovar,
+}: {
+  p: Pedido;
+  t: TelaDoPedido;
+  ocupado: boolean;
+  recusar: () => void;
+  aprovar: (campos: Record<string, string> | undefined, naoPerguntar: boolean) => void;
+}) {
+  useEstiloMexer();
+  return (
+    <PedidoDoMexer
+      p={p}
+      t={t}
+      solto
+      acoes={{ ocupado, recusar, aprovar: (o) => aprovar(camposDoSim(o), !!o?.nao_perguntar) }}
+    />
   );
 }
 
@@ -193,7 +244,7 @@ function Edicao({
   aoAprovar: (campos: Record<string, string>) => void;
   aoDescartar: () => void;
 }) {
-  const campos = useMemo(() => dadosFerramenta(p)?.campos ?? [], [p]);
+  const campos = useMemo(() => camposVisiveis(dadosFerramenta(p)?.campos), [p]);
   const [digitado, setDigitado] = useState<Record<string, string>>(() =>
     Object.fromEntries(campos.map((c) => [c.chave, mostrarCampo(c, true)])),
   );
