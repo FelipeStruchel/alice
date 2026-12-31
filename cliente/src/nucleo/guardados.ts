@@ -113,7 +113,13 @@ export type CartaoGuardado = { id: string; resolvida: string | null } & (
     }
   | { tipo: "dado_trocar"; dado: string; sobre: string; nome: string; valor: string; antes: string; desde: string }
   | { tipo: "dado_guardar"; sobre: string; nome: string; valor: string }
-  | { tipo: "dado_escrever"; sobre: string; nome: string }
+  | {
+      tipo: "dado_escrever";
+      sobre: string;
+      nome: string;
+      /** onde ele falou disso antes */
+      conversa?: { id: string; mensagem: number; titulo: string };
+    }
   | {
       tipo: "nota_sugerida";
       sugestao: string;

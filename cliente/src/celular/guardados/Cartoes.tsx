@@ -23,7 +23,11 @@ import { CIFRADA, TrocarSegredo, usePastas } from "./Escrever";
 import { Bolas, CampoTexto, Chip, EscolhaPasta, Link, Marca, QuandoVence, usePareado, useRevelar } from "./pecas";
 
 type De<K extends CartaoGuardado["tipo"]> = Extract<CartaoGuardado, { tipo: K }>;
-export type Ir = { item: (id: string) => void; nota: (id: string) => void };
+export type Ir = {
+  item: (id: string) => void;
+  nota: (id: string) => void;
+  conversa: (id: string, titulo: string, mensagem?: number) => void;
+};
 type Mudar = (c: CartaoGuardado, novos: CartaoGuardado[]) => void;
 
 /** `ultima`: numa resposta antiga ficam só as linhas do que foi guardado, sem as perguntas. */
@@ -244,7 +248,7 @@ function EscreverAqui({
   );
 }
 
-function Escrever({ c, clicar, parado }: DoCartao & { c: De<"dado_escrever"> }) {
+function Escrever({ c, ir, clicar, parado }: DoCartao & { c: De<"dado_escrever"> }) {
   const [abriu, setAbriu] = useState(false);
   const [valor, setValor] = useState("");
   if (abriu)
@@ -260,7 +264,7 @@ function Escrever({ c, clicar, parado }: DoCartao & { c: De<"dado_escrever"> }) 
       />
     );
   return (
-    <View style={f.botoes}>
+    <View style={[f.botoes, { alignItems: "center" }]}>
       <Btn
         rotulo={`Escrever ${c.nome.charAt(0).toLowerCase()}${c.nome.slice(1)}`}
         tipo="secundario"
@@ -268,6 +272,12 @@ function Escrever({ c, clicar, parado }: DoCartao & { c: De<"dado_escrever"> }) 
         style={s.botao}
         onPress={() => setAbriu(true)}
       />
+      {c.conversa && (
+        <Link
+          rotulo="Ver a conversa"
+          aoTocar={() => c.conversa && ir.conversa(c.conversa.id, c.conversa.titulo, c.conversa.mensagem)}
+        />
+      )}
     </View>
   );
 }

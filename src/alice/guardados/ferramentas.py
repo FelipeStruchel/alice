@@ -104,6 +104,22 @@ class DeGuardados:
         finally:
             con.close()
 
+    def _onde_falou(self, episodio: str) -> dict[str, Any]:
+        """A outra conversa em que ele falou disso, para o "Ver a conversa"."""
+        db = self.pasta / "conversas.db"
+        if not episodio.strip() or not db.exists():
+            return {}
+        con = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True, timeout=10)
+        try:
+            r = con.execute(
+                "SELECT m.id, c.id, c.titulo FROM mensagem m JOIN conversa c ON c.id=m.conversa_id"
+                " WHERE m.episodio_id=? AND c.id<>? ORDER BY m.id DESC LIMIT 1",
+                (episodio.strip(), self.conversa),
+            ).fetchone()
+        finally:
+            con.close()
+        return {"conversa": {"id": r[1], "mensagem": r[0], "titulo": r[2] or "Conversa"}} if r else {}
+
     def _de(self) -> dict[str, Any]:
         return {"tipo": "conversa", "conversa": self.conversa, "em": agora()} if self.conversa else {"tipo": "aqui"}
 
@@ -169,8 +185,10 @@ class DeGuardados:
         return {"ok": True, "situacao": "precisa_do_clique", "mensagem": "Nada foi guardado. Diga o valor, de onde "
                 "veio e pergunte se guarda nos dados; os botões aparecem embaixo."}  # fmt: skip
 
-    def escrever(self, sobre: str, nome: str) -> dict[str, Any]:
-        self._cartao("dado_escrever", sobre=uma_linha(sobre, 80), nome=uma_linha(nome, 80))
+    def escrever(self, sobre: str, nome: str, lembranca: str = "") -> dict[str, Any]:
+        self._cartao(
+            "dado_escrever", sobre=uma_linha(sobre, 80), nome=uma_linha(nome, 80), **self._onde_falou(lembranca)
+        )
         return {"ok": True, "situacao": "aparece um botão para ela escrever o valor. Diga que você não tem certeza."}
 
     def sugerir_nota(
@@ -311,9 +329,10 @@ def registrar(srv: Any, pasta: Path) -> DeGuardados:
         return f.de_outra_pessoa(sobre, nome, valor, quem or "outra pessoa")
 
     @srv.tool()
-    def oferecer_escrever_dado(sobre: str, nome: str) -> dict[str, Any]:
-        """Quando ela pergunta um valor exato que não está em Dados e notas: oferece um botão para ela escrever."""
-        return f.escrever(sobre, nome)
+    def oferecer_escrever_dado(sobre: str, nome: str, episodio_id: str = "") -> dict[str, Any]:
+        """Quando ela pergunta um valor exato que não está em Dados e notas: oferece um botão para ela escrever.
+        `episodio_id`: o da lembrança do recall em que ela falou disso, para aparecer também "Ver a conversa"."""
+        return f.escrever(sobre, nome, episodio_id)
 
     @srv.tool()
     def sugerir_nota(

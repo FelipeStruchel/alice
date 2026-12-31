@@ -723,7 +723,7 @@ export function Conversa({
                   abrirCofre={abrirCofre}
                   trocarArquivo={trocarArquivo}
                   perguntas={perguntas}
-                  irGuardado={{ item: abrirItem, nota: abrirDado }}
+                  irGuardado={{ item: abrirItem, nota: abrirDado, conversa: abrirConversa }}
                   sincronizar={sincronizar}
                   conversa={daConversa}
                   verAprovacoes={verAprovacoes}

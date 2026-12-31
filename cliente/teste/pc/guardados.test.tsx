@@ -182,4 +182,10 @@ describe("na conversa", () => {
     await waitFor(() => expect(s.mandados.at(-1)?.corpo).toMatchObject({ valor: "chave-secreta" }));
     await waitFor(() => expect(document.body.innerHTML).not.toContain("chave-secreta"));
   });
+
+  it("sem o valor exato, dá para escrever ou ver onde ele falou disso", async () => {
+    abrir("#/c/guardados", { conversa: ["escrever"] });
+    expect(await screen.findByRole("button", { name: "Escrever modelo do filtro" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ver a conversa" }).getAttribute("href")).toBe("#/c/c-casa/m/41");
+  });
 });

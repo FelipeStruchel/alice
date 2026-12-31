@@ -282,3 +282,14 @@ def test_o_no_repassa_as_rotas_novas_e_so_elas():
     for nao in ("cofre/historico", "cofre/a/valor", "cofre/itens/a/entregar"):
         with pytest.raises(proxy.PedidoInvalido):
             proxy.validar({"metodo": "GET", "caminho": f"/api/{nao}"})
+
+
+def test_sem_o_valor_exato_oferece_escrever_e_ver_onde_ele_falou(m):
+    m.dizer("acho que o filtro da água é um FX")
+    antiga = m.n.conversas.mensagens(m.conversa)[-2]
+    outra = m.n.conversas.criar()["id"]
+    m.conversa, primeira = outra, m.conversa
+    (c,) = m.dizer("qual o modelo do filtro?", lambda f: f.escrever("Casa", "Modelo", antiga["episodio_id"]))
+    assert c["conversa"]["id"] == primeira and c["conversa"]["mensagem"] == antiga["id"]
+    (c,) = m.dizer("e o da geladeira?", lambda f: f.escrever("Casa", "Geladeira", "inventado"))
+    assert "conversa" not in c

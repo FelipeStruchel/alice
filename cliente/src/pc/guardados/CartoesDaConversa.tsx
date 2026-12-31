@@ -8,6 +8,7 @@ import {
   daquiA,
   diaDoMes,
   frasesDoEscondido,
+  hashDaMensagem,
   type PastaCofre,
   soLinha,
   type Vence,
@@ -371,6 +372,11 @@ function Escrever({ c, clicar, ocupado }: { c: De<"dado_escrever">; clicar: Clic
         <button type="button" className="fe-btn sec" onClick={() => setAbriu(true)}>
           Escrever {c.nome.charAt(0).toLowerCase() + c.nome.slice(1)}
         </button>
+        {c.conversa && (
+          <a className="fe-link" href={hashDaMensagem(c.conversa.id, c.conversa.mensagem)} title={c.conversa.titulo}>
+            Ver a conversa
+          </a>
+        )}
       </div>
     );
   return (

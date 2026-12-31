@@ -471,7 +471,16 @@ export const cartoesDaConversa = (): Record<string, CartaoGuardado[]> => ({
       desde: "2026-12-15",
     },
   ],
-  escrever: [{ id: "q-escr", resolvida: null, tipo: "dado_escrever", sobre: "Casa", nome: "Modelo do filtro" }],
+  escrever: [
+    {
+      id: "q-escr",
+      resolvida: null,
+      tipo: "dado_escrever",
+      sobre: "Casa",
+      nome: "Modelo do filtro",
+      conversa: { id: "c-casa", mensagem: 41, titulo: "Coisas da casa" },
+    },
+  ],
   mostrar: [
     {
       id: "q-most",
