@@ -26,6 +26,7 @@ from .nucleo import Nucleo
 PEDACO_CELULAR = 192 * 1024
 PEDACO_PC = 768 * 1024
 CABECALHO_APARELHO = "x-alice-aparelho"
+NO_PC = "no_pc"  # a pergunta continua no computador, com um aviso lá
 STATUS = {"sumiu": 404, "senha": 422, "tipo": 415, "tamanho": 413, "espaco": 507}
 
 
@@ -54,6 +55,7 @@ class Caminho(BaseModel):
 
 class Liberar(Caminho):
     alcance: Literal["conversa", "sempre"] = "conversa"
+    assim_mesmo: bool = False  # a pasta é muito grande, a tela avisou e ele quis mesmo assim
 
 
 class DaPasta(BaseModel):
@@ -109,6 +111,16 @@ def rotas_arquivos(app: FastAPI, nucleo: Nucleo) -> None:
     @app.exception_handler(PastaInexistente)
     async def _sem_pasta(_: Request, __: PastaInexistente) -> JSONResponse:
         return JSONResponse({"erro": "essa pasta não está mais na lista", "codigo": "inexistente"}, status_code=404)
+
+    def do_lembrete(x: dict[str, Any]) -> tuple[str, str]:
+        """Liberar pasta e ligar o PC inteiro são só no computador: o celular deixa o aviso esperando lá."""
+        d = json.loads(x["dados"])
+        if x["tipo"] == "pasta":
+            return f"Liberar a pasta {d.get('nome') or 'que você pediu'}?", "Você pediu pelo celular."
+        if x["tipo"] == "mexer_aviso" and d.get("o_que") == "inteiro":
+            para = str(d.get("para") or "").strip().rstrip(".")
+            return "Ligar o PC inteiro?", f"Você pediu pelo celular{f', para {para}' if para else ''}."
+        raise HTTPException(422, "isso não espera o computador")
 
     # --- mandar ------------------------------------------------------------------------------------
     @rotas.get("/api/arquivos")
@@ -283,11 +295,16 @@ def rotas_arquivos(app: FastAPI, nucleo: Nucleo) -> None:
     @rotas.post("/api/perguntas/{qid}")
     def resolver(qid: str, r: Resolver) -> dict[str, Any]:
         """O que ele respondeu nos botões embaixo de uma resposta. Só tira os botões: quem manda mensagem é a tela."""
-        if not a.x("UPDATE pergunta SET resolvida=? WHERE id=? AND resolvida IS NULL", (r.como, qid)) and not a.q(
-            "SELECT 1 FROM pergunta WHERE id=?", (qid,)
-        ):
+        x = next((dict(x) for x in a.q("SELECT * FROM pergunta WHERE id=?", (qid,))), None)
+        if x is None:
             raise HTTPException(404, "não existe mais")
-        x = a.q("SELECT * FROM pergunta WHERE id=?", (qid,))[0]
+        lembrete = do_lembrete(x) if r.como == NO_PC else None
+        # "no_pc" não resolve de vez: a pergunta fica esperando no computador, que ainda responde a ela
+        mudou = a.x("UPDATE pergunta SET resolvida=? WHERE id=? AND (resolvida IS NULL OR resolvida=?)",
+                    (r.como, qid, "" if r.como == NO_PC else NO_PC))  # fmt: skip
+        x["resolvida"] = r.como if mudou else x["resolvida"]
+        if mudou and lembrete and nucleo.aprovacoes is not None:
+            nucleo.aprovacoes.avisar(*lembrete, f"c/{x['conversa_id']}", NO_PC)
         return {"id": x["id"], "tipo": x["tipo"], "resolvida": x["resolvida"], **json.loads(x["dados"])}
 
     # --- só no PC ------------------------------------------------------------------------------------------
@@ -317,13 +334,15 @@ def rotas_arquivos(app: FastAPI, nucleo: Nucleo) -> None:
     @no_pc.post("/pastas/olhar")
     def olhar(c: Caminho) -> dict[str, Any]:
         v = ps.olhar(c.caminho, c.conversa)
-        return {k: v[k] for k in ("nome", "arquivos", "ja_pode", "alcance")}
+        return {k: v[k] for k in ("nome", "onde", "arquivos", "mais", "grande", "ja_pode", "alcance", "modo",
+                                  "dentro_de")}  # fmt: skip
 
     @no_pc.post("/pastas", status_code=201)
     def liberar(c: Liberar) -> dict[str, Any]:
         if c.alcance == "conversa" and (not c.conversa or nucleo.conversas.obter(c.conversa) is None):
             raise HTTPException(422, "falta a conversa")
-        p = ps.liberar(c.caminho, c.alcance, c.conversa)
+        ja = ps.olhar(c.caminho, c.conversa)  # numa pasta em que ela já escreve, deixar ler não tira nada
+        p = ps.liberar(c.caminho, c.alcance, c.conversa, modo=ja["modo"] or "ler", assim_mesmo=c.assim_mesmo)
         return {"id": p["id"], "nome": p["nome"], "alcance": p["alcance"]}
 
     @no_pc.get("/pastas/{pid}/tirar")

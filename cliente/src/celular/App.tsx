@@ -20,6 +20,8 @@ import { ItemDoCofre } from "./guardados/Item";
 import { NotaDeDados } from "./guardados/NotaAberta";
 import { useAvisosDoCofre } from "./guardados/vencimentos";
 import { ProvedorDeLembretes, useLembretes } from "./lembretes";
+import { ProvedorDoMexer } from "./mexer/contexto";
+import { PainelDoMexer } from "./mexer/Painel";
 import { Aprovacoes } from "./telas/Aprovacoes";
 import { Avisos } from "./telas/Avisos";
 import { ConectorAgenda, Conectores } from "./telas/Conectores";
@@ -71,6 +73,7 @@ type Tela =
   | { nome: "editar"; pedido: Pedido }
   | { nome: "historico" }
   | { nome: "semPerguntar" }
+  | { nome: "mexer" }
   | { nome: "pedidoNav"; pedido: Pedido; chave: number }
   | { nome: "pedidoConvite"; pedido: Pedido; chave: number }
   | { nome: "navegador" }
@@ -196,6 +199,12 @@ function Navegacao() {
       if ("cofre" in t) {
         const item: Tela = { nome: "itemCofre", id: t.cofre, trocar: true, chave: chave++ };
         setPilhas((p) => ({ ...p, mais: [RAIZ.mais, { nome: "cofre" }, item] }));
+        setAba("mais");
+        return;
+      }
+      if ("mexer" in t) {
+        if (t.mexer === "pedido") return setAba("aprovacoes");
+        setPilhas((p) => ({ ...p, mais: [RAIZ.mais, { nome: "conectores" }, { nome: "mexer" }] }));
         setAba("mais");
         return;
       }
@@ -398,6 +407,9 @@ function Navegacao() {
     case "semPerguntar":
       tela = <SemPerguntar voltar={voltar} />;
       break;
+    case "mexer":
+      tela = <PainelDoMexer voltar={voltar} abrirHistorico={() => ir({ nome: "historico" })} />;
+      break;
     case "pedidoNav":
       tela = (
         <PedidoNavegador
@@ -498,6 +510,7 @@ function Navegacao() {
           abrir={(n) => ir({ nome: "conector", conector: n })}
           abrirHistorico={() => ir({ nome: "historico" })}
           abrirSemPerguntar={() => ir({ nome: "semPerguntar" })}
+          abrirMexer={() => ir({ nome: "mexer" })}
           abrirWhatsApp={() => ir({ nome: "whatsapp" })}
           abrirNavegador={() => ir({ nome: "navegador" })}
           abrirPedido={(p) => ir({ nome: "pedidoNav", pedido: p, chave: chave++ })}
@@ -567,10 +580,18 @@ function Navegacao() {
   return (
     <ProvedorDeConversas api={conexao.api} estado={conexao.estado}>
       <ProvedorDeArquivos>
-        <View style={{ flex: 1, backgroundColor: cor.papel }}>
-          <View style={{ flex: 1 }}>{tela}</View>
-          {comAbas && <Abas atual={aba} ir={setAba} pendentes={pendentes} atrasados={lembretes.atrasados} />}
-        </View>
+        <ProvedorDoMexer
+          api={conexao.api}
+          pcLigado={pcLigado}
+          inteiro={resumo?.pc_inteiro}
+          aberta={atual.nome === "conversa" ? atual.id : null}
+          aoMudar={carregarResumo}
+        >
+          <View style={{ flex: 1, backgroundColor: cor.papel }}>
+            <View style={{ flex: 1 }}>{tela}</View>
+            {comAbas && <Abas atual={aba} ir={setAba} pendentes={pendentes} atrasados={lembretes.atrasados} />}
+          </View>
+        </ProvedorDoMexer>
       </ProvedorDeArquivos>
     </ProvedorDeConversas>
   );

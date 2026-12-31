@@ -69,7 +69,7 @@ class PeloPortao:
                 continue
             for f in c.ferramentas:
                 padrao = modo_padrao(c, f)
-                if padrao == "pergunta":
+                if padrao == "pergunta" or c.acao(f).get("oculta"):
                     continue
                 a = c.acao(f)
                 out.append({

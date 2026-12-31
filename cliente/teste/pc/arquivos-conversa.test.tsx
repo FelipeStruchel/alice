@@ -262,7 +262,7 @@ describe("ler direto de uma pasta", () => {
         ],
       },
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Escolher a pasta" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Liberar contas" }));
     expect(await screen.findByRole("group", { name: "Posso ler a pasta Contas de 2026?" })).toBeInTheDocument();
     expect(screen.getByText("Pasta, 38 arquivos")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Só nesta conversa/)).toBeChecked();
@@ -282,21 +282,27 @@ describe("ler direto de uma pasta", () => {
       { mensagens: perguntou({ tipo: "pasta", nome: "x" }) },
       { ponte: ponte({ escolherPasta: async () => "/docs/Contas" }) },
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Escolher a pasta" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Liberar x" }));
     const grupo = await screen.findByRole("group", { name: "Posso ler a pasta Contas?" });
     fireEvent.click(within(grupo).getByRole("button", { name: "Agora não" }));
     expect(await screen.findByText(/^Tudo bem, não abri a pasta\./)).toBeInTheDocument();
     expect(s.pedidos.some((p) => p.caminho === "/api/no-pc/pastas")).toBe(false);
   });
 
-  it("uma pasta ampla demais não entra", async () => {
-    montar(
+  it("uma pasta muito grande avisa antes, e ele decide", async () => {
+    const s = montar(
       "#/c/c-hoje",
       { mensagens: perguntou({ tipo: "pasta", nome: "x" }) },
       { ponte: ponte({ escolherPasta: async () => "/" }) },
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Escolher a pasta" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Essa pasta tem quase tudo do seu computador.");
+    fireEvent.click(await screen.findByRole("button", { name: "Liberar x" }));
+    expect(await screen.findByText("Essa pasta tem quase tudo do seu computador.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Deixar ler" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ler assim mesmo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Deixar ler" }));
+    await waitFor(() =>
+      expect(s.pedidos.find((p) => p.caminho === "/api/no-pc/pastas")?.corpo).toMatchObject({ assim_mesmo: true }),
+    );
   });
 
   it("mostra o que ela leu e abre um deles; a escolha vai como mensagem", async () => {
@@ -356,9 +362,9 @@ describe("ler direto de uma pasta", () => {
   });
 });
 
-it("Ajustes conta os arquivos, apaga tudo com pergunta e tira o acesso a uma pasta com Desfazer", async () => {
+it("Ajustes conta os arquivos, apaga tudo com pergunta e leva às pastas", async () => {
   const p1 = pasta({ id: "p1", nome: "Contas" });
-  const s = montar(
+  const _s = montar(
     "#/computador/ajustes",
     { arquivos: [arquivo({ nome: "a.pdf" }), arquivo({ nome: "b.pdf" })], pastas: [p1] },
     {
@@ -373,15 +379,7 @@ it("Ajustes conta os arquivos, apaga tudo com pergunta e tira o acesso a uma pas
   fireEvent.click(screen.getByRole("button", { name: "Apagar os 2" }));
   expect((await screen.findAllByText("2 arquivos apagados. Liberei 3 MB.")).length).toBeGreaterThan(0);
 
-  fireEvent.click(screen.getByRole("button", { name: "Tirar o acesso a Contas" }));
-  const d = await screen.findByRole("dialog", { name: "Tirar o acesso a Contas?" });
-  expect(within(d).getByLabelText("Esquecer também o que aprendi com ela")).not.toBeChecked();
-  expect(within(d).getByText("3 lembranças, como o total de luz do ano.")).toBeInTheDocument();
-  fireEvent.click(within(d).getByRole("button", { name: "Tirar o acesso" }));
-  expect((await screen.findAllByText("Não leio mais Contas.")).length).toBeGreaterThan(0);
-  expect(s.pedidos.some((p) => p.caminho === "/api/no-pc/pastas/p1/tirar?esquecer=false")).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
-  expect(await screen.findByRole("button", { name: "Tirar o acesso a Contas" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Mexer no PC/ })).toHaveAttribute("href", "#/conectores/mexer");
 });
 
 it("a nota de uma lembrança de arquivo mostra o trecho e abre na página certa", async () => {

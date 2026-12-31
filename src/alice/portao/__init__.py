@@ -14,5 +14,18 @@ def conectores_ligados(pasta: str | Path) -> list[Any]:
     do_catalogo = carregar()
     if (nav := navegador.conector()) is not None and all(c.id != nav.id for c in do_catalogo):
         do_catalogo.append(nav)
+    if (peca := mexer(pasta)) is not None:
+        do_catalogo.append(peca)
     ja = {c.id for c in do_catalogo}
     return do_catalogo + [c for c in fora.carregar(pasta) if c.id not in ja]
+
+
+def mexer(pasta: str | Path) -> Any:
+    """O Mexer no PC (``alice.mexer``), se ele não desligou."""
+    import contextlib
+
+    from ..mexer.conector import conector
+    from ..mexer.estado import Estado
+
+    with contextlib.closing(Estado(pasta)) as e:
+        return conector() if e.ligado else None

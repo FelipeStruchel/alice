@@ -2,6 +2,7 @@
 import type { AnexosDaMensagem, ArquivoDoPedido, OrigemLembranca, TipoArquivo } from "./arquivos";
 import type { AcaoDoPedido, QuedaConector, SituacaoFerramenta } from "./ferramentas";
 import type { CartaoAlice, Lembrete } from "./lembretes";
+import type { PcInteiro } from "./mexer";
 
 export type Conversa = {
   id: string;
@@ -187,6 +188,8 @@ export type ResumoAprovacoes = {
   ativo: boolean;
   pendentes: number;
   whatsapp: { configurado: boolean; conexao: ConexaoWhatsApp; pausado: boolean };
+  /** o PC inteiro ligado aparece na barra o tempo todo (um PC com a versão antiga não manda) */
+  pc_inteiro?: PcInteiro;
 };
 
 export type ConversaZap = {

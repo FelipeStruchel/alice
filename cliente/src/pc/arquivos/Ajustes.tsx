@@ -1,10 +1,9 @@
 /** Ajustes > Este app: os arquivos das conversas e as pastas que a Alice pode ler neste computador. */
 import { useCallback, useEffect, useState } from "react";
-import { type ApiAlice, fraseAprendi, linhaDaPasta, type PastaLiberada, type ResumoArquivos } from "../../nucleo";
+import type { ApiAlice, PastaLiberada, ResumoArquivos } from "../../nucleo";
 import { ponte } from "../appPc";
 import { Caixa, Ic, useEstiloAprovacoes } from "../pecas";
 import { useDialogo } from "./Apagar";
-import { useArquivos } from "./contexto";
 import { Aviso, useEstiloArquivos } from "./pecas";
 
 const DEU_ERRADO = "Não consegui fazer isso agora. Tente de novo.";
@@ -27,7 +26,7 @@ export function ArquivosEmAjustes({ api, anunciar }: { api: ApiAlice; anunciar: 
   return (
     <>
       <Arquivos api={api} resumo={resumo} anunciar={anunciar} aoMudar={carregar} />
-      {pastas && <Pastas api={api} pastas={pastas} anunciar={anunciar} aoMudar={carregar} />}
+      {pastas && <Pastas quantas={pastas.length} />}
     </>
   );
 }
@@ -119,148 +118,22 @@ function Arquivos({
   );
 }
 
-function Pastas({
-  api,
-  pastas,
-  anunciar,
-  aoMudar,
-}: {
-  api: ApiAlice;
-  pastas: PastaLiberada[];
-  anunciar: (t: string) => void;
-  aoMudar: () => void;
-}) {
-  const app = ponte();
-  const { mudou } = useArquivos();
-  const [tirando, setTirando] = useState<{ p: PastaLiberada; lembrancas: number; assuntos: string[] } | null>(null);
-  const [esquecer, setEsquecer] = useState(false);
-  const [tirada, setTirada] = useState<{ id: string; nome: string; esquecidas: number } | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  const tentar = async (f: () => Promise<unknown>) => {
-    setErro(null);
-    try {
-      await f();
-    } catch (e) {
-      setErro((e as Error).message || DEU_ERRADO);
-    }
-    aoMudar();
-    mudou();
-  };
-  const escolher = () =>
-    tentar(async () => {
-      const c = await app?.escolherPasta?.();
-      if (!c) return;
-      const p = await api.liberarPasta(c, "sempre", null);
-      setTirada(null);
-      anunciar(`Já posso ler ${p.nome}.`);
-    });
-  const agora = new Date();
-  const botao = app?.escolherPasta && (
-    <button className="lb-btn sec" type="button" onClick={escolher}>
-      {pastas.length ? "Escolher outra pasta" : "Escolher uma pasta"}
-    </button>
-  );
+/** O que ela pode em cada pasta mora em Conectores, junto com o resto do que ela mexe no computador. */
+function Pastas({ quantas }: { quantas: number }) {
   return (
     <section className="aq-ajustes">
-      <h2>Pastas que a Alice pode ler</h2>
-      <p className="aj-apoio">Ela só lê, e só quando você pede. Não muda nem apaga nada nelas.</p>
-      {tirada && (
-        <div className="lb-linha ok" role="status">
-          <Ic n="check" t={20} e="2.1" />
-          <span className="lb-texto">{`Não leio mais ${tirada.nome}.`}</span>
-          <span className="lb-links">
-            <button
-              className="lb-link"
-              type="button"
-              onClick={() =>
-                tentar(async () => {
-                  await api.voltarPasta(tirada.id);
-                  setTirada(null);
-                })
-              }
-            >
-              Desfazer
-            </button>
+      <h2>Pastas deste computador</h2>
+      <div className="aj-linha">
+        <div className="aj-texto">
+          <span className="aj-rotulo">
+            {quantas ? `${quantas} ${quantas === 1 ? "pasta liberada" : "pastas liberadas"}` : "Nenhuma pasta liberada"}
           </span>
+          <span>Quais ela vê, e onde pode escrever, fica em Conectores, em Mexer no PC.</span>
         </div>
-      )}
-      {!pastas.length && (
-        <div className="aj-linha">
-          <div className="aj-texto">
-            <span className="aj-rotulo">Nenhuma pasta ainda</span>
-            <span>Solte uma pasta numa conversa ou escolha uma aqui.</span>
-          </div>
-          {botao}
-        </div>
-      )}
-      {pastas.map((p) => {
-        const l = linhaDaPasta(p, agora);
-        return (
-          <div key={p.id} className="aj-linha">
-            <div className="aj-texto">
-              <span className="aj-rotulo">{p.nome}</span>
-              <span className={l.tom || undefined}>{l.texto}</span>
-            </div>
-            {p.problema === "sumiu" && app?.escolherPasta && (
-              <button
-                className="lb-btn sec"
-                type="button"
-                aria-label={`Achar a pasta ${p.nome}`}
-                onClick={() =>
-                  tentar(async () => {
-                    const c = await app.escolherPasta?.();
-                    if (c) await api.acharPasta(p.id, c);
-                  })
-                }
-              >
-                Achar a pasta
-              </button>
-            )}
-            <button
-              className="lb-btn texto perigo"
-              type="button"
-              aria-label={`Tirar o acesso a ${p.nome}`}
-              onClick={() =>
-                tentar(async () => {
-                  setEsquecer(false);
-                  setTirando({ p, ...(await api.antesDeTirarPasta(p.id)) });
-                })
-              }
-            >
-              Tirar o acesso
-            </button>
-          </div>
-        );
-      })}
-      {pastas.length > 0 && botao}
-      {erro && <Aviso>{erro}</Aviso>}
-      {tirando && (
-        <Pergunta
-          titulo={`Tirar o acesso a ${tirando.p.nome}?`}
-          texto="Paro de ler essa pasta agora, em todas as conversas. Os arquivos continuam nela, e nada é apagado."
-          sim="Tirar o acesso"
-          fazer={async () => {
-            const r = await api.tirarPasta(tirando.p.id, esquecer);
-            setTirada(r);
-            anunciar(`Não leio mais ${r.nome}.`);
-            mudou();
-          }}
-          aoFechar={() => {
-            setTirando(null);
-            aoMudar();
-          }}
-        >
-          {tirando.lembrancas > 0 && (
-            <>
-              <label>
-                <input type="checkbox" checked={esquecer} onChange={(e) => setEsquecer(e.target.checked)} />
-                Esquecer também o que aprendi com ela
-              </label>
-              <p className="aq-aprendi">{fraseAprendi(tirando)}</p>
-            </>
-          )}
-        </Pergunta>
-      )}
+        <a className="lb-btn sec" href="#/conectores/mexer">
+          Abrir Mexer no PC
+        </a>
+      </div>
     </section>
   );
 }
@@ -271,14 +144,12 @@ function Pergunta({
   sim,
   fazer,
   aoFechar,
-  children,
 }: {
   titulo: string;
   texto: string;
   sim: string;
   fazer: () => Promise<void>;
   aoFechar: () => void;
-  children?: React.ReactNode;
 }) {
   const dlg = useDialogo(aoFechar);
   const [ocupado, setOcupado] = useState(false);
@@ -288,7 +159,6 @@ function Pergunta({
       <div>
         <h2>{titulo}</h2>
         <p>{texto}</p>
-        {children}
         {erro && <Aviso>{erro}</Aviso>}
         <div className="aq-botoes">
           <button className="lb-btn sec" type="button" onClick={() => dlg.current?.close()}>

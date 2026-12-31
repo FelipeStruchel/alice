@@ -45,6 +45,8 @@ _ROTAS = re.compile(
     rf"|sugestoes(/{_SEG}/(guardar|dispensar|desfazer))?|guardados/{_SEG}/{_SEG}"
     # o que ela faz sem perguntar e tudo o que ela fez: o celular vê, tira a permissão e desfaz
     rf"|portao/(regras(/{_SEG}(/voltar)?)?|padrao|historico|acoes/{_SEG}/(desfazer|parar))"
+    # mexer no PC: o celular vê, desfaz, passa uma pasta para só ler, tira o acesso e desliga o PC inteiro
+    rf"|mexer(/(acoes/{_SEG}(/(refazer|continuar))?|pastas/{_SEG}/(modo|tirar)|inteiro/desligar))?"
     # conectores: o celular vê, muda o aviso e desconecta; conectar, aprovar convite e ligar um de fora do catálogo
     # ficam no PC
     rf"|conectores-fora|conectores(/{_SEG}(/(preferencias|ligar-de-novo))?)?)$"

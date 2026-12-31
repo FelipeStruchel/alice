@@ -37,6 +37,8 @@ class Conector:
     manifesto: dict[str, Any]
     # o endereço do servidor dele, quando não sai do manifesto (o navegador, que já está ligado numa porta)
     alvo_proprio: Callable[[Any], Any] | None = None
+    # uma peça da própria Alice, sem outro programa: ``local(pasta)`` diz as ferramentas e o jeito faz (``alice.mexer``)
+    local: Callable[[Any], Any] | None = None
     fora: bool = False  # ligado por ele, de fora do catálogo: ninguém conferiu, tudo pergunta (``portao.fora``)
 
     @property

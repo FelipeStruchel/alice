@@ -111,8 +111,13 @@ class No:
                 elif self.sessao is not None:
                     d = (await self.api.get("/api/avisos", params={"desde": desde})).json()
                     for a in d["avisos"]:
-                        if a.get("tipo") not in ("lembrete", "lembretes"):
-                            corpo = {"titulo": a["titulo"], "texto": a["texto"], "caminho": a["caminho"]}
+                        if a.get("tipo") not in ("lembrete", "lembretes", "no_pc"):  # este é só para o computador
+                            corpo = {
+                                "titulo": a["titulo"],
+                                "texto": a["texto"],
+                                "caminho": a["caminho"],
+                                "tipo": a.get("tipo") or "",
+                            }
                             for ap in self.estado.aparelhos().values():
                                 await self.enviar(ap, "aviso", corpo, push=corpo)
                         desde = int(a["seq"])

@@ -231,3 +231,4 @@ dialog.aq-apagar{max-width:480px;padding:24px;box-shadow:0 16px 40px rgba(27,31,
   .aq-corpo .aq-papel{padding:32px 24px}
   .aq-previa header{flex-wrap:wrap}
 }
+.aq-grande{display:flex;flex-direction:column;gap:14px;padding:14px 0 4px;max-width:640px}

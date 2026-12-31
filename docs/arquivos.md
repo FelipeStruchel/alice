@@ -34,8 +34,9 @@ Uma página sem texto (escaneada) vai como imagem. Os arquivos que ela monta pas
 ## Pastas do PC
 
 Liberar é só no PC (`/api/no-pc/...`, que o nó não repassa ao celular), para uma conversa ou para qualquer uma. A leitura
-é presa à pasta: caminho resolvido, sem sair por `..`, atalho ou link, e as pastas amplas demais (a do usuário, o disco,
-a da própria Alice) são recusadas. Ela só lê: nada ali é mudado, apagado ou copiado sem você pedir.
+é presa à pasta: caminho resolvido, sem sair por `..`, atalho ou link. Uma pasta grande demais (a do usuário, o disco)
+avisa antes, e a do sistema e a da própria Alice são recusadas. A lista fica em Conectores, em **Mexer no PC**, onde você
+também deixa ela criar e mudar arquivos: [docs/mexer-no-pc.md](mexer-no-pc.md).
 
 ## Mandar para alguém
 

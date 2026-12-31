@@ -3,15 +3,19 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import {
   type Anexo,
   type ApiAlice,
+  CONTINUAM_FORA,
   type Escolhido,
   FilaDeAnexos,
+  FRASE_GRANDE,
   FRASE_LEIO,
   FRASE_NAO_ABRI_PASTA,
   linhaDoAnexo,
+  quantosArquivos,
   type ResumoArquivos,
   tipoPeloNome,
 } from "../../nucleo";
 import { type PonteApp, ponte } from "../appPc";
+import { Nota, useEstiloFerramentas } from "../ferramentas/pecas";
 import { Ic } from "../pecas";
 import { Aviso, Folhinha, PastaDesenho, useEstiloArquivos } from "./pecas";
 
@@ -49,7 +53,15 @@ export async function escolhido(f: File, nome = f.name): Promise<Escolhido> {
   };
 }
 
-type PedidoDePasta = { caminho: string; nome: string; arquivos: number; aoLiberar?: () => void };
+type PedidoDePasta = {
+  caminho: string;
+  nome: string;
+  arquivos: number;
+  mais: boolean;
+  /** tem quase tudo do computador: avisa antes de perguntar */
+  grande: boolean;
+  aoLiberar?: () => void;
+};
 
 export type CaixaDeArquivos = ReturnType<typeof useCaixaDeArquivos>;
 
@@ -94,7 +106,7 @@ export function useCaixaDeArquivos(api: ApiAlice, conversa: () => Promise<string
       if (p.ja_pode) {
         fila.porPasta({ id: p.ja_pode, nome: p.nome, arquivos: p.arquivos, alcance: p.alcance ?? "conversa" });
         aoLiberar?.();
-      } else setPedido({ caminho, nome: p.nome, arquivos: p.arquivos, aoLiberar });
+      } else setPedido({ caminho, nome: p.nome, arquivos: p.arquivos, mais: p.mais, grande: p.grande, aoLiberar });
     } catch (e) {
       fila.avisar((e as Error).message);
     }
@@ -106,7 +118,7 @@ export function useCaixaDeArquivos(api: ApiAlice, conversa: () => Promise<string
   async function deixarLer(alcance: "conversa" | "sempre") {
     if (!pedido) return;
     try {
-      const p = await api.liberarPasta(pedido.caminho, alcance, await garantir.current());
+      const p = await api.liberarPasta(pedido.caminho, alcance, await garantir.current(), pedido.grande);
       fila.porPasta({ id: p.id, nome: p.nome, arquivos: pedido.arquivos, alcance });
       pedido.aoLiberar?.();
     } catch (e) {
@@ -278,7 +290,7 @@ export function AnexosNaCaixa({ caixa }: { caixa: CaixaDeArquivos }) {
           {pedido && (
             <FichaDaPasta
               nome={pedido.nome}
-              linha={`Pasta, ${pedido.arquivos.toLocaleString("pt-BR")} ${pedido.arquivos === 1 ? "arquivo" : "arquivos"}`}
+              linha={`Pasta, ${quantosArquivos(pedido.arquivos, pedido.mais)}`}
               tirar={caixa.agoraNao}
             />
           )}
@@ -295,7 +307,16 @@ export function AnexosNaCaixa({ caixa }: { caixa: CaixaDeArquivos }) {
             <Aviso key={i.chave}>{i.arquivo?.motivo ?? "Não consegui abrir este arquivo."}</Aviso>
           ))}
           {comSenha && <Senha key={comSenha.chave} i={comSenha} abrir={(s) => fila.senha(comSenha.chave, s)} />}
-          {pedido && <PedidoDaPasta nome={pedido.nome} deixar={caixa.deixarLer} agoraNao={caixa.agoraNao} />}
+          {pedido && (
+            <PedidoDaPasta
+              key={pedido.caminho}
+              nome={pedido.nome}
+              grande={pedido.grande}
+              outra={() => caixa.escolherPasta(pedido.aoLiberar)}
+              deixar={caixa.deixarLer}
+              agoraNao={caixa.agoraNao}
+            />
+          )}
           {recado && (
             <p className="aq-recado" role="status">
               {recado}
@@ -400,13 +421,19 @@ function Senha({ i, abrir }: { i: Anexo; abrir: (s: string) => void }) {
 
 function PedidoDaPasta({
   nome,
+  grande,
+  outra,
   deixar,
   agoraNao,
 }: {
   nome: string;
+  grande: boolean;
+  outra: () => void;
   deixar: (a: "conversa" | "sempre") => Promise<void>;
   agoraNao: () => void;
 }) {
+  useEstiloFerramentas();
+  const [assimMesmo, setAssimMesmo] = useState(false);
   const [alcance, setAlcance] = useState<"conversa" | "sempre">("conversa");
   const [ocupado, setOcupado] = useState(false);
   const opcao = (valor: "conversa" | "sempre", titulo: string, linha: string) => (
@@ -418,6 +445,23 @@ function PedidoDaPasta({
       </span>
     </label>
   );
+  if (grande && !assimMesmo)
+    return (
+      <section className="aq-grande" aria-label={`A pasta ${nome} é muito grande`}>
+        <Nota>
+          <strong>{FRASE_GRANDE[0]}</strong> {FRASE_GRANDE[1]}
+        </Nota>
+        <p className="fe-nota">{CONTINUAM_FORA}</p>
+        <div className="fe-acoes">
+          <button type="button" className="fe-btn" onClick={outra}>
+            Escolher outra pasta
+          </button>
+          <button type="button" className="fe-btn sec" onClick={() => setAssimMesmo(true)}>
+            Ler assim mesmo
+          </button>
+        </div>
+      </section>
+    );
   return (
     <fieldset className="aq-pedido">
       <legend>{`Posso ler a pasta ${nome}?`}</legend>

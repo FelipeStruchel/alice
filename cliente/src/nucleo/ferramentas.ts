@@ -8,7 +8,10 @@ import type { NomeDesenho } from "./desenhos";
 import { grupo } from "./formatos";
 import type { Pedido } from "./tipos";
 
-export type CampoDaAcao = { chave: string; rotulo: string; tipo: "texto" | "dia" | "hora"; valor: string };
+/** `oculto`: a própria tela preenche (as marcas do plano, a escolha de escrever numa pasta). */
+export type CampoDaAcao = { chave: string; rotulo: string; tipo: "texto" | "dia" | "hora" | "oculto"; valor: string };
+/** Os que ele edita digitando. */
+export const camposVisiveis = (c: CampoDaAcao[] | undefined) => (c ?? []).filter((x) => x.tipo !== "oculto");
 
 /** Os dados de um pedido do tipo "ferramenta". O texto pode vir de fora (nome de evento): mostrar só como texto. */
 export type DadosFerramenta = {
@@ -37,12 +40,21 @@ export type DadosFerramenta = {
   feito?: string;
   acao_id?: string;
   regra?: { id: string; agora: string };
+  /** o plano, a mudança ou o comando do Mexer no PC (ver nucleo/mexer) */
+  tela?: unknown;
 };
 
 export type EstadoAcao = "feito" | "fazendo" | "em_parte" | "nao_deu" | "desfeito" | "barrado";
 
 /** `desfeito`: o que voltou, depois de desfazer */
-export type AndamentoAcao = { feitos?: number; de?: number; texto?: string; desfeito?: string; onde?: string };
+export type AndamentoAcao = {
+  feitos?: number;
+  de?: number;
+  texto?: string;
+  desfeito?: string;
+  onde?: string;
+  em?: string;
+};
 
 export type AcaoDoPedido = {
   id: string;

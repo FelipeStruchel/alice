@@ -9,14 +9,13 @@ import {
   iconeDaTrilha,
   type LeituraPasta,
   linhaDaLeitura,
-  linhaDaPasta,
   linhaDoAnexo,
   RespostaAoVivo,
   tipoPeloNome,
   transporteLocal,
   trazerArquivo,
 } from "../../src/nucleo";
-import { arquivosFalso, ha, pasta } from "../arquivosFalso";
+import { arquivosFalso, ha } from "../arquivosFalso";
 import { servidorFalso } from "../servidorFalso";
 
 const escolher = (nome: string, tamanho = 10): Escolhido => ({
@@ -159,11 +158,6 @@ describe("frases dos arquivos e das pastas", () => {
       lista: "fora",
     });
     expect(linhaDaLeitura(leitura({ problema: "sumiu" }))).toBeNull();
-  });
-  it("diz de onde vale uma pasta em Ajustes, sem pontuação dobrada", () => {
-    const so = pasta({ nome: "Receitas", alcance: "conversa", conversa: "o que cabe no almoço?" });
-    expect(linhaDaPasta(so, new Date()).texto).toBe("Em Documentos. Vale só na conversa o que cabe no almoço.");
-    expect(linhaDaPasta(pasta({ nome: "x", problema: "sumiu" }), new Date())).toMatchObject({ tom: "ruim" });
   });
   it("conta as lembranças", () => {
     expect(fraseAprendi({ lembrancas: 2, assuntos: ["o valor da internet", "o vencimento"] })).toBe(

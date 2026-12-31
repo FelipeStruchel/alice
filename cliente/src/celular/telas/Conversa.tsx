@@ -29,6 +29,7 @@ import { dia, resumir } from "../../nucleo/formatos";
 import { casarDele, comecoDaConversa, eCartaoGuardado } from "../../nucleo/guardados";
 import { type CartaoAlice, DESFAZER_MS } from "../../nucleo/lembretes";
 import { temMarca } from "../../nucleo/marcado";
+import { eCartaoMexer } from "../../nucleo/mexer";
 import type { Passos } from "../../nucleo/primeirosPassos";
 import { comApagadas, ESQUECI_MS, fraseDeEsquecidas, type LembrancaSabe, lembrancaLimpa } from "../../nucleo/sabe";
 import type { EventoResposta, Lembranca, Mensagem } from "../../nucleo/tipos";
@@ -58,6 +59,9 @@ import { guardarConversa, lerConversa } from "../conversas/guarda";
 import { Alto, FaixaDeAchar } from "../conversas/NaConversa";
 import { CartoesDoGuardado, type Ir as IrGuardado } from "../guardados/Cartoes";
 import { useLembretes } from "../lembretes";
+import { CartoesDoMexer } from "../mexer/Cartoes";
+import { useMexerCel } from "../mexer/contexto";
+import { FaixaDoInteiro } from "../mexer/Painel";
 import { cor, fonte } from "../tema";
 import { Achando, type BlocoDesenho, type DaMensagem, MensagemVisual } from "../visual/contexto";
 import { SegurarResposta } from "../visual/SegurarResposta";
@@ -240,6 +244,10 @@ export function Conversa({
     void guardarConversa(conversa, sabeRef.current ? ms.filter((m) => m.apagada).length : undefined, ms);
   }, []);
 
+  // Com o PC desligado, o que ele escreve numa conversa que já existe fica anotado aqui e vai quando ele ligar.
+  const { falas, anotar, desanotar, pegar, antes } = useMexerCel();
+  const anotadas = falas.filter((f) => f.conversa === cid.current);
+
   // Só carrega o histórico de uma conversa que já existia ao abrir a tela. Quando a conversa nova ganha id
   // no primeiro envio, o histórico já está na tela (recarregar aqui duplicaria a mensagem).
   const idInicial = useRef(id).current;
@@ -382,6 +390,7 @@ export function Conversa({
           }
           anexos = fila.levar();
         }
+        await antes();
         await garantirConversa();
         if (!nasceu.current) {
           nasceu.current = true;
@@ -483,8 +492,13 @@ export function Conversa({
         setEnviando(false);
       }
     },
-    [api, aoCriar, enviando, menosMovimento, lerCartoes, garantirConversa, devolver, recarregar, guardar],
+    [api, aoCriar, enviando, menosMovimento, lerCartoes, garantirConversa, devolver, recarregar, guardar, antes],
   );
+  const proxima = anotadas[0];
+  useEffect(() => {
+    if (!pcLigado || enviando || !proxima || (idInicial && !doPc)) return;
+    if (pegar(proxima.id)) void enviar(proxima.texto);
+  }, [pcLigado, enviando, proxima, idInicial, doPc, pegar, enviar]);
   const parar = useCallback(() => {
     if (subindo.current) subindo.current();
     else if (cid.current) api.parar(cid.current).catch(() => {}); // já terminou: o fluxo fecha sozinho
@@ -627,6 +641,7 @@ export function Conversa({
         procurarNela={procurarNela}
         abrirFrente={abrirFrente}
       />
+      <FaixaDoInteiro />
       {achar && (
         <FaixaDeAchar
           q={achar.q}
@@ -755,6 +770,21 @@ export function Conversa({
             );
           })}
           {cartoes.filter((c) => c.depois_de === null || !comLugar.has(c.depois_de)).map(cartao)}
+          {!pcLigado &&
+            anotadas.map((a) => (
+              <View key={a.id} style={{ gap: 14 }}>
+                <View style={estilos.felipe}>
+                  <T style={estilos.felipeTexto}>{a.texto}</T>
+                </View>
+                <T style={estilos.anotado}>O PC de casa está desligado. Anotei e faço quando ele ligar.</T>
+                <Btn
+                  rotulo="Não precisa mais"
+                  tipo="secundario"
+                  style={{ alignSelf: "flex-start" }}
+                  onPress={() => desanotar(a.id)}
+                />
+              </View>
+            ))}
         </ScrollView>
       </Achando.Provider>
       {!barra && (
@@ -781,9 +811,16 @@ export function Conversa({
       )}
       <View style={[estilos.rodape, { paddingBottom: Math.max(baixo, 12) + 8 }]}>
         <Compositor
-          aoEnviar={(texto, fila) => enviar(texto, false, fila)}
+          aoEnviar={(texto, fila) => {
+            if (pcLigado) enviar(texto, false, fila);
+            else if (cid.current) {
+              descerAte.current = Date.now() + 1500;
+              anotar(cid.current, texto);
+            }
+          }}
           ocupado={enviando}
           desligado={!pcLigado}
+          anota={nasceu.current}
           aoParar={parar}
           arquivos={caixa}
           voltou={voltou}
@@ -899,7 +936,12 @@ function BlocoAlice({
       {!cursor && bloco.fotos?.map((f) => <LinhaDaFotoFeita key={f.id} f={f} verAprovacoes={verAprovacoes} />)}
       {ultima &&
         !bloco.cursor &&
-        bloco.perguntas?.map((p) => !eCartaoGuardado(p) && <PerguntaDela key={p.id} p={p} acoes={perguntas} />)}
+        bloco.perguntas?.map(
+          (p) => !eCartaoGuardado(p) && !eCartaoMexer(p) && <PerguntaDela key={p.id} p={p} acoes={perguntas} />,
+        )}
+      {!bloco.cursor && !!bloco.perguntas?.some(eCartaoMexer) && (
+        <CartoesDoMexer cartoes={bloco.perguntas.filter(eCartaoMexer)} ultima={ultima} dizer={perguntas.dizer} />
+      )}
       {!bloco.cursor && !!bloco.perguntas?.some(eCartaoGuardado) && (
         <CartoesDoGuardado
           cartoes={bloco.perguntas.filter(eCartaoGuardado)}
@@ -1032,6 +1074,7 @@ function BlocoErro({ mensagem, arquivo, tentar }: { mensagem: string; arquivo?: 
 }
 
 const estilos = StyleSheet.create({
+  anotado: { fontFamily: fonte.serif, fontSize: 18, lineHeight: 28.8 },
   falta: { fontSize: 15, lineHeight: 23, color: cor.apoio },
   fio: { paddingHorizontal: 16, paddingVertical: 18, gap: 18 },
   felipe: {

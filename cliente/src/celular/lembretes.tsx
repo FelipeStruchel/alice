@@ -22,6 +22,7 @@ import {
   lerListaDeLembretes,
 } from "./armazenamento";
 import {
+  avisarDoMexer,
   avisarRelatorio,
   desmarcarAvisos,
   lerPermissao,
@@ -162,6 +163,11 @@ export function ProvedorDeLembretes({ children }: { children: React.ReactNode })
         const relatorio = /^frentes\/[^/]+\/relatorios\/([^/]+)$/.exec(String(corpo.caminho ?? ""))?.[1];
         if (tipo === "aviso" && relatorio && avisaAqui)
           avisarRelatorio(String(corpo.titulo ?? ""), String(corpo.texto ?? ""), relatorio).catch(() => {});
+        if (tipo === "aviso" && corpo.tipo === "mexer")
+          avisarDoMexer(String(corpo.titulo ?? ""), String(corpo.texto ?? ""), "inteiro").catch(() => {});
+        // com a Alice na tela, o pedido já aparece na conversa e na aba Aprovações
+        if (tipo === "aviso" && corpo.tipo === "mexer_pedido" && AppState.currentState !== "active")
+          avisarDoMexer(String(corpo.titulo ?? ""), "Espera o seu sim.", "pedido").catch(() => {});
       }),
     [canal, carregar, avisaAqui],
   );

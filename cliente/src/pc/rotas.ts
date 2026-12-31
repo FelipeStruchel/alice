@@ -44,6 +44,7 @@ export type Rota =
   | { tela: "entrar"; id: string }
   | { tela: "conectores" }
   | { tela: "conector"; nome: string }
+  | { tela: "mexer" }
   | { tela: "regrasDela" }
   | { tela: "historicoDela"; conector: string; filtro: FiltroHistorico }
   | { tela: "adicionarConector" }
@@ -89,6 +90,7 @@ export function lerRota(hash: string): Rota {
   if (h === "/conectores/navegador/chrome") return { tela: "chromeNav" };
   if (h === "/conectores/regras") return { tela: "regrasDela" };
   if (h === "/conectores/adicionar") return { tela: "adicionarConector" };
+  if (h === "/conectores/mexer") return { tela: "mexer" };
   if (h.startsWith("/conectores/fora/")) return { tela: "conectorDeFora", id: decodeURIComponent(h.slice(17)) };
   const hd = /^\/conectores\/historico(?:\?(.*))?$/.exec(h);
   if (hd) {
@@ -164,6 +166,7 @@ export const emConectores = (r: Rota | null) =>
   [
     "conectores",
     "conector",
+    "mexer",
     "whatsapp",
     "conversasZap",
     "trechosZap",

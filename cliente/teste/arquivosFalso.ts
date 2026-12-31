@@ -179,12 +179,12 @@ export function arquivosFalso(
     if (a === "perguntas") return json({ id: b, tipo: "escolha", resolvida: corpo.como, opcoes: [] });
     // no-pc/pastas
     if (c === "olhar") {
-      if (corpo.caminho === "/")
-        return json({ erro: "Essa pasta tem quase tudo do seu computador.", codigo: "ampla" }, 409);
       const ja = pastas.find((x) => corpo.caminho.endsWith(x.nome));
       return json({
-        nome: corpo.caminho.split("/").pop(),
+        nome: corpo.caminho.split("/").pop() || "Computador",
         arquivos: 38,
+        mais: false,
+        grande: corpo.caminho === "/",
         ja_pode: ja?.id ?? null,
         alcance: ja?.alcance ?? null,
       });

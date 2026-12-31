@@ -36,6 +36,8 @@ import { TelaNota } from "./guardados/TelaNota";
 import { Lateral } from "./Lateral";
 import { useQuandoMudar } from "./lembretes/comum";
 import { TelaAvisos } from "./lembretes/TelaAvisos";
+import { EVENTO_MEXER } from "./mexer/pecas";
+import { TelaMexer } from "./mexer/TelaMexer";
 import { TelaAtualizacaoNavegador, TelaLigarNavegador } from "./NavegadorPeca";
 import { hashDaConversa, lerRota, type Rota } from "./rotas";
 import { TelaSabe } from "./sabe/TelaSabe";
@@ -136,6 +138,12 @@ export function AppPC({ api }: { api: ApiAlice }) {
     );
   }, [api]);
   useQuandoMudar(carregarAvisos);
+
+  // ligou ou desligou o PC inteiro: a barra muda na hora
+  useEffect(() => {
+    window.addEventListener(EVENTO_MEXER, carregarAprovacoes);
+    return () => window.removeEventListener(EVENTO_MEXER, carregarAprovacoes);
+  }, [carregarAprovacoes]);
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -326,6 +334,7 @@ export function AppPC({ api }: { api: ApiAlice }) {
                 filtro={tela.filtro}
               />
             )}
+            {tela?.tela === "mexer" && <TelaMexer key={tela.visita} api={api} anunciar={anunciar} />}
             {tela?.tela === "adicionarConector" && <TelaAdicionar key={tela.visita} api={api} anunciar={anunciar} />}
             {tela?.tela === "conectorDeFora" && (
               <TelaDeFora key={tela.visita} api={api} anunciar={anunciar} id={tela.id} />

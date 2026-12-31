@@ -260,6 +260,11 @@ class Livro:
             raise AcaoInexistente(aid)
         return self._linha(r[0])
 
+    def fazendo(self, conector: str) -> str | None:
+        """A ação que está sendo feita agora por um conector, se há uma."""
+        r = self._q("SELECT id FROM acao WHERE conector=? AND estado=? LIMIT 1", (conector, FAZENDO))
+        return r[0][0] if r else None
+
     def do_pedido(self, pid: str) -> dict[str, Any] | None:
         r = self._q("SELECT * FROM acao WHERE pedido=? ORDER BY rowid DESC LIMIT 1", (pid,))
         return self._linha(r[0]) if r else None

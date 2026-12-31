@@ -1,8 +1,10 @@
-"""As pastas do PC que ele mostrou para a Alice ler.
+"""As pastas do PC que ele mostrou para a Alice.
 
-Ela só lê, e só dentro da pasta liberada: atalho, link simbólico e junção para fora não valem, e a pasta inteira do
-usuário, o disco e as pastas do sistema são recusados. Nada aqui escreve, renomeia ou apaga. O acesso vale "só nesta
-conversa" ou "em qualquer conversa" e é conferido a cada leitura, no banco, então tirar em Ajustes vale na hora.
+Ela só entra na pasta liberada: atalho, link simbólico e junção para fora não valem. As pastas do sistema e a da própria
+Alice são recusadas; uma muito grande (o usuário inteiro) avisa e ele decide. Senha de navegador, chave e credencial
+ficam de fora mesmo dentro de uma pasta liberada (``mexer.lugares``). O acesso vale "só nesta conversa" ou "em qualquer
+conversa", para ler ou para ler e escrever, e é conferido a cada vez, no banco, então tirar vale na hora. Quem escreve
+é ``mexer.fazer``; daqui sai só a permissão.
 """
 
 from __future__ import annotations
@@ -11,12 +13,15 @@ import json
 import os
 import stat
 import sys
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from ..mexer import lugares
+from ..mexer.estado import Estado
 from . import tipos
 from .deposito import Arquivos, Problema, agora, novo_id
 
@@ -24,8 +29,12 @@ MAX_NOMES = 20_000
 MAX_NIVEIS = 10
 CONVERSA, SEMPRE = "conversa", "sempre"
 
-AMPLA = "Essa pasta tem quase tudo do seu computador, até o que não vem ao caso. Escolha uma menor dentro dela."
-_NOMES = {
+LER, ESCREVER = "ler", "escrever"
+
+SISTEMA = "Aqui ficam as peças que fazem o computador funcionar. A Alice não lê nem muda nada nela."
+DA_ALICE = "Esta é a pasta da própria Alice. Ela não lê nem muda nada aqui."
+GRANDE = "Essa pasta tem quase tudo do seu computador."
+NOMES = {
     "documents": "Documentos",
     "desktop": "Área de Trabalho",
     "pictures": "Imagens",
@@ -50,37 +59,6 @@ class NaPasta:
     na_nuvem: bool = False
 
 
-def _casa() -> Path:
-    return Path.home().resolve()
-
-
-def _do_sistema() -> list[Path]:
-    if sys.platform == "win32":
-        nomes = ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA")
-        return [Path(v).resolve() for n in nomes if (v := os.environ.get(n))]
-    linux = ("bin", "boot", "dev", "etc", "lib", "lib64", "opt", "proc", "root", "run", "sbin", "sys", "usr", "var")
-    mac = ("System", "Library", "Applications", "private/etc", "private/var/db", "cores")
-    return [Path("/") / f for f in (*linux, *mac)]
-
-
-def ampla(caminho: Path, da_alice: Path) -> bool:
-    """O disco inteiro, a pasta do usuário, uma do sistema, uma escondida ou a da própria Alice (o cofre mora lá)."""
-    p, casa, alice = caminho, _casa(), da_alice.resolve()
-    if p == Path(p.anchor) or p == casa or casa.is_relative_to(p):
-        return True
-    if alice.is_relative_to(p) or p.is_relative_to(alice):
-        return True
-    if p.parent in (Path("/mnt"), Path("/media"), Path("/Volumes"), Path("/run/media")) or os.path.ismount(p):
-        return True
-    if p.is_relative_to(casa):
-        partes = p.relative_to(casa).parts
-        return partes[0].startswith(".") or partes[0] in ("Library", "AppData")
-    fora = [Path("/run/media"), Path("/var/folders"), Path("/private/var/folders")]
-    if any(p.is_relative_to(f) for f in fora) and len(p.parts) > 4:
-        return False
-    return any(p.is_relative_to(s) for s in _do_sistema())
-
-
 def _volume(p: Path) -> str:
     """O disco que se liga e desliga em que a pasta está ("" se é o do computador)."""
     if sys.platform == "win32":
@@ -103,15 +81,18 @@ def _na_nuvem(st: os.stat_result) -> bool:
 def onde(caminho: Path) -> str:
     """ "Em Documentos", para Ajustes."""
     pai = caminho.parent
-    if pai == _casa():
+    if pai == lugares.casa():
         return "Na sua pasta de usuário"
-    return "Em " + _NOMES.get(pai.name.lower(), pai.name or str(pai))
+    return "Em " + NOMES.get(pai.name.lower(), pai.name or str(pai))
 
 
 class Pastas:
-    def __init__(self, arquivos: Arquivos, da_alice: str | Path):
+    def __init__(self, arquivos: Arquivos, da_alice: str | Path, estado: Estado | None = None):
         self.a = arquivos
         self.da_alice = Path(da_alice)
+        self.estado = estado or Estado(da_alice)
+        # avisado quando ela perde o acesso ou o direito de escrever, para as permissões daquela pasta caírem juntas
+        self.ao_perder: Callable[[str], None] | None = None
 
     # --- mostrar e liberar (só no PC) ------------------------------------------------------------------
     def _conferir_caminho(self, caminho: str) -> Path:
@@ -122,8 +103,9 @@ class Pastas:
             p = p.resolve(strict=True)
             if not p.is_dir():
                 raise Problema("sumiu", "Isso não é uma pasta.")
-            if ampla(p, self.da_alice):
-                raise Problema("ampla", AMPLA)
+            if lugares.recusada(p, self.da_alice):
+                raise Problema("sistema", DA_ALICE if p.is_relative_to(self.da_alice.resolve()) else SISTEMA,
+                               nome=p.name or str(p), onde=lugares.trilha(p))  # fmt: skip
             with os.scandir(p) as it:
                 next(iter(it), None)
         except PermissionError:
@@ -141,13 +123,22 @@ class Pastas:
     def olhar(self, caminho: str, conversa_id: str | None = None) -> dict[str, Any]:
         """O que o pedido mostra antes do sim: o nome e quantos arquivos. Não abre nenhum."""
         p = self._conferir_caminho(caminho)
-        n = sum(1 for _ in self._andar(p))
+        n, mais = self.contar(p)
         ja = next((x for x in self.podem(conversa_id) if x["caminho"] == str(p)), None)
-        return {"caminho": str(p), "nome": p.name, "arquivos": n, "ja_pode": ja["id"] if ja else None,
-                "alcance": ja["alcance"] if ja else None}  # fmt: skip
+        dentro = next((x for x in self.podem(conversa_id) if x is not ja and p.is_relative_to(x["caminho"])), None)
+        return {"caminho": str(p), "nome": p.name or str(p), "onde": lugares.trilha(p), "arquivos": n, "mais": mais,
+                "grande": lugares.muito_grande(p, self.da_alice), "ja_pode": ja["id"] if ja else None,
+                "alcance": ja["alcance"] if ja else None, "modo": ja["modo"] if ja else None,
+                "dentro_de": dentro["nome"] if dentro else None}  # fmt: skip
 
-    def liberar(self, caminho: str, alcance: str, conversa_id: str | None) -> dict[str, Any]:
+    def liberar(
+        self, caminho: str, alcance: str, conversa_id: str | None, *, modo: str = LER, assim_mesmo: bool = False
+    ) -> dict[str, Any]:
         p = self._conferir_caminho(caminho)
+        if lugares.muito_grande(p, self.da_alice) and not assim_mesmo:  # a tela avisou e ele quis assim mesmo?
+            raise Problema("grande", GRANDE)
+        if modo not in (LER, ESCREVER):
+            raise ValueError("modo")
         if alcance not in (CONVERSA, SEMPRE):
             raise ValueError("alcance")
         if alcance == CONVERSA and not conversa_id:
@@ -159,19 +150,33 @@ class Pastas:
             )
             if igual:
                 pid = igual[0][0]
-                self.a.x("UPDATE pasta SET tirada_em=NULL, nome=?, volume=? WHERE id=?", (p.name, _volume(p), pid))
+                self.a.x("UPDATE pasta SET tirada_em=NULL, nome=?, volume=?, modo=? WHERE id=?",
+                         (p.name or str(p), _volume(p), modo, pid))  # fmt: skip
             else:
                 pid = novo_id()
                 self.a.x(
-                    "INSERT INTO pasta(id,caminho,nome,alcance,conversa_id,volume,criada_em) VALUES (?,?,?,?,?,?,?)",
-                    (pid, str(p), p.name, alcance, dono, _volume(p), agora()),
+                    "INSERT INTO pasta(id,caminho,nome,alcance,conversa_id,volume,criada_em,modo)"
+                    " VALUES (?,?,?,?,?,?,?,?)",
+                    (pid, str(p), p.name or str(p), alcance, dono, _volume(p), agora(), modo),
                 )
-        return self.obter(pid)
+        return self._perdeu(pid) if modo == LER else self.obter(pid)
 
     def tirar(self, pid: str) -> dict[str, Any]:
         self.obter(pid)
         self.a.x("UPDATE pasta SET tirada_em=? WHERE id=?", (agora(), pid))
+        return self._perdeu(pid)
+
+    def _perdeu(self, pid: str) -> dict[str, Any]:
+        if self.ao_perder is not None:
+            self.ao_perder(pid)
         return self.obter(pid)
+
+    def mudar_modo(self, pid: str, modo: str) -> dict[str, Any]:
+        self.obter(pid)
+        if modo not in (LER, ESCREVER):
+            raise ValueError("modo")
+        self.a.x("UPDATE pasta SET modo=? WHERE id=?", (modo, pid))
+        return self._perdeu(pid) if modo == LER else self.obter(pid)
 
     def voltar(self, pid: str) -> dict[str, Any]:
         """Desfazer, e "Deixar ler de novo": o mesmo acesso de antes."""
@@ -195,7 +200,9 @@ class Pastas:
         return dict(r[0])
 
     def podem(self, conversa_id: str | None = None, *, todas: bool = False) -> list[dict[str, Any]]:
-        """As que ela pode ler nesta conversa (ou `todas`, para Ajustes)."""
+        """As que ela pode ler nesta conversa (ou `todas`, para o painel). Com a peça desligada, nenhuma."""
+        if not todas and not self.estado.ligado:
+            return []
         rows = self.a.q("SELECT * FROM pasta WHERE tirada_em IS NULL ORDER BY criada_em, rowid")
         return [dict(r) for r in rows if todas or r["alcance"] == SEMPRE or r["conversa_id"] == conversa_id]
 
@@ -203,6 +210,8 @@ class Pastas:
         """Por que não dá para ler agora: tirou o acesso, sumiu, o disco está desligado, o sistema não deixou."""
         if p["tirada_em"]:
             return Problema("tirada", f"Não posso mais ler {p['nome']}, você tirou o acesso.")
+        if not self.estado.ligado:
+            return Problema("parado", "O Mexer no PC está desligado, em Conectores.")
         c = Path(p["caminho"])
         try:
             if c.resolve(strict=True) != c or not c.is_dir():  # trocada por um atalho: o acesso não passa sozinho
@@ -225,11 +234,32 @@ class Pastas:
             raise erro
         return p, Path(p["caminho"])
 
+    def onde_mexer(self, pid: str, conversa_id: str, *, escrever: bool) -> tuple[dict[str, Any], Path]:
+        """A pasta, conferida agora, para ``mexer.fazer``. Em "Só ler", escrever levanta ``Problema("so_ler")``."""
+        p, raiz = self._exigir(pid, conversa_id)
+        if escrever and p["modo"] != ESCREVER:
+            raise Problema("so_ler", f"Em {p['nome']} eu só posso ler.", pasta=pid, nome=p["nome"])
+        return p, raiz
+
+    def vale(self, raiz: str) -> bool:
+        """Se uma pasta liberada continua liberada, conferido a cada arquivo de um plano."""
+        return bool(self.a.q("SELECT 1 FROM pasta WHERE caminho=? AND tirada_em IS NULL", (raiz,)))
+
     # --- ler ------------------------------------------------------------------------------------------------
+    def contar(self, raiz: Path, *, limite: int = 300_000, espera: float = 2.0) -> tuple[int, bool]:
+        """Quantos arquivos, e se são mais do que deu para contar sem deixar ele esperando."""
+        fim, n = time.monotonic() + espera, 0
+        for _ in self._andar(raiz, limite):
+            n += 1
+            if n % 500 == 0 and time.monotonic() > fim:
+                return n, True
+        return n, n >= limite
+
     @staticmethod
-    def _andar(raiz: Path) -> Iterator[tuple[str, os.stat_result]]:
+    def _andar(raiz: Path, limite: int = MAX_NOMES) -> Iterator[tuple[str, os.stat_result]]:
         """Os arquivos da pasta e das de dentro, sem seguir atalho nenhum e sem os escondidos."""
         fila = [(raiz, "", 0)]
+        grande = lugares.casa().is_relative_to(raiz)
         n = 0
         while fila:
             pasta, rel, nivel = fila.pop(0)
@@ -241,6 +271,8 @@ class Pastas:
             for e in itens:
                 if e.name.startswith((".", "~$")) or e.name.lower() in ("thumbs.db", "desktop.ini"):
                     continue
+                if lugares.pasta_nunca(e.name) or lugares.arquivo_nunca(e.name):
+                    continue
                 try:
                     st = e.stat(follow_symlinks=False)
                 except OSError:
@@ -249,7 +281,7 @@ class Pastas:
                 if stat.S_ISLNK(st.st_mode) or (junta and stat.S_ISDIR(st.st_mode)):
                     continue
                 if stat.S_ISDIR(st.st_mode):
-                    if nivel < MAX_NIVEIS:
+                    if nivel < MAX_NIVEIS and not (grande and lugares.do_sistema_ou_escondida(e.path)):
                         fila.append((Path(e.path), f"{rel}{e.name}/", nivel + 1))
                 elif stat.S_ISREG(st.st_mode):
                     yield f"{rel}{e.name}", st
@@ -277,6 +309,8 @@ class Pastas:
         partes = nome.replace("\\", "/").split("/")
         if not nome or any(x in ("", ".", "..") or ":" in x or "\x00" in x for x in partes):
             raise fora
+        if any(x.startswith(".") or lugares.pasta_nunca(x) for x in partes) or lugares.arquivo_nunca(partes[-1]):
+            raise fora  # escondido, senha ou chave: nem pedindo pelo nome certo
         p = raiz.joinpath(*partes)
         try:
             real = p.resolve(strict=True)
@@ -361,13 +395,15 @@ class Pastas:
 
     def em_ajustes(self, titulo: Any = lambda _cid: None) -> list[dict[str, Any]]:
         out = []
-        for p in self.podem(todas=True):
+        for p in self.podem(todas=True):  # aparecem mesmo com a peça desligada
             erro = self.problema(p)
             out.append(
                 {
                     "id": p["id"],
                     "nome": p["nome"],
                     "onde": onde(Path(p["caminho"])),
+                    "trilha": lugares.trilha(Path(p["caminho"])),
+                    "modo": p["modo"],
                     "alcance": p["alcance"],
                     "conversa": titulo(p["conversa_id"]) if p["conversa_id"] else None,
                     "lida_em": p["lida_em"],

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { NomeDesenho } from "../../nucleo/desenhos";
 import { type ConectorFora, frasesDaQueda, type QuedaConector } from "../../nucleo/ferramentas";
+import { linhaDoInteiro, type PainelMexer } from "../../nucleo/mexer";
 import { type EstadoPecaNav, estadoDaPeca, MB, type PecaNavegador, versaoCurta } from "../../nucleo/navegadorPeca";
 import type { Conector, Pedido, ResumoNavegador, ResumoWhatsApp } from "../../nucleo/tipos";
 import { AvisoDoPc } from "../componentes/AvisoDoPc";
@@ -10,6 +11,7 @@ import { estilos as base, T } from "../componentes/base";
 import { Seta, Voltar } from "../componentes/icones";
 import { Tela } from "../componentes/Tela";
 import { useConexao } from "../conexao";
+import { lerOutro } from "../conversas/guarda";
 import { cor, corDeFrente, fonte, tom } from "../tema";
 
 const ddmm = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" });
@@ -47,6 +49,24 @@ type LinhaCel = {
   /** andamento do download no PC (0 a 1) */
   andamento?: number;
 };
+
+/** A linha do Mexer no PC: quantas pastas ela enxerga, ou até quando o PC inteiro fica ligado. */
+function linhaDoMexer(p: PainelMexer, abrir: () => void, pcLigado: boolean): LinhaCel {
+  const n = p.pastas.length;
+  const pastas = n === 1 ? "1 pasta liberada" : n ? `${n} pastas liberadas` : "Nenhuma pasta liberada";
+  return {
+    chave: "mexer",
+    marca: { letra: "P", cor: "azul" },
+    titulo: "Mexer no PC",
+    sub: p.inteiro.ligado ? linhaDoInteiro(p.inteiro) : pastas,
+    ...(!p.ligado || !pcLigado
+      ? { ponto: { tom: "neutro", rotulo: "Desligado" } }
+      : p.inteiro.ligado
+        ? { subCor: tom.ambar, seta: true }
+        : { ponto: n ? { tom: "ok", rotulo: "Pronto" } : { tom: "neutro", rotulo: "Sem pastas" } }),
+    onPress: abrir,
+  };
+}
 
 const marcaDe = (c: Conector): Marca =>
   c.nome === "google-agenda"
@@ -198,10 +218,12 @@ export function Conectores({
   verVersaoNavegador,
   abrirHistorico,
   abrirSemPerguntar,
+  abrirMexer,
 }: {
   voltar: () => void;
   abrirHistorico: () => void;
   abrirSemPerguntar: () => void;
+  abrirMexer: () => void;
   abrir: (nome: string) => void;
   abrirWhatsApp: () => void;
   abrirNavegador: () => void;
@@ -220,9 +242,14 @@ export function Conectores({
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [peca, setPeca] = useState<PecaNavegador | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [mexer, setMexer] = useState<PainelMexer | null>(null);
   const [liberadas, setLiberadas] = useState<number | null>(null);
   const [deFora, setDeFora] = useState<ConectorFora[]>([]);
   const pcLigado = estado.tipo === "pronto" && estado.pcLigado;
+  // com o PC desligado, as pastas da última vez continuam abrindo (dá para tirar um acesso)
+  useEffect(() => {
+    if (!pcLigado) void lerOutro<{ painel: PainelMexer }>("painel").then((c) => c && setMexer(c.painel));
+  }, [pcLigado]);
   const estPeca = estadoDaPeca(peca, nav);
   const andando =
     !!estPeca && ["baixando", "ligando", "religando", "instalando_chrome", "senha_chrome"].includes(estPeca.qual);
@@ -240,6 +267,7 @@ export function Conectores({
     if (!pcLigado) return;
     api.conectores().then(setLista, (e) => setErro((e as Error).message));
     api.conectoresDeFora().then(setDeFora, () => setDeFora([]));
+    api.painelMexer().then(setMexer, () => setMexer(null));
     api.regrasDela().then(
       (r) => setLiberadas(r.regras.length),
       () => setLiberadas(null),
@@ -279,6 +307,7 @@ export function Conectores({
 
   const plugins = lista ?? [];
   const ligados: LinhaCel[] = [];
+  if (mexer?.ligado || mexer?.pastas.length) ligados.push(linhaDoMexer(mexer, abrirMexer, pcLigado));
   const z = zap && linhaDoZap(zap, abrirWhatsApp);
   if (z) ligados.push(z);
   const tentar = () =>

@@ -73,7 +73,7 @@ Serviços que só recebem dados quando você liga:
 
 Quando você conecta o Google Agenda, a Alice pede uma única permissão, a de ver, criar, alterar e apagar eventos nas agendas que você possui (calendar.events.owned). Ela usa essa permissão para responder o que você tem na agenda, criar os eventos que você pede e, com a sua aprovação, mudar ou apagar um evento seu e mandar convites a outras pessoas. Se você marcar "Não perguntar mais", ela muda os eventos que são só seus sem perguntar, até você tirar essa permissão em Conectores.
 
-A Alice não acessa o seu e-mail, os seus contatos, os seus arquivos nem as agendas de outras pessoas compartilhadas com você. O acesso fica no cofre do seu computador. Nada da sua agenda fica no servidor da Alice. Se você também usa o Google para entrar na sua conta da Alice, o servidor guarda só o seu nome, o seu e-mail e o número que identifica a sua conta Google.
+A Alice não acessa o seu e-mail, os seus contatos, os seus arquivos no Google Drive nem as agendas de outras pessoas compartilhadas com você. O acesso fica no cofre do seu computador. Nada da sua agenda fica no servidor da Alice. Se você também usa o Google para entrar na sua conta da Alice, o servidor guarda só o seu nome, o seu e-mail e o número que identifica a sua conta Google.
 
 Quando você pergunta sobre a sua agenda, os eventos lidos entram na conversa enviada ao modelo de linguagem que você escolheu, só para responder a você. A Alice não vende, não aluga e não usa dados do Google para anúncios nem para treinar modelos.
 
@@ -81,7 +81,11 @@ O uso e a transferência, para qualquer outro app, de informações recebidas da
 
 ## Arquivos e pastas do seu computador
 
-A Alice só lê uma pasta do seu computador depois que você mostra qual é e diz que pode, no próprio computador: só naquela conversa ou em qualquer uma. Ela abre só o que precisa para o que você pediu, não muda, não apaga e não copia nada, e você tira o acesso quando quiser em Ajustes.
+A Alice só entra numa pasta do seu computador depois que você mostra qual é e diz que pode, no próprio computador. Você escolhe se ela só lê ou se também escreve. Ela abre só o que precisa para o que você pediu, e você tira o acesso quando quiser, no computador ou no celular.
+
+Antes de criar, mudar, mover ou mandar um arquivo para a Lixeira, ela mostra o que vai fazer e espera o seu sim. Só criar arquivo novo pode ficar liberado, pasta por pasta. Dá para desfazer por 30 dias, e para isso o seu computador guarda uma cópia do texto que ela mudou.
+
+Se você ligar o PC inteiro, a Alice também alcança os outros arquivos do seu usuário, abre programas e roda comandos, cada um com o seu sim. Ele vem desligado e só liga no próprio computador. Senhas do navegador, chaves de acesso e arquivos do sistema ficam sempre de fora. O que um comando escreve na tela fica no seu computador e vai para o modelo de linguagem, sem o que parecer senha.
 
 Quando ela lê um arquivo que você mandou ou que está numa dessas pastas, o conteúdo dele vai para o modelo de linguagem, como já acontece com o que você escreve. Um arquivo vai como ele é, então uma senha ou um número de cartão que estiver dentro dele vai junto. A senha de um PDF é usada uma vez, no seu computador, e não fica guardada.
 

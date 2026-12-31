@@ -19,6 +19,23 @@ describe("menu da bandeja, como nas telas aprovadas", () => {
     expect(m.grupos[0][0].principal).toBe(true);
   });
 
+  it("com o Mexer no PC: o item do dia a dia, e a faixa com o PC inteiro ligado", () => {
+    const e = estado("ligada", [parte("api", "funcionando")]);
+    const inteiro = { ligado: false, prazo: null, ate: null };
+    expect(rotulos(modeloMenu({ ...base, estado: e, mexer: { inteiro, mexendo: false } }))[1]).toEqual(["Mexer no PC"]);
+    const ligado = { ligado: true, prazo: "dia" as const, ate: "2027-01-01T00:00:00-03:00" };
+    const c = { ...base, estado: e, mexer: { inteiro: ligado, mexendo: true } };
+    const m = modeloMenu(c);
+    expect(m.faixa).toBe("PC inteiro ligado até meia-noite");
+    expect(rotulos(m)[1]).toEqual(["Desligar o PC inteiro", "Parar o que ela está fazendo"]);
+    expect(linhaDoLinux(m, c)).toBe("PC inteiro ligado até meia-noite");
+    // com um problema na bandeja, desligar continua a um clique
+    const parado = estado("ligada", [parte("api", "funcionando"), parte("whatsapp", "parado")]);
+    const p = modeloMenu({ ...c, estado: parado, mexer: { inteiro: { ...ligado, prazo: "sempre" }, mexendo: false } });
+    expect(p.faixa).toBe("PC inteiro ligado");
+    expect(p.grupos[1]).toMatchObject([{ acao: "mexer-desligar" }, { acao: "mexer-parar", desligado: true }]);
+  });
+
   it("ligando: o passo, quantas peças prontas e a barra", () => {
     const partes = [
       parte("api", "funcionando"),

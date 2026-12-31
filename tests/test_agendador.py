@@ -376,7 +376,7 @@ def test_tarefa_agendada_nem_deixa_rascunho_e_o_portao_sabe_que_nao_ha_ninguem(t
     cmd = cli.montar_comando("s", None, tmp_path, contexto={"ALICE_TAREFA": "Resumo da manhã"})
     i, j = cmd.index("--allowedTools"), cmd.index("--disallowedTools")
     # criar chega ao portão, que transforma em pedido; convidar é um pedido dela mesma, e fica de fora
-    memoria = ["mcp__alice-memoria__recall", "mcp__alice-memoria__ver_fonte"]
+    memoria = [f"mcp__alice-memoria__{f}" for f in ("recall", "ver_fonte", "listar_pasta")]
     assert cmd[i + 1 : j] == [*memoria, "mcp__agenda__listar", "mcp__agenda__criar"]
     negadas = cmd[j + 1 : cmd.index("--permission-mode")]
     assert "mcp__alice-memoria__propor_mensagem_whatsapp" in negadas

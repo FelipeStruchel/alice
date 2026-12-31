@@ -1,6 +1,7 @@
 /** Aprovações no celular: pendentes, aprovadas e recusadas, com a digital para mensagens em seu nome. */
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { camposDoSim } from "../../comum/useMexer";
 import {
   type AbaAprovacoes,
   agrupar,
@@ -105,10 +106,11 @@ export function Aprovacoes({ editar, abrirNav, abrirConvite, abrirConector, aoMu
   };
 
   /** Uma ação de ferramenta: vai com o que ele viu, e pede a digital quando não dá para liberar. */
-  const aprovarAcao = (p: Pedido, com?: "digital" | "pin") =>
+  const aprovarAcao = (p: Pedido, com?: "digital" | "pin", campos?: Record<string, string>) =>
     fazer(async () => {
       const r = await api.aprovar(p.id, {
         visto: String(p.dados?.marca ?? ""),
+        ...(campos ? { campos } : {}),
         ...(com ? { confirmado_com: com } : {}),
       });
       if (r.estado === "falhou") throw new Error(`${r.falha ?? ""}. Está em Aprovadas, com o motivo.`);
@@ -213,6 +215,7 @@ export function Aprovacoes({ editar, abrirNav, abrirConvite, abrirConector, aoMu
                       api={api}
                       pcLigado={pcLigado}
                       aprovar={() => (dadosFerramenta(p)?.digital ? setAcao(p) : aprovarAcao(p))}
+                      aprovarMexer={(o) => void aprovarAcao(p, o.confirmado_com, camposDoSim(o))}
                       editar={() => editar(p)}
                       fazer={fazer}
                       abrirConector={abrirConector}

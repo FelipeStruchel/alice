@@ -53,6 +53,8 @@ class Preparo:
     desfeito_por: dict[str, Any] = field(default_factory=dict)  # guardado antes de mudar, para o desfazer
     tentou: str = ""  # "criar o evento Dentista", para o histórico quando não dá certo
     sim: str = ""  # o nome do botão quando não é "Aprovar" ("Apagar o evento")
+    liberar: dict[str, str] = field(default_factory=dict)  # as frases deste caso: marcar, texto, agora
+    tela: dict[str, Any] = field(default_factory=dict)  # o que o cartão mostra além da frase (o plano, o comando)
 
 
 @dataclass

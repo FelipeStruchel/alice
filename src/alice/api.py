@@ -32,6 +32,7 @@ from .api_arquivos import e_celular, rotas_arquivos
 from .api_frentes import rotas_frentes
 from .api_guardados import Liberar, rotas_guardados
 from .api_lembretes import rotas_lembretes
+from .api_mexer import rotas_mexer
 from .api_portao import PeloPortao, rotas_portao
 from .api_sabe import rotas_sabe
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente, arquivo_do_pedido
@@ -42,6 +43,7 @@ from .entendi import Entendimento, LeituraInexistente, fontes_do_whatsapp, fonte
 from .frentes import FrenteInexistente, Proibido
 from .instancia import descrever, pasta_web, telas_geradas_em
 from .llm import ProvedorIndisponivel, criar_provedor
+from .mexer import ID as MEXER
 from .navegador import ControleNavegador, NavegadorFora
 from .nomes import SemNome
 from .nucleo import Nucleo
@@ -736,7 +738,12 @@ def criar_app(
         pendentes = f.contar("pendentes")
         # A barra só ganha Aprovações quando há o que aprovar: com WhatsApp ou com algum pedido já feito.
         ativo = zap is not None or pendentes > 0 or f.contar("aprovadas") > 0 or f.contar("recusadas") > 0
-        return {"ativo": ativo, "pendentes": pendentes, "whatsapp": w}
+        r = {"ativo": ativo, "pendentes": pendentes, "whatsapp": w}
+        if nucleo.pastas is not None:  # a barra e a bandeja mostram o PC inteiro ligado o tempo todo
+            r["pc_inteiro"] = nucleo.pastas.estado.inteiro()
+            if nucleo.portao is not None:  # o que dá para parar pela bandeja
+                r["mexendo"] = nucleo.portao.livro.fazendo(MEXER)
+        return r
 
     @app.get("/api/aprovacoes")
     def aprovacoes_listar(aba: Literal["pendentes", "aprovadas", "recusadas"] = "pendentes"):
@@ -772,6 +779,10 @@ def criar_app(
         p = _fila().obter(pid)
         if p is not None and p["tipo"] == "ferramenta" and nucleo.portao is not None:
             portao = nucleo.portao
+            if origem.onde == "celular" and (corpo.campos or {}).get("escrever") == "sempre":
+                raise HTTPException(403, "deixar escrever sempre só dá para fazer no computador")
+            if origem.onde == "celular" and corpo.nao_perguntar and p["dados"].get("conector") == MEXER:
+                raise HTTPException(403, "parar de perguntar sobre os seus arquivos só dá para fazer no computador")
             return _acao(
                 lambda: portao.aprovar(
                     pid,
@@ -1291,6 +1302,7 @@ def criar_app(
             raise HTTPException(409, str(e)) from e
 
     rotas_portao(app, pelo_portao, nucleo.aprovacoes, nucleo.conversas.obter)
+    rotas_mexer(app, nucleo, pelo_portao)
 
     web = Path(web_dir) if web_dir else None
     if web and web.is_dir():

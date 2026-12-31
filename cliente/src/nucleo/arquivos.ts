@@ -2,6 +2,7 @@
 import type { NomeDesenho } from "./desenhos";
 import type { CartaoGuardado } from "./guardados";
 import { asHora, noDia } from "./lembretes";
+import type { CartaoMexer } from "./mexer";
 import { ErroDaApi } from "./transporte";
 
 export type TipoArquivo = "foto" | "pdf" | "planilha" | "word" | "texto";
@@ -108,7 +109,7 @@ export type AnexosDaMensagem = {
   arquivos?: Arquivo[];
   pastas?: PastaNaMensagem[];
   leituras?: LeituraPasta[];
-  perguntas?: (PerguntaAlice | CartaoGuardado)[];
+  perguntas?: (PerguntaAlice | CartaoGuardado | CartaoMexer)[];
   fotos?: FotoDaMensagem[];
 };
 /** De onde ela tirou uma lembrança. */
@@ -373,24 +374,6 @@ export function avisoDaPasta(l: LeituraPasta, celular: boolean, agora: Date): { 
         resto: `Ela mudou de lugar, de nome ou foi apagada.${celular ? " No PC, dá para me mostrar onde ela está agora." : ""}`,
       };
   }
-}
-
-/** A linha de uma pasta em Ajustes. `tom`: a cor de quando ela não abre. */
-export function linhaDaPasta(p: PastaLiberada, agora: Date): { texto: string; tom: "" | "ruim" | "espera" } {
-  if (p.problema === "desligado")
-    return { texto: "Está no HD externo. Volto a ler quando você ligar o HD neste computador.", tom: "espera" };
-  if (p.problema === "sumiu")
-    return {
-      texto: `Não está mais ${p.onde.charAt(0).toLowerCase()}${p.onde.slice(1)}. Ela mudou de lugar, de nome ou foi apagada.`,
-      tom: "ruim",
-    };
-  if (p.problema) return { texto: "O computador não está me deixando abrir esta pasta.", tom: "ruim" };
-  const vale =
-    p.alcance === "sempre"
-      ? "Vale em qualquer conversa."
-      : `Vale só na conversa ${(p.conversa ?? "em que você liberou").replace(/[.?!…]+$/, "")}.`;
-  const lida = p.lida_em ? ` Última leitura ${diaDoArquivo(p.lida_em, agora)}.` : "";
-  return { texto: `${p.onde}. ${vale}${lida}`, tom: "" };
 }
 
 /** A nota de uma lembrança que veio de um arquivo ou de uma pasta: quando, e o que dá para abrir. */

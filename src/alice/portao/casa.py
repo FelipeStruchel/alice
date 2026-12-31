@@ -31,8 +31,9 @@ FERRAMENTAS: dict[str, str] = {
     "registrar": SO_NUCLEO,
     "esquecer": SO_NUCLEO,
 }
-# Sem ninguém olhando (tarefa agendada): só a memória. Nem rascunho na fila, nem arquivo, nem pasta.
-SEM_NINGUEM = ("recall", "ver_fonte")
+# Sem ninguém olhando (tarefa agendada): só a memória e os nomes nas pastas liberadas, para ela poder deixar pronto um
+# plano do Mexer no PC. Nem rascunho na fila, nem o que está dentro de um arquivo.
+SEM_NINGUEM = ("recall", "ver_fonte", "listar_pasta")
 
 # "Já vem assim", em Conectores › O que a Alice faz sem perguntar
 RASCUNHO = "alice:rascunho"

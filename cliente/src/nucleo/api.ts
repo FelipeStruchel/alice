@@ -41,6 +41,16 @@ import type {
   Vence,
 } from "./guardados";
 import type { AcaoLembrete, CartaoAlice, Lembrete, ListaLembretes, MudancaCartao, OpcaoAdiar } from "./lembretes";
+import type {
+  AcaoMexer,
+  Liberadas,
+  ModoPasta,
+  PainelMexer,
+  PastaOlhada,
+  PastaParaLiberar,
+  PrazoInteiro,
+  SugestaoDePasta,
+} from "./mexer";
 import type { AcaoPecaNavegador, PecaNavegador } from "./navegadorPeca";
 import type {
   AndamentoEsquecer,
@@ -185,16 +195,15 @@ export class ApiAlice {
 
   // só no PC: caminhos deste computador, que o celular nunca vê nem escolhe
   olharPasta = (caminho: string, conversa: string | null) =>
-    this.t.pedir<{ nome: string; arquivos: number; ja_pode: string | null; alcance: "conversa" | "sempre" | null }>(
-      "POST",
-      "/api/no-pc/pastas/olhar",
-      {
-        caminho,
-        conversa,
-      },
-    );
-  liberarPasta = (caminho: string, alcance: "conversa" | "sempre", conversa: string | null) =>
-    this.t.pedir<{ id: string; nome: string }>("POST", "/api/no-pc/pastas", { caminho, alcance, conversa });
+    this.t.pedir<PastaOlhada>("POST", "/api/no-pc/pastas/olhar", { caminho, conversa });
+  /** `assim_mesmo`: a pasta é muito grande, a tela avisou e ele quis mesmo assim. */
+  liberarPasta = (caminho: string, alcance: "conversa" | "sempre", conversa: string | null, assim_mesmo = false) =>
+    this.t.pedir<{ id: string; nome: string }>("POST", "/api/no-pc/pastas", {
+      caminho,
+      alcance,
+      conversa,
+      assim_mesmo,
+    });
   antesDeTirarPasta = (id: string) =>
     this.t.pedir<{ lembrancas: number; assuntos: string[] }>("GET", `/api/no-pc/pastas/${e(id)}/tirar`);
   tirarPasta = (id: string, esquecer = false) =>
@@ -207,6 +216,29 @@ export class ApiAlice {
     this.t.pedir<{ id: string; nome: string }>("POST", `/api/no-pc/pastas/${e(id)}/achar`, { caminho });
   apagarTodosOsArquivos = () =>
     this.t.pedir<{ apagados: number; liberei: string; ficaram: number }>("POST", "/api/no-pc/arquivos/apagar-tudo");
+
+  // mexer no PC: o painel, o que cada ação mudou, e (só no computador) o que dá poder a ela
+  painelMexer = () => this.t.pedir<PainelMexer>("GET", "/api/mexer");
+  acaoMexer = (id: string) => this.t.pedir<AcaoMexer>("GET", `/api/mexer/acoes/${e(id)}`);
+  refazerMexer = (id: string) => this.t.pedir<AcaoMexer>("POST", `/api/mexer/acoes/${e(id)}/refazer`);
+  continuarMexer = (id: string) => this.t.pedir<AcaoMexer>("POST", `/api/mexer/acoes/${e(id)}/continuar`);
+  modoDaPasta = (id: string, modo: ModoPasta) =>
+    this.t.pedir<PainelMexer>("PUT", `/api/mexer/pastas/${e(id)}/modo`, { modo });
+  tirarPastaMexer = (id: string) => this.t.pedir<PainelMexer>("POST", `/api/mexer/pastas/${e(id)}/tirar`);
+  desligarInteiro = () => this.t.pedir<PainelMexer>("POST", "/api/mexer/inteiro/desligar");
+  ligarMexer = (sim: boolean) => this.t.pedir<PainelMexer>("PUT", "/api/no-pc/mexer/ligado", { sim });
+  sugestoesDePasta = () => this.t.pedir<SugestaoDePasta[]>("GET", "/api/no-pc/mexer/sugestoes");
+  liberarPastas = (pastas: PastaParaLiberar[]) =>
+    this.t.pedir<Liberadas>("POST", "/api/no-pc/mexer/pastas", { pastas });
+  criarSemPerguntar = (id: string, sim: boolean) =>
+    this.t.pedir<PainelMexer>("PUT", `/api/no-pc/mexer/pastas/${e(id)}/criar`, { sim });
+  /** O computador pede a digital ou a senha antes. `mesmo_assim`: ele não tem como pedir e ele já foi avisado. */
+  ligarInteiro = (prazo: PrazoInteiro, mesmo_assim = false) =>
+    this.t.pedir<PainelMexer>("POST", "/api/no-pc/mexer/inteiro", { prazo, mesmo_assim });
+  prazoDoInteiro = (prazo: PrazoInteiro, mesmo_assim = false) =>
+    this.t.pedir<PainelMexer>("PUT", "/api/no-pc/mexer/inteiro/prazo", { prazo, mesmo_assim });
+  viDesligarSozinho = () => this.t.pedir<PainelMexer>("POST", "/api/no-pc/mexer/inteiro/visto");
+  abrirNoObsidian = (acao: string) => this.t.pedir<null>("POST", `/api/no-pc/mexer/acoes/${e(acao)}/obsidian`);
 
   // lembretes: a visão Avisos e os cartões da conversa
   lembretes = () => this.t.pedir<ListaLembretes>("GET", "/api/lembretes");
@@ -350,7 +382,7 @@ export class ApiAlice {
   ) => this.t.pedir<Pedido>("POST", `/api/aprovacoes/${encodeURIComponent(id)}/aprovar`, o);
   /** Como a ação fica com o que ele está editando. Não grava nada. */
   previaDaAcao = (id: string, campos: Record<string, string>) =>
-    this.t.pedir<{ resumo: string; curto: string; aviso: string; campos: CampoDaAcao[] }>(
+    this.t.pedir<{ resumo: string; curto: string; aviso: string; campos: CampoDaAcao[]; tela?: unknown; sim?: string }>(
       "POST",
       `/api/aprovacoes/${encodeURIComponent(id)}/previa`,
       { campos },

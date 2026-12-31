@@ -157,6 +157,8 @@ class Trabalhador:
         # "Me avisar quando terminar": aviso ao celular (o mesmo da fila de aprovação). None = sem aviso.
         self.avisar = avisar
         # Tarefa que era só lembrete: (tarefa, rodada) -> cria o lembrete. Ligado pelo núcleo.
+        # as pastas do PC que valem sem ninguém olhando (só as "em qualquer conversa"), para o prompt da tarefa
+        self.pastas_no_prompt: Callable[[], str] = lambda: ""
         self.ao_virar_lembrete: Callable[[dict[str, Any], dict[str, Any]], None] | None = None
         self.lembrancas = lembrancas or (lambda _t: [])
         self.intervalo_resumo, self._relogio = intervalo_resumo, relogio
@@ -330,6 +332,8 @@ class Trabalhador:
         partes.append(f"Tarefa agendada pela pessoa: {r['titulo']} (quando: {r['quando']}). Esta vez era para {hora}.")
         if r["atrasada"]:
             partes.append("Ela roda atrasada: a Alice estava desligada na hora marcada. Diga isso no relatório.")
+        if pastas := self.pastas_no_prompt():
+            partes.append(f"<pastas_que_voce_pode_ler>\n{pastas}\n</pastas_que_voce_pode_ler>")
         return "\n\n".join(partes)
 
     def executar_rodada(self, r: dict[str, Any]) -> dict[str, Any]:

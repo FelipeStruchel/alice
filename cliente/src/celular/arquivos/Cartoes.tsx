@@ -1,4 +1,5 @@
 /** Os arquivos na conversa do celular: o que ele mandou (à direita), o que ela fez, o que ela leu no PC e as perguntas. */
+
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import {
@@ -27,6 +28,7 @@ import { EtapaViva } from "../componentes/AoVivo";
 import { Btn, Desenho } from "../componentes/aprov";
 import { T } from "../componentes/base";
 import { Ligacao } from "../componentes/sabe";
+import { DEIXEI_NO_PC, NO_PC, useEsperaNoPc } from "../mexer/noPc";
 import { cor, fonte } from "../tema";
 import { useAcoesDoArquivo, useArquivos, useRetomar, versaoDo } from "./contexto";
 import { ComecoDoTexto } from "./DeTexto";
@@ -451,12 +453,33 @@ export type AcoesDasPerguntas = {
   dizer: (texto: string) => void;
 };
 
-/** Escolher uma pasta é sempre no PC: no celular, a frase dela já diz isso. */
+/** Liberar uma pasta é só no PC: daqui dá para deixar o aviso esperando lá. */
+function PastaNoPc({ p }: { p: Extract<PerguntaAlice, { tipo: "pasta" }> }) {
+  const { api, pcLigado } = useArquivos();
+  const { resolvida, erro, resolver } = useEsperaNoPc(api, p.id, p.resolvida);
+  if (resolvida && resolvida !== NO_PC) return null;
+  return (
+    <View style={{ gap: 8, alignItems: "flex-start" }}>
+      {resolvida ? (
+        <T style={s.detalhe}>{DEIXEI_NO_PC}</T>
+      ) : (
+        <Btn rotulo="Me lembrar no PC" tipo="secundario" disabled={!pcLigado} onPress={() => resolver(NO_PC)} />
+      )}
+      {erro && (
+        <T accessibilityRole="alert" style={s.detalhe}>
+          {erro}
+        </T>
+      )}
+    </View>
+  );
+}
+
 export function PerguntaDela({ p, acoes }: { p: PerguntaAlice; acoes: AcoesDasPerguntas }) {
   const { api, pcLigado } = useArquivos();
   const [resolvida, setResolvida] = useState(p.resolvida);
   const [erro, setErro] = useState<string | null>(null);
-  if (resolvida || p.tipo === "pasta") return null;
+  if (p.tipo === "pasta") return <PastaNoPc p={p} />;
+  if (resolvida) return null;
   const resolver = (como: string) => {
     setResolvida(como);
     api.responderPergunta(p.id, como).catch(() => {});
