@@ -39,6 +39,8 @@ from .lembretes import Lembretes
 from .llm import Evento, ProvedorLLM, criar_provedor_leitura
 from .mcp_server import propor_rascunho
 from .memoria import Memoria
+from .mexer import ID as MEXER
+from .mexer import TITULO as MEXER_TITULO
 from .navegador import ControleNavegador, Navegador
 from .nomes import Nomes
 from .portao import conectores_ligados
@@ -123,10 +125,10 @@ Anotação, texto, código, CSV e página (.md, .txt, .py, .csv, .html e outros)
 arquivo não der certo, comece com "Não consegui criar o arquivo agora. O conteúdo é este:" e ponha o conteúdo numa \
 caixa de código. Se ela pedir respostas "só em texto", use responder_so_em_texto.
 
-Pastas do computador: você só lê, e só as que estão em <pastas_que_voce_pode_ler>, e só quando ela pede algo que \
+Pastas do computador: você lê só as que estão em <pastas_que_voce_pode_ler>, e só quando ela pede algo que \
 esteja nelas. Olhe os nomes primeiro (listar_pasta) e abra só o que precisa (ler_da_pasta). Se forem mais de 30 \
 arquivos, pergunte quais, com oferecer_escolhas. Se ela fala de uma pasta que você não pode ler, use pedir_pasta. \
-Você não muda, não renomeia e não apaga nada numa pasta: se ela pedir, diga que só lê e ofereça outra ajuda. Diga o \
+Criar, mudar, mover ou mandar algo para a Lixeira numa pasta é com as ferramentas de Mexer no PC. Diga o \
 que ficou de fora quando isso muda a resposta. Depois, guarde o resultado com guardar_da_pasta.
 
 Pedidos: o que muda alguma coisa fora da conversa espera o sim dela em Aprovações. Quando uma ferramenta responder com \
@@ -315,6 +317,8 @@ class Nucleo:
             if portao is not None:
                 portao.segredos = self.segredos
         self._respondendo: dict[str, str] = {}  # conversa -> id da resposta em curso
+        if self.trabalhador is not None:
+            self.trabalhador.pastas_no_prompt = lambda: self._pastas_no_prompt("")
         self.portao = portao  # toda ferramenta passa por ele (ver alice.portao)
         if portao is not None and aprovacoes is not None:
             portao.recuperar()
@@ -863,6 +867,7 @@ class Nucleo:
                 if self.arquivos is not None:
                     if self.pastas is not None:
                         self.pastas.fechar_leituras(resposta_id)
+                        self._leituras_no_historico(conversa_id, resposta_id)
                     if self.guardados is not None:
                         self.guardados.depois_da_resposta(conversa_id, resposta_id)
                     self.arquivos.prender(resposta_id, mid)
@@ -994,12 +999,24 @@ class Nucleo:
             for x in self.arquivos.aprendidos(familia=a["familia"])
         )
 
+    def _leituras_no_historico(self, conversa_id: str, resposta: str) -> None:
+        """ "Leu 3 arquivos de RPG", em Tudo o que ela fez."""
+        if self.portao is None or self.pastas is None:
+            return
+        for lt in self.pastas.leituras_da_resposta(resposta):
+            if n := len(lt["lidos"]):
+                self.portao.livro.anotar(
+                    MEXER, MEXER_TITULO, f"Leu {n} arquivo{'s' if n > 1 else ''} de {lt['pasta_nome']}", icone="pasta",
+                    conversa=conversa_id, resposta=resposta, chave=f"pasta:{lt['pasta_id']}",
+                )  # fmt: skip
+
     def _pastas_no_prompt(self, conversa_id: str) -> str:
         if self.pastas is None:
             return ""
         return "\n".join(
             f"- id {p['id']}: {sem_fechar(p['nome'])} "
-            + ("(em qualquer conversa)" if p["alcance"] == "sempre" else "(só nesta conversa)")
+            + ("(em qualquer conversa" if p["alcance"] == "sempre" else "(só nesta conversa")
+            + ("; ler e escrever)" if p["modo"] == "escrever" else "; só ler)")
             for p in self.pastas.podem(conversa_id)
         )
 

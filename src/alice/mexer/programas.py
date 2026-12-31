@@ -15,6 +15,7 @@ import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 from alice_sistema import processos
 
@@ -130,6 +131,18 @@ def abrir_arquivo(arquivo: Path) -> None:
         _soltar(["/usr/bin/open", str(arquivo)])
     else:
         _soltar(["xdg-open", str(arquivo)])
+
+
+def abrir_nota(nota: Path) -> None:
+    """No Obsidian, pelo endereço que ele registra no sistema (``obsidian://open?path=``)."""
+    uri = f"obsidian://open?path={quote(str(nota), safe='')}"
+    try:
+        if sys.platform == "win32":  # pragma: no cover (só no Windows)
+            os.startfile(uri)  # type: ignore[attr-defined]  # noqa: S606
+        else:
+            _soltar(["/usr/bin/open" if sys.platform == "darwin" else "xdg-open", uri])
+    except OSError as e:
+        raise Problema("programa", "Não consegui abrir o Obsidian.") from e
 
 
 def _exec_do_desktop(x: Path, arquivo: Path | None) -> list[str]:

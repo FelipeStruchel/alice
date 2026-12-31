@@ -54,6 +54,7 @@ class Caminho(BaseModel):
 
 class Liberar(Caminho):
     alcance: Literal["conversa", "sempre"] = "conversa"
+    assim_mesmo: bool = False  # a pasta é muito grande, a tela avisou e ele quis mesmo assim
 
 
 class DaPasta(BaseModel):
@@ -317,13 +318,15 @@ def rotas_arquivos(app: FastAPI, nucleo: Nucleo) -> None:
     @no_pc.post("/pastas/olhar")
     def olhar(c: Caminho) -> dict[str, Any]:
         v = ps.olhar(c.caminho, c.conversa)
-        return {k: v[k] for k in ("nome", "arquivos", "ja_pode", "alcance")}
+        return {k: v[k] for k in ("nome", "onde", "arquivos", "mais", "grande", "ja_pode", "alcance", "modo",
+                                  "dentro_de")}  # fmt: skip
 
     @no_pc.post("/pastas", status_code=201)
     def liberar(c: Liberar) -> dict[str, Any]:
         if c.alcance == "conversa" and (not c.conversa or nucleo.conversas.obter(c.conversa) is None):
             raise HTTPException(422, "falta a conversa")
-        p = ps.liberar(c.caminho, c.alcance, c.conversa)
+        ja = ps.olhar(c.caminho, c.conversa)  # numa pasta em que ela já escreve, deixar ler não tira nada
+        p = ps.liberar(c.caminho, c.alcance, c.conversa, modo=ja["modo"] or "ler", assim_mesmo=c.assim_mesmo)
         return {"id": p["id"], "nome": p["nome"], "alcance": p["alcance"]}
 
     @no_pc.get("/pastas/{pid}/tirar")

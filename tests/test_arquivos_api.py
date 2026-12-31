@@ -206,7 +206,10 @@ def contas(tmp_path, monkeypatch):
 
 def test_pasta_do_pedido_ate_a_resposta(ctx, contas):
     v = ctx.c.post("/api/no-pc/pastas/olhar", json={"caminho": str(contas), "conversa": ctx.cid}).json()
-    assert v == {"nome": "Contas de 2026", "arquivos": 3, "ja_pode": None, "alcance": None}
+    assert v == {
+        "nome": "Contas de 2026", "onde": "Documentos › Contas de 2026", "arquivos": 3, "mais": False, "grande": False,
+        "ja_pode": None, "alcance": None, "modo": None, "dentro_de": None,
+    }  # fmt: skip
     p = ctx.c.post("/api/no-pc/pastas", json={"caminho": str(contas), "conversa": ctx.cid}).json()
 
     def ler(f: Ferramentas) -> None:
@@ -215,7 +218,7 @@ def test_pasta_do_pedido_ate_a_resposta(ctx, contas):
         f.guardar_da_pasta(p["id"], "Em 2026, a conta de luz somou R$ 600,00.", "o total de luz do ano")
 
     ctx.dizer("quanto gastei com luz?", fazer=ler, corpo={"pastas": [p["id"]]})
-    assert f"id {p['id']}: Contas de 2026 (só nesta conversa)" in ctx.falso.chamadas[-1]["prompt"]
+    assert f"id {p['id']}: Contas de 2026 (só nesta conversa; só ler)" in ctx.falso.chamadas[-1]["prompt"]
     dele, dela = ctx.mensagens()
     assert dele["pastas"] == [{"id": p["id"], "nome": "Contas de 2026", "arquivos": 3, "alcance": "conversa"}]
     lt = dela["leituras"][0]

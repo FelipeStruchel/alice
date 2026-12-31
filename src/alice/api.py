@@ -32,6 +32,7 @@ from .api_arquivos import e_celular, rotas_arquivos
 from .api_frentes import rotas_frentes
 from .api_guardados import Liberar, rotas_guardados
 from .api_lembretes import rotas_lembretes
+from .api_mexer import rotas_mexer
 from .api_portao import PeloPortao, rotas_portao
 from .api_sabe import rotas_sabe
 from .aprovacoes import ConfirmacaoNecessaria, Conflito, Origem, PedidoInexistente, arquivo_do_pedido
@@ -772,6 +773,8 @@ def criar_app(
         p = _fila().obter(pid)
         if p is not None and p["tipo"] == "ferramenta" and nucleo.portao is not None:
             portao = nucleo.portao
+            if origem.onde == "celular" and (corpo.campos or {}).get("escrever") == "sempre":
+                raise HTTPException(403, "deixar escrever sempre só dá para fazer no computador")
             return _acao(
                 lambda: portao.aprovar(
                     pid,
@@ -1291,6 +1294,7 @@ def criar_app(
             raise HTTPException(409, str(e)) from e
 
     rotas_portao(app, pelo_portao, nucleo.aprovacoes, nucleo.conversas.obter)
+    rotas_mexer(app, nucleo, pelo_portao)
 
     web = Path(web_dir) if web_dir else None
     if web and web.is_dir():

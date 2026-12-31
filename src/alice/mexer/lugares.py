@@ -36,6 +36,59 @@ def casa() -> Path:
     return Path.home().resolve()
 
 
+def de_sempre() -> list[tuple[str, Path]]:
+    """Área de Trabalho, Documentos, Downloads...: o nome e onde estão de verdade (podem ter ido para o OneDrive)."""
+    nomes = {
+        "DESKTOP": ("Área de Trabalho", "Desktop"),
+        "DOCUMENTS": ("Documentos", "Documents"),
+        "DOWNLOAD": ("Downloads", "Downloads"),
+        "PICTURES": ("Imagens", "Pictures"),
+        "MUSIC": ("Músicas", "Music"),
+        "VIDEOS": ("Vídeos", "Movies" if sys.platform == "darwin" else "Videos"),
+    }
+    dele = _do_registro() if sys.platform == "win32" else _do_xdg() if sys.platform != "darwin" else {}
+    out = []
+    for chave, (nome, padrao) in nomes.items():
+        for p in (dele.get(chave), casa() / padrao, casa() / nome):
+            if p is not None and p.is_dir() and p.resolve() != casa():
+                out.append((nome, p.resolve()))
+                break
+    return out
+
+
+def _do_xdg() -> dict[str, Path]:
+    """``user-dirs.dirs``: XDG_DOCUMENTS_DIR="$HOME/Documentos"."""
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or casa() / ".config")
+    try:
+        linhas = (base / "user-dirs.dirs").read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return {}
+    out = {}
+    for x in linhas:
+        chave, _, v = x.strip().partition("=")
+        if chave.startswith("XDG_") and chave.endswith("_DIR"):
+            out[chave[4:-4]] = Path(v.strip('"').replace("$HOME", str(casa())))
+    return out
+
+
+def _do_registro() -> dict[str, Path]:  # pragma: no cover (só no Windows)
+    import winreg
+
+    nomes = {"DESKTOP": "Desktop", "DOCUMENTS": "Personal", "PICTURES": "My Pictures", "MUSIC": "My Music",
+             "VIDEOS": "My Video", "DOWNLOAD": "{374DE290-123F-4565-9164-39C4925E467B}"}  # fmt: skip
+    out = {}
+    with winreg.OpenKey(  # type: ignore[attr-defined]
+        winreg.HKEY_CURRENT_USER,  # type: ignore[attr-defined]
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+    ) as k:
+        for chave, nome in nomes.items():
+            try:
+                out[chave] = Path(os.path.expandvars(winreg.QueryValueEx(k, nome)[0]))  # type: ignore[attr-defined]
+            except OSError:
+                continue
+    return out
+
+
 def do_sistema() -> list[Path]:
     if sys.platform == "win32":
         nomes = ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA")

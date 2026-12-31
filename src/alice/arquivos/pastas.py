@@ -14,7 +14,7 @@ import os
 import stat
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -91,6 +91,8 @@ class Pastas:
         self.a = arquivos
         self.da_alice = Path(da_alice)
         self.estado = estado or Estado(da_alice)
+        # avisado quando ela perde o acesso ou o direito de escrever, para as permissões daquela pasta caírem juntas
+        self.ao_perder: Callable[[str], None] | None = None
 
     # --- mostrar e liberar (só no PC) ------------------------------------------------------------------
     def _conferir_caminho(self, caminho: str) -> Path:
@@ -157,11 +159,16 @@ class Pastas:
                     " VALUES (?,?,?,?,?,?,?,?)",
                     (pid, str(p), p.name or str(p), alcance, dono, _volume(p), agora(), modo),
                 )
-        return self.obter(pid)
+        return self._perdeu(pid) if modo == LER else self.obter(pid)
 
     def tirar(self, pid: str) -> dict[str, Any]:
         self.obter(pid)
         self.a.x("UPDATE pasta SET tirada_em=? WHERE id=?", (agora(), pid))
+        return self._perdeu(pid)
+
+    def _perdeu(self, pid: str) -> dict[str, Any]:
+        if self.ao_perder is not None:
+            self.ao_perder(pid)
         return self.obter(pid)
 
     def mudar_modo(self, pid: str, modo: str) -> dict[str, Any]:
@@ -169,7 +176,7 @@ class Pastas:
         if modo not in (LER, ESCREVER):
             raise ValueError("modo")
         self.a.x("UPDATE pasta SET modo=? WHERE id=?", (modo, pid))
-        return self.obter(pid)
+        return self._perdeu(pid) if modo == LER else self.obter(pid)
 
     def voltar(self, pid: str) -> dict[str, Any]:
         """Desfazer, e "Deixar ler de novo": o mesmo acesso de antes."""
